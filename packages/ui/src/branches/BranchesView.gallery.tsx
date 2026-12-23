@@ -151,6 +151,26 @@ const gallery: Gallery = {
     { name: "Atlas, 820 wide", width: 726, node: full },
     { name: "Atlas on a phone", width: 390, node: full },
     { name: "3,906 branches", width: 1198, node: view(kestrel, { repo: "kestrel" }) },
+    {
+      name: "300 branches",
+      width: 1198,
+      node: view({ ...kestrel, open: kestrel.open.slice(0, 300) }, { repo: "kestrel" }),
+    },
+    {
+      name: "30 branches",
+      width: 1198,
+      node: view({ ...kestrel, open: kestrel.open.slice(0, 30) }, { repo: "kestrel" }),
+    },
+    {
+      name: "Three branches",
+      width: 1198,
+      node: view({ ...atlas, open: atlas.open.slice(0, 3) }),
+    },
+    {
+      name: "One person's branches",
+      width: 1198,
+      node: view(kestrel, { repo: "kestrel", group: "oda lindqvist" }),
+    },
     { name: "3,906 on a phone", width: 390, node: view(kestrel, { repo: "kestrel" }) },
     { name: "Only one", width: 1198, node: view(talk, { repo: "mayachen.dev" }) },
     {

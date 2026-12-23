@@ -1,12 +1,11 @@
-import type { DriftBranch } from "../../src/drawings/drift-geometry";
 import type { LandFile } from "../../src/drawings/land";
 import type { TerracePackage } from "../../src/drawings/terraces-geometry";
 import type { YearRepo } from "../../src/drawings/year-islands";
 import { FILES } from "./files";
 import { PEOPLE, TOTAL, FOLDERS } from "./history";
-import { BRANCHES, DEPENDENCIES, LIFE, PULL_2852, presenceOf } from "./repository";
+import { DEPENDENCIES, LIFE, PULL_2852, presenceOf } from "./repository";
 import { ELEVEN, JORDAN_YEAR, MY_YEARS, ORGANISATION, PUBLIC } from "./people";
-import { KESTREL_BRANCHES, KESTREL_PACKAGES } from "./owner";
+import { KESTREL_PACKAGES } from "./owner";
 import { alloc, DAY, END, rnd, shape, sum, times, weekly } from "./random";
 
 export const END_DAY = Math.round(END / DAY);
@@ -198,27 +197,6 @@ export const RING_THIRTY = times(30, (i) => ({
   year: 1997 + i,
   total: 200 + i * i * 9,
   days: weekly(alloc(shape(3000 + i * 7, 52, 0.6), 200 + i * i * 9), i),
-}));
-
-const STATE = {
-  "In flight": "flight",
-  Waiting: "waiting",
-  Abandoned: "abandoned",
-} as const;
-
-export const ATLAS_BRANCHES: DriftBranch[] = BRANCHES.map((b) => ({
-  name: b.name,
-  ahead: b.ahead,
-  days: b.lastCommit,
-  state: STATE[b.state],
-  mine: b.who === "maya",
-}));
-
-export const MANY_BRANCHES: DriftBranch[] = KESTREL_BRANCHES.map((b) => ({
-  name: b.name ?? "",
-  ahead: b.ahead,
-  days: b.lastCommit,
-  state: STATE[b.state],
 }));
 
 const LEVEL = {

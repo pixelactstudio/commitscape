@@ -111,9 +111,17 @@ describe("hills", () => {
     expect(more.rest).toBe(true);
     expect(more.total).toBe(1 + 2 + 3 + 4);
     expect(ranked.at(-1)!.id).toBe("more");
-    expect(ranked.map((r) => r.total)).toEqual(
-      [...ranked.map((r) => r.total)].sort((a, b) => a - b),
-    );
+    const others = ranked.slice(0, -1).map((r) => r.total);
+    expect(others).toEqual([...others].sort((a, b) => a - b));
+  });
+
+  test("the rows drawn together stay last even when they have fewer commits than the others", () => {
+    const rows = [
+      row("a", days(30, { 1: 9 })),
+      { ...row("more", days(30, { 1: 1 })), rest: true },
+      row("b", days(30, { 1: 5 })),
+    ];
+    expect(rankRows(rows, 0, 30).map((r) => r.id)).toEqual(["b", "a", "more"]);
   });
 
   test("a row gets the room its own peak needs", () => {
@@ -152,13 +160,13 @@ describe("hills", () => {
     expect(Math.min(...auto.reach)).toBeGreaterThanOrEqual(40);
   });
 
-  test("rows stand further apart to fill the room, never less than before and never past 1.7 times", () => {
+  test("rows stand further apart to fill the room, never less than before and never past 2.2 times", () => {
     const bases = [20, 70, 120];
     expect(stretchFactor(bases, undefined)).toBe(1);
     expect(stretchFactor(bases, 100)).toBe(1);
     expect(stretchFactor(bases, 130)).toBe(1);
     expect(stretchFactor(bases, 190)).toBeCloseTo(180 / 120);
-    expect(stretchFactor(bases, 1000)).toBe(1.7);
+    expect(stretchFactor(bases, 1000)).toBe(2.2);
     expect(stretchFactor([], 300)).toBe(1);
   });
 

@@ -2,6 +2,7 @@ import {
   branchStateOf,
   type BranchState,
   type GitBranch,
+  type GitBranchPull,
   type GitBranches,
   type GitHolder,
   type PersonRow,
@@ -152,12 +153,12 @@ export function headline({ open, trunk, anchor }: Branches): string {
 export function note({ open, trunk }: Branches): string {
   const stale = open.filter((b) => b.state === "abandoned");
   if (open.length === 0)
-    return `Commits go straight to ${trunk}. A branch shows here as a piece of land as soon as it has a commit ${trunk} does not have.`;
+    return `Commits go straight to ${trunk}. A branch shows here as soon as it has a commit ${trunk} does not have.`;
   if (open.length > RANKED_OVER && stale.length > 0) {
     const sum = (rows: readonly BranchRow[]) => rows.reduce((n, b) => n + b.ahead, 0);
-    return `They hold ${grouped(sum(stale))} of the ${grouped(sum(open))} commits that ${trunk} does not have. A piece of land is a branch, as large as its commits.`;
+    return `They hold ${grouped(sum(stale))} of the ${grouped(sum(open))} commits that ${trunk} does not have. A line is a branch, or what one person has open.`;
   }
-  return `A piece of land is a branch. It is as large as the commits ${trunk} does not have, and drifts further out the longer nobody commits.`;
+  return `A line is a branch, or what one person has open: from its newest last commit to its oldest, as thick as the commits ${trunk} does not have.`;
 }
 
 const PLAIN = /^[A-Za-z0-9._/@+][A-Za-z0-9._/@+-]*$/;
@@ -216,4 +217,257 @@ export function forkNote(pulls: number, repo: string, listed: boolean): string {
   return pulls === 1
     ? `1${more} open pull request comes from a fork, so its branch is not in ${repo}.`
     : `${grouped(pulls)}${more} open pull requests come from forks, so their branches are not in ${repo}.`;
+}
+
+export const PIECES_MAX = 20;
+
+export type PieceFilter = { author: string; state: OpenState };
+
+export type Piece = {
+  key: string;
+  kind: "branch" | "group" | "rest";
+  title: string;
+  note: string | null;
+  author: string;
+  login: string | null;
+  you: boolean;
+  state: OpenState;
+  count: number;
+  ahead: number;
+  newest: number;
+  oldest: number;
+  names: string[];
+  prefix: string | null;
+  filter: PieceFilter | null;
+  open: string | null;
+};
+
+/** What a branch's author is called in the address and the filters: the GitHub login, else the name, in lower case. */
+export const authorKey = (b: { login: string | null; author: string }): string =>
+  (b.login ?? b.author).toLowerCase();
+
+const DELIMITERS = "/-_.";
+
+/** What the names of a few branches start with, cut after a `/`, `-`, `_` or `.`: the whole start they share, else the first part most of them share. Null when they share none worth saying. */
+export function prefixOf(names: readonly string[]): string | null {
+  if (names.length < 2) return null;
+  let start = names[0] ?? "";
+  for (const n of names) while (!n.startsWith(start)) start = start.slice(0, -1);
+  const cut = Math.max(...[...DELIMITERS].map((d) => start.lastIndexOf(d)));
+  if (cut >= 2) return start.slice(0, cut + 1);
+  const firsts = new Map<string, number>();
+  for (const n of names) {
+    const at = [...n].findIndex((c, i) => i > 0 && DELIMITERS.includes(c));
+    if (at > 0) firsts.set(n.slice(0, at + 1), (firsts.get(n.slice(0, at + 1)) ?? 0) + 1);
+  }
+  const [best] = [...firsts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  return best && best[1] >= Math.ceil(names.length * 0.6) ? best[0] : null;
+}
+
+const single = (b: BranchRow): Piece => ({
+  key: `b:${b.name}`,
+  kind: "branch",
+  title: b.name,
+  note: b.you ? "You" : b.author,
+  author: b.author,
+  login: b.login,
+  you: b.you,
+  state: b.state,
+  count: 1,
+  ahead: b.ahead,
+  newest: b.days,
+  oldest: b.days,
+  names: [b.name],
+  prefix: null,
+  filter: null,
+  open: b.name,
+});
+
+const together = (list: readonly BranchRow[]): Piece => {
+  const [one] = list as [BranchRow, ...BranchRow[]];
+  const names = list.map((b) => b.name);
+  const prefix = prefixOf(names);
+  return {
+    key: `g:${one.state}:${authorKey(one)}`,
+    kind: "group",
+    title: one.you ? "You" : one.author,
+    note: `${grouped(list.length)} branches`,
+    author: one.author,
+    login: one.login,
+    you: one.you,
+    state: one.state,
+    count: list.length,
+    ahead: list.reduce((n, b) => n + b.ahead, 0),
+    newest: Math.min(...list.map((b) => b.days)),
+    oldest: Math.max(...list.map((b) => b.days)),
+    names,
+    prefix,
+    filter: { author: authorKey(one), state: one.state },
+    open: null,
+  };
+};
+
+const restOf = (pieces: readonly Piece[]): Piece => {
+  const [one] = pieces as [Piece, ...Piece[]];
+  const people = new Set(pieces.map((p) => `${p.login ?? p.author}`.toLowerCase()));
+  const count = pieces.reduce((n, p) => n + p.count, 0);
+  return {
+    key: "rest",
+    kind: "rest",
+    title: "The others",
+    note: `${grouped(count)} ${count === 1 ? "branch" : "branches"} by ${grouped(people.size)} ${people.size === 1 ? "person" : "people"}`,
+    author: "",
+    login: null,
+    you: false,
+    state: one.state,
+    count,
+    ahead: pieces.reduce((n, p) => n + p.ahead, 0),
+    newest: Math.min(...pieces.map((p) => p.newest)),
+    oldest: Math.max(...pieces.map((p) => p.oldest)),
+    names: pieces.flatMap((p) => p.names),
+    prefix: null,
+    filter: null,
+    open: null,
+  };
+};
+
+const byNewest = (a: Piece, b: Piece) =>
+  a.newest - b.newest || b.ahead - a.ahead || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+
+/** The open branches as at most `max` pieces to draw: each branch when there are few, else what each person has open in each state, and the smallest of those put together as the others. Newest first, the others last. */
+export function piecesOf(rows: readonly BranchRow[], max = PIECES_MAX): Piece[] {
+  if (rows.length === 0) return [];
+  if (rows.length <= max) return rows.map(single).sort(byNewest);
+  const groups = new Map<string, BranchRow[]>();
+  for (const b of rows) {
+    const key = `${b.state}|${authorKey(b)}`;
+    const held = groups.get(key);
+    if (held) held.push(b);
+    else groups.set(key, [b]);
+  }
+  const pieces = [...groups.values()].map((list) =>
+    list.length === 1 ? single(list[0]!) : together(list),
+  );
+  if (pieces.length <= max) return pieces.sort(byNewest);
+  const largest = [...pieces].sort((a, b) => b.ahead - a.ahead || byNewest(a, b));
+  const kept = largest.slice(0, max - 1).sort(byNewest);
+  return [...kept, restOf(largest.slice(max - 1))];
+}
+
+const HOUR = 1 / 24;
+
+const TICKS: readonly (readonly [number, string])[] = [
+  [HOUR, "1 hour"],
+  [3 * HOUR, "3 hours"],
+  [6 * HOUR, "6 hours"],
+  [12 * HOUR, "12 hours"],
+  [1, "1 day"],
+  [2, "2 days"],
+  [3, "3 days"],
+  [7, "1 week"],
+  [14, "2 weeks"],
+  [30, "30 days"],
+  [60, "60 days"],
+  [90, "90 days"],
+  [180, "6 months"],
+  [365, "1 year"],
+  [730, "2 years"],
+  [1095, "3 years"],
+  [1826, "5 years"],
+  [3652, "10 years"],
+  [5479, "15 years"],
+];
+
+export type Axis = {
+  at: (days: number) => number;
+  ticks: { at: number; label: string }[];
+  span: number;
+};
+
+const TICK_GAP = 0.09;
+const TICK_LAST = 0.95;
+
+/** The time axis of the pieces: from now to the oldest last commit, stretched near now so hours show when everything is young and years when it is not. `at` gives a place from 0 to 1 for an age in days. */
+export function axisOf(pieces: readonly Pick<Piece, "oldest">[]): Axis {
+  const oldest = pieces.reduce((n, p) => Math.max(n, p.oldest), 0);
+  const span = Math.max(2 * HOUR, oldest * 1.06);
+  const knee = Math.min(7, Math.max(HOUR, span / 24));
+  const whole = Math.log(1 + span / knee);
+  const at = (days: number) => Math.min(1, Math.max(0, Math.log(1 + days / knee) / whole));
+  const ticks = [{ at: 0, label: "Now" }];
+  for (const [days, label] of TICKS) {
+    const place = at(days);
+    if (days > span || place > TICK_LAST) break;
+    if (place - (ticks.at(-1)?.at ?? 0) >= TICK_GAP) ticks.push({ at: place, label });
+  }
+  return { at, ticks, span };
+}
+
+/** How thick a piece is, in pixels, by the commits main does not have. */
+export const thicknessOf = (ahead: number): number =>
+  Math.round(Math.min(18, 8 + 3.2 * Math.log(1 + Math.max(0, ahead))));
+
+/** Whether a branch is one of those a piece stands for. */
+export function inPiece(b: Pick<BranchRow, "login" | "author" | "state">, piece: PieceFilter): boolean {
+  return authorKey(b) === piece.author && b.state === piece.state;
+}
+
+export type BranchFacts = {
+  position: number;
+  name: string;
+  author: string;
+  login: string | null;
+  you: boolean;
+  state: BranchState;
+  how: MergedRow["how"] | null;
+  at: number;
+  started: number | null;
+  ahead: number;
+  behind: number;
+  subject: string;
+  parent: string | null;
+  pull: GitBranchPull | null;
+  anchor: number;
+  trunk: string;
+};
+
+/** What the list knows of one branch by its name: null when there is no such branch, or it is the default one. */
+export function factsOf(data: GitBranches, name: string, viewer: string | null): BranchFacts | null {
+  const position = data.branches.findIndex((b) => b.name === name);
+  const b = data.branches[position];
+  if (!b || name === data.default) return null;
+  const state = branchStateOf(b, data.builtAt);
+  return {
+    position,
+    name: b.name,
+    author: b.author,
+    login: b.login,
+    you: viewer !== null && b.login?.toLowerCase() === viewer.toLowerCase(),
+    state,
+    how: state === "merged" ? (b.rebased ? "Rebased" : b.squashed ? "Squashed" : "Merged") : null,
+    at: b.at,
+    started: b.baseAt > 0 ? b.baseAt : null,
+    ahead: b.ahead,
+    behind: b.behind,
+    subject: b.subject,
+    parent: b.parent,
+    pull: b.pull ?? null,
+    anchor: data.builtAt,
+    trunk: data.default,
+  };
+}
+
+/** The one sentence under a branch's name: what state it is in and what became of its work. */
+export function branchLine(f: BranchFacts): string {
+  const trunk = capital(f.trunk);
+  if (f.state === "merged") {
+    const into = `${f.how ?? "Merged"} into ${f.trunk}${f.pull?.state === "MERGED" ? ` as #${f.pull.number}` : ""}`;
+    return `${into}. ${trunk} holds everything in it, so it can go.`;
+  }
+  const last = `Its last commit was ${since(f.at, f.anchor)}`;
+  if (f.pull?.state === "OPEN")
+    return `${STATE_WORDS[f.state]}: ${f.pull.draft ? "a draft pull request is" : "a pull request is"} open. ${last}.`;
+  if (f.state === "abandoned") return `Abandoned: ${last}, and no pull request is open.`;
+  if (f.state === "waiting") return `Waiting: ${last}, and no pull request is open.`;
+  return `${STATE_WORDS[f.state]}: ${last}.`;
 }

@@ -1,20 +1,28 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight } from "@untitledui/icons";
-import { openBranchesOf, TOP_MAX, type People } from "@commitscape/data";
+import { openBranchesOf, TOP_MAX, type GitBranches, type People } from "@commitscape/data";
 import { useLazyData } from "../data";
 import { Button } from "../ds/Button";
 import { PageFailed } from "../ds/frame/Frame";
 import { SearchField } from "../ds/SearchField";
 import { SkeletonRow } from "../ds/SkeletonRow";
+import { WaitingPane } from "../ds/waiting";
 import { grouped } from "../format";
 import { gitKey, useGit, type GitSource } from "../git/source";
 import { useReader } from "../reader";
 import { useRepo } from "../repo";
+import {
+  BranchPage,
+  branchOnGitHub,
+  NoBranch,
+  type BranchDetailState,
+} from "../branches/BranchPage";
 import { BranchesView, type BranchFilter } from "../branches/BranchesView";
 import {
   branchesOf,
   changedLast,
+  factsOf,
   forkNote,
   RANKED_OVER,
   silentBranches,
@@ -63,6 +71,8 @@ export function BranchesScreen({ route, go }: ScreenProps) {
       <PageFailed words="The branches could not be read." onRetry={() => void loaded.refetch()} />
     );
   if (!loaded.data) return <BranchesSkeleton />;
+  if (route.branch !== undefined)
+    return <OneBranch data={loaded.data} name={route.branch} go={go} />;
   const data = branchesOf(loaded.data, reader.login);
   const name = repo?.name ?? git.github.split("/").at(-1) ?? "this repository";
   return (
@@ -81,15 +91,84 @@ export function BranchesScreen({ route, go }: ScreenProps) {
             )
           : null
       }
-      find={route.q ?? route.branch ?? ""}
+      find={route.q ?? ""}
+      group={route.author ?? null}
       filter={FILTERS.includes(route.state ?? "") ? (route.state as BranchFilter) : "all"}
       more={Math.max(0, (route.page ?? 1) - 1)}
       open={OPENED.includes(route.view ?? "") ? (route.view as "all" | "merged" | "silent") : null}
-      onFind={(find) => go({ q: find || undefined, branch: undefined, page: undefined }, true)}
+      onFind={(find) => go({ q: find || undefined, page: undefined }, true)}
+      onGroup={(group) =>
+        go(
+          {
+            author: group?.author,
+            state: group?.state,
+            q: undefined,
+            page: undefined,
+          },
+          true,
+        )
+      }
       onFilter={(f) => go({ state: f === "all" ? undefined : f, page: undefined }, true)}
       onMore={() => go({ page: (route.page ?? 1) + 1 }, true)}
       onOpen={(open) => go({ view: open ?? undefined }, true)}
     />
+  );
+}
+
+function OneBranch({
+  data,
+  name,
+  go,
+}: {
+  data: GitBranches;
+  name: string;
+  go: ScreenProps["go"];
+}) {
+  const git = useGit();
+  const repo = useRepo();
+  const reader = useReader();
+  const facts = factsOf(data, name, reader.login);
+  const position = facts?.position ?? -1;
+  const open = !!facts && facts.state !== "merged";
+  const detail = useQuery({
+    queryKey: gitKey(git, "branch", position),
+    queryFn: () => git.branch(position),
+    enabled: open,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const insight = useQuery({
+    queryKey: gitKey(git, "branch-insight", position),
+    queryFn: () => git.branchInsight(position),
+    enabled: open,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const back = () => go({ branch: undefined }, true);
+  if (!facts) return <NoBranch name={name} onBranches={back} />;
+  const read: BranchDetailState = detail.data
+    ? { state: "kept", detail: detail.data }
+    : detail.isError
+      ? { state: "missing" }
+      : { state: "loading" };
+  return (
+    <BranchPage
+      facts={facts}
+      github={git.github}
+      repo={repo?.name ?? git.github.split("/").at(-1) ?? "this repository"}
+      detail={read}
+      conflicts={insight.data?.conflicts ?? null}
+      onBranches={back}
+    />
+  );
+}
+
+function BranchActions({ branch }: { branch: string }) {
+  const git = useGit();
+  return (
+    <Button href={branchOnGitHub(git.github, branch)} trailing={ArrowUpRight} className="max-sm:hidden">
+      Open on GitHub
+    </Button>
   );
 }
 
@@ -124,11 +203,17 @@ function BranchesActions({ route, go }: ScreenProps) {
   );
 }
 
-/** What the Branches page puts in its bar. */
-export const branchesBar = (props: NamedProps): ScreenBar => ({
-  instead: <BranchesActions {...props} />,
-  phoneActions: false,
-});
+/** What the Branches page puts in its bar: the field that finds a branch, or one branch's name with the way back and the way to GitHub. */
+export const branchesBar = (props: NamedProps): ScreenBar => {
+  const { route, hrefOf } = props;
+  if (route.branch === undefined) return { instead: <BranchesActions {...props} />, phoneActions: false };
+  return {
+    title: route.branch,
+    crumb: { page: "Branches", href: hrefOf({ screen: "branches", branch: undefined }) },
+    instead: <BranchActions branch={route.branch} />,
+    phoneActions: false,
+  };
+};
 
 /** The Branches screen while its branches are read, in its final shape. */
 export function BranchesSkeleton() {
@@ -143,7 +228,9 @@ export function BranchesSkeleton() {
         <span className="h-8.5 w-120 max-w-full rounded-sm bg-data-track" />
         <span className="h-5 w-160 max-w-full rounded-sm bg-data-track" />
       </div>
-      <div className="h-115.5 border-y border-line-default bg-surface-sunken max-sm:h-200" />
+      <div className="border-y border-line-default">
+        <WaitingPane height={560} rows={12} shape="one" words="Reading the branches" />
+      </div>
       {Array.from({ length: 9 }, (_, i) => (
         <SkeletonRow key={i} />
       ))}

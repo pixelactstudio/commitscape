@@ -226,10 +226,8 @@ for (const repo of REPOS) {
   }
   test(named("branch"), async ({ page }) => {
     test.setTimeout(5 * 60_000);
-    const href = await linkOn(page, `${at}?screen=branches`, "/tree/");
-    const branch = href?.split("/tree/")[1];
-    if (branch)
-      await shoot(page, named("branch"), `${at}?screen=branches&branch=${branch}`, [WIDE, PHONE]);
+    const href = await linkOn(page, `${at}?screen=branches`, "branch=");
+    if (href) await shoot(page, named("branch"), href, [WIDE, PHONE]);
   });
   test(named("file"), async ({ page }) => {
     test.setTimeout(5 * 60_000);

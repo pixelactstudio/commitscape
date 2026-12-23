@@ -29,11 +29,14 @@ const added = (series: (number[] | undefined)[]): number[] => {
   return Array.from({ length: n }, (_, i) => series.reduce((a, s) => a + (s?.[i] ?? 0), 0));
 };
 
-/** The quietest row first, so the busiest is drawn in front. Past `max` rows the quietest become one. */
+/** The quietest row first, so the busiest is drawn in front, and the rows drawn together last. Past `max` rows the quietest become one. */
+const rested = (rows: RankedRow[]): RankedRow[] => [
+  ...rows.filter((r) => !r.rest).sort((a, b) => a.total - b.total),
+  ...rows.filter((r) => r.rest),
+];
+
 export function rankRows(rows: HillRow[], from: number, to: number, max = HILL_ROWS): RankedRow[] {
-  const all = rows
-    .map((r) => ({ ...r, total: sum(r.days.slice(from, to)) }))
-    .sort((a, b) => a.total - b.total);
+  const all = rested(rows.map((r) => ({ ...r, total: sum(r.days.slice(from, to)) })));
   if (all.length <= max) return all;
   const rest = all.slice(0, all.length - (max - 1));
   const merged: RankedRow = {
@@ -44,7 +47,7 @@ export function rankRows(rows: HillRow[], from: number, to: number, max = HILL_R
     total: sum(rest.map((r) => r.total)),
     rest: true,
   };
-  return [...all.slice(rest.length), merged].sort((a, b) => a.total - b.total);
+  return rested([...all.slice(rest.length), merged]);
 }
 
 export type Cut = { row: number; day: number; ceiling: number };
@@ -94,9 +97,9 @@ export type HillsOptions = {
   marks?: boolean | undefined;
 };
 
-const STRETCH_MOST = 1.7;
+const STRETCH_MOST = 2.2;
 
-/** How many times further apart the rows stand so the plot is `room` high when they would take less: up to 1.7 times, never less than 1. */
+/** How many times further apart the rows stand so the plot is `room` high when they would take less: up to 2.2 times, never less than 1. The hills grow with the rows. */
 export function stretchFactor(bases: readonly number[], room: number | undefined): number {
   const natural = (bases.at(-1) ?? 0) + 10;
   if (!room || natural <= 10 || room <= natural) return 1;

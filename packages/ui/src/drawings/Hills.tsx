@@ -30,6 +30,8 @@ export type HillsProps = {
   /** The height of the busiest week. */
   amp?: number;
   rowMin?: number;
+  /** The height of the busiest week of a row that has a scale of its own. */
+  rowAmp?: number;
   /** Grows to the height the page leaves it, by standing its rows further apart. */
   fill?: boolean;
   /** Every row on one scale, each on its own, or each on its own when one scale leaves a good part flat. */
@@ -123,6 +125,7 @@ export function Hills({
   label,
   amp = 148,
   rowMin = 30,
+  rowAmp,
   fill = false,
   by = "all",
   maxRows,
@@ -162,12 +165,13 @@ export function Hills({
         to,
         amp,
         rowMin,
+        rowAmp,
         by,
         labelWidth,
         valueWidth,
         marks: !monthly,
       }),
-    [ranked, width, from, to, amp, rowMin, by, labelWidth, valueWidth, monthly],
+    [ranked, width, from, to, amp, rowMin, rowAmp, by, labelWidth, valueWidth, monthly],
   );
   const n = target.rows.length;
   const moving = useTween(
@@ -190,10 +194,11 @@ export function Hills({
           to: settled ? to : Math.round(tTo),
           amp,
           rowMin,
+          rowAmp,
           by: target.own ? "row" : "all",
           labelWidth,
           valueWidth,
-          scales: settled ? target.scales : tScales,
+          scales: (settled ? target.scales : tScales).map((v) => v * k),
           bases: flowing.map((b) => Math.round(b * k)),
           marks: !monthly,
         });

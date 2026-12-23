@@ -74,6 +74,9 @@ export const releaseCommits = (tag: string, base?: string | null): Target => ({
 /** The branches; a branch with a pull request opens that. */
 export const branch = (pr?: number | null): Target => (pr ? pull(pr) : { screen: "branches" });
 
+/** One branch, on its own page. */
+export const branchPage = (name: string): Target => ({ screen: "branches", branch: name });
+
 /** One dependency on the Dependencies screen. */
 export const dep = (ecosystem: string, name: string): Target => ({
   screen: "deps",

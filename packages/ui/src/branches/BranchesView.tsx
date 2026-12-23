@@ -1,8 +1,5 @@
-import { useState, type MouseEvent, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Copy01, Check } from "@untitledui/icons";
-import { copyText } from "../clipboard";
-import { Drift } from "../drawings/Drift";
-import type { DriftBranch } from "../drawings/drift-geometry";
+import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, XClose } from "@untitledui/icons";
 import { Avatar } from "../ds/Avatar";
 import { Button } from "../ds/Button";
 import { Choice } from "../ds/Choice";
@@ -17,12 +14,16 @@ import { Stretch } from "../ds/Stretch";
 import { grouped } from "../format";
 import { EntityLink, PersonLink, useTo } from "../entityLink";
 import * as to from "../to";
+import { BranchesChart } from "./BranchesChart";
+import { CopyCommand } from "./CopyCommand";
 import {
+  authorKey,
   capital,
   deleteCommand,
   headline,
   inWords,
   note,
+  piecesOf,
   RANKED_FIRST,
   RANKED_OVER,
   RANKED_STEP,
@@ -32,6 +33,8 @@ import {
   type Branches,
   type MergedRow,
   type OpenState,
+  type Piece,
+  type PieceFilter,
   type SilentBranch,
 } from "./model";
 
@@ -45,10 +48,12 @@ export type BranchesViewProps = {
   changedBy?: (branch: SilentBranch) => ReactNode;
   forks?: string | null;
   find?: string;
+  group?: string | null;
   filter?: BranchFilter;
   more?: number;
   open?: "all" | "merged" | "silent" | null;
   onFind?: (find: string) => void;
+  onGroup?: (group: PieceFilter | null) => void;
   onFilter?: (filter: BranchFilter) => void;
   onMore?: () => void;
   onOpen?: (open: "all" | "merged" | "silent" | null) => void;
@@ -84,18 +89,18 @@ export function StateMark({ state }: { state: OpenState | "you" }) {
 const treeOf = (github: string, name: string) =>
   `${github}/tree/${name.split("/").map(encodeURIComponent).join("/")}`;
 
-function useOpenBranch(github: string) {
+function useOpenBranch() {
   const { go, href } = useTo();
-  return (b: { name: string; pull: number | null }) => {
-    const inside = b.pull === null ? undefined : href(to.pull(b.pull));
+  return (b: { name: string }) => {
+    const inside = href(to.branchPage(b.name));
     return inside === undefined
-      ? { href: treeOf(github, b.name) }
+      ? {}
       : {
           href: inside,
           onClick: (e: MouseEvent) => {
             if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
-            go(to.pull(b.pull ?? 0));
+            go(to.branchPage(b.name));
           },
         };
   };
@@ -108,7 +113,8 @@ const person = (b: { author: string; login: string | null }) => ({
 
 const words = (find: string) => find.trim().toLowerCase();
 
-function matches(b: BranchRow, find: string): boolean {
+function matches(b: BranchRow, find: string, group: string | null): boolean {
+  if (group !== null && authorKey(b) !== group.toLowerCase()) return false;
   const wanted = words(find);
   return (
     b.name.toLowerCase().includes(wanted) ||
@@ -117,7 +123,7 @@ function matches(b: BranchRow, find: string): boolean {
   );
 }
 
-/** The Branches page: the finding, every open branch as land drifting off main, the list, what can be deleted and what nobody is on. */
+/** The Branches page: the finding, every open branch as a line on a time axis, the list, what can be deleted and what nobody is on. */
 export function BranchesView({
   data,
   github,
@@ -126,20 +132,22 @@ export function BranchesView({
   changedBy,
   forks = null,
   find = "",
+  group = null,
   filter = "all",
   more = 0,
   open = null,
   onFind,
+  onGroup,
   onFilter,
   onMore,
   onOpen,
 }: BranchesViewProps) {
   const [active, setActive] = useState<string | null>(null);
-  const opened = useOpenBranch(github);
+  const opened = useOpenBranch();
   const { go, href } = useTo();
   const ranked = data.open.length > RANKED_OVER;
   const filtered = data.open.filter(
-    (b) => (filter === "all" || b.state === filter) && matches(b, find),
+    (b) => (filter === "all" || b.state === filter) && matches(b, find, group),
   );
   const sorted = ranked ? [...filtered].sort((a, b) => b.ahead - a.ahead) : filtered;
   const rows = ranked ? sorted.slice(0, RANKED_FIRST + more * RANKED_STEP) : sorted;
@@ -147,50 +155,38 @@ export function BranchesView({
   const searching = words(find) !== "";
   const alone = data.open.length === 1;
   const mine = !alone && data.open.some((b) => b.you);
-  const drawn: DriftBranch[] = data.open.map((b) => ({
-    name: b.name,
-    ahead: b.ahead,
-    days: b.days,
-    state: b.state,
-    mine: b.you,
-  }));
-  const byName = new Map(data.open.map((b) => [b.name, b]));
-  const describe = (d: DriftBranch) => {
-    const b = byName.get(d.name);
-    return {
-      title: d.name,
-      detail: b
-        ? `${b.author}, ${grouped(b.ahead)} ${b.ahead === 1 ? "commit" : "commits"} ahead, the last ${since(b.at, data.anchor)}`
-        : undefined,
-    };
+  const pieces = useMemo(() => piecesOf(data.open), [data.open]);
+  const pieceOf = useMemo(
+    () => new Map(pieces.flatMap((p) => p.names.map((n) => [n, p.key] as const))),
+    [pieces],
+  );
+  const keyOf = (name: string) => pieceOf.get(name) ?? null;
+  const counts = {
+    flight: data.open.filter((b) => b.state === "flight").length,
+    waiting: data.open.filter((b) => b.state === "waiting").length,
+    abandoned: data.open.filter((b) => b.state === "abandoned").length,
   };
-  const select = (name: string) => {
-    const b = byName.get(name);
-    if (!b) return;
-    if (b.pull !== null && href(to.pull(b.pull)) !== undefined) go(to.pull(b.pull));
-    else window.location.assign(treeOf(github, name));
+  const ago = (days: number) => since(data.anchor - days * 86_400, data.anchor);
+  const commits = (n: number) => `${grouped(n)} ${n === 1 ? "commit" : "commits"}`;
+  const describe = (p: Piece): string => {
+    const has = `${commits(p.ahead)} that ${data.trunk} does not have`;
+    if (p.kind === "branch")
+      return `${p.title}, ${p.you ? "yours" : `by ${p.author}`}: ${has}, the last ${ago(p.newest)}.`;
+    const span = `the newest ${ago(p.newest)}, the oldest ${ago(p.oldest)}`;
+    if (p.kind === "rest") return `${p.note}: ${has}, ${span}.`;
+    return `${p.title}, ${p.count} ${STATE_WORDS[p.state].toLowerCase()} branches: ${has}, ${span}.${p.prefix ? ` Most start with ${p.prefix}` : ""} Press to list them.`;
   };
-  const label = `Every open branch of ${repo} by its last commit: ${(
+  const select = (p: Piece) => {
+    if (p.open !== null) go(to.branchPage(p.open));
+    else if (p.filter) onGroup?.(p.filter);
+  };
+  const label = `Every open branch of ${repo} on a time axis, from now to the oldest last commit: ${(
     ["flight", "waiting", "abandoned"] as const
   )
-    .map((s) => `${grouped(data.open.filter((b) => b.state === s).length)} ${STATE_WORDS[s]}`)
+    .map((s) => `${grouped(counts[s])} ${STATE_WORDS[s]}`)
     .join(", ")}.`;
-  const drawing = (phone: boolean) => (
-    <Drift
-      label={label}
-      branches={drawn}
-      height={phone ? (alone ? 440 : 800) : alone ? 300 : 460}
-      down={phone}
-      width={phone ? 390 : 1198}
-      zones
-      trunk={data.trunk}
-      active={active}
-      onActive={setActive}
-      onSelect={select}
-      describe={describe}
-    />
-  );
-  const listed = open === "all" || searching;
+  const who = group === null ? null : data.open.find((b) => authorKey(b) === group.toLowerCase());
+  const listed = open === "all" || searching || group !== null;
   return (
     <div className="flex w-full min-w-0 flex-col">
       <header className="flex items-end gap-6 px-6 pt-7 pb-5 max-sm:px-4 max-sm:pt-5">
@@ -200,10 +196,21 @@ export function BranchesView({
         </div>
         {mine && <Key className="max-sm:hidden" />}
       </header>
-      <div className="border-y border-line-default max-sm:border-b-0">
-        <div className="max-sm:hidden">{drawing(false)}</div>
-        <div className="sm:hidden">{drawing(true)}</div>
-      </div>
+      {pieces.length > 0 && (
+        <div className="border-y border-line-default max-sm:border-b-0">
+          <BranchesChart
+            pieces={pieces}
+            label={label}
+            counts={counts}
+            mine={mine}
+            active={active}
+            onActive={setActive}
+            onSelect={select}
+            hrefOf={(p) => (p.open === null ? undefined : href(to.branchPage(p.open)))}
+            describe={describe}
+          />
+        </div>
+      )}
       {data.open.length > 0 && (
         <div className="flex min-h-19 items-center justify-between gap-3 border-b border-line-default px-4 sm:hidden">
           {mine ? <Key /> : <span />}
@@ -222,11 +229,30 @@ export function BranchesView({
           )}
         </div>
       )}
-      {ranked && (
+      {(ranked || group !== null) && (
         <div className="flex min-h-14 flex-wrap items-center gap-x-6 gap-y-2 px-6 py-2 max-sm:px-4">
           <h3 className="min-w-0 flex-1 type-heading-16 text-primary">
-            {listTitle(filtered.length, filter, searching ? find : "")}
+            {listTitle(filtered.length, filter, searching ? find : "", who?.author ?? null)}
           </h3>
+          {group !== null && (
+            <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-secondary bg-surface-selected pr-1 pl-2.5 type-body-14">
+              <span className="text-secondary">Person</span>
+              <span className="truncate type-body-14-medium text-primary">
+                {who ? (who.you ? "You" : who.author) : group}
+              </span>
+              <button
+                type="button"
+                aria-label="Take off the Person filter"
+                onClick={() => onGroup?.(null)}
+                className={cx(
+                  "grid size-5 cursor-pointer place-items-center rounded-sm text-tertiary hov:text-primary",
+                  ringInside,
+                )}
+              >
+                <XClose size={14} aria-hidden />
+              </button>
+            </span>
+          )}
           <Choice
             bare
             label="State"
@@ -248,6 +274,7 @@ export function BranchesView({
             reason="Nothing open has that in its name or its author."
             onClear={() => {
               onFind?.("");
+              onGroup?.(null);
               onFilter?.("all");
             }}
           />
@@ -257,6 +284,7 @@ export function BranchesView({
               rows={rows}
               anchor={data.anchor}
               active={active}
+              keyOf={keyOf}
               onActive={setActive}
               opened={opened}
             />
@@ -323,10 +351,16 @@ export function BranchesView({
   );
 }
 
-function listTitle(count: number, filter: BranchFilter, find: string): string {
+function listTitle(
+  count: number,
+  filter: BranchFilter,
+  find: string,
+  author: string | null,
+): string {
   if (find)
     return `${grouped(count)} ${count === 1 ? "branch matches" : "branches match"} “${find}”`;
-  const kind = filter === "all" ? "" : ` ${STATE_WORDS[filter]}`;
+  const kind = filter === "all" ? "" : ` ${STATE_WORDS[filter].toLowerCase()}`;
+  if (author !== null) return `${grouped(count)}${kind} ${count === 1 ? "branch" : "branches"} by ${author}`;
   return count > RANKED_FIRST
     ? `The ${inWords(RANKED_FIRST)}${kind} with the most commits`
     : `All ${grouped(count)}${kind}`;
@@ -349,13 +383,15 @@ function Table({
   rows,
   anchor,
   active,
+  keyOf,
   onActive,
   opened,
 }: {
   rows: readonly BranchRow[];
   anchor: number;
   active: string | null;
-  onActive: (name: string | null) => void;
+  keyOf: (name: string) => string | null;
+  onActive: (key: string | null) => void;
   opened: Opened;
 }) {
   return (
@@ -391,14 +427,14 @@ function Table({
           <div
             key={b.name}
             role="row"
-            data-active={active === b.name || undefined}
-            onPointerEnter={() => onActive(b.name)}
+            data-active={(active !== null && active === keyOf(b.name)) || undefined}
+            onPointerEnter={() => onActive(keyOf(b.name))}
             onPointerLeave={() => onActive(null)}
-            onFocus={() => onActive(b.name)}
+            onFocus={() => onActive(keyOf(b.name))}
             onBlur={() => onActive(null)}
             className={cx(
               "relative flex h-11.5 items-center gap-4 border-b border-line-subtle px-6",
-              active === b.name && "bg-surface-hover",
+              active !== null && active === keyOf(b.name) && "bg-surface-hover",
               rowRing,
             )}
           >
@@ -521,41 +557,6 @@ function Bottom({
   );
 }
 
-function CopyCommand({
-  command,
-  label,
-  primary,
-  full,
-}: {
-  command: string;
-  label: string;
-  primary?: boolean;
-  full?: boolean;
-}) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <>
-      <Button
-        variant={primary ? "primary" : "secondary"}
-        size={full ? "lg" : "sm"}
-        full={full}
-        icon={copied ? Check : Copy01}
-        onClick={() =>
-          void copyText(command).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-          })
-        }
-      >
-        {copied ? "Copied" : label}
-      </Button>
-      <span role="status" className="sr-only">
-        {copied ? "The command is on the clipboard" : ""}
-      </span>
-    </>
-  );
-}
-
 function Merged({
   data,
   repo,
@@ -628,11 +629,13 @@ function MergedLine({
   anchor: number;
   github: string;
 }) {
+  const target = useOpenBranch()(b);
   return (
     <li data-row="" className="flex min-h-11 items-center gap-2.5 border-b border-line-subtle">
       <Avatar login={b.login} name={b.author} size={20} />
       <a
-        href={treeOf(github, b.name)}
+        href={target.href ?? treeOf(github, b.name)}
+        onClick={target.onClick}
         title={b.name}
         className={cx(
           "min-w-0 flex-1 truncate rounded-sm type-body-14 text-primary no-underline hov:underline",
