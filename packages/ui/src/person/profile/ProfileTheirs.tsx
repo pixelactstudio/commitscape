@@ -1,0 +1,336 @@
+import type { ArchetypeCheck, Identity, PersonDays, Profile, Together, WorkItem } from "@commitscape/data";
+import { Scales01, Share07 } from "@untitledui/icons";
+import { Button, IconButton } from "../../ds";
+import { num } from "../../drawings/format";
+import { YearIslands } from "../../drawings/YearIslands";
+import { Failed, Head, More, Waiting } from "../parts";
+import { dayWords, firstName, ready, times, type Loaded } from "../words";
+import { repositoriesOf, yearsOf, type Calendar, type Twelve } from "./model";
+import { Elsewhere, Line, Portrait, PublicOnly, RingsSummary, TwelveFacts } from "./Portrait";
+import { LanguagesPane } from "./panes";
+import { Repositories } from "./Repositories";
+
+export type ProfileTheirsProps = {
+  identity: Identity;
+  calendar: Calendar;
+  years: Profile["years"];
+  now: number;
+  twelve: Twelve;
+  checks: Loaded<ArchetypeCheck[]>;
+  days: Loaded<PersonDays>;
+  /** The signed-in person's login, or null for a visitor. */
+  viewer: string | null;
+  together: Loaded<Together> | null;
+  mergedLast: Loaded<WorkItem[]> | null;
+  built: (owner: string, name: string) => boolean;
+  onShare: () => void;
+  onRetry?: () => void;
+};
+
+const ISLAND_ROWS = 364;
+
+function Islands({
+  days,
+  first,
+  phone,
+  onRetry,
+}: {
+  days: Loaded<PersonDays>;
+  first: string;
+  phone: boolean;
+  onRetry?: () => void;
+}) {
+  const height = phone ? 330 : 556;
+  if (!ready(days))
+    return (
+      <div className="flex flex-col gap-4">
+        <Head level={phone ? "lead" : "page"} title="Where they work" />
+        {days === "loading" ? (
+          <Waiting height={height} label="Reading where they work" />
+        ) : (
+          <Failed words="Their days could not be read." onRetry={onRetry} height={height} />
+        )}
+      </div>
+    );
+  const repos = repositoriesOf(days);
+  const top = repos[0];
+  const note = "An island is a repository. A column is a day there, as tall as what was done that day.";
+  const title = !top
+    ? "Nothing public in the last 12 months"
+    : phone
+      ? `Most of the last 12 months went into ${top.name}`
+      : `${first} worked in ${top.name} on ${num(top.days.filter((v) => v > 0).length)} of ${num(ISLAND_ROWS)} days`;
+  return (
+    <div className="flex flex-col gap-1">
+      <Head level={phone ? "lead" : "page"} title={title} note={phone ? "An island is a repository, a column is a day there." : note} />
+      {repos.length > 0 && (
+        <YearIslands
+          repos={repos.map((r) => ({ name: r.name, days: r.days.slice(-ISLAND_ROWS) }))}
+          end={days.firstDay + days.made.length - 1}
+          label={`Where ${first} worked in 12 months`}
+          height={height}
+        />
+      )}
+    </div>
+  );
+}
+
+function Pair({ a, b, max }: { a: number; b: number; max: number }) {
+  return (
+    <span aria-hidden className="flex w-75.75 shrink-0 gap-0.75 max-xl:w-40">
+      <span className="flex h-2 flex-1 justify-end">
+        <span style={{ width: `${(a / max) * 100}%` }} className="h-2 rounded-xs bg-data-you" />
+      </span>
+      <span className="flex h-2 flex-1">
+        <span style={{ width: `${(b / max) * 100}%` }} className="h-2 rounded-xs bg-data-amount-4" />
+      </span>
+    </span>
+  );
+}
+
+type BetweenRow = { label: string; a: number; b: number };
+
+const betweenRows = (together: Together): BetweenRow[] => [
+  ...(together.reviews.a.pulls + together.reviews.b.pulls > 0
+    ? [{ label: "Reviews for each other", a: together.reviews.a.pulls, b: together.reviews.b.pulls }]
+    : []),
+  ...together.repositories.slice(0, 4).map((r) => ({
+    label: `Commits in ${r.owner}/${r.name}`,
+    a: r.a,
+    b: r.b,
+  })),
+];
+
+export const hasBetween = (together: Loaded<Together> | null): boolean =>
+  together !== null &&
+  (together === "loading" || together === "failed" || betweenRows(together).length > 0);
+
+function Between({
+  together,
+  first,
+  login,
+  viewer,
+  phone,
+  onRetry,
+}: {
+  together: Loaded<Together>;
+  first: string;
+  login: string;
+  viewer: string;
+  phone: boolean;
+  onRetry?: () => void;
+}) {
+  if (!ready(together))
+    return (
+      <div className="flex flex-col gap-4">
+        <Head title={`You and ${first}`} />
+        {together === "loading" ? (
+          <Waiting height={200} label="Reading what is between you" />
+        ) : (
+          <Failed words="What is between you could not be read." onRetry={onRetry} height={200} />
+        )}
+      </div>
+    );
+  const rows = betweenRows(together);
+  const reviews = together.reviews.a.pulls + together.reviews.b.pulls;
+  const title =
+    reviews > 0
+      ? phone
+        ? `You reviewed each other ${times(reviews, "time")}`
+        : `You and ${first} have reviewed each other ${times(reviews, "time")}`
+      : `You and ${first} both work in ${times(together.repositories.length, "repository", "repositories")}`;
+  const max = Math.max(1, ...rows.flatMap((r) => [r.a, r.b]));
+  const versus = `/vs/${viewer}/${login}`;
+  return (
+    <div className="flex flex-col gap-4">
+      <Head
+        title={title}
+        note={`Yours in blue, ${first}’s beside it, in 12 months.`}
+        aside={
+          phone ? undefined : (
+            <More href={versus}>Open Versus</More>
+          )
+        }
+      />
+      <ul className="m-0 flex list-none flex-col p-0">
+        {rows.map((r) =>
+          phone ? (
+            <li key={r.label} className="flex flex-col gap-1.5 border-t border-line-subtle py-2.5">
+              <span className="flex items-center gap-2 type-body-16">
+                <span className="w-10 text-data-you tabular-nums">{num(r.a)}</span>
+                <span className="min-w-0 flex-1 truncate text-center text-primary">{r.label}</span>
+                <span className="w-10 text-right text-primary tabular-nums">{num(r.b)}</span>
+              </span>
+              <span aria-hidden className="flex gap-1">
+                <span className="flex h-2 flex-1 justify-end">
+                  <span style={{ width: `${(r.a / max) * 100}%` }} className="h-2 rounded-xs bg-data-you" />
+                </span>
+                <span className="flex h-2 flex-1">
+                  <span style={{ width: `${(r.b / max) * 100}%` }} className="h-2 rounded-xs bg-data-amount-4" />
+                </span>
+              </span>
+            </li>
+          ) : (
+            <li key={r.label} className="flex h-10 items-center gap-3.5 border-t border-line-subtle">
+              <span className="min-w-0 flex-1 truncate type-body-14 text-primary">{r.label}</span>
+              <span className="w-9 shrink-0 text-right type-body-14 text-data-you tabular-nums">
+                {num(r.a)}
+              </span>
+              <Pair a={r.a} b={r.b} max={max} />
+              <span className="w-9 shrink-0 type-body-14 text-primary tabular-nums">{num(r.b)}</span>
+            </li>
+          ),
+        )}
+      </ul>
+      {phone && <More href={versus}>Open Versus</More>}
+    </div>
+  );
+}
+
+function MergedLast({
+  items,
+  login,
+  now,
+  all,
+}: {
+  items: Loaded<WorkItem[]>;
+  login: string;
+  now: number;
+  all: number | null;
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-3.5 border-line-default p-6 max-lg:border-t lg:border-l">
+      <h2 className="type-heading-16 text-primary">Merged last</h2>
+      {items === "loading" ? (
+        <Waiting height={240} label="Reading what was merged last" />
+      ) : items === "failed" ? (
+        <Failed words="Their merged pull requests could not be read." height={240} />
+      ) : items.length === 0 ? (
+        <p className="type-body-14 text-secondary">Nothing merged in three months.</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-3.5 p-0">
+          {items.slice(0, 5).map((i) => (
+            <li key={i.url} className="flex min-w-0 flex-col">
+              <a
+                href={i.url}
+                className="truncate rounded-sm type-body-14 text-primary no-underline hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                {i.title}
+              </a>
+              <span className="truncate type-small-13 text-tertiary">
+                {`${i.repo.split("/")[1] ?? i.repo} #${i.number}, ${dayWords(Date.parse(i.at) / 1000, now)}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <More href={`/u/${login}/work`}>{all === null ? "All of it" : `All ${num(all)}`}</More>
+    </div>
+  );
+}
+
+/** Somebody else: who they are, where the last year went as islands, and what is between the two of you. */
+export function ProfileTheirs(props: ProfileTheirsProps) {
+  const { identity, calendar, years, now, twelve, checks, days, viewer, together, mergedLast } = props;
+  const name = identity.name ?? identity.login;
+  const first = firstName(name);
+  const rings = yearsOf(calendar);
+  const total = rings.reduce((n, y) => n + y.total, 0);
+  const between = viewer !== null && hasBetween(together) ? together : null;
+  return (
+    <div className="flex flex-col divide-y divide-line-default">
+      <div className="flex flex-col lg:flex-row">
+        <Portrait
+          identity={identity}
+          actions={
+            <>
+              {viewer && (
+                <>
+                  <Button size="sm" icon={Scales01} href={`/vs/${viewer}/${identity.login}`} className="max-sm:hidden">
+                    Compare with you
+                  </Button>
+                  <Button size="lg" icon={Scales01} href={`/vs/${viewer}/${identity.login}`} className="flex-1 sm:hidden">
+                    Compare with you
+                  </Button>
+                </>
+              )}
+              <IconButton
+                icon={Share07}
+                label="Copy link"
+                size="touch"
+                variant="secondary"
+                onClick={props.onShare}
+                className="sm:hidden"
+              />
+              <Elsewhere identity={identity} />
+            </>
+          }
+        >
+          <Line />
+          <div className="max-sm:hidden">
+            <RingsSummary years={rings} contributions={total} joined={identity.createdAt} />
+          </div>
+          <div className="sm:hidden">
+            <RingsSummary years={rings} contributions={total} joined={identity.createdAt} phone />
+          </div>
+          <Line />
+          <div className="max-sm:hidden">
+            <TwelveFacts twelve={twelve} checks={checks} />
+          </div>
+          <Line />
+          <div className="max-sm:hidden">
+            <PublicOnly />
+          </div>
+        </Portrait>
+        <div className="flex min-w-0 flex-1 flex-col divide-y divide-line-default">
+          <div className="px-6 pt-7 max-sm:mt-4 max-sm:border-t max-sm:border-line-default max-sm:px-4 max-sm:pt-4">
+            <div className="max-sm:hidden">
+              <Islands days={days} first={first} phone={false} onRetry={props.onRetry} />
+            </div>
+            <div className="sm:hidden">
+              <Islands days={days} first={first} phone onRetry={props.onRetry} />
+            </div>
+          </div>
+          <div className="p-6 max-sm:p-4">
+            {between && viewer ? (
+              <>
+                <div className="max-sm:hidden">
+                  <Between together={between} first={first} login={identity.login} viewer={viewer} phone={false} onRetry={props.onRetry} />
+                </div>
+                <div className="sm:hidden">
+                  <Between together={between} first={first} login={identity.login} viewer={viewer} phone onRetry={props.onRetry} />
+                </div>
+              </>
+            ) : (
+              <LanguagesPane years={years} />
+            )}
+          </div>
+          <div className="flex flex-col gap-4 p-4 sm:hidden">
+            <h2 className="type-heading-20 text-primary">12 months</h2>
+            <TwelveFacts twelve={twelve} checks={checks} />
+          </div>
+          <div className="p-4 sm:hidden">
+            <PublicOnly />
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-col max-sm:hidden lg:flex-row">
+        <div className={mergedLast && viewer ? "p-6 pb-3 lg:w-187 lg:shrink-0" : "w-full p-6 pb-3"}>
+          <Repositories
+            id="standings"
+            days={days}
+            self={false}
+            first={first}
+            login={identity.login}
+            built={props.built}
+            onRetry={props.onRetry}
+            wide={!(mergedLast && viewer)}
+          />
+        </div>
+        {mergedLast && viewer && (
+          <MergedLast items={mergedLast} login={identity.login} now={now} all={twelve.merged} />
+        )}
+      </div>
+    </div>
+  );
+}
