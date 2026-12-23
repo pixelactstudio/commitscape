@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { terraceLayout, type PackageLevel, type TerracePackage } from "./terraces";
+import { terraceLayout, type PackageLevel, type TerracePackage } from "./terraces-geometry";
 
 const pack = (
   level: PackageLevel,

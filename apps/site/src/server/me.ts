@@ -1,6 +1,14 @@
 import "@tanstack/react-start/server-only";
 import { and, eq } from "drizzle-orm";
-import { cachedGet, removeReports, schema, type Db, type Storage } from "@commitscape/server";
+import {
+  cachedGet,
+  noteSeenClosed,
+  removeCopiesOf,
+  removeReports,
+  schema,
+  type Db,
+  type Storage,
+} from "@commitscape/server";
 import { apiOf, GITHUB_TTL, type GitHubDeps } from "./github";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
@@ -81,6 +89,10 @@ export async function mine(
       };
     }),
   );
+  await noteSeenClosed(
+    deps.db,
+    lists.flatMap((l) => l.repositories.filter((r) => r.private).map((r) => ({ name: r.name }))),
+  );
   return {
     user: { login: user.login, name: user.name, avatar: user.image },
     installations: lists,
@@ -88,13 +100,14 @@ export async function mine(
   };
 }
 
-/** Deletes a person's account, sessions and connected Reports. */
+/** Deletes a person's account, sessions, connected Reports and the Copies they made. */
 export async function deleteMyData(db: Db, storage: Storage, userId: string): Promise<number> {
   const theirs = await db
     .select()
     .from(schema.repositories)
     .where(eq(schema.repositories.connectedBy, userId));
   await removeReports(db, storage, theirs);
+  await removeCopiesOf(db, storage, userId);
   const [who] = await db
     .select({ login: schema.user.login })
     .from(schema.user)

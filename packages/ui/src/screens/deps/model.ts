@@ -1,5 +1,5 @@
 import type { Dependencies, Dependency, DepPriority, Severity } from "@commitscape/data";
-import type { PackageLevel, TerracePackage } from "../../drawings/terraces";
+import type { PackageLevel, TerracePackage } from "../../drawings/terraces-geometry";
 import { grouped } from "../../format";
 import { ago, capital, inWords } from "../say";
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { now, schema } from "@commitscape/server";
-import { testDeps, viewer } from "#/test/deps";
+import { testDeps, signedIn } from "#/test/deps";
 import { buildProgress, expectedSeconds, progressOf } from "./build-progress";
 import type { Row } from "./repos";
 
@@ -171,7 +171,7 @@ describe("how long a Build takes", () => {
       { id: "a", repoId: "acme/fuel", state: "queued", requestedAt: now() - 30 },
       { id: "b", repoId: "acme/rocket", state: "queued", requestedAt: now() - 10 },
     ]);
-    expect(await buildProgress(deps, viewer(), "acme", "rocket")).toMatchObject({
+    expect(await buildProgress(deps, signedIn(), "acme", "rocket")).toMatchObject({
       state: "queued",
       ahead: 1,
       percent: 0,

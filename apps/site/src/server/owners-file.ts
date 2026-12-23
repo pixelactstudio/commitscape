@@ -20,7 +20,12 @@ export async function withOwnersFile(
   const got = await gatheredEntry(deps, viewer, row, OWNERS_FILE);
   if (got.kind === "gathering") return "gathering";
   if (got.kind === "none") return null;
-  const file = got.value as { path?: unknown; text?: unknown } | null;
+  return withOwnersText(asked, got.value);
+}
+
+/** A `/api/codeowners/compare` question with the CODEOWNERS file a Gathered Section holds put in its params; unchanged when the repository has none. */
+export function withOwnersText(asked: Asked, value: unknown): Asked {
+  const file = value as { path?: unknown; text?: unknown } | null;
   if (!file || typeof file.text !== "string") return asked;
   return {
     ...asked,

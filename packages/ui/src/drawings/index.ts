@@ -5,9 +5,9 @@ export {
   type DriftBranch,
   type DriftLayout,
   type DriftState,
-} from "./drift";
+} from "./drift-geometry";
 export { Estate, type EstateProps } from "./Estate";
-export type { Project } from "./estate";
+export type { Project } from "./estate-geometry";
 export { FilesLand, type FilesLandProps, type LandName } from "./FilesLand";
 export { HillEdge, type HillEdgeProps } from "./HillEdge";
 export {
@@ -69,7 +69,7 @@ export { AgeRows, YearsOfCode, type StrataTarget, type YearsOfCodeProps } from "
 export { PullLand, type PullLandFile, type PullLandProps } from "./PullLand";
 export { RepoPicture, type RepoPictureProps } from "./RepoPicture";
 export { Rings, type RingsProps } from "./Rings";
-export { ringLayout, type RingLayout, type RingTone, type RingYear } from "./rings";
+export { ringLayout, type RingLayout, type RingTone, type RingYear } from "./rings-geometry";
 export { TakenAway, type Standing, type TakenAwayProps } from "./TakenAway";
 export { Terraces, TerraceSwatch, type TerracesProps } from "./Terraces";
 export { PartedBar, type Slice } from "./PartedBar";
@@ -80,6 +80,6 @@ export {
   type PackageLevel,
   type PackagePriority,
   type TerracePackage,
-} from "./terraces";
+} from "./terraces-geometry";
 export { YearIslands, type YearIslandsProps } from "./YearIslands";
 export type { YearRepo } from "./year-islands";
