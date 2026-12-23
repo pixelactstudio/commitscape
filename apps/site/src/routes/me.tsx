@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useRouteContext, useRouter } from "@tanstack/react-router";
+import { createFileRoute, redirect, useRouteContext, useRouter } from "@tanstack/react-router";
 import { PRODUCT, type PrivateShow } from "@commitscape/data";
 import { ModeContext } from "@commitscape/ui";
 import { Button, PageFailed } from "@commitscape/ui/ds";
@@ -15,6 +15,7 @@ import {
   type PrivacyChoice,
 } from "@commitscape/ui/places";
 import { useAllowance, YouSpace } from "#/components/YouSpace";
+import { HOME, returnTo } from "#/lib/access";
 import { deleteMe, makeMyToken, revokeMyToken, saveMySettings } from "#/functions/account";
 import { deleteMyCopy } from "#/functions/copies";
 import { saveMyChoices } from "#/functions/standings";
@@ -33,8 +34,22 @@ import {
   tokensQuery,
 } from "#/lib/queries";
 
+type Back = { setup_action?: string; state?: string };
+
+const text = (value: unknown, max: number) =>
+  typeof value === "string" && value.length <= max ? value : undefined;
+
 export const Route = createFileRoute("/me")({
   staticData: { frame: "you" },
+  validateSearch: (s: Record<string, unknown>): Back => {
+    const setup = text(s.setup_action, 20);
+    const state = text(s.state, 2000);
+    return { ...(setup ? { setup_action: setup } : {}), ...(state ? { state } : {}) };
+  },
+  beforeLoad: ({ search }) => {
+    const back = returnTo(search.state);
+    if (search.setup_action && search.state && back !== HOME) throw redirect({ href: back });
+  },
   loader: async ({ context }) => {
     void context.queryClient.prefetchQuery(dashboardQuery());
     await Promise.all([
