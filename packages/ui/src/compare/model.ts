@@ -337,12 +337,13 @@ export function apartData(sides: Side[], oldBefore: number): ApartData {
     if (!sides.some((s) => s.numbers[m.key] !== null)) continue;
     const values = sides.map((s) => s.numbers[m.key]);
     const words = sides.map((s) => valueWords(s, m).text);
-    if (values[0] && values.slice(1).some((v) => v !== null))
-      out.rows.push({ id: m.key, name: m.name, what: m.note, values, words });
+    if (values[0]) out.rows.push({ id: m.key, name: m.name, what: m.note, values, words });
     else
       out.outside.push({
         name: m.name,
-        words: sides.map((s, i) => `${s.name} ${words[i]}`).join(", "),
+        words: sides
+          .flatMap((s, i) => (s.state === "ready" ? [`${s.name} ${words[i]}`] : []))
+          .join(", "),
       });
   }
   return out;
