@@ -1,4 +1,4 @@
-import { grouped } from "../format";
+import { short } from "../format";
 import { Avatar } from "./Avatar";
 import { cx, rowRing } from "./cx";
 import { Stretch } from "./Stretch";
@@ -68,10 +68,10 @@ export function CommitRow({
           {pull ? `#${pull}` : ""}
         </span>
         <span className="w-11.5 shrink-0 text-right type-small-13 whitespace-nowrap text-primary @max-lg:hidden">
-          {added === null ? "" : `+${grouped(added)}`}
+          {added === null ? "" : `+${short(added)}`}
         </span>
         <span className="w-11.5 shrink-0 type-small-13 whitespace-nowrap text-tertiary @max-lg:hidden">
-          {removed === null ? "" : `−${grouped(removed)}`}
+          {removed === null ? "" : `−${short(removed)}`}
         </span>
         <span className="w-9 shrink-0 text-right type-small-13 whitespace-nowrap text-secondary">
           {time}
