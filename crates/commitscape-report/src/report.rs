@@ -67,12 +67,26 @@ impl Report {
         api::Meta {
             name: self.name.clone(),
             windows: Span::EVERY.iter().map(|w| w.label().to_string()).collect(),
-            window: self.span.label().to_string(),
+            window: self.opens().label().to_string(),
             anchor: self.anchor,
             history: "complete".to_string(),
             lines: if self.lines_counted { "counted" } else { "off" }.to_string(),
             avatars: self.avatars,
         }
+    }
+
+    /// The Window a Report opens on: its own, or the narrowest wider one with a commit when its own holds none.
+    fn opens(&self) -> Span {
+        Span::EVERY
+            .into_iter()
+            .skip_while(|&s| s != self.span)
+            .find(|s| {
+                let window = s.window(self.anchor);
+                Analysis::on(&self.index, &self.mainline, window, self.options)
+                    .window_commits()
+                    .any(|c| !c.is_merge())
+            })
+            .unwrap_or(self.span)
     }
 }
 
