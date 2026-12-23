@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Params } from "@commitscape/data";
 import type { Meta } from "@commitscape/data";
 import { NO_DRILL, type Drill, type Go, type Route } from "../route";
@@ -8,6 +9,15 @@ export type ScreenProps = {
   route: Route;
   go: Go;
   params: Params;
+};
+
+/** What a screen needs to say what its page bar shows. */
+export type BarProps = ScreenProps & { hrefOf: (target: to.Target) => string };
+
+export type ScreenBar = {
+  title?: ReactNode;
+  crumb?: { page: string; href: string };
+  actions?: ReactNode;
 };
 
 export function folderOf(path: string): string {

@@ -31,6 +31,7 @@ import {
   getPulls,
   getPullStats,
   getPullWaiting,
+  getReviewPairs,
 } from "#/functions/pulls";
 
 export const gitId = (owner: string, repo: string, builtAt: number) =>
@@ -95,6 +96,7 @@ export function siteGit(
     fileReviewers: (path) => getFileReviewers({ data: { owner, repo, path } }),
     reviewedFiles: (login) => getReviewedFiles({ data: { owner, repo, login } }),
     pullCycle: (ask) => getPullCycle({ data: { owner, repo, ...ask } }),
+    reviewPairs: (ask) => getReviewPairs({ data: { owner, repo, ...ask } }),
     conversation,
     rawUrl: (sha) => `${root}/blob/${sha}`,
     href: (change) => {

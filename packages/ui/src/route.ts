@@ -117,6 +117,7 @@ export type Route = {
   issue?: number;
   page?: number;
   per?: number;
+  year?: number;
   branch?: string;
   under?: string;
   state?: string;
@@ -227,6 +228,7 @@ const NUMBERS = [
   "page",
   "per",
   "fpage",
+  "year",
 ] as const;
 const TEXTS = [
   "window",
@@ -311,6 +313,7 @@ export function screenRoute(route: Route, screen: Screen): Route {
     route.screen === "deps"
       ? { prio: undefined, level: undefined, use: undefined, find: undefined }
       : {};
+  const fromPeople = route.screen === "people" ? { find: undefined, year: undefined } : {};
   return {
     ...route,
     screen,
@@ -327,6 +330,7 @@ export function screenRoute(route: Route, screen: Screen): Route {
     eco: undefined,
     ...fromRisk,
     ...fromDeps,
+    ...fromPeople,
     ...NO_DRILL,
     ...NO_GIT,
     ...(fromGit ? { q: undefined } : {}),
@@ -419,8 +423,8 @@ export function primaryRequest(route: Route, params: Params): [string, Params] |
       return ["/api/activity", activityAsked(route, params)];
     case "people":
       return route.id !== undefined
-        ? ["/api/person", { ...params, id: route.id }]
-        : ["/api/people", params];
+        ? ["/api/person/parts", { ...params, id: route.id }]
+        : ["/api/crowd", params];
     case "risk":
       return ["/api/risk", riskAsked({}, params)];
     default:

@@ -28,7 +28,6 @@ import { TipLayer } from "./charts/Tip";
 import { useFocusHeading } from "./components/focus";
 import { Key } from "./components/Key";
 import { AnimatePresence, DURATION, EASE, motion } from "./motion";
-import { StandingContext } from "./components/Name";
 import { CountingContext, dataQuery, StaleContext, useSource } from "./data";
 import { day, WINDOW_WORDS } from "./format";
 import { HelpContext, LoginsContext } from "./help";
@@ -54,7 +53,10 @@ import { ReportHrefContext, type UseReportHref } from "./deps/links";
 import { LinkContext } from "./kit/link";
 import { CommitSheet } from "./commits/CommitSheet";
 import { FocusBar } from "./components/FocusBar";
+import type { ScreenBar } from "./screens/props";
 import { SCREEN_VIEWS } from "./screens/registry";
+import { routeTo } from "./to";
+import { ReaderContext } from "./screens/reader";
 import { RepoContext } from "./story/context";
 
 const WINDOW_BUTTONS: Record<string, string> = {
@@ -105,7 +107,6 @@ export default function App({
   go,
   slots,
   logins = NO_LOGINS,
-  standing,
   extras,
   notice,
   counting = false,
@@ -116,7 +117,6 @@ export default function App({
   go: Go;
   slots: WorkspaceSlots;
   logins?: ReadonlyMap<number, string>;
-  standing?: (login: string) => string;
   extras?: Extras;
   notice?: ReactNode;
   counting?: boolean;
@@ -126,25 +126,23 @@ export default function App({
   const source = useSource();
   return (
     <LoginsContext value={logins}>
-      <StandingContext value={standing ?? null}>
-        <CountingContext value={counting}>
-          <TipLayer>
-            <GitContext value={git ?? null}>
-              <ReportHrefContext value={reportHref ?? null}>
-                <Shell
-                  meta={source.meta}
-                  route={route}
-                  go={go}
-                  slots={slots}
-                  extras={extras}
-                  notice={notice}
-                  git={git ?? null}
-                />
-              </ReportHrefContext>
-            </GitContext>
-          </TipLayer>
-        </CountingContext>
-      </StandingContext>
+      <CountingContext value={counting}>
+        <TipLayer>
+          <GitContext value={git ?? null}>
+            <ReportHrefContext value={reportHref ?? null}>
+              <Shell
+                meta={source.meta}
+                route={route}
+                go={go}
+                slots={slots}
+                extras={extras}
+                notice={notice}
+                git={git ?? null}
+              />
+            </ReportHrefContext>
+          </GitContext>
+        </TipLayer>
+      </CountingContext>
     </LoginsContext>
   );
 }
@@ -209,7 +207,8 @@ function Shell({
   });
   useShortcuts(shortcuts);
   useFocusHeading(route.screen);
-  const { Skeleton, View } = SCREEN_VIEWS[route.screen];
+  const { Skeleton, View, bar } = SCREEN_VIEWS[route.screen];
+  const named = bar?.({ ...props, hrefOf: (target) => slots.link(routeTo(route, target)) });
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen);
   const overview = useQuery(
@@ -251,10 +250,12 @@ function Shell({
     <LinkContext value={links}>
       <HelpContext value={help}>
         <RepoContext value={repo}>
+          <ReaderContext value={slots.viewer ?? null}>
           <Workspace
             slots={slots}
             route={route}
             screens={screens}
+            bar={named}
             windowControl={windowControl}
             weeks={history ? weeksOf(history, meta.anchor) : undefined}
             onSearch={() => setPalette(true)}
@@ -284,14 +285,9 @@ function Shell({
             <StaleContext value={deferredParams !== params}>
               <ScreenMotion screen={route.screen}>
                 <Suspense fallback={<Skeleton />}>
-                  {drawn && (
-                    <View
-                      {...props}
-                      extra={route.screen === "people" ? extras?.people : undefined}
-                    />
-                  )}
+                  {drawn && <View {...props} />}
                 </Suspense>
-                {route.screen !== "people" && extras?.[route.screen] && (
+                {extras?.[route.screen] && (
                   <div className="mx-auto flex w-full max-w-sheet flex-col pb-8">
                     {extras[route.screen]}
                   </div>
@@ -299,6 +295,7 @@ function Shell({
               </ScreenMotion>
             </StaleContext>
           </Workspace>
+          </ReaderContext>
         </RepoContext>
         <CommitSheet sha={route.sha} go={go} />
         <Palette
@@ -419,6 +416,7 @@ export function Workspace({
   onSearch,
   help = false,
   wide = false,
+  bar,
   children,
 }: {
   slots: WorkspaceSlots;
@@ -429,6 +427,7 @@ export function Workspace({
   onSearch?: () => void;
   help?: boolean;
   wide?: boolean;
+  bar?: ScreenBar;
   children: ReactNode;
 }) {
   const site = useSiteParts();
@@ -475,10 +474,12 @@ export function Workspace({
   return (
     <Frame nav={nav}>
       <PageBar
-        title={TITLES[route.screen]}
+        title={bar?.title ?? TITLES[route.screen]}
+        crumb={bar?.crumb}
         actions={
-          (windowControl || slots.actions) && (
+          (bar?.actions || windowControl || slots.actions) && (
             <>
+              {bar?.actions}
               {windowControl}
               {slots.actions}
             </>

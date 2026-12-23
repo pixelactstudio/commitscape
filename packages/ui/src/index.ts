@@ -152,7 +152,6 @@ export {
   type Corner,
   type PresetId,
 } from "./cards/style";
-export { Leaderboard, viewsOf } from "./standings/view";
 export { SIDE, winnerOf, type Side } from "./versus/tone";
 export {
   BothWork,

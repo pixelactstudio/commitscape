@@ -25,8 +25,8 @@ import { DepsScreen, DepsSkeleton } from "./Deps";
 import { IssuesScreen, IssuesSkeleton } from "./Issues";
 import { DigestScreen, DigestSkeleton } from "./Digest";
 import { Overview, OverviewSkeleton } from "./Overview";
-import { People, PeopleSkeleton } from "./People";
-import type { ScreenProps } from "./props";
+import { People, peopleBar, PeopleSkeleton } from "./People";
+import type { BarProps, ScreenBar, ScreenProps } from "./props";
 import { PullsScreen, PullsSkeleton } from "./Pulls";
 import { ReleasesScreen, ReleasesSkeleton } from "./Releases";
 import { RiskScreen, RiskSkeleton } from "./Risk";
@@ -37,12 +37,13 @@ export type ScreenView = {
   icon: LucideIcon;
   Skeleton: ComponentType;
   View: ComponentType<ScreenProps & { extra?: ReactNode }> | null;
+  bar?: (props: BarProps) => ScreenBar;
 };
 
 /** How each screen in `SCREEN_LIST` is drawn: its sidebar icon, its loading skeleton and and its view. */
 export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
   overview: { icon: LayoutGrid, Skeleton: OverviewSkeleton, View: Overview },
-  people: { icon: Users, Skeleton: PeopleSkeleton, View: People },
+  people: { icon: Users, Skeleton: PeopleSkeleton, View: People, bar: peopleBar },
   activity: { icon: Pulse, Skeleton: ActivitySkeleton, View: Activity },
   commits: { icon: GitCommitHorizontal, Skeleton: CommitsLoading, View: Commits },
   risk: { icon: ShieldAlert, Skeleton: RiskSkeleton, View: RiskScreen },
