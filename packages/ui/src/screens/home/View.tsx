@@ -59,7 +59,7 @@ const ICON: Record<NeedItem["kind"], Icon> = {
 };
 
 const FEED_SHOWN = 10;
-const FOOT = 36;
+const FOOT = 52;
 
 export type HomeViewProps = {
   login: string | null;
