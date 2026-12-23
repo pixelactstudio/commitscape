@@ -113,6 +113,10 @@ export function waitTitle(count: number): string {
   return `${capital(word(count))} ${count === 1 ? "thing waits" : "things wait"} for you`;
 }
 
+/** Where the list of what waits comes from: the repositories Home follows that have a Report, which can be fewer than all of yours. */
+export const waitNote = (reports: number, checked: string | null): string =>
+  `From ${plural(reports, "repository", "repositories")} with a Report${checked === null ? "" : `, checked ${checked}`}.`;
+
 const startOfDay = (at: number) => {
   const d = new Date(at * 1000);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();

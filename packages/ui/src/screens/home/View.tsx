@@ -41,6 +41,7 @@ import {
   needWords,
   repoName,
   sinceTitle,
+  waitNote,
   waitTitle,
   when,
   yearTotals,
@@ -138,9 +139,10 @@ function Waits({
   const from = needs
     ? needs.repos.length === 0
       ? "Nothing is followed yet. Add a repository, and what waits for you shows here."
-      : `From your ${plural(needs.repos.length, "repository", "repositories")}${
-          needs.checkedAt !== null && now !== null ? `, checked ${ago(needs.checkedAt, now)}` : ""
-        }.`
+      : waitNote(
+          needs.repos.length,
+          needs.checkedAt !== null && now !== null ? ago(needs.checkedAt, now) : null,
+        )
     : failed
       ? "It could not be read."
       : "Reading your repositories.";

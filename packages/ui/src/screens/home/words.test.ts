@@ -5,6 +5,7 @@ import {
   feedHref,
   feedText,
   needWords,
+  waitNote,
   waitTitle,
   weekWords,
   yearTotals,
@@ -46,6 +47,8 @@ test("what waits says why it is yours and names nobody it does not know", () => 
   expect(waitTitle(0)).toBe("Nothing waits for you");
   expect(waitTitle(1)).toBe("One thing waits for you");
   expect(waitTitle(6)).toBe("Six things wait for you");
+  expect(waitNote(1, "2m ago")).toBe("From 1 repository with a Report, checked 2m ago.");
+  expect(waitNote(3, null)).toBe("From 3 repositories with a Report.");
 });
 
 test("a fix says how large the upgrade is when the version in use is known", () => {
