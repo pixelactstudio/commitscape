@@ -126,6 +126,13 @@ for (const repo of REPOS) {
       await shoot(page, `${repo.name}-${screen}`, `/gh/${repo.id}${query ? `?${query}` : ""}`);
     });
   }
+  test(`${repo.name} commit`, async ({ page }) => {
+    test.setTimeout(5 * 60_000);
+    const list = (await (
+      await page.request.get(`/api/reports/${repo.id}/commits?limit=1&mainline=1&merges=0`)
+    ).json()) as { rows?: { sha: string }[] };
+    await shoot(page, `${repo.name}-commit`, `/gh/${repo.id}?sha=${list.rows?.[0]?.sha}`);
+  });
   test(`${repo.name} code`, async ({ page }) => {
     test.setTimeout(5 * 60_000);
     await shoot(page, `${repo.name}-code`, `/gh/${repo.id}?code=${encodeURIComponent(repo.file)}`);
