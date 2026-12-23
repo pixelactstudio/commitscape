@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { Resvg } from "@resvg/resvg-js";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import {
   type AchievementCardData,
   type Activity,
@@ -15,6 +15,7 @@ import {
   type RepoActivityData,
   type Responses,
   key,
+  repositoriesIn,
   type StandingCardData,
   type VersusCardData,
   type Vitals,
@@ -47,13 +48,13 @@ import { survivingTotal } from "./engine";
 import { hiddenAmong, isHidden } from "./people";
 import { rowsOf } from "./pulls";
 import { Sized } from "./sized";
-import { NotRead, STORED_ONLY } from "./profiles";
+import { NotRead, STORED_ONLY, stillOpen } from "./profiles";
 import { reportEntry, rowOf, type Deps } from "./repos";
 import { standingsOf } from "./standings";
 import { traitsOf } from "./traits";
 import { versusOf } from "./versus";
 
-const { profiles, pullRequests, repositories, storedIndexes } = schema;
+const { closings, profiles, pullRequests, repositories, storedIndexes } = schema;
 
 export const CARD_FOR = 6 * 3600;
 const PENDING_FOR = 60;
@@ -119,7 +120,7 @@ export async function profileCardData(
     if (read) void read().catch(() => null);
     return null;
   }
-  const p = JSON.parse(row.data) as Profile;
+  const p = await stillOpen(deps.db, JSON.parse(row.data) as Profile);
   const engine = await survivingTotal(deps.db, login);
   const open = p.repositories.filter((r) => !r.private && (r.commits > 0 || r.prsMerged > 0));
   const committed = new Set([
@@ -498,9 +499,9 @@ async function store(
   theme: CardTheme,
   style: CardStyle,
 ) {
+  const at = String(now());
   const drawn = await draw(deps, kind, subject, theme, style);
   if (!drawn || !isOffered(style)) return drawn;
-  const at = String(now());
   await Promise.all([
     deps.storage.put(keyOf(kind, subject, theme, "svg", style), drawn.svg, {
       type: "image/svg+xml",
@@ -517,7 +518,39 @@ async function store(
   return drawn;
 }
 
-/** A Card as an image in a style: the stored copy while it is under six hours old, a stale one while a new one is drawn in the background, and a plain "reading" card while nothing is stored yet; colours outside the offered swatches are never stored, only kept in memory for as long. */
+async function closedSince(deps: CardDeps, subject: Subject, drawnAt: number): Promise<boolean> {
+  const logins = [subject.login, subject.versus].flatMap((l) => (l ? [l.toLowerCase()] : []));
+  if (logins.length === 0) return false;
+  const [any] = await deps.db
+    .select({ key: closings.key })
+    .from(closings)
+    .where(gt(closings.at, drawnAt))
+    .limit(1);
+  if (!any) return false;
+  const read = await deps.db
+    .select({ data: profiles.data, fetchedAt: profiles.fetchedAt })
+    .from(profiles)
+    .where(and(inArray(profiles.login, logins), eq(profiles.scope, "public")));
+  if (read.some((r) => (r.fetchedAt ?? 0) > drawnAt)) return true;
+  const names = read.flatMap((r) => (r.data ? repositoriesIn(JSON.parse(r.data)) : []));
+  if (names.length === 0) return false;
+  const [closed] = await deps.db
+    .select({ key: closings.key })
+    .from(closings)
+    .where(
+      and(
+        gt(closings.at, drawnAt),
+        inArray(
+          closings.key,
+          names.map((n) => `name:${n}`),
+        ),
+      ),
+    )
+    .limit(1);
+  return !!closed;
+}
+
+/** A Card as an image in a style: the stored copy while it is under six hours old and no repository its person worked in closed since, a stale one while a new one is drawn in the background, and a plain "reading" card while nothing is stored yet; colours outside the offered swatches are never stored, only kept in memory for as long. */
 export async function cardImage(
   deps: CardDeps,
   kind: CardKind,
@@ -542,15 +575,17 @@ export async function cardImage(
     : [null, null];
   const memo = isOffered(style) ? null : keyOf(kind, subject, theme, "svg", style);
   const held = memo ? unoffered.get(memo) : undefined;
-  if (held && now() - held.at <= CARD_FOR)
+  const drawnAt = held ? held.at : Number(new TextDecoder().decode(at?.body ?? new Uint8Array()));
+  const open = (!held && !kept) || !(await closedSince(deps, subject, drawnAt || 0));
+  if (held && open && now() - held.at <= CARD_FOR)
     return {
       body: format === "svg" ? new TextEncoder().encode(held.svg) : held.png,
       type,
       maxAge: CARD_FOR,
       ms: null,
     };
-  if (kept) {
-    const age = now() - Number(new TextDecoder().decode(at?.body ?? new Uint8Array()) || 0);
+  if (kept && open) {
+    const age = now() - (drawnAt || 0);
     if (age > CARD_FOR && !refreshing.has(key)) {
       refreshing.add(key);
       void store(deps, kind, subject, theme, style)

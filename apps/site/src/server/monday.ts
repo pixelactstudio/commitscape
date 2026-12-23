@@ -98,7 +98,7 @@ async function storedNeeds(
   userId: string,
   repos: readonly DashboardRepo[],
 ): Promise<NeedItem[]> {
-  const [kept, marks] = await Promise.all([keptNeeds(db, userId), marksOf(db, userId)]);
+  const [kept, marks] = await Promise.all([keptNeeds(db, userId, repos), marksOf(db, userId)]);
   const left = new Set(repos.filter((r) => r.left).map((r) => r.id));
   return ordered(
     (kept?.items ?? []).filter((i) => {

@@ -96,6 +96,29 @@ describe("a Card as an image", () => {
     expect(deps.faces).toEqual(["alice"]);
   });
 
+  test("is drawn again without a repository that closed since, though the stored image is not six hours old", async () => {
+    const deps = await cardDeps();
+    await deps.db.insert(profiles).values({
+      login: "alice",
+      scope: "public",
+      identity: JSON.stringify(profile.identity),
+      identityAt: now(),
+      data: JSON.stringify(profile),
+      fetchedAt: now() - 60,
+    });
+    const card = () => cardImage(deps, "repositories", { login: "alice" }, "light", "svg");
+    const first = await card();
+    expect((await card()).ms).toBeNull();
+    await deps.db.insert(schema.closings).values({ key: "name:else/where", at: now() + 5 });
+    expect((await card()).ms).toBeNull();
+    await deps.db.insert(schema.closings).values({ key: "name:acme/rocket", at: now() + 5 });
+    const after = await card();
+    expect(after.ms).not.toBeNull();
+    expect(Buffer.from(after.body).equals(Buffer.from(first.body))).toBe(false);
+    const data = await profileCardData(deps, "alice");
+    expect(JSON.stringify(data)).not.toContain('"rocket"');
+  });
+
   test("a colour outside the swatches is drawn once and kept in memory, never stored", async () => {
     const deps = await cardDeps();
     await deps.db.insert(profiles).values({

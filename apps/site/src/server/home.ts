@@ -9,7 +9,7 @@ import type {
   NeedItem,
   Needs,
 } from "@commitscape/data";
-import { now, schema, type Db } from "@commitscape/server";
+import { closedAmong, now, schema, type Db } from "@commitscape/server";
 import { repositoriesOf, type DashboardRepo } from "./dashboard";
 import type { Mine } from "./me";
 import { KEPT_FOR, needsOf } from "./needs";
@@ -73,15 +73,29 @@ export async function keepNeeds(
     .onConflictDoUpdate({ target: personHomes.userId, set: { needs, needsAt } });
 }
 
-/** The last list of what waits that GitHub gave for a person, and when; none when it is over a day old. */
+/** The last list of what waits that GitHub gave for a person, and when; none when it is over a day old. Of a private repository only what GitHub lists for them now, given in `repos`, and nothing of one that closed since the list was read. */
 export async function keptNeeds(
   db: Db,
   userId: string,
+  repos: readonly DashboardRepo[],
 ): Promise<{ items: NeedItem[]; at: number } | null> {
   const [row] = await db.select().from(personHomes).where(eq(personHomes.userId, userId));
-  return row?.needs && row.needsAt && row.needsAt > now() - KEPT_FOR
-    ? { items: row.needs, at: row.needsAt }
-    : null;
+  if (!row?.needs || !row.needsAt || row.needsAt <= now() - KEPT_FOR) return null;
+  const named = [...new Set(row.needs.map((i) => i.repo.toLowerCase()))];
+  const closed = await closedAmong(
+    db,
+    named.map((name) => ({ name, githubId: null })),
+    row.needsAt,
+  );
+  const theirs = new Map(repos.map((r) => [r.id, r]));
+  const open = (i: NeedItem) => {
+    const id = i.repo.toLowerCase();
+    const own = theirs.get(id);
+    if (own?.gone) return false;
+    if (own?.private) return true;
+    return !closed.has(id) && (!!own || ("private" in i && i.private === false));
+  };
+  return { items: row.needs.filter(open), at: row.needsAt };
 }
 
 /** Notes that a person is here and says when they were here before: a visit ends after half an hour away, and the same visit keeps its answer. */
@@ -278,7 +292,7 @@ export async function personNeeds(
         ? { api: deps.github.api, token: who.token, fetcher: deps.github.fetcher }
         : null,
       read: (owner, name, key) => reportEntry(deps, viewer, owner, name, key, false),
-      kept: () => keptNeeds(deps.db, who.userId),
+      kept: () => keptNeeds(deps.db, who.userId, repos),
       keep: (items, at) => keepNeeds(deps.db, who.userId, items, at),
       marks: () => marksOf(deps.db, who.userId),
       leftOut: new Set(repos.filter((r) => r.left).map((r) => r.id)),
