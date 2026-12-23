@@ -17,7 +17,6 @@ import { rowsOf } from "./pulls";
 import { repositoryDays } from "./repository-days";
 
 const {
-  indexCommits,
   indexPeople,
   personDays,
   pullRequests,
@@ -248,14 +247,12 @@ export async function placesIn(
   if (ids.length === 0) return new Map();
   const rows = rowsOf<{ id: string; place: number; of: number }>(
     await db.execute(sql`
-      with n as (
-        select r.id, p.person, count(*) as n, bool_or(lower(rp.login) = ${login.toLowerCase()}) as theirs
-        from ${repositories} r
-        join ${indexCommits} c on c.si = r.index_id and c.at >= ${since} and (c.flags & 1) = 0
-          and ((c.flags & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = c.si and (m.flags & 8) = 8))
-        join ${indexPeople} p on p.si = c.si and p.signature = c.signature and p.person is not null and not p.bot
+      with ${madeIn(ids, sql`c.at >= ${since}`, sql`0`)}, n as (
+        select r.id, p.person, sum(made.n) as n, bool_or(lower(rp.login) = ${login.toLowerCase()}) as theirs
+        from made join ${repositories} r on r.index_id = made.si and r.id = any(${sql.param([...ids])}::text[])
+        join ${indexPeople} p on p.si = made.si and p.signature = made.signature and p.person is not null and not p.bot
         left join ${repoPeople} rp on rp.repo_id = r.id and rp.report_key = r.report_key and rp.person_id = p.person
-        where r.id = any(${sql.param([...ids])}::text[]) group by r.id, p.person
+        group by r.id, p.person
       ), placed as (
         select id, theirs, (rank() over (partition by id order by n desc))::int as place, (count(*) over (partition by id))::int as "of" from n
       )

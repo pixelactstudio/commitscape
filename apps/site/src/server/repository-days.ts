@@ -20,16 +20,23 @@ export type RepositoryDays = { days: number[]; yours: number[]; last: number | n
 
 const texts = (ids: readonly string[]) => sql`${sql.param([...ids])}::text[]`;
 
-/** A commit's moment on its author's own clock, as every calendar of a Report places it, and whether it counts: on the default branch, not a merge and not a bot's. */
-const landed = sql`(c.at + c."offset" * 60)`;
-const counted: SQL = sql`(c.flags & 1) = 0 and p.bot is not true and ((c.flags & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = c.si and (m.flags & 8) = 8))`;
-const named = (login: string | null): SQL =>
-  sql`coalesce(lower(rp.login) = ${login?.toLowerCase() ?? ""}, false)`;
-const joined = sql`
-  from ${repositories} r
-  join ${indexCommits} c on c.si = r.index_id
-  left join ${indexPeople} p on p.si = c.si and p.signature = c.signature
-  left join ${repoPeople} rp on rp.repo_id = r.id and rp.report_key = r.report_key and rp.person_id = p.person`;
+/** A commit of the default branch that is not a merge. */
+const landed: SQL = sql`(c.flags & 1) = 0 and ((c.flags & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = c.si and (m.flags & 8) = 8))`;
+
+/** The commits of some repositories' default branches (merges aside) as `made`: how many each signature made by day, on its author's own clock as every calendar of a Report places it, or by whatever `day` says. Added up before anything is joined to them, since the database takes them for a handful and would go through every person for each. */
+export const madeIn = (ids: readonly string[], during: SQL, day?: SQL): SQL => sql`
+  made as materialized (
+    select c.si, ${day ?? sql`floor((c.at + c."offset" * 60) / ${DAY}::numeric)::int`} as day, c.signature, count(*)::int as n
+    from ${indexCommits} c
+    where c.si = any(array(select index_id from ${repositories} where id = any(${texts(ids)}))) and ${during} and ${landed}
+    group by 1, 2, 3
+  )`;
+
+const people = (ids: readonly string[]) => sql`
+  from made join ${repositories} r on r.index_id = made.si and r.id = any(${texts(ids)})
+  left join ${indexPeople} p on p.si = made.si and p.signature = made.signature
+  left join ${repoPeople} rp on rp.repo_id = r.id and rp.report_key = r.report_key and rp.person_id = p.person
+  where p.bot is not true`;
 
 /** How many commits each repository got on each of `count` days from `firstDay`, and how many of them were one person's; from the Stored Indexes, so only for repositories that have one. */
 export async function repositoryDays(
@@ -44,15 +51,14 @@ export async function repositoryDays(
   const [read, rows] = await Promise.all([
     db.execute(
       sql`select r.id, (select c.at from ${indexCommits} c left join ${indexPeople} p on p.si = c.si and p.signature = c.signature
-          where c.si = r.index_id and ${counted} order by c.at desc limit 1) as last
+          where c.si = r.index_id and p.bot is not true and ${landed} order by c.at desc limit 1) as last
         from ${repositories} r where r.id = any(${texts(ids)}) and r.index_id is not null`,
     ),
     db.execute(sql`
-      select r.id, floor(${landed} / ${DAY}::numeric)::int as day, count(*)::int as n,
-        (count(*) filter (where ${named(login)}))::int as mine
-      ${joined}
-      where r.id = any(${texts(ids)}) and c.at >= ${(firstDay - 1) * DAY} and ${counted}
-      group by 1, 2`),
+      with ${madeIn(ids, sql`c.at >= ${(firstDay - 1) * DAY}`)}
+      select r.id, made.day, sum(made.n)::int as n,
+        coalesce(sum(made.n) filter (where lower(rp.login) = ${login?.toLowerCase() ?? ""}), 0)::int as mine
+      ${people(ids)} group by 1, 2`),
   ]);
   for (const r of rowsOf<{ id: string; last: number | string | null }>(read))
     out.set(r.id, {
@@ -98,11 +104,10 @@ export async function repositoryWeeks(
   const inside = (column: string) => sql`${sql.raw(column)} between ${from} and ${to}`;
   const found = await Promise.all([
     db.execute(sql`
-      select r.id, count(*)::int as commits, count(distinct p.person)::int as people,
+      with ${madeIn(ids, sql`c.at between ${from} and ${to}`, sql`0`)}
+      select r.id, sum(made.n)::int as commits, count(distinct p.person)::int as people,
         (count(distinct p.person) filter (where rp.first between ${from} and ${to}))::int as newcomers
-      ${joined}
-      where r.id = any(${texts(ids)}) and c.at between ${from} and ${to} and ${counted}
-      group by r.id`),
+      ${people(ids)} group by r.id`),
     db.execute(sql`
       select repo_id as id, (count(*) filter (where ${inside("created_at")}))::int as opened,
         (count(*) filter (where state = 'MERGED' and ${inside("merged_at")}))::int as merged

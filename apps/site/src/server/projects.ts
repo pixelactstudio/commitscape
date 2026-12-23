@@ -17,10 +17,10 @@ import { SiteError } from "./http";
 import { allow, ORG_LIMIT } from "./limits";
 import { askingOf, buildingOf, inTurn, listing, signIn, unix, type Listed } from "./org";
 import { rowsOf } from "./pulls";
-import { openPulls, repositoryDays } from "./repository-days";
+import { madeIn, openPulls, repositoryDays } from "./repository-days";
 import { reportEntry, type Deps, type Viewer } from "./repos";
 
-const { indexCommits, indexPeople, repoPeople, repositories } = schema;
+const { indexPeople, repoPeople, repositories } = schema;
 
 const DAY = 86_400;
 const WEEKS = 52;
@@ -60,12 +60,11 @@ async function peopleIn(
       where last >= ${since} or last = latest
         or who in (select who from known where last >= ${at - ACTIVE_DAYS * DAY})`),
     db.execute(sql`
-      select r.id, p.person, count(*)::int as recent
-      from ${repositories} r
-      join ${indexCommits} c on c.si = r.index_id and c.at >= ${at - KEEPER_DAYS * DAY} and (c.flags & 1) = 0
-        and ((c.flags & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = c.si and (m.flags & 8) = 8))
-      join ${indexPeople} p on p.si = c.si and p.signature = c.signature and p.person is not null and not p.bot
-      where r.id = any(${wanted}) group by r.id, p.person having count(*) >= ${KEEPER_COMMITS}`),
+      with ${madeIn(ids, sql`c.at >= ${at - KEEPER_DAYS * DAY}`, sql`0`)}
+      select r.id, p.person, sum(made.n)::int as recent
+      from made join ${repositories} r on r.index_id = made.si and r.id = any(${wanted})
+      join ${indexPeople} p on p.si = made.si and p.signature = made.signature and p.person is not null and not p.bot
+      group by r.id, p.person having sum(made.n) >= ${KEEPER_COMMITS}`),
   ]);
   const recent = new Map(
     rowsOf<{ id: string; person: number; recent: number }>(keeping).map((k) => [
