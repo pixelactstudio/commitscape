@@ -58,7 +58,7 @@ test("an org bundle draws its projects and whether somebody looks after each", a
   expect(html).toContain("Nobody looks after 1 of the 3 projects of acme’s read so far");
   for (const name of ["rockets", "fuel", "engines", "boosters", "vault"])
     expect(html).toContain(`>${name}<`);
-  expect(html).toContain("Not built");
+  expect(html).toContain("Not shown");
   expect(html).toContain("archived");
   expect(html).not.toContain('href="/gh/');
 });
