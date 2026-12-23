@@ -211,7 +211,9 @@ export function CommitsDrawing({
           rows={rows}
           releases={releases.length ? releases : undefined}
           label={`${title}. Commits a ${unit} in each folder.`}
-          rowMin={rows.length < 8 ? Math.min(64, Math.round(320 / Math.max(1, rows.length))) : undefined}
+          rowMin={
+            rows.length < 8 ? Math.min(64, Math.round(320 / Math.max(1, rows.length))) : undefined
+          }
           labelWidth={labelWidth}
           onWindow={range}
         />

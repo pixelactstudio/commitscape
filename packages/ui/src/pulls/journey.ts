@@ -73,8 +73,8 @@ export function journeyOf({
           : !open
             ? "Closed without one"
             : pickup !== null
-            ? `Usually within ${took(pickup)}`
-            : "Nobody has looked yet",
+              ? `Usually within ${took(pickup)}`
+              : "Nobody has looked yet",
   });
   const review = usual("review");
   steps.push({
