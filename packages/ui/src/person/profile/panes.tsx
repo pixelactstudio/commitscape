@@ -132,7 +132,7 @@ export function StillRunsPane({
       ? counting > 0
         ? "The lines are being counted"
         : "No lines counted yet"
-      : added !== null && added > 0
+      : added !== null && added > 0 && surviving <= added
         ? `${Math.round((surviving / added) * 100)}% of what ${yours} wrote still runs`
         : `${times(surviving, "line")} of ${self ? "yours" : "theirs"} still ${surviving === 1 ? "runs" : "run"}`;
   const where = repositories === 1 ? "one repository" : `${word(repositories)} repositories`;
