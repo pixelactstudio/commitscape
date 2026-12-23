@@ -25,7 +25,7 @@ type Sign = {
 };
 
 const ISLAND =
-  "absolute top-0 left-0 flex cursor-pointer items-baseline gap-1.5 rounded-sm border-0 px-1.5 py-px whitespace-nowrap type-body-14-medium text-primary bg-surface-sheet/92 opacity-0 transition-opacity duration-200 data-shown:pointer-events-auto data-shown:opacity-100 data-quiet:text-secondary data-hot:bg-action-fill data-hot:text-inverse";
+  "absolute top-0 left-0 flex cursor-pointer items-baseline gap-1.5 rounded-sm border-0 px-1.5 py-px whitespace-nowrap type-body-14-medium text-primary bg-surface-sheet/92 opacity-0 max-sm:gap-1 max-sm:px-1 max-sm:type-label-12-medium transition-opacity duration-200 data-shown:pointer-events-auto data-shown:opacity-100 data-quiet:text-secondary data-hot:bg-action-fill data-hot:text-inverse";
 const FILE =
   "pointer-events-none absolute top-0 left-0 rounded-sm px-1 whitespace-nowrap type-label-12-medium text-primary bg-surface-sheet/92 opacity-0 transition-opacity duration-200 data-shown:opacity-100 data-chosen:bg-action-fill data-chosen:text-inverse data-hot:bg-action-fill data-hot:text-inverse";
 const UNDER = 3;
@@ -35,6 +35,8 @@ const COMES = 7;
 const GOES = 1;
 const FILE_FROM = 19;
 const TOUCH = 48;
+const NARROW = 640;
+const ROOM = 0.55;
 
 const meets = (a: Box, b: Box, gap: number) =>
   a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap;
@@ -155,7 +157,7 @@ export class Lettering {
           y1 = Math.max(y1, p[1]);
         }
         this.spans.set(m.island, [x0, y0, x1, y1]);
-        seen &&= d.standing(m.island);
+        seen &&= d.standing(m.island) && (d.width >= NARROW || hot || x1 - x0 > size[0] * ROOM);
         x = (x0 + x1) / 2 - size[0] / 2;
         y = y1 + UNDER + pixels * SHORE;
         const inside = x0 < width / 2 && x1 > width / 2 && y0 < bottom / 2 && y1 > bottom / 2;

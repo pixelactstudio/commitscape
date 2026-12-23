@@ -86,7 +86,7 @@ const COLOUR_WORDS: Record<Colouring, string> = {
 };
 
 const DESK = { top: 98, right: 20, bottom: 18, left: 20 };
-const PHONE = { top: 84, right: 8, bottom: 14, left: 8 };
+const PHONE = { top: 122, right: 8, bottom: 14, left: 8 };
 const PANEL = 340;
 const COLUMNS = 2600;
 const PHONE_COLUMNS = 900;
@@ -674,7 +674,7 @@ export function TerrainPage(props: TerrainPageProps) {
           )}
           <WaitMark waiting={asking && !replay && !!laid} label="Working out the land" />
         </div>
-        <h2 className="min-h-6.5 truncate type-heading-20 text-primary" title={finding ?? undefined}>
+        <h2 className="min-h-6.5 truncate type-heading-20 text-primary max-sm:line-clamp-2 max-sm:whitespace-normal" title={finding ?? undefined}>
           {finding ?? <span className="block h-5 w-80 max-w-full rounded-sm bg-surface-sunken" />}
         </h2>
       </div>
@@ -772,37 +772,49 @@ export function TerrainPage(props: TerrainPageProps) {
     <span aria-hidden className="h-3 w-80 max-w-full rounded-sm bg-surface-sunken" />
   );
 
+  const lenses = COLOURINGS.map((c) => (
+    <ViewTab
+      key={c}
+      label={COLOUR_WORDS[c]}
+      current={view.by === c}
+      onClick={() => {
+        setOnly(null);
+        setHover(null);
+        onView({ by: c });
+      }}
+    />
+  ));
+  const player = {
+    icon: replay ? PauseCircle : Play,
+    onClick: play,
+    disabled: !laid,
+    "aria-pressed": !!replay,
+  };
   const bar = (
     <PageBarParts
       tabs={
         <div className="flex items-center gap-5">
           <span className="type-small-13 whitespace-nowrap text-tertiary">Colour by</span>
-          {COLOURINGS.map((c) => (
-            <ViewTab
-              key={c}
-              label={COLOUR_WORDS[c]}
-              current={view.by === c}
-              onClick={() => {
-                setOnly(null);
-                setHover(null);
-                onView({ by: c });
-              }}
-            />
-          ))}
+          {lenses}
         </div>
       }
       actions={
-        <Button
-          icon={replay ? PauseCircle : Play}
-          onClick={play}
-          disabled={!laid}
-          aria-pressed={!!replay}
-          className="min-w-24"
-        >
+        <Button {...player} className="min-w-24">
           {replay ? "Pause" : "Replay"}
         </Button>
       }
     />
+  );
+  const phoneBar = (
+    <div className="flex h-13 shrink-0 items-center border-b border-line-default pr-1 pl-4 sm:hidden">
+      <nav
+        aria-label="Colour by"
+        className="flex min-w-0 flex-1 gap-4 overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
+      >
+        {lenses}
+      </nav>
+      <IconButton {...player} size="touch" label={replay ? "Pause" : "Replay"} />
+    </div>
   );
 
   const live = (
@@ -819,6 +831,7 @@ export function TerrainPage(props: TerrainPageProps) {
         className="flex h-[calc(100dvh-8.25rem)] min-h-[520px] flex-col"
         style={{ height }}
       >
+        {phoneBar}
         {map(null)}
         <div className="flex h-14 shrink-0 items-center border-t border-line-subtle px-4">{key}</div>
         {panel && (
@@ -865,6 +878,7 @@ export function TerrainPage(props: TerrainPageProps) {
       style={{ height }}
     >
       {bar}
+      {phoneBar}
       {map(
         <>
           {!flat && api && (

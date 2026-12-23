@@ -62,6 +62,8 @@ const ASIDE_FROM = 20;
 const ASIDE_SHARE = 0.9;
 const ASIDE_COLUMNS = 0.035;
 const NAMED = 28;
+const NAMED_NARROW = 8;
+const NARROW = 600;
 const LETTER = 7.6;
 const DIGIT = 6.6;
 
@@ -289,7 +291,7 @@ export class Levels {
       drafts.map((d, i) => ({
         seed: this.pathOf(d.folder) + d.kind,
         parts: (chunks[i] as number[][][]).map((p) => ({ columns: p.length })),
-        name: i < NAMED ? nameOf(d).length * LETTER + String(d.files).length * DIGIT + 22 : 0,
+        name: i < (ask.width < NARROW ? NAMED_NARROW : NAMED) ? nameOf(d).length * LETTER + String(d.files).length * DIGIT + 22 : 0,
       })),
       { width: ask.width, height: ask.height },
     );
