@@ -326,8 +326,8 @@ export function FilesLand(props: FilesLandProps) {
                 nameSize === "small"
                   ? "type-label-12-medium"
                   : ink
-                    ? "type-body-14-medium"
-                    : "type-body-14"
+                    ? "type-body-14-medium max-sm:type-small-13-medium"
+                    : "type-body-14 max-sm:type-small-13"
               }
               fill={token(ink ? "text-primary" : "text-secondary")}
             >
