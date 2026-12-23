@@ -35,9 +35,7 @@ export const alloc = (weights: readonly number[], total: number) => {
   const exact = weights.map((x) => (x / s) * total);
   const out = exact.map((x) => Math.floor(x));
   const left = total - sum(out);
-  const order = exact
-    .map((x, i) => [x - out[i], i] as const)
-    .sort((a, b) => b[0] - a[0]);
+  const order = exact.map((x, i) => [x - out[i], i] as const).sort((a, b) => b[0] - a[0]);
   for (let i = 0; i < left; i++) out[order[i % order.length][1]]++;
   return out;
 };

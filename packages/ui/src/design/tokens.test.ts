@@ -62,14 +62,22 @@ describe("design tokens", () => {
 
   it("give every Figma colour a light and a dark value", () => {
     const colours = [
-      ...css.matchAll(/\n {2}--((?:surface|line|text|action|data|status|brand)-[a-z0-9-]+):\s*([^;]+);/g),
+      ...css.matchAll(
+        /\n {2}--((?:surface|line|text|action|data|status|brand)-[a-z0-9-]+):\s*([^;]+);/g,
+      ),
     ];
     expect(colours.length).toBeGreaterThan(70);
     for (const [, , v] of colours) expect(v).toMatch(/^(light-dark\(#|var\()/);
   });
 
   it("keep the old colour names as references to the new ones", () => {
-    for (const name of ["color-bg-page", "color-text-primary", "color-accent-solid", "brand", "line"])
+    for (const name of [
+      "color-bg-page",
+      "color-text-primary",
+      "color-accent-solid",
+      "brand",
+      "line",
+    ])
       expect(value(name), name).toMatch(/^var\(--/);
     expect(value("color-accent-solid")).toBe("var(--action-fill)");
     expect(value("color-border-focus")).toBe("var(--text-primary)");

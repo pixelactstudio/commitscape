@@ -107,8 +107,7 @@ function lay(): AtlasFile[] {
         folder: f.name,
         part: "",
         lines: Math.max(4, Math.min(2100, Math.round((v / s) * f.kiloLines * 1000))),
-        weight:
-          Math.pow(r(), 2.4) * (f.window / f.files) * (0.5 + (v / s) * f.files * 0.5),
+        weight: Math.pow(r(), 2.4) * (f.window / f.files) * (0.5 + (v / s) * f.files * 0.5),
         heat: 0,
         owner: "x",
       });
@@ -180,8 +179,7 @@ function hold(files: AtlasFile[]) {
     const q = files
       .filter((x) => x.owner === "maya" && !x.name)
       .sort(
-        (a, b) =>
-          Number(a.folder === "router") - Number(b.folder === "router") || a.heat - b.heat,
+        (a, b) => Number(a.folder === "router") - Number(b.folder === "router") || a.heat - b.heat,
       )[0];
     q.owner = "jordan";
   }

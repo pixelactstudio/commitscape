@@ -1,9 +1,4 @@
-import {
-  DAYS_BY_PERSON,
-  MY_YEAR,
-  REPOSITORY_WEEKS,
-  type YearRow,
-} from "./history";
+import { DAYS_BY_PERSON, MY_YEAR, REPOSITORY_WEEKS, type YearRow } from "./history";
 import { HOURS, STEPS } from "./repository";
 import { alloc, DAY, END, rnd, shape, sum, times, weekly, zeros } from "./random";
 
@@ -126,7 +121,16 @@ export const yearOf = (rows: YearInput[], seed: number): YearRow[] =>
     const reviewed = reviews
       ? weekly(alloc(shape(seed + 90 + i * 5, 52, 0.8), reviews), seed + 50 + i)
       : zeros(364);
-    return { owner, name, commits, pulls, reviews, total: commits + pulls + reviews, made, reviewed };
+    return {
+      owner,
+      name,
+      commits,
+      pulls,
+      reviews,
+      total: commits + pulls + reviews,
+      made,
+      reviewed,
+    };
   });
 
 export const JORDAN_YEAR = yearOf(
@@ -247,21 +251,16 @@ export const LINES_WRITTEN: [year: number, addedKilo: number, leftKilo: number][
   [2026, 27.3, 24],
 ];
 
-export const MILESTONES: [
-  what: string,
-  day: string,
-  where: string,
-  year: number,
-  month: number,
-][] = [
-  ["Merged into a repository with 10,000 stars", "11 March 2021", "lumen-ui/lumen", 2021, 2],
-  ["100 pull requests merged", "14 May 2021", "", 2021, 4],
-  ["100 reviews", "3 September 2021", "", 2021, 8],
-  ["10,000 lines still running", "8 June 2022", "", 2022, 5],
-  ["30 days in a row", "14 February 2023", "46 in the end, until 2 March", 2023, 1],
-  ["A line that lasted five years", "5 October 2025", "northwind/atlas", 2025, 9],
-  ["1,000 reviews", "8 December 2026", "", 2026, 11],
-];
+export const MILESTONES: [what: string, day: string, where: string, year: number, month: number][] =
+  [
+    ["Merged into a repository with 10,000 stars", "11 March 2021", "lumen-ui/lumen", 2021, 2],
+    ["100 pull requests merged", "14 May 2021", "", 2021, 4],
+    ["100 reviews", "3 September 2021", "", 2021, 8],
+    ["10,000 lines still running", "8 June 2022", "", 2022, 5],
+    ["30 days in a row", "14 February 2023", "46 in the end, until 2 March", 2023, 1],
+    ["A line that lasted five years", "5 October 2025", "northwind/atlas", 2025, 9],
+    ["1,000 reviews", "8 December 2026", "", 2026, 11],
+  ];
 
 export const STANDING: [repository: string, standing: string][] = [
   ["atlas", "2nd of 24 by commits"],
@@ -291,7 +290,11 @@ export const PUBLIC = (() => {
   const days = daysTotal(rows);
   const total = sum(days);
   const ledger = MY_YEAR.find((q) => q.name === "ledger");
-  const hidden = { commits: ledger?.commits ?? 0, pulls: ledger?.pulls ?? 0, reviews: ledger?.reviews ?? 0 };
+  const hidden = {
+    commits: ledger?.commits ?? 0,
+    pulls: ledger?.pulls ?? 0,
+    reviews: ledger?.reviews ?? 0,
+  };
   const all = MY_YEARS.map((q, i) =>
     i === MY_YEARS.length - 1 ? { year: q.year, total, days } : q,
   );
@@ -413,8 +416,18 @@ export const VERSUS_VIEWS: VersusView[] = [
     mine: PUBLIC.reviews,
     theirs: sum(JORDAN_YEAR.map((q) => q.reviews)),
   },
-  { name: "Lines added", what: "in merged pull requests", mine: publicSum("added") * 1000, theirs: 62400 },
-  { name: "Lines that still run", what: "of all they wrote", mine: publicSum("left") * 1000, theirs: 168200 },
+  {
+    name: "Lines added",
+    what: "in merged pull requests",
+    mine: publicSum("added") * 1000,
+    theirs: 62400,
+  },
+  {
+    name: "Lines that still run",
+    what: "of all they wrote",
+    mine: publicSum("left") * 1000,
+    theirs: 168200,
+  },
 ];
 
 export const monthsOf = (y: Year) => {
@@ -478,7 +491,15 @@ export const PROOF = (() => {
       ["2026-12-09", "atlas", "Split loaders.ts into read and revalidate", 2834, 3, 640, 602],
       ["2026-11-24", "atlas-cli", "Coloured diffs in the upgrade guide", 311, 0, 204, 12],
       ["2026-11-16", "atlas", "Drop two copies of the route table", 2779, 2, 48, 310],
-      ["2026-11-11", "atlas", "Keep prefetched routes when the window loses focus", 2768, 1, 96, 31],
+      [
+        "2026-11-11",
+        "atlas",
+        "Keep prefetched routes when the window loses focus",
+        2768,
+        1,
+        96,
+        31,
+      ],
       ["2026-10-22", "atlas", "Stream works behind proxies that buffer", 2749, 0, 412, 96],
       ["2026-10-15", "ledger", "Round amounts the same way everywhere", 402, 1, 58, 44],
       ["2026-10-06", "atlas", "How loaders are cached", 2727, 4, 188, 20],
@@ -555,8 +576,26 @@ export const PROOF = (() => {
 
 export const ORGANISATION = (
   [
-    ["atlas", "The framework our products are built with", 612, 2184, 24, ["jordan", "maya", "priya", "sam", "riley", "kenji", "aiyana", "rosa"], "Today", 47],
-    ["cloud", "The hosting service customers pay for", 402, 1122, 14, ["sam", "priya", "oda", "jordan"], "Today", 21],
+    [
+      "atlas",
+      "The framework our products are built with",
+      612,
+      2184,
+      24,
+      ["jordan", "maya", "priya", "sam", "riley", "kenji", "aiyana", "rosa"],
+      "Today",
+      47,
+    ],
+    [
+      "cloud",
+      "The hosting service customers pay for",
+      402,
+      1122,
+      14,
+      ["sam", "priya", "oda", "jordan"],
+      "Today",
+      21,
+    ],
     ["billing", "Invoices and payments", 83, 412, 5, ["oda", "femi"], "Yesterday", 7],
     ["atlas-cli", "The command line tool", 74, 604, 9, ["jordan", "maya", "aiyana"], "Today", 6],
     ["vscode-atlas", "The plug-in for the editor", 61, 301, 4, ["kenji"], "Yesterday", 3],
@@ -588,12 +627,10 @@ export const ORGANISATION = (
 {
   const extra: [string, number[]][] = [
     ["saltmarsh", SALTMARSH.weeks.slice(-52)],
-    ...ORGANISATION.filter((q) => !REPOSITORY_WEEKS[q.name]).map(
-      (q, i): [string, number[]] => [
-        q.name,
-        q.commits ? alloc(shape(900 + i * 13, 52, 0.6), q.commits) : zeros(52),
-      ],
-    ),
+    ...ORGANISATION.filter((q) => !REPOSITORY_WEEKS[q.name]).map((q, i): [string, number[]] => [
+      q.name,
+      q.commits ? alloc(shape(900 + i * 13, 52, 0.6), q.commits) : zeros(52),
+    ]),
     ["patchwork", alloc(shape(771, 52, 0.6), 131)],
     ["sundial", zeros(52).map((_, i) => (i === 10 ? 1 : 0))],
     [

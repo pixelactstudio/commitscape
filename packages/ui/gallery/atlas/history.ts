@@ -324,9 +324,11 @@ export const bumpy = (weeks: readonly number[], seed: number) => {
   );
 };
 
-export const ROLLING: [repository: string, commits: number, days: number[]][] = MINE.map(
-  (m, i) => [m[0], m[1], roll(bumpy(m[2], 70 + i), 90 + i)],
-);
+export const ROLLING: [repository: string, commits: number, days: number[]][] = MINE.map((m, i) => [
+  m[0],
+  m[1],
+  roll(bumpy(m[2], 70 + i), 90 + i),
+]);
 
 export const ROLLING_ALL_MINE = ROLLING[0][2].map((_, i) => sum(ROLLING.map((m) => m[2][i])) + 1);
 
@@ -365,8 +367,7 @@ export const MY_WEEKS_BY_FOLDER = (() => {
       let value = -1;
       for (const f of FOLDERS) {
         if (out[f.name][w] >= cap[f.name]) continue;
-        const v =
-          (weight[f.name] / (out[f.name][w] + 1)) * (1 + 0.25 * Math.sin(w * 0.7 + f.seed));
+        const v = (weight[f.name] / (out[f.name][w] + 1)) * (1 + 0.25 * Math.sin(w * 0.7 + f.seed));
         if (v > value) {
           value = v;
           best = f.name;
