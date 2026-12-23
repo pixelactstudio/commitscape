@@ -123,9 +123,19 @@ function Horizon({
           <defs>
             {[
               { name: "rest", stops: ["rest", "rest-soft"] },
-              { name: "hill", stops: ["hill-crest", "hill-high", "hill-mid", "hill-low", "hill-foot"] },
+              {
+                name: "hill",
+                stops: ["hill-crest", "hill-high", "hill-mid", "hill-low", "hill-foot"],
+              },
             ].map((shade) => (
-              <linearGradient key={shade.name} id={`${id}${shade.name}`} x1="0" x2="0" y1="0" y2="1">
+              <linearGradient
+                key={shade.name}
+                id={`${id}${shade.name}`}
+                x1="0"
+                x2="0"
+                y1="0"
+                y2="1"
+              >
                 {shade.stops.map((stop, i) => (
                   <stop
                     key={stop}
