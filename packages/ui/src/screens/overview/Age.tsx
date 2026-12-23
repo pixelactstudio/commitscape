@@ -114,7 +114,7 @@ export function AgePane({
                 type="button"
                 onClick={() => onExpand(!expanded)}
                 className={cx(
-                  "flex min-h-11 items-center gap-1 self-start rounded-sm type-body-14 text-primary",
+                  "flex min-h-11 items-center gap-1 self-start rounded-sm type-body-14 text-primary max-sm:type-body-16-medium",
                   ringInside,
                 )}
               >

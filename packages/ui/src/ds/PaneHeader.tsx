@@ -47,7 +47,7 @@ export function PaneHeader({
         <Pressable
           href={link.href}
           className={cx(
-            "flex shrink-0 items-center gap-1 rounded-sm type-body-14 text-primary no-underline hov:underline",
+            "flex shrink-0 items-center gap-1 rounded-sm type-body-14 text-primary no-underline hov:underline max-sm:h-11 max-sm:type-body-16-medium",
             lead ? "h-6.5" : "h-5.5",
             ringInside,
           )}

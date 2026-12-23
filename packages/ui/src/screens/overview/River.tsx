@@ -58,7 +58,7 @@ function AllPeople({ people, className }: { people: number; className: string })
     <Pressable
       href={href({ screen: "people", id: undefined })}
       className={cx(
-        "items-center gap-1 self-start rounded-sm type-body-14 text-primary no-underline hov:underline",
+        "items-center gap-1 self-start rounded-sm type-body-14 text-primary no-underline hov:underline max-sm:min-h-11 max-sm:type-body-16-medium",
         ringInside,
         className,
       )}
