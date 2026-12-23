@@ -1,7 +1,9 @@
 import { useId, type ReactNode } from "react";
-import { Calendar, Lock01, X } from "@untitledui/icons";
+import { Calendar, X } from "@untitledui/icons";
 import { Checkbox, Choice, cx, IconButton, Option, PhoneChoice, ring } from "../../ds";
 import { num } from "../../drawings/format";
+import type { RepositoryRow } from "./owners";
+import { ProofOwners } from "./ProofOwners";
 
 export type Period = "month" | "quarter" | "year" | "dates";
 
@@ -12,12 +14,7 @@ const PERIODS: readonly { value: Period; label: string }[] = [
   { value: "dates", label: "Dates" },
 ];
 
-export type ProofPanelRepository = {
-  repo: string;
-  private: boolean;
-  count: number;
-  on: boolean;
-};
+export type ProofPanelRepository = RepositoryRow;
 
 export type ProofPanelProps = {
   period: Period;
@@ -29,7 +26,7 @@ export type ProofPanelProps = {
   filter: string | null;
   onFilter: (filter: string | null) => void;
   repositories: readonly ProofPanelRepository[] | null;
-  onRepository: (repo: string, on: boolean) => void;
+  onRepositories: (repos: string[], on: boolean) => void;
   /** What a link does with private work, when there is some and it is theirs. */
   private: "out" | "count" | null;
   onPrivate: (value: "out" | "count") => void;
@@ -53,13 +50,11 @@ function Ticked({
   checked,
   onChange,
   count,
-  lock = false,
 }: {
   label: string;
   checked: boolean;
   onChange: (on: boolean) => void;
   count: number | null;
-  lock?: boolean;
 }) {
   return (
     <li className="flex min-h-10 items-center gap-2 max-sm:min-h-12">
@@ -67,9 +62,8 @@ function Ticked({
         label={label}
         checked={checked}
         onChange={onChange}
-        className="min-w-0 break-all max-sm:[&_label]:type-body-16"
+        className="min-w-0 max-sm:[&_label]:type-body-16"
       />
-      {lock && <Lock01 size={14} aria-label="Private" className="shrink-0 text-tertiary" />}
       {count !== null && (
         <span className="ml-auto shrink-0 type-small-13 text-tertiary tabular-nums">
           {num(count)}
@@ -151,18 +145,7 @@ export function ProofPanel(props: ProofPanelProps) {
       )}
       {props.repositories !== null && props.repositories.length > 0 && (
         <Part title="Repositories">
-          <ul className="m-0 flex list-none flex-col p-0">
-            {props.repositories.map((r) => (
-              <Ticked
-                key={r.repo}
-                label={r.repo}
-                checked={r.on}
-                onChange={(on) => props.onRepository(r.repo, on)}
-                count={r.count}
-                lock={r.private}
-              />
-            ))}
-          </ul>
+          <ProofOwners repositories={props.repositories} onRepositories={props.onRepositories} />
         </Part>
       )}
       {props.private !== null && (

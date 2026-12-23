@@ -8,6 +8,7 @@ export * from "./profile/ProfileYours";
 export * from "./proof/model";
 export * from "./proof/ProofDoc";
 export * from "./proof/ProofEditor";
+export * from "./proof/owners";
 export * from "./proof/ProofPanel";
 export * from "./proof/SharedProofPage";
 export * from "./qr";

@@ -16,6 +16,8 @@ import {
 import { reasonOf } from "@commitscape/ui/arriving";
 import {
   firstName,
+  isOff,
+  offAfter,
   ProofDoc,
   ProofEditor,
   proofOf,
@@ -127,7 +129,7 @@ const queryOf = (search: Search, self: boolean) =>
     ...(self ? { show: search.show ?? "hidden" } : {}),
   }).toString();
 
-const offOf = (search: Search) => (search.off ?? "").split(",").filter(Boolean);
+const offOf = (search: Search) => (search.off ?? "").toLowerCase().split(",").filter(Boolean);
 
 function presets() {
   return {
@@ -291,7 +293,7 @@ function repositoriesOf(items: readonly WorkItem[], off: ReadonlySet<string>, pr
     by.set(i.repo, r);
   }
   return [...by]
-    .map(([repo, r]) => ({ repo, ...r, on: !off.has(repo) }))
+    .map(([repo, r]) => ({ repo, ...r, on: !isOff(off, repo) }))
     .sort((a, b) => b.count - a.count || a.repo.localeCompare(b.repo));
 }
 
@@ -316,6 +318,7 @@ function Shown({
   const inPlace = work.items.filter((i) => inFilter(i, search.filter ?? null));
   const period = dates ? "dates" : periodOf(search);
   const proof = proofOf(shown.items, search.from, search.to, more);
+  const repositories = repositoriesOf(inPlace, off, search.prs === "only");
   const panel = (
     <ProofPanel
       period={period}
@@ -329,12 +332,15 @@ function Shown({
       onDates={(from, to) => set({ from, to })}
       filter={search.filter ?? null}
       onFilter={(filter) => set({ filter: filter ?? undefined })}
-      repositories={repositoriesOf(inPlace, off, search.prs === "only")}
-      onRepository={(repo, on) => {
-        const next = new Set(off);
-        if (on) next.delete(repo);
-        else next.add(repo);
-        set({ off: next.size > 0 ? [...next].join(",") : undefined });
+      repositories={repositories}
+      onRepositories={(repos, on) => {
+        const next = offAfter(
+          off,
+          repositories.map((r) => r.repo),
+          repos,
+          on,
+        );
+        set({ off: next.length > 0 ? next.join(",") : undefined });
       }}
       private={
         self && inPlace.some((i) => i.private) ? (search.show === "counts" ? "count" : "out") : null

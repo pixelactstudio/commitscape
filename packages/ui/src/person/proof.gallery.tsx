@@ -39,7 +39,7 @@ const panel = (
       { repo: "quarry-labs/ledger", private: true, count: 6, on: true },
       { repo: "mayachen/mayachen.dev", private: false, count: 0, on: false },
     ]}
-    onRepository={noop}
+    onRepositories={noop}
     private="count"
     onPrivate={noop}
     reviews={{ on: true, count: 59 }}
