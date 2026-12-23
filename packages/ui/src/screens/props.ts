@@ -17,12 +17,17 @@ export type ScreenProps = {
 };
 
 /** What a screen needs to say what its page bar shows. */
-export type NamedProps = ScreenProps & { hrefOf: (target: to.Target) => string };
+export type NamedProps = ScreenProps & {
+  hrefOf: (target: to.Target) => string;
+  share?: ReactNode;
+};
 
 export type ScreenBar = {
   title?: ReactNode;
   crumb?: { page: string; href: string };
   actions?: ReactNode;
+  /** What stands in place of the actions every page of the repository has. */
+  instead?: ReactNode;
 };
 
 export function folderOf(path: string): string {

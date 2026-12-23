@@ -1,4 +1,4 @@
-import type { Params } from "@commitscape/data";
+import { TOP_MAX, type Params } from "@commitscape/data";
 import type { Meta } from "@commitscape/data";
 import { TERRAIN } from "./words";
 
@@ -447,6 +447,11 @@ export function primaryRequest(route: Route, params: Params): [string, Params] |
         : ["/api/crowd", params];
     case "risk":
       return ["/api/risk", riskAsked({}, params)];
+    case "releases":
+      return [
+        "/api/releases",
+        { top: TOP_MAX, channel: "all", ...(route.family ? { family: route.family } : {}) },
+      ];
     case "code": {
       const path = route.code === undefined || route.code === "/" ? "" : route.code;
       return path === "" || path.endsWith("/")

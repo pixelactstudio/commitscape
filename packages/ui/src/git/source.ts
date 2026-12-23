@@ -55,6 +55,7 @@ export interface GitSource {
   branch(index: number): Promise<GitBranchDetail>;
   branchInsight(index: number): Promise<GitBranchInsight>;
   branchConflicts?(): Promise<GitConflictsAcross>;
+  forkPulls?(): Promise<number>;
   pulls(ask: PullAsk): Promise<PullList>;
   pull(number: number): Promise<PullHeader>;
   pullStats(ask: PullStatsAsk): Promise<PullStats>;

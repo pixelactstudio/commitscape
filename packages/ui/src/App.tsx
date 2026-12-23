@@ -290,7 +290,15 @@ function Shell({
             slots={slots}
             route={route}
             screens={screens}
-            named={named?.({ ...props, hrefOf: (target) => slots.link(routeTo(route, target)) })}
+            named={
+              drawn
+                ? named?.({
+                    ...props,
+                    share: slots.share,
+                    hrefOf: (target) => slots.link(routeTo(route, target)),
+                  })
+                : undefined
+            }
             windowControl={
               route.screen === "overview" && windowControl && !young ? (
                 <span className="contents max-sm:hidden">{windowControl}</span>
@@ -533,7 +541,7 @@ export function Workspace({
     read: readOf(slots.build, slots.head),
     extra: site.extra,
     place: full,
-    page: page ?? TITLES[route.screen],
+    page: page ?? (typeof named?.title === "string" ? named.title : TITLES[route.screen]),
     homeEntry: site.homeEntry,
     others: site.others,
   };
@@ -553,7 +561,7 @@ export function Workspace({
               {named?.actions}
               <span ref={setActionsSlot} className="contents" />
               {windowControl}
-              {slots.actions}
+              {named?.instead ?? slots.actions}
             </>
           }
         />
