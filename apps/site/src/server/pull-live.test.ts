@@ -118,11 +118,9 @@ test("a pull request's checks, conflicts and issues are asked with the viewer's 
   expect(asked.every((a) => a.startsWith("Bearer ghu_ada "))).toBe(true);
 });
 
-test("nobody signed in asks GitHub nothing, and a number nobody has is a 404", async () => {
+test("nobody signed in asks GitHub nothing, about a pull request that was read or one that was not", async () => {
   const { deps, asked } = await setUp();
   expect((await pullLive(deps, viewer(), "acme", "rocket", 7)).read).toBe(false);
+  expect((await pullLive(deps, viewer(), "acme", "rocket", 8)).read).toBe(false);
   expect(asked).toEqual([]);
-  await expect(pullLive(deps, viewer(), "acme", "rocket", 8)).rejects.toMatchObject({
-    status: 404,
-  });
 });

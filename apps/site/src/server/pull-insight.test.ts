@@ -230,7 +230,7 @@ describe("a pull request against the Stored Index", () => {
     expect(deps.engine.asked).toEqual([]);
   });
 
-  test("refuses a number that is not one and a pull request that is not there", async () => {
+  test("refuses a number that is not one, and says nothing against a pull request not read yet", async () => {
     const deps = await stored(true);
     const failure = (p: Promise<unknown>) =>
       p.then(
@@ -238,6 +238,6 @@ describe("a pull request against the Stored Index", () => {
         (e: SiteError) => e.status,
       );
     expect(await failure(pullInsight(deps, viewer(), "acme", "rocket", 0))).toBe(400);
-    expect(await failure(pullInsight(deps, viewer(), "acme", "rocket", 99))).toBe(404);
+    expect(await pullInsight(deps, viewer(), "acme", "rocket", 99)).toMatchObject({ number: 99 });
   });
 });
