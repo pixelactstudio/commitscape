@@ -49,7 +49,8 @@ export type Ink = { color: string; opacity: number };
 
 const channels = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
 
-const blend = (from: string, to: string, t: number): string => {
+/** One colour mixed into another, so a see-through fill can be drawn as one opaque shape. */
+export const blend = (from: string, to: string, t: number): string => {
   const a = channels(from);
   const b = channels(to);
   return `#${a

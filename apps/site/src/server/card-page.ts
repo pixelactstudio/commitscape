@@ -82,9 +82,7 @@ function personEntries(data: NonNullable<Awaited<ReturnType<typeof read.personCa
   ];
   return PERSON_KINDS.flatMap((kind) => {
     const name =
-      kind === "milestone"
-        ? data.milestone && `milestone-${data.milestone.id}`
-        : addressOf(kind);
+      kind === "milestone" ? data.milestone && `milestone-${data.milestone.id}` : addressOf(kind);
     if (!name) return [];
     return entry(kind, data, "You", kind, true, [form(kind, `${base}/${name}`), ...others]);
   });
@@ -126,9 +124,7 @@ async function withSomebody(deps: Deps, login: string): Promise<CardEntry[]> {
     const data = await unlessMissing(read.versusCardData(deps, login, partner.login));
     if (!data) continue;
     const base = `/api/cards/vs/${data.a.login}/${data.b.login}/versus`;
-    return [
-      entry("versus", data, "With somebody", "versus", true, [form("versus", base)]),
-    ];
+    return [entry("versus", data, "With somebody", "versus", true, [form("versus", base)])];
   }
   return [];
 }

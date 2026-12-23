@@ -23,7 +23,7 @@ function colourOfAccent(hex: string): CardColour | null {
   ];
   const most = Math.max(r, g, b);
   const span = most - Math.min(r, g, b);
-  if (span < most * 0.2 || most < 48) return "ink";
+  if (span < most * 0.3 || most < 48) return "ink";
   const sixth = most === r ? (g - b) / span : most === g ? (b - r) / span + 2 : (r - g) / span + 4;
   const hue = (sixth * 60 + 360) % 360;
   return hue >= 195 && hue <= 300 ? "sea" : "land";

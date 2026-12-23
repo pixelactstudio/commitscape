@@ -1,7 +1,7 @@
 import { layoutBackToBack } from "../drawings/backToBackLayout";
 import { hill, mono, peak, samples, smooth, sum, type Point } from "../drawings/math";
 import { ringLayout, type RingYear } from "../drawings/rings";
-import type { Palette, Token } from "./palette";
+import { blend, type Palette, type Token } from "./palette";
 import { f, fill, group, path, stroke, type Gradients } from "./svg";
 
 const DAY = 86_400_000;
@@ -47,22 +47,19 @@ export function ringArt(
       x,
       y,
       `<circle cx="${r}" cy="${r}" r="${f(layout.first.radius)}" fill="none" ${stroke(p, "line-control", 1.25)} stroke-dasharray="2 4"/>` +
-        path(
-          layout.first.d,
-          `${fill(p, tone)} ${stroke(p, tone, 1.5)} stroke-linejoin="round"`,
-        ),
+        path(layout.first.d, `${fill(p, tone)} ${stroke(p, tone, 1.5)} stroke-linejoin="round"`),
     );
   }
+  const sheet = p.of("surface-sheet").color;
+  const edge = layout.edge ? ` ${stroke(p, "surface-sheet", layout.edge)}` : "";
   return group(
     x,
     y,
     layout.rings
-      .map(
-        (ring) =>
-          path(ring.d, fill(p, "surface-sheet")) +
-          path(ring.d, fill(p, ring.tone as Token, ring.opacity)) +
-          (layout.edge ? path(ring.d, stroke(p, "surface-sheet", layout.edge)) : ""),
-      )
+      .map((ring) => {
+        const ink = p.of(ring.tone as Token);
+        return path(ring.d, `fill="${blend(sheet, ink.color, ink.opacity * ring.opacity)}"${edge}`);
+      })
       .join(""),
   );
 }
@@ -87,6 +84,8 @@ const monthTicks = (end: number, days: number): number[] => {
     if (MONTH_STARTS.includes(dayOfYear(end - (days - 1 - i)))) out.push(i);
   return out;
 };
+
+const DEEPEST = 12;
 
 /** A year as a shoreline: what was made above the line, a layer a repository, reviews below it. */
 export function shorelineArt(
@@ -125,10 +124,11 @@ export function shorelineArt(
   });
   const top = peak(acc);
   const unit = o.amp / Math.max(top, peak(reviews), 0.5);
-  const deep = Math.max(peak(reviews) * unit, 10);
+  const fall = Math.min(unit, DEEPEST / Math.max(peak(reviews), 0.5));
+  const deep = Math.max(peak(reviews) * fall, 10);
   const x = (i: number) => (o.width * i) / Math.max(1, days - 1);
   let out = monthTicks(o.end, days)
-    .map((i) => path(`M${f(x(i))} ${f(o.base + deep + 4)}v6`, stroke(p, "line-strong")))
+    .map((i) => path(`M${f(x(i))} ${f(o.base + DEEPEST + 5)}v6`, stroke(p, "line-strong")))
     .join("");
   const body = g.add("amount", o.base, o.base - top * unit);
   layers.forEach(([lo, hi], k) => {
@@ -141,7 +141,7 @@ export function shorelineArt(
   });
   out += path(mono(curve(acc, 0, o.width, o.base, unit)), stroke(p, "data-amount-6", 1.5));
   const under = g.add("amount", o.base + 2 + deep * 1.6, o.base + 2 - deep * 0.9);
-  const below = curve(reviews, 0, o.width, o.base + 2, -unit);
+  const below = curve(reviews, 0, o.width, o.base + 2, -fall);
   out += path(closed(below, 0, o.width, o.base + 2), `fill="${under}"`);
   out += path(mono(below), stroke(p, "data-amount-5", 1, 0.7));
   out += path(`M0 ${f(o.base + 1)}H${o.width}`, stroke(p, "text-primary", 1, 0.6));
@@ -160,8 +160,14 @@ export function ridgeArt(
   const unit = (o.height - 6) / Math.max(peak(values), 1e-6);
   const top = curve(values, 0, o.width, o.base, unit);
   return (
-    path(closed(top, 0, o.width, o.base), `fill="${g.add("amount", o.base, o.base - o.height + 6)}"`) +
-    path(mono(top), `stroke="${g.add("crest", o.base, o.base - o.height + 6)}" stroke-width="1.5"`) +
+    path(
+      closed(top, 0, o.width, o.base),
+      `fill="${g.add("amount", o.base, o.base - o.height + 6)}"`,
+    ) +
+    path(
+      mono(top),
+      `stroke="${g.add("crest", o.base, o.base - o.height + 6)}" stroke-width="1.5"`,
+    ) +
     path(`M0 ${f(o.base + 0.5)}H${o.width}`, stroke(p, "line-strong"))
   );
 }
@@ -259,7 +265,9 @@ export function postsArt(
         : "",
     )
     .join("");
-  return ticks + posts + path(`M0 ${f(o.base + 0.5)}H${o.width}`, stroke(p, "text-primary", 1, 0.6));
+  return (
+    ticks + posts + path(`M0 ${f(o.base + 0.5)}H${o.width}`, stroke(p, "text-primary", 1, 0.6))
+  );
 }
 
 /** Two years back to back on one spine; time runs down. */
@@ -270,7 +278,7 @@ export function spineArt(
   b: readonly number[],
   o: { width: number; height: number },
 ): string {
-  const layout = layoutBackToBack(a, b, { width: o.width, height: o.height, gap: 2, pad: 44 });
+  const layout = layoutBackToBack(a, b, { width: o.width, height: o.height, gap: 2, pad: 100 });
   const side = (s: (typeof layout)["left"], spine: number) =>
     path(s.area, `fill="${g.add("amount", spine, s.edge, true)}"`) +
     path(s.line, `stroke="${g.add("crest", spine, s.edge, true)}" stroke-width="1.5"`);

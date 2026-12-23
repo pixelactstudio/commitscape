@@ -1,7 +1,13 @@
 /// <reference types="vite/client" />
 import { useState } from "react";
 import type { Gallery } from "../../gallery/story";
-import { CardsLoading, CardsMessage, CardsView, type CardChoices, type CardEntry } from "./CardsView";
+import {
+  CardsLoading,
+  CardsMessage,
+  CardsView,
+  type CardChoices,
+  type CardEntry,
+} from "./CardsView";
 import { composeCard } from "./compose";
 import { CARD_FIXTURE } from "./fixture";
 import { CARDS, sizeOf, type DrawnKind } from "./kinds";
@@ -17,7 +23,10 @@ const source = (name: string) =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn[`./__snapshots__/${name}.svg`] ?? "")}`;
 
 const GROUPS: [string, DrawnKind[]][] = [
-  ["You", ["years", "year", "where", "languages", "still", "works", "milestone", "days", "numbers"]],
+  [
+    "You",
+    ["years", "year", "where", "languages", "still", "works", "milestone", "days", "numbers"],
+  ],
   ["You in atlas", ["place"]],
   ["With somebody", ["versus"]],
   ["A repository", ["repository", "people", "land", "age", "release", "repo-numbers"]],
@@ -49,7 +58,9 @@ const entries: CardEntry[] = GROUPS.flatMap(([group, kinds]) =>
       alt: draft.alt,
       href: draft.path,
       photo: person || kind === "place" || kind === "versus",
-      forms: person ? [form(kind), form("strip", "strip"), form("preview", "preview")] : [form(kind)],
+      forms: person
+        ? [form(kind), form("strip", "strip"), form("preview", "preview")]
+        : [form(kind)],
     };
   }),
 );

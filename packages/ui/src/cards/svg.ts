@@ -58,7 +58,9 @@ export function gradients(p: Palette) {
         : `x1="0" y1="${f(from)}" x2="0" y2="${f(to)}"`;
       const stops = STOPS[ramp]
         .map(([offset, token, opacity]) => {
-          const ink = p.of(ramp === "amount" && offset === 1 && p.theme === "dark" ? "data-amount-7" : token);
+          const ink = p.of(
+            ramp === "amount" && offset === 1 && p.theme === "dark" ? "data-amount-7" : token,
+          );
           return `<stop offset="${offset}" stop-color="${ink.color}" stop-opacity="${opacity}"/>`;
         })
         .join("");

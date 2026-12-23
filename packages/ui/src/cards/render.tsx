@@ -195,10 +195,17 @@ export async function renderSite(theme: "light" | "dark", site: string): Promise
   s.art.push(logoArt(s.p, 380, 72, 170));
   s.items.push(
     text("commitscape", "title36", "text-primary", 36, 84),
-    text("Who built it, how it moves and what needs somebody.", "heading20", "text-secondary", 36, 134, {
-      width: 290,
-      lines: 3,
-    }),
+    text(
+      "Who built it, how it moves and what needs somebody.",
+      "heading20",
+      "text-secondary",
+      36,
+      134,
+      {
+        width: 290,
+        lines: 3,
+      },
+    ),
     text(site, "label12", "text-tertiary", 36, 264),
   );
   const draft = done(s, PREVIEW_SIZE, { alt: "commitscape", title: "", line: "", path: "" }, 0);

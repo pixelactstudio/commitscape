@@ -124,9 +124,7 @@ export const CARD_FIXTURE: CardData = {
   place: {
     person: PERSON.person,
     repo: { owner: "northwind", name: "atlas" },
-    commits: [
-      771, 612, 398, 96, 88, 71, 44, 30, 22, 18, 12, 9, 7, 6, 4, 3, 3, 2, 2, 2, 1, 1, 1, 1,
-    ],
+    commits: [771, 612, 398, 96, 88, 71, 44, 30, 22, 18, 12, 9, 7, 6, 4, 3, 3, 2, 2, 2, 1, 1, 1, 1],
     at: 1,
   },
   versus: {
@@ -162,7 +160,11 @@ export const CARD_FIXTURE: CardData = {
       const folder = ["router", "render", "server", "cli", "i18n", "adapters", "build", "devtools"][
         Math.floor((i * i) / 37) % 8
       ]!;
-      return { path: `${folder}/file-${i}.ts`, lines: 900 - i, commits: (i * 7) % 41 };
+      return {
+        path: `${folder}/file-${i}.ts`,
+        lines: 900 - i,
+        commits: Math.floor(41 * (((i * 37) % 101) / 101) ** 4),
+      };
     }),
     rest: [
       { folder: "utils", files: 120, lines: 9_000, commits: 400 },

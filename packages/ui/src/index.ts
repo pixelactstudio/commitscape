@@ -84,7 +84,13 @@ export {
   REPO_BADGES,
   type BadgeKind,
 } from "./cards/badge";
-export { DEFAULT_OPTIONS, optionsKey, optionsQuery, parseOptions, type CardOptions } from "./cards/options";
+export {
+  DEFAULT_OPTIONS,
+  optionsKey,
+  optionsQuery,
+  parseOptions,
+  type CardOptions,
+} from "./cards/options";
 export { CARD_COLOURS, paletteOf, type CardColour, type CardTheme } from "./cards/palette";
 export {
   CardsLoading,

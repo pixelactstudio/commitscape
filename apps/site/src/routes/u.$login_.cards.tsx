@@ -158,8 +158,7 @@ function Chosen({ login }: { login: string }) {
     narrow: choices.narrow && form.narrow,
   });
 
-  const go = (next: Search) =>
-    void navigate({ search: next, replace: true, resetScroll: false });
+  const go = (next: Search) => void navigate({ search: next, replace: true, resetScroll: false });
   const change = (next: Partial<CardChoices>) => {
     const to = { ...choices, ...next };
     go({

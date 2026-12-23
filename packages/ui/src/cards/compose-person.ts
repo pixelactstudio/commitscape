@@ -12,7 +12,18 @@ import {
   shorelineArt,
   spineArt,
 } from "./art-time";
-import { done, figure, mark, nothing, photo, sheet, tags, who, type DrawContext, type Draft } from "./draft";
+import {
+  done,
+  figure,
+  mark,
+  nothing,
+  photo,
+  sheet,
+  tags,
+  who,
+  type DrawContext,
+  type Draft,
+} from "./draft";
 import { CARD_SIZE, PREVIEW_SIZE, sizeOf, STRIP_SIZE } from "./kinds";
 import { text } from "./text";
 
@@ -34,7 +45,15 @@ export const monthWords = (day: number): string => {
 export const ordinal = (n: number): string => {
   const tail = n % 100;
   const end =
-    tail >= 11 && tail <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th";
+    tail >= 11 && tail <= 13
+      ? "th"
+      : n % 10 === 1
+        ? "st"
+        : n % 10 === 2
+          ? "nd"
+          : n % 10 === 3
+            ? "rd"
+            : "th";
   return `${num(n)}${end}`;
 };
 
@@ -56,14 +75,17 @@ const years: Person = (data, ctx, narrow) => {
   const total = sum(data.days);
   const single = rings.length === 1;
   if (rings.length) {
-    if (narrow) s.art.push(ringArt(s.p, rings, single ? 180 : 268, single ? 150 : 146, single ? 30 : -18));
+    if (narrow)
+      s.art.push(ringArt(s.p, rings, single ? 180 : 268, single ? 150 : 146, single ? 30 : -18));
     else s.art.push(ringArt(s.p, rings, single ? 196 : 372, single ? 262 : 214, single ? 22 : -58));
   }
   who(
     s,
     { person: data.person },
     data.person.name,
-    single ? `On GitHub since ${monthWords(firstDayOf(data)).split(" ")[0]}` : `@${data.person.login}`,
+    single
+      ? `On GitHub since ${monthWords(firstDayOf(data)).split(" ")[0]}`
+      : `@${data.person.login}`,
     148,
   );
   const value = num(total);
@@ -73,7 +95,12 @@ const years: Person = (data, ctx, narrow) => {
       ? `${plural(total, "contribution")} in the first year`
       : `contributions in ${rings.length} years`;
   if (rings.length)
-    figure(s, value, narrow ? (single ? "this first year" : `in ${rings.length} years`) : unit, "left");
+    figure(
+      s,
+      value,
+      narrow ? (single ? "this first year" : `in ${rings.length} years`) : unit,
+      "left",
+    );
   else nothing(s, "Nothing public to draw yet.");
   mark(s, profilePath(data));
   return done(s, sizeOf("years", narrow), {
@@ -145,6 +172,8 @@ const days: Person = (data, ctx) => {
   });
 };
 
+const exact = (n: number) => (n < 1_000_000 ? num(n) : short(n));
+
 const numbers: Person = (data, ctx) => {
   const s = sheet(ctx, false);
   const weeks: number[] = [];
@@ -162,7 +191,9 @@ const numbers: Person = (data, ctx) => {
   const list: [string, string][] = [
     [num(data.totals.prsMerged), "merged"],
     [num(data.totals.reviews), plural(data.totals.reviews, "review")],
-    ...(data.surviving ? [[short(data.surviving.lines), "lines still run"] as [string, string]] : []),
+    ...(data.surviving
+      ? [[exact(data.surviving.lines), "lines still run"] as [string, string]]
+      : []),
     [num(data.totals.contributions), plural(data.totals.contributions, "contribution")],
   ];
   list.forEach(([value, unit], i) => {
@@ -235,7 +266,15 @@ const languages: Person = (data, ctx, narrow) => {
   );
   if (share && latest) {
     if (narrow) figure(s, share, latest.name, "right");
-    else figure(s, `${share} ${latest.name}`, spanned[at] === new Date(data.end * DAY).getUTCFullYear() ? "this year" : `in ${spanned[at]}`, "right");
+    else
+      figure(
+        s,
+        `${share} ${latest.name}`,
+        spanned[at] === new Date(data.end * DAY).getUTCFullYear()
+          ? "this year"
+          : `in ${spanned[at]}`,
+        "right",
+      );
   } else nothing(s, "No language read yet.");
   if (!narrow) tags(s, drawn.tags);
   mark(s, profilePath(data));
@@ -331,7 +370,7 @@ const milestone: Person = (data, ctx, narrow) => {
       seedsArt(
         s.p,
         Math.round(count / each),
-        narrow ? { x: 126, y: 13, size: 206 } : { x: 210, y: -6, size: 252 },
+        narrow ? { x: 126, y: 13, size: 206 } : { x: 228, y: 11, size: 218 },
       ),
     );
   else if (reached) {
@@ -342,11 +381,14 @@ const milestone: Person = (data, ctx, narrow) => {
     s,
     { person: data.person },
     data.person.name,
-    reached?.at ? `${dateWords(Date.parse(reached.at) / DAY)} ${reached.at.slice(0, 4)}` : "A milestone",
+    reached?.at
+      ? `${dateWords(Date.parse(reached.at) / DAY)} ${reached.at.slice(0, 4)}`
+      : "A milestone",
   );
   let line = "No milestone yet";
   if (reached && count) {
-    const unit = each > 1 ? `${reached.unit}, a seed for ${num(each)}` : `${reached.unit}, a seed for each`;
+    const unit =
+      each > 1 ? `${reached.unit}, a seed for ${num(each)}` : `${reached.unit}, a seed for each`;
     figure(s, num(count), narrow ? (reached.unit ?? "") : unit, "left");
     line = `${num(count)} ${reached.unit}`;
   } else if (reached) {
@@ -444,7 +486,9 @@ export function place(data: PlaceCardData, ctx: DrawContext): Draft {
   s.art.push(standingArt(s.p, data.commits, data.at, 480));
   who(s, { person: data.person }, data.person.name, `${repo}, 12 months`);
   const line =
-    data.at === null ? "No commit in 12 months" : `${ordinal(data.at + 1)} of ${num(data.commits.length)}`;
+    data.at === null
+      ? "No commit in 12 months"
+      : `${ordinal(data.at + 1)} of ${num(data.commits.length)}`;
   if (data.at === null) figure(s, "Not yet", "no commit here in 12 months", "right");
   else figure(s, line, "by commits", "right");
   mark(s, path);
@@ -473,12 +517,15 @@ export function versus(data: VersusCardData, ctx: DrawContext): Draft {
   s.items.push(
     text(data.a.name, "body14m", "text-primary", left[0], left[1], { width: 160 }),
     text(words(data.a.contributions), "small13", "text-secondary", left[0], left[1] + 20),
-    text(data.b.name, "body14m", "text-primary", right[0], right[1], { align: "right", width: 160 }),
+    text(data.b.name, "body14m", "text-primary", right[0], right[1], {
+      align: "right",
+      width: 160,
+    }),
     text(words(data.b.contributions), "small13", "text-secondary", right[0], right[1] + 20, {
       align: "right",
     }),
   );
-  mark(s, path);
+  mark(s, "/vs");
   return done(s, CARD_SIZE, {
     alt: `${data.a.name}, ${words(data.a.contributions)}, beside ${data.b.name}, ${words(data.b.contributions)}, in 12 months`,
     title: "Versus",

@@ -128,7 +128,12 @@ function Inside({ choices, origin }: { choices: CardChoice[]; origin: string }) 
         {choices.length > 1 && (
           <div role="group" aria-label="Cards" className="flex flex-wrap gap-2">
             {choices.map((c) => (
-              <Button key={c.id} aria-pressed={c.id === choice.id} onClick={() => setId(c.id)}>
+              <Button
+                key={c.id}
+                aria-pressed={c.id === choice.id}
+                onClick={() => setId(c.id)}
+                className={c.id === choice.id ? "border-primary bg-surface-selected" : undefined}
+              >
                 {c.title}
               </Button>
             ))}

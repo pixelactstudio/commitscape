@@ -524,12 +524,7 @@ function Report({
         Compare
       </Button>
       {shareable && (
-        <HallShare
-          owner={lookup.owner}
-          repo={lookup.name}
-          label="Share"
-          variant="secondary"
-        />
+        <HallShare owner={lookup.owner} repo={lookup.name} label="Share" variant="secondary" />
       )}
     </>
   );

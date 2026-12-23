@@ -119,19 +119,21 @@ export function figure(s: Sheet, value: string, unit: string, where: "right" | "
   );
 }
 
-export function mark(s: Sheet, path: string, y = 206) {
+export function mark(s: Sheet, path: string, y = 206, room = 420) {
   if (s.narrow) {
     s.art.push(logoArt(s.p, 18, 204, 16));
     s.items.push(text("commitscape", "body14", "text-secondary", 41, 202));
     return;
   }
   s.art.push(logoArt(s.p, 24, y, 16));
-  s.items.push(text(`${s.ctx.site}${path}`, "label12", "text-tertiary", 47, y, { width: 420 }));
+  s.items.push(text(`${s.ctx.site}${path}`, "label12", "text-tertiary", 47, y, { width: room }));
 }
 
 export const tags = (s: Sheet, list: readonly Tag[]) =>
   s.items.push(
-    ...list.map((t) => text(t.text, "label12m", t.on, t.x, Math.round(t.y - 8), { align: "center" })),
+    ...list.map((t) =>
+      text(t.text, "label12m", t.on, t.x, Math.round(t.y - 8), { align: "center" }),
+    ),
   );
 
 /** Said in the picture when there is nothing to draw. */

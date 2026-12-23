@@ -30,7 +30,11 @@ function painted(
 type Box = { x: number; y: number; width: number; height: number };
 
 /** An island for each repository, a column for each day worked there. */
-export function islandsArt(p: Palette, repos: readonly YearRepo[], o: Box & { cell?: number }): string {
+export function islandsArt(
+  p: Palette,
+  repos: readonly YearRepo[],
+  o: Box & { cell?: number },
+): string {
   const { files, tallest } = yearFiles(yearIslands(repos));
   if (!files.length) return "";
   const land = layoutLand(files, { aspect: o.width / o.height, turn: 2.2, tallest });
@@ -47,6 +51,17 @@ export function islandsArt(p: Palette, repos: readonly YearRepo[], o: Box & { ce
 }
 
 const MOST_PER_FOLDER = 150;
+
+const toneOf = (share: number): Token =>
+  share >= 0.6
+    ? "data-amount-7"
+    : share >= 0.34
+      ? "data-amount-6"
+      : share >= 0.16
+        ? "data-amount-4"
+        : share > 0
+          ? "data-amount-2"
+          : "data-ground";
 
 /** Every file as a column, taller and stronger the more often it was changed; the files past the longest stand by their folder's average. */
 export function codeArt(
@@ -75,25 +90,21 @@ export function codeArt(
   return group(
     o.x,
     o.y,
-    painted(p, land, { width: o.width, height: o.height, top: 10, bottom: 10 }, (i) => {
-      const share = Math.min(1, land.columns[i]!.lines / high);
-      return share >= 0.6
-        ? "data-amount-7"
-        : share >= 0.34
-          ? "data-amount-6"
-          : share >= 0.16
-            ? "data-amount-4"
-            : share > 0
-              ? "data-amount-2"
-              : "data-ground";
-    }),
+    painted(
+      p,
+      land,
+      { width: o.width, height: o.height, top: 10, bottom: 10, rise: 30, maxCell: 6 },
+      (i) => toneOf(land.columns[i]!.lines / high),
+    ),
   );
 }
 
 /** An island for each project, as large as its code; flat where nobody looks after it. */
 export function projectsArt(
   p: Palette,
-  o: Box & { projects: readonly { name: string; lines: number; changes: number; keepers: number }[] },
+  o: Box & {
+    projects: readonly { name: string; lines: number; changes: number; keepers: number }[];
+  },
 ): string {
   const projects = o.projects.map((project) => ({
     name: project.name,
@@ -112,8 +123,8 @@ export function projectsArt(
     painted(
       p,
       land,
-      { width: o.width, height: o.height, top: 10, bottom: 10, maxCell: 10 },
-      (i) => (of(i) === 0 ? "status-act" : of(i) === 1 ? "data-quiet" : "data-amount-5"),
+      { width: o.width, height: o.height, top: 10, bottom: 10, rise: 24, maxCell: 7 },
+      (i) => (of(i) === 0 ? "data-ground" : toneOf(land.columns[i]!.lines / tallest)),
       (i) => (of(i) === 0 ? 0 : 1),
     ),
   );

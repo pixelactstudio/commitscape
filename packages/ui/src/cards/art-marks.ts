@@ -27,10 +27,7 @@ export function tileArt(
     rect(0, 0, 28, 28, fill(p, "data-amount-2"), 6) +
     (quiet
       ? path("M5 27.5H23", stroke(p, "data-amount-5"))
-      : path(
-          areaPath(halves, 0, 28, 28, 19 / Math.max(1, ...halves)),
-          fill(p, "data-amount-5"),
-        ));
+      : path(areaPath(halves, 0, 28, 28, 19 / Math.max(1, ...halves)), fill(p, "data-amount-5")));
   return `<g transform="translate(${x} ${y}) scale(${size / 28})"><clipPath id="cs-tile"><rect width="28" height="28" rx="6"/></clipPath><g clip-path="url(#cs-tile)">${inner}</g></g>`;
 }
 
@@ -222,20 +219,20 @@ export function strataArt(
     if (i > 0) {
       const thin = Math.min(strata[i - 1]!.count, strata[i]!.count);
       const amp = Math.min(7, (thin / total) * o.height * 0.3);
-      const points = Array.from(
-        { length: 9 },
-        (_, j): Point => [(o.width * j) / 8, cut[i]! + amp * (rough() - 0.5) * 1.6],
-      );
+      const points = Array.from({ length: 9 }, (_, j): Point => [
+        (o.width * j) / 8,
+        cut[i]! + amp * (rough() - 0.5) * 1.6,
+      ]);
       const off = sum(points.map((q) => q[1])) / 9 - cut[i]!;
       top = mono(points.map(([x, y]): Point => [x, y - off]));
     }
     art += path(`${top}L${o.width} ${o.height}L0 ${o.height}Z`, fill(p, STRATA[i]!));
   });
   const tags: Tag[] = strata.flatMap((s, i) =>
-    i % 2 === 0 && cut[i + 1]! - cut[i]! >= 18
+    i % 2 === 0 && !s.before && cut[i + 1]! - cut[i]! >= 18
       ? [
           {
-            text: s.before ? `${s.year} and before` : String(s.year),
+            text: String(s.year),
             x: o.x + 16,
             y: o.y + (i === 0 ? 14 : (cut[i]! + cut[i + 1]!) / 2),
             on: i < 3 ? ("text-inverse" as const) : ("text-on-mid" as const),

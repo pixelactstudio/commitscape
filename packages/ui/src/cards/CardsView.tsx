@@ -301,10 +301,7 @@ export function CardsView({
         ))}
       </nav>
       <div className="flex min-w-0 flex-1 flex-col xl:flex-row">
-        <section
-          aria-labelledby="card-title"
-          className="flex min-w-0 flex-1 flex-col gap-4 sm:p-6"
-        >
+        <section aria-labelledby="card-title" className="flex min-w-0 flex-1 flex-col gap-4 sm:p-6">
           <header className="flex flex-col gap-1 max-sm:px-4">
             <h2 id="card-title" className="type-title-28 text-balance text-primary">
               {entry.title}

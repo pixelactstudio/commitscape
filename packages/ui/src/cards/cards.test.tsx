@@ -3,7 +3,13 @@ import { join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { CARD_FIXTURE, BEGINNER, NOBODY } from "./fixture";
 import { CARDS, cardAt, sizeOf, type DrawnKind } from "./kinds";
-import { DEFAULT_OPTIONS, optionsKey, optionsQuery, parseOptions, type CardOptions } from "./options";
+import {
+  DEFAULT_OPTIONS,
+  optionsKey,
+  optionsQuery,
+  parseOptions,
+  type CardOptions,
+} from "./options";
 import { CARD_TOKENS } from "./palette";
 import { renderCard, renderWords, type DrawContext } from "./render";
 
@@ -60,12 +66,7 @@ describe("every Card", () => {
       const out = await renderCard(kind, NOBODY as never, context("light"));
       expect(out.still).not.toContain("NaN");
     }
-    const waiting = await renderWords(
-      "@nobody",
-      "Nothing is read yet.",
-      "years",
-      context("light"),
-    );
+    const waiting = await renderWords("@nobody", "Nothing is read yet.", "years", context("light"));
     await pictured("waiting-light", waiting.still);
   });
 

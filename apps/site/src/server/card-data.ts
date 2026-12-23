@@ -178,9 +178,7 @@ export async function personCardData(
   const worked = days.repositories
     .map((r) => ({ name: r.name, made: aligned(r.made), reviewed: aligned(r.reviewed) }))
     .filter((r) => sum(r.made) + sum(r.reviewed) > 0);
-  const years = p.years
-    .filter((y) => y.languages.length > 0)
-    .sort((a, b) => a.year - b.year);
+  const years = p.years.filter((y) => y.languages.length > 0).sort((a, b) => a.year - b.year);
   const names = [...new Set(years.flatMap((y) => y.languages.map((l) => l.name)))];
   const input: TraitInput = {
     totals: p.totals,

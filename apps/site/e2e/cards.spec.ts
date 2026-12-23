@@ -81,7 +81,7 @@ test("the Cards page picks a Card and its colour, and gives its README lines wit
   await expect(page).toHaveURL(/colour=sea/);
   await page
     .getByRole("navigation", { name: "Cards" })
-    .getByRole("button", { name: /^Every day/ })
+    .getByRole("button", { name: /^Every day(?! of it)/ })
     .click();
   await expect(page).toHaveURL(/card=days/);
   await expect(
@@ -101,7 +101,9 @@ test("the addresses of earlier Cards open the page and draw with the nearest col
 }) => {
   await page.goto("/u/alice/cards?preset=grape&card=calendar");
   await page.waitForLoadState("networkidle");
-  await expect(page.getByRole("heading", { level: 2, name: "Every day" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Every day", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Sea", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",

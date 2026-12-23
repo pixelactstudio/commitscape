@@ -6,16 +6,8 @@ export const LOGO_SWIRL =
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden>
-      <path
-        d={LOGO_SQUARE}
-        style={{ fill: "var(--brand-mark)" }}
-      />
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d={LOGO_SWIRL}
-        fill="white"
-      />
+      <path d={LOGO_SQUARE} style={{ fill: "var(--brand-mark)" }} />
+      <path fillRule="evenodd" clipRule="evenodd" d={LOGO_SWIRL} fill="white" />
     </svg>
   );
 }

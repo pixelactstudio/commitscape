@@ -36,7 +36,11 @@ export const CARDS: Record<DrawnKind, Spec> = {
   days: spec("person", "A block is a day, taller where you did more."),
   numbers: spec("person", "Pull requests merged, reviews, lines that still run and contributions."),
   where: spec("person", "An island is a repository, as large as your work in it."),
-  languages: spec("person", "What you wrote in since the first year, and what you write in now.", true),
+  languages: spec(
+    "person",
+    "What you wrote in since the first year, and what you write in now.",
+    true,
+  ),
   still: spec("person", "How many of the lines you wrote are still in use."),
   works: spec("person", "Builder, Reviewer and the others, by a rule anybody can read."),
   milestone: spec("person", "One mark for each.", true),
@@ -50,7 +54,10 @@ export const CARDS: Record<DrawnKind, Spec> = {
   age: spec("repository", "The code cut open: a layer is a year."),
   release: spec("repository", "How the commits of the latest release came together."),
   "repo-numbers": spec("repository", "Stars, lines, people and releases."),
-  "repo-strip": spec("repository", "For the head of a README: what it is, and who made the most of it."),
+  "repo-strip": spec(
+    "repository",
+    "For the head of a README: what it is, and who made the most of it.",
+  ),
   organisation: spec("organisation", "An island is a project, as large as its code."),
 };
 
