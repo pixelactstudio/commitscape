@@ -15,11 +15,9 @@ import {
   WaitingPane,
 } from "../ds";
 import { date, grouped, many } from "../format";
-import { calmSheet, highlight, slotClass, type Marked } from "../git/highlight";
+import { highlight, slotClass, type Marked } from "../git/highlight";
 import { anchorsOf, foldOf, MOST_LINES, textOf, threadsOf, type Thread } from "./changes";
 import { NEW_TAB } from "./links";
-
-const SHEET = calmSheet(".code-view");
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
@@ -336,7 +334,6 @@ export function ChangesView({
     return <p className="px-6 py-8 type-body-14 text-secondary max-sm:px-4">It changes no file.</p>;
   return (
     <div className="flex min-w-0 flex-col lg:grid lg:grid-cols-[19.75rem_minmax(0,1fr)] lg:items-start">
-      <style>{SHEET}</style>
       <div className="lg:sticky lg:top-13 lg:max-h-[calc(100dvh-4.5rem)] lg:self-start lg:overflow-y-auto lg:border-r lg:border-line-default">
         <Index files={files} total={total} added={added} removed={removed} />
       </div>

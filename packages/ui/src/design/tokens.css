@@ -72,6 +72,14 @@
   --data-old-2: light-dark(#b3b886, #9fa36f);
   --data-old-3: light-dark(#cbcda2, #777a50);
   --data-old-4: light-dark(#e4e4c9, #545636);
+  --syntax-keyword: light-dark(#8a2a9e, #d8a2f0);
+  --syntax-string: light-dark(#1c6b4f, #8fd3a8);
+  --syntax-number: light-dark(#a24a0b, #f0b27a);
+  --syntax-function: light-dark(#2f4fc4, #9cb4ff);
+  --syntax-type: light-dark(#8a5a00, #e8c36a);
+  --syntax-tag: light-dark(#b0245c, #f59ab8);
+  --syntax-attribute: light-dark(#7a5a00, #e0c070);
+  --syntax-property: light-dark(#0e6a7a, #7cd0e0);
   --data-added-soft: light-dark(#e4f0ea, #13292a);
   --data-veil: light-dark(#ffffff24, #12151247);
   --text-on-mid: light-dark(#141814, #101310);

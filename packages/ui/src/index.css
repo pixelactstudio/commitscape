@@ -122,3 +122,44 @@ progress {
 [data-drawing-box]:not([data-measured]) svg text {
   visibility: hidden;
 }
+.syn-keyword {
+  color: var(--syntax-keyword);
+}
+.syn-string,
+.syn-added-marker {
+  color: var(--syntax-string);
+}
+.syn-number,
+.syn-constant {
+  color: var(--syntax-number);
+}
+.syn-function,
+.syn-link {
+  color: var(--syntax-function);
+}
+.syn-type {
+  color: var(--syntax-type);
+}
+.syn-tag,
+.syn-removed-marker {
+  color: var(--syntax-tag);
+}
+.syn-attribute {
+  color: var(--syntax-attribute);
+}
+.syn-property {
+  color: var(--syntax-property);
+}
+.syn-comment {
+  color: var(--text-tertiary);
+}
+.syn-punctuation,
+.syn-operator {
+  color: var(--text-secondary);
+}
+.syn-heading {
+  font-weight: 600;
+}
+.syn-link {
+  text-decoration: underline;
+}

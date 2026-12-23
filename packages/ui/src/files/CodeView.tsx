@@ -2,9 +2,8 @@ import { memo, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { CodeLine } from "../ds/CodeLine";
 import { cx, ringInside } from "../ds/cx";
-import { calmSheet, slotClass } from "../git/highlight";
+import { slotClass } from "../git/highlight";
 
-const SHEET = calmSheet(".code-view");
 const WIDEST = 400;
 const PHONE = "(max-width: 639px)";
 
@@ -124,7 +123,6 @@ export function CodeView({
       className={cx("code-view overflow-auto bg-surface-sheet", ringInside, className)}
       style={{ tabSize: 4 }}
     >
-      <style>{SHEET}</style>
       <div
         className="relative min-w-full"
         style={{
