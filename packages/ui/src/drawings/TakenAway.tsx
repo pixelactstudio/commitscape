@@ -66,7 +66,10 @@ export function TakenAway(props: TakenAwayProps) {
     <FilesLand
       {...land}
       files={files}
-      tone={(i, l) => TONES[columnStanding(l, i, standing)]}
+      tone={(i, l) => {
+        const stands = columnStanding(l, i, standing);
+        return { fill: TONES[stands], keep: stands === "goes" };
+      }}
       flat={(i, l) => columnStanding(l, i, standing) !== "stays"}
       names={(island, l) => {
         const lines = lost(l, island);

@@ -383,7 +383,14 @@ export const PULL_TREE = {
   sha: PATHS.map(() => ""),
   lang: PATHS.map(() => 0),
   flags: PATHS.map(() => 0),
-  lines: PATHS.map((_, i) => 40 + ((i * 97) % 520)),
+  lines: PATHS.map((_, i) =>
+    Math.round(
+      Math.min(
+        2_100,
+        120 * Math.exp((((i * 0.618) % 1) + ((i * 0.755) % 1) + ((i * 0.57) % 1) - 1.5) * 2.1),
+      ),
+    ),
+  ),
   churn: PATHS.map((_, i) => 2 + ((i * 31) % 60)),
   first: PATHS.map((_, i) => i),
   last: PATHS.map(() => PULLS_NOW),
