@@ -312,9 +312,19 @@ function PartsLand({
   );
   const span = inWindow(window);
   const cut = parts.parts.some((p) => p.land_total > p.land.length);
+  const which =
+    parts.parts.length < parts.parts_total
+      ? `${grouped(parts.parts.length)} of those parts`
+      : parts.parts_total === 1
+        ? "that part"
+        : "those parts";
+  const drawn =
+    files.length > 0
+      ? ` The drawing shows the ${cut ? "longest files" : "files"} of ${which}: a column is a file, taller has more lines.`
+      : "";
   const owns =
     parts.files > 0
-      ? `${subject.you ? "You are" : "They are"} the main owner of ${grouped(parts.files)} of ${grouped(parts.files_all)} ${parts.files_all === 1 ? "file" : "files"}, ${fraction(parts.lines_all > 0 ? parts.lines / parts.lines_all : 0)} of the code.${files.length > 0 ? " A column is a file: taller has more lines." : ""}`
+      ? `${subject.you ? "You are" : "They are"} the main owner of ${grouped(parts.files)} of ${grouped(parts.files_all)} ${parts.files_all === 1 ? "file" : "files"}, ${fraction(parts.lines_all > 0 ? parts.lines / parts.lines_all : 0)} of the code.`
       : "A part is a folder in which one person is the main owner of most of the code.";
   const draw = (height: number, small: boolean) => (
     <FilesLand
@@ -359,7 +369,7 @@ function PartsLand({
         </h2>
         <p className="type-body-14 text-secondary">
           {owns}
-          {cut ? " The longest files of each part are drawn." : ""}
+          {drawn}
         </p>
       </div>
       {files.length > 0 && (
