@@ -311,9 +311,7 @@ export function placeNames(
         if (q[0] >= box[2] + 44 || q[2] <= box[0] - 44) continue;
         if (q[1] >= box[3] + 6 || q[3] <= box[1] - 6) continue;
         close++;
-        if (q[0] < box[2] + 6 && q[2] > box[0] - 6 && q[1] < box[3] + 8 && q[3] > box[1] - 8) {
-          met++;
-        }
+        if (q[0] < box[2] + 6 && q[2] > box[0] - 6 && q[1] < box[3] && q[3] > box[1]) met++;
       }
       const doubt = other === Infinity ? 0 : Math.max(0, Math.min(own, AROUND) + 8 - other);
       const v = hit * 20 + met * 500 + close * 30 + doubt * 6 + cost;

@@ -87,7 +87,7 @@ test("a name stands in the water and on no other name", () => {
   expect(boxes.length).toBeGreaterThan(0);
   for (const [i, a] of boxes.entries()) {
     for (const b of boxes.slice(i + 1)) {
-      expect(a[0] < b[2] && a[2] > b[0] && a[1] < b[3] + 8 && a[3] > b[1] - 8).toBe(false);
+      expect(a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]).toBe(false);
     }
     land.columns.forEach((c, k) => {
       if (c.deleted) return;
