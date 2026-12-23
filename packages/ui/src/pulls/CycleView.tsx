@@ -241,7 +241,7 @@ export function CycleView({
             <>
               <ul className="flex flex-col divide-y divide-line-subtle max-sm:hidden">
                 {waits.late.longest.map((p) => (
-                  <li key={p.number} className="relative flex h-11 items-center gap-3">
+                  <li key={p.number} data-row="" className="relative flex h-11 items-center gap-3">
                     <span className="w-13 shrink-0 type-small-13 text-tertiary">#{p.number}</span>
                     <a
                       href={links.pull(p.number)}

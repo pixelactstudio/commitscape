@@ -326,6 +326,7 @@ function Since({
                   return (
                     <li
                       key={`${event.kind}:${event.repo}:${event.at}:${event.number ?? event.title}`}
+                      data-row={href ? "" : undefined}
                     >
                       <FeedRow
                         person={

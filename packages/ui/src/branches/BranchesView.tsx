@@ -629,7 +629,7 @@ function MergedLine({
   github: string;
 }) {
   return (
-    <li className="flex min-h-11 items-center gap-2.5 border-b border-line-subtle">
+    <li data-row="" className="flex min-h-11 items-center gap-2.5 border-b border-line-subtle">
       <Avatar login={b.login} name={b.author} size={20} />
       <a
         href={treeOf(github, b.name)}
