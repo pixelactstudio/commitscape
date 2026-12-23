@@ -1,3 +1,4 @@
+import { grouped } from "../format";
 import type { SearchGroup, SearchHit, SearchKindId } from "./model";
 
 export const KIND_LABEL: Record<SearchKindId, string> = {
@@ -111,7 +112,7 @@ export function grouped(
           named.length > limit
             ? kind === "pull" && /^\d+$/.test(q)
               ? `and more of #${q}. Type the next number`
-              : `and ${named.length - limit} more. Type on to narrow them`
+              : `and ${grouped(named.length - limit)} more. Type on to narrow them`
             : undefined,
       };
     });

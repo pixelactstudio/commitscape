@@ -526,13 +526,13 @@ function Without(p: PersonViewProps & { subject: Subject }) {
       <table className="w-full table-fixed max-sm:hidden">
         <thead>
           <tr className="h-7.5 border-b border-line-default type-small-13 text-tertiary">
-            <th scope="col" className="w-55 text-left font-normal">
+            <th scope="col" className="w-55 text-left font-normal max-lg:w-40">
               Part
             </th>
-            <th scope="col" className="w-18 text-right font-normal">
+            <th scope="col" className="w-18 text-right font-normal max-lg:hidden">
               Lines
             </th>
-            <th scope="col" className="w-20 text-right font-normal">
+            <th scope="col" className="w-20 text-right font-normal max-lg:hidden">
               Changes
             </th>
             <th scope="col" className="pl-4 text-left font-normal">
@@ -541,7 +541,7 @@ function Without(p: PersonViewProps & { subject: Subject }) {
             <th scope="col" className="w-16 text-right font-normal">
               {who}
             </th>
-            <th scope="col" className="w-55 pl-4 text-left font-normal">
+            <th scope="col" className="w-55 pl-4 text-left font-normal max-lg:w-40">
               Next
             </th>
           </tr>
@@ -557,8 +557,12 @@ function Without(p: PersonViewProps & { subject: Subject }) {
                   <Path path={part.folder} strong />
                 </Stretch>
               </th>
-              <td className="text-right type-small-13 text-secondary">{grouped(part.lines)}</td>
-              <td className="text-right type-small-13 text-secondary">{grouped(part.commits)}</td>
+              <td className="text-right type-small-13 text-secondary max-lg:hidden">
+                {grouped(part.lines)}
+              </td>
+              <td className="text-right type-small-13 text-secondary max-lg:hidden">
+                {grouped(part.commits)}
+              </td>
               <td className="pl-4">
                 <span className="flex">
                   <Shares part={part} you={subject.you} next={part.next?.person.id === readerId} />
@@ -602,9 +606,11 @@ function Without(p: PersonViewProps & { subject: Subject }) {
               <div className="flex items-baseline gap-2">
                 <Stretch
                   href={links.folder(part.folder)}
-                  className="min-w-0 flex-1 truncate type-body-16 text-primary"
+                  className="min-w-0 flex-1 type-body-16 text-primary"
                 >
-                  {part.folder}
+                  <span dir="rtl" className="block truncate text-left">
+                    <bdi>{part.folder}</bdi>
+                  </span>
                 </Stretch>
                 <span className="type-body-14 text-secondary">
                   {who} {Math.round(part.share * 100)}%
