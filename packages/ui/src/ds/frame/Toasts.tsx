@@ -17,7 +17,10 @@ const STAYS = 6000;
 export function ToastHost({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<(Note & { id: number }) | null>(null);
   const [held, setHeld] = useState(false);
-  const notify = useCallback((note: Note) => setShown({ ...note, id: Date.now() }), []);
+  const notify = useCallback((note: Note) => {
+    setHeld(false);
+    setShown({ ...note, id: Date.now() });
+  }, []);
   useEffect(() => {
     if (!shown || held || shown.kind === "working") return;
     const timer = setTimeout(() => setShown(null), STAYS);
@@ -52,8 +55,9 @@ export function ToastHost({ children }: { children: ReactNode }) {
                   shown.action && {
                     label: shown.action.label,
                     onClick: () => {
-                      shown.action?.onClick();
+                      setHeld(false);
                       setShown(null);
+                      shown.action?.onClick();
                     },
                   }
                 }

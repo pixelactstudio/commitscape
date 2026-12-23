@@ -173,8 +173,11 @@ export function Drift(props: DriftProps) {
         onPick={() => active !== null && onSelect?.(active)}
         onKey={(key) => {
           if (!branches.length) return false;
+          const last = branches.length - 1;
           const step = key === "ArrowDown" || key === "ArrowRight" ? 1 : -1;
-          point(at < 0 ? 0 : Math.max(0, Math.min(branches.length - 1, at + step)));
+          if (key === "Home") point(0);
+          else if (key === "End") point(last);
+          else point(at < 0 ? 0 : Math.max(0, Math.min(last, at + step)));
           return true;
         }}
       >

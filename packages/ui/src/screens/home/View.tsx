@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   GitMerge,
   GitPullRequest,
@@ -20,7 +20,7 @@ import {
   ringInside,
   Shortcut,
   SkeletonRow,
-  Toast,
+  useNotify,
   type Icon,
 } from "../../ds";
 import { NotThere, Shoreline, type YearRepository } from "../../drawings";
@@ -57,7 +57,6 @@ const ICON: Record<NeedItem["kind"], Icon> = {
 };
 
 const FEED_SHOWN = 8;
-const TOAST_FOR = 10_000;
 
 export type HomeViewProps = {
   login: string | null;
@@ -76,8 +75,6 @@ export type HomeViewProps = {
   onRetry: () => void;
 };
 
-type Said = { key: string; kind: "done" | "failed" };
-
 function Waits({
   needs,
   failed,
@@ -89,7 +86,7 @@ function Waits({
   const root = useRef<HTMLDivElement>(null);
   const next = useRef<number | null>(null);
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
-  const [said, setSaid] = useState<Said | null>(null);
+  const notify = useNotify();
   const all = needs?.items ?? [];
   const items = all.filter((i) => !gone.has(i.key));
   const drop = (key: string, on: boolean) =>
@@ -100,28 +97,32 @@ function Waits({
       return after;
     });
   const mark = (key: string, done: boolean) => {
-    const at = (done ? items : all).findIndex((i) => i.key === key);
-    next.current = at;
+    const after = done ? items : all.filter((i) => !gone.has(i.key) || i.key === key);
+    next.current = after.findIndex((i) => i.key === key);
     drop(key, done);
-    setSaid(done ? { key, kind: "done" } : null);
+    if (done)
+      notify({
+        text: "Marked done",
+        action: { label: "Undo", onClick: () => latest.current(key, false) },
+      });
     onDone(key, done).catch(() => {
       drop(key, !done);
-      setSaid({ key, kind: "failed" });
+      notify({ kind: "failed", text: "That could not be saved" });
     });
   };
+  const latest = useRef(mark);
+  useLayoutEffect(() => {
+    latest.current = mark;
+  });
   useLayoutEffect(() => {
     if (next.current === null) return;
     const rows = [
       ...(root.current?.querySelectorAll<HTMLElement>("[data-need] [data-stretch]") ?? []),
     ].filter((r) => r.offsetParent !== null);
-    rows[Math.min(next.current, rows.length - 1)]?.focus();
+    const row = rows[Math.min(next.current, rows.length - 1)];
+    (row ?? root.current?.querySelector<HTMLElement>("#waits-title"))?.focus();
     next.current = null;
   });
-  useEffect(() => {
-    if (!said) return;
-    const timer = setTimeout(() => setSaid(null), TOAST_FOR);
-    return () => clearTimeout(timer);
-  }, [said]);
   useShortcuts({
     e: () => {
       const key = document.activeElement?.closest("[data-need]")?.getAttribute("data-need");
@@ -146,7 +147,7 @@ function Waits({
     <section ref={root} aria-labelledby="waits-title" className="flex min-w-0 flex-1 flex-col">
       <div className="flex items-end gap-4 px-6 pt-7 pb-5 max-sm:px-4 max-sm:pt-5 max-sm:pb-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h2 id="waits-title" className="type-title-28 text-primary">
+          <h2 id="waits-title" tabIndex={-1} className="type-title-28 text-primary outline-none">
             {title}
           </h2>
           <p className="type-body-14 text-secondary">{from}</p>
@@ -253,18 +254,6 @@ function Waits({
           </>
         )}
       </div>
-      {said && (
-        <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 max-sm:bottom-20">
-          {said.kind === "done" ? (
-            <Toast
-              text="Marked done"
-              action={{ label: "Undo", onClick: () => mark(said.key, false) }}
-            />
-          ) : (
-            <Toast kind="failed" text="That could not be saved" />
-          )}
-        </div>
-      )}
     </section>
   );
 }
