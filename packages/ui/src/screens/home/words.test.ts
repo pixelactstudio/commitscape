@@ -1,0 +1,69 @@
+import { expect, test } from "vite-plus/test";
+import type { MyRepository, NeedItem, PersonDays } from "@commitscape/data";
+import { age, needWords, waitTitle, weekWords, yearTotals, yourRepositories } from "./words";
+
+const DAY = 86_400;
+
+test("an age fits a column", () => {
+  expect(age(0, 90)).toBe("2m");
+  expect(age(0, 3 * 3600)).toBe("3h");
+  expect(age(0, 2 * DAY)).toBe("2d");
+  expect(age(0, 630 * DAY)).toBe("21mo");
+  expect(age(null, 5)).toBe("");
+});
+
+test("what waits says why it is yours and names nobody it does not know", () => {
+  const review = {
+    kind: "review",
+    title: "Typed search params",
+    url: "u",
+    who: null,
+    files: 3,
+    additions: 40,
+    deletions: 8,
+    checks: null,
+    approvers: [],
+  } as unknown as NeedItem;
+  expect(needWords(review).reason).toBe("Your review was asked for. 3 files, 48 lines.");
+  const hotspot = {
+    kind: "hotspot",
+    repo: "a/b",
+    path: "src/x y.ts",
+    owner: "Tom",
+    yours: 6,
+    commits: 22,
+  } as unknown as NeedItem;
+  expect(needWords(hotspot).href).toBe("/gh/a/b?screen=code&code=src%2Fx%20y.ts");
+  expect(waitTitle(0)).toBe("Nothing waits for you");
+  expect(waitTitle(1)).toBe("One thing waits for you");
+  expect(waitTitle(6)).toBe("Six things wait for you");
+});
+
+test("a week in a repository", () => {
+  const repo = {
+    state: "ready",
+    yours: [0, 0, 0, 0, 0, 1, 1],
+    week: { commits: 2, people: 1, merged: 0, newcomers: 0 },
+  } as unknown as MyRepository;
+  expect(weekWords(repo)).toBe("2 commits, all yours");
+  expect(weekWords({ ...repo, week: null })).toBe("Not read");
+});
+
+const days = {
+  made: [10, 8],
+  reviewed: [2, 0],
+  before: { made: 8, reviewed: 2 },
+  repositories: [
+    { owner: "a", name: "big", made: [9, 8], reviewed: [2, 0], total: 19 },
+    { owner: "a", name: "small", made: [1, 0], reviewed: [0, 0], total: 1 },
+  ],
+  others: { repositories: 3, made: 4, reviewed: 0 },
+} as unknown as PersonDays;
+
+test("the year beside the one before, and where it went", () => {
+  expect(yearTotals(days).title).toBe("20 contributions in 12 months, 100% more than the year before");
+  const found = yourRepositories([], days, 1);
+  expect(found.rows.map((r) => r.id)).toEqual(["a/big"]);
+  expect(found.rest).toBe(4);
+  expect(found.restContributions).toBe(5);
+});

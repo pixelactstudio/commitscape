@@ -87,6 +87,13 @@ test("the Overview's numbers are tabs the arrows move through, kept in the addre
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test("Home says what waits, on a phone without scrolling sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { level: 2, name: /waits? for you$/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test("each screen is drawn on the server from its address, with no email address", async ({
   page,
   request,

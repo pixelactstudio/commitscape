@@ -18,6 +18,7 @@ export {
   type Section,
 } from "./data";
 export { searcher } from "./searcher";
+export { HomeView, type HomeViewProps } from "./screens/home/View";
 export * as to from "./to";
 export { EntityLink, LinkContext, useTo } from "./kit/link";
 export {

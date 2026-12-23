@@ -1,0 +1,599 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  GitMerge,
+  GitPullRequest,
+  MessageTextSquare01,
+  ShieldOff,
+  UserX01,
+  XCircle,
+} from "@untitledui/icons";
+import type { LatelyFeed, MyRepositories, NeedItem, Needs, PersonDays } from "@commitscape/data";
+import {
+  cx,
+  FeedRow,
+  NeedRow,
+  Notice,
+  PaneHeader,
+  PhoneRow,
+  Pressable,
+  RepositoryTile,
+  ringInside,
+  Shortcut,
+  SkeletonRow,
+  Toast,
+  type Icon,
+} from "../../ds";
+import { NotThere, Shoreline, type YearRepository } from "../../drawings";
+import { useShortcuts } from "../../keys";
+import { useRows } from "../overview/View";
+import { isoDay } from "../overview/series";
+import { grouped, plural } from "../overview/words";
+import {
+  age,
+  dayLabel,
+  feedHref,
+  feedText,
+  mostWords,
+  needWords,
+  repoName,
+  sinceTitle,
+  waitTitle,
+  when,
+  yearTotals,
+  yourRepositories,
+  type YourRepository,
+} from "./words";
+
+const ICON: Record<NeedItem["kind"], Icon> = {
+  review: GitPullRequest,
+  changes: MessageTextSquare01,
+  checks: XCircle,
+  approved: GitMerge,
+  vulnerable: ShieldOff,
+  hotspot: UserX01,
+};
+
+const FEED_SHOWN = 8;
+const TOAST_FOR = 10_000;
+
+export type HomeViewProps = {
+  login: string | null;
+  /** The reader's moment in seconds; null until the page is theirs, so no time is drawn on the server. */
+  now: number | null;
+  needs: Needs | null;
+  needsFailed: boolean;
+  lately: LatelyFeed | null;
+  latelyFailed: boolean;
+  repositories: MyRepositories | null;
+  repositoriesFailed: boolean;
+  days: PersonDays | null;
+  daysFailed: boolean;
+  offline: boolean;
+  onDone: (key: string, done: boolean) => Promise<unknown>;
+  onRetry: () => void;
+};
+
+type Said = { key: string; kind: "done" | "failed" };
+
+function Waits({
+  needs,
+  failed,
+  now,
+  offline,
+  onDone,
+  onRetry,
+}: Pick<HomeViewProps, "needs" | "now" | "offline" | "onDone" | "onRetry"> & { failed: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const next = useRef<number | null>(null);
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [said, setSaid] = useState<Said | null>(null);
+  const all = needs?.items ?? [];
+  const items = all.filter((i) => !gone.has(i.key));
+  const drop = (key: string, on: boolean) =>
+    setGone((before) => {
+      const after = new Set(before);
+      if (on) after.add(key);
+      else after.delete(key);
+      return after;
+    });
+  const mark = (key: string, done: boolean) => {
+    const at = (done ? items : all).findIndex((i) => i.key === key);
+    next.current = at;
+    drop(key, done);
+    setSaid(done ? { key, kind: "done" } : null);
+    onDone(key, done).catch(() => {
+      drop(key, !done);
+      setSaid({ key, kind: "failed" });
+    });
+  };
+  useLayoutEffect(() => {
+    if (next.current === null) return;
+    const rows = [
+      ...(root.current?.querySelectorAll<HTMLElement>("[data-need] [data-stretch]") ?? []),
+    ].filter((r) => r.offsetParent !== null);
+    rows[Math.min(next.current, rows.length - 1)]?.focus();
+    next.current = null;
+  });
+  useEffect(() => {
+    if (!said) return;
+    const timer = setTimeout(() => setSaid(null), TOAST_FOR);
+    return () => clearTimeout(timer);
+  }, [said]);
+  useShortcuts({
+    e: () => {
+      const key = document.activeElement?.closest("[data-need]")?.getAttribute("data-need");
+      if (key && !offline) mark(key, true);
+    },
+  });
+  const title = !needs
+    ? "What waits for you"
+    : offline && items.length > 0
+      ? waitTitle(items.length).replace(/wait(s?) for you$/, "waited for you")
+      : waitTitle(items.length);
+  const from = needs
+    ? needs.repos.length === 0
+      ? "Nothing is followed yet. Add a repository, and what waits for you shows here."
+      : `From your ${plural(needs.repos.length, "repository", "repositories")}${
+          needs.checkedAt !== null && now !== null
+            ? `, checked ${age(needs.checkedAt, now)} ago`
+            : ""
+        }.`
+    : failed
+      ? "It could not be read."
+      : "Reading your repositories.";
+  return (
+    <section ref={root} aria-labelledby="waits-title" className="flex min-w-0 flex-1 flex-col">
+      <div className="flex items-end gap-4 px-6 pt-7 pb-5 max-sm:px-4 max-sm:pt-5 max-sm:pb-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h2 id="waits-title" className="type-title-28 text-primary">
+            {title}
+          </h2>
+          <p className="type-body-14 text-secondary">{from}</p>
+        </div>
+        {items.length > 0 && !offline && (
+          <p className="flex shrink-0 items-center gap-1.5 type-small-13 text-tertiary max-sm:hidden">
+            <Shortcut>J</Shortcut>
+            <Shortcut>K</Shortcut> move
+            <Shortcut className="ml-1">E</Shortcut> done
+          </p>
+        )}
+      </div>
+      {!needs ? (
+        failed ? (
+          <Notice kind="failed" action={{ label: "Try again", onClick: onRetry }}>
+            What waits for you could not be read.
+          </Notice>
+        ) : (
+          <div role="status" aria-busy="true" aria-label="Loading">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <SkeletonRow key={i} shape="two" />
+            ))}
+          </div>
+        )
+      ) : items.length === 0 ? (
+        needs.done > 0 && (
+          <p className="px-6 pb-6 type-body-14 text-secondary max-sm:px-4">
+            {plural(needs.done, "thing is", "things are")} marked done, and{" "}
+            {needs.done === 1 ? "comes" : "come"} back when asked again.
+          </p>
+        )
+      ) : (
+        <>
+          <ul
+            data-list
+            aria-label="What waits for you"
+            className="flex flex-col divide-y divide-line-subtle border-t border-line-default max-sm:hidden"
+          >
+            {items.map((item, i) => {
+              const words = needWords(item);
+              return (
+                <li key={item.key} data-need={item.key}>
+                  <NeedRow
+                    title={words.title}
+                    reason={words.reason}
+                    where={item.repo}
+                    age={now === null ? "" : age(item.at, now)}
+                    act={item.kind === "vulnerable"}
+                    icon={ICON[item.kind]}
+                    href={words.href}
+                    action={
+                      offline
+                        ? undefined
+                        : { label: words.action, href: words.href, primary: i === 0 }
+                    }
+                    onDone={offline ? undefined : () => mark(item.key, true)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+          <ul
+            data-list
+            aria-label="What waits for you"
+            className="flex flex-col divide-y divide-line-subtle border-t border-line-default sm:hidden"
+          >
+            {items.map((item) => {
+              const words = needWords(item);
+              return (
+                <li key={item.key} data-need={item.key}>
+                  <PhoneRow
+                    title={words.title}
+                    reason={words.reason}
+                    where={repoName(item.repo)}
+                    age={now === null ? "" : age(item.at, now)}
+                    level={item.kind === "vulnerable" ? "act" : "normal"}
+                    icon={ICON[item.kind]}
+                    href={words.href}
+                    onDone={offline ? undefined : () => mark(item.key, true)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      {said && (
+        <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 max-sm:bottom-20">
+          {said.kind === "done" ? (
+            <Toast text="Marked done" action={{ label: "Undo", onClick: () => mark(said.key, false) }} />
+          ) : (
+            <Toast kind="failed" text="That could not be saved" />
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Since({
+  lately,
+  failed,
+  now,
+}: {
+  lately: LatelyFeed | null;
+  failed: boolean;
+  now: number | null;
+}) {
+  const shown = lately?.events.slice(0, FEED_SHOWN) ?? [];
+  const groups: { label: string; events: typeof shown }[] = [];
+  if (now !== null)
+    for (const event of shown) {
+      const label = dayLabel(event.at, now);
+      const last = groups.at(-1);
+      if (last?.label === label) last.events.push(event);
+      else groups.push({ label, events: [event] });
+    }
+  const more = lately ? lately.more + lately.events.length - shown.length : 0;
+  return (
+    <section
+      aria-labelledby="since-title"
+      className="flex min-w-0 flex-col gap-3 border-line-default px-6 pt-7 pb-5 max-xl:border-t max-sm:px-4 max-sm:pt-6 xl:w-85 xl:border-l"
+    >
+      <h2 id="since-title" className="type-heading-16 text-primary max-sm:type-heading-20">
+        {lately && now !== null
+          ? sinceTitle(lately.since, lately.first, now)
+          : "Since you were here"}
+      </h2>
+      {failed && !lately ? (
+        <p className="type-body-14 text-secondary">What happened since could not be read.</p>
+      ) : !lately || now === null ? (
+        <div role="status" aria-busy="true" aria-label="Loading">
+          {[0, 1, 2, 3].map((i) => (
+            <SkeletonRow key={i} shape="two" className="px-0!" />
+          ))}
+        </div>
+      ) : shown.length === 0 ? (
+        <p className="type-body-14 text-secondary">Nothing happened in your repositories.</p>
+      ) : (
+        <>
+          {groups.map((group) => (
+            <div key={group.label} className="flex flex-col gap-3">
+              <h3 className="type-small-13 text-tertiary">{group.label}</h3>
+              <ul className="flex flex-col gap-3">
+                {group.events.map((event) => {
+                  const href = feedHref(event);
+                  const text = feedText(event);
+                  return (
+                    <li key={`${event.kind}:${event.repo}:${event.at}:${event.number ?? event.title}`}>
+                      <FeedRow
+                        person={
+                          event.who && event.kind !== "release"
+                            ? { name: event.who, login: event.who }
+                            : undefined
+                        }
+                        text={
+                          href ? (
+                            <Pressable
+                              href={href}
+                              className={cx("rounded-sm text-primary no-underline hov:underline", ringInside)}
+                            >
+                              {text}
+                            </Pressable>
+                          ) : (
+                            text
+                          )
+                        }
+                        when={when(event, now)}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+          {more > 0 && <p className="type-small-13 text-tertiary">{grouped(more)} more.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Year({
+  days,
+  failed,
+  login,
+  onRetry,
+}: {
+  days: PersonDays | null;
+  failed: boolean;
+  login: string | null;
+  onRetry: () => void;
+}) {
+  const totals = days ? yearTotals(days) : null;
+  const repositories: YearRepository[] = days
+    ? [
+        ...days.repositories.map((r) => ({
+          id: `${r.owner}/${r.name}`,
+          name: r.name,
+          made: r.made,
+          reviewed: r.reviewed,
+        })),
+        ...(days.others.repositories
+          ? [
+              {
+                id: "others",
+                name: `${grouped(days.others.repositories)} more`,
+                made: days.made.map(
+                  (n, i) => n - days.repositories.reduce((a, r) => a + (r.made[i] ?? 0), 0),
+                ),
+                reviewed: days.reviewed.map(
+                  (n, i) => n - days.repositories.reduce((a, r) => a + (r.reviewed[i] ?? 0), 0),
+                ),
+              },
+            ]
+          : []),
+      ]
+    : [];
+  const note = `What you made stands above the line, one layer a repository. What you reviewed lies below it, on the same scale.${days?.source === "stored" ? " Only repositories read here are counted." : ""}`;
+  return (
+    <section
+      aria-labelledby="year-title"
+      className="flex flex-col gap-4 border-b border-line-default p-6 max-sm:p-4"
+    >
+      <PaneHeader
+        id="year-title"
+        title={totals?.title ?? "Your year"}
+        note={note}
+        link={login ? { label: "Your profile", href: `/u/${login}` } : undefined}
+        className="max-sm:flex-col max-sm:[&_h2]:type-heading-20"
+      />
+      {!days || !totals ? (
+        failed ? (
+          <Notice kind="failed" action={{ label: "Try again", onClick: onRetry }}>
+            Your year could not be read.
+          </Notice>
+        ) : (
+          <NotThere shape="hills" height={320} label="Loading your year" />
+        )
+      ) : (
+        <div className="flex items-center gap-6">
+          <div className="min-w-0 flex-1">
+            <Shoreline
+              repositories={repositories}
+              start={isoDay(days.firstDay)}
+              ramp="you"
+              label={`${totals.title}. ${note}`}
+              emptyNote="No contributions in 12 months."
+            />
+          </div>
+          <dl className="flex w-26 shrink-0 flex-col gap-4 max-sm:hidden">
+            {[
+              [grouped(totals.made), "commits and pull requests"],
+              [grouped(totals.reviewed), "reviews for others"],
+            ].map(([value, label]) => (
+              <div key={label} className="flex flex-col-reverse">
+                <dt className="type-small-13 text-secondary">{label}</dt>
+                <dd className="type-heading-20 text-primary">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const count = (n: number | null) => (n === null || n === 0 ? "–" : grouped(n));
+
+function Row({ repo }: { repo: YourRepository }) {
+  const number = "py-0 pr-0 pl-4 text-right type-small-13 text-secondary";
+  return (
+    <tr className="h-13 border-t border-line-subtle hov:bg-surface-hover">
+      <th scope="row" className="p-0 text-left font-normal">
+        <Pressable
+          data-stretch=""
+          href={`/gh/${repo.owner}/${repo.name}`}
+          className={cx("flex min-h-11 items-center gap-3 rounded-sm no-underline", ringInside)}
+        >
+          <RepositoryTile weeks={repo.weeks} />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate type-body-14-medium text-primary">{repo.name}</span>
+            <span className="truncate type-small-13 text-tertiary">{repo.owner}</span>
+          </span>
+        </Pressable>
+      </th>
+      <td className="truncate py-0 pl-4 type-small-13 text-secondary max-lg:hidden">
+        {repo.lastWeek}
+      </td>
+      <td className={cx(number, "max-sm:hidden")}>{count(repo.commits)}</td>
+      <td className={cx(number, "max-md:hidden")}>{count(repo.reviews)}</td>
+      <td className={cx(number, "type-body-14-medium text-primary")}>{count(repo.year)}</td>
+      <td className={cx(number, "max-md:hidden")}>
+        {repo.week === null ? "–" : grouped(repo.week)}
+      </td>
+      <td className={cx(number, "whitespace-nowrap")}>
+        {repo.waiting > 0 && (
+          <span className="mr-2 type-small-13 text-you">{grouped(repo.waiting)} for you</span>
+        )}
+        {repo.open === null ? "–" : grouped(repo.open)}
+      </td>
+    </tr>
+  );
+}
+
+function Repositories({
+  repositories,
+  days,
+  failed,
+  onRetry,
+}: {
+  repositories: MyRepositories | null;
+  days: PersonDays | null;
+  failed: boolean;
+  onRetry: () => void;
+}) {
+  if (!repositories)
+    return (
+      <section aria-label="Your repositories" className="p-6 max-sm:p-4">
+        {failed ? (
+          <Notice kind="failed" action={{ label: "Try again", onClick: onRetry }}>
+            Your repositories could not be listed.
+          </Notice>
+        ) : (
+          <div role="status" aria-busy="true" aria-label="Loading">
+            {[0, 1, 2, 3].map((i) => (
+              <SkeletonRow key={i} shape="two" />
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  const { rows, rest, restContributions } = yourRepositories(repositories.repositories, days);
+  const total = days ? yearTotals(days).made + yearTotals(days).reviewed : 0;
+  const all = repositories.repositories.filter((r) => !r.left).length;
+  const note =
+    rows.length === 0
+      ? "Add one, or install the GitHub App, and it shows here."
+      : `The ${rows.length === 1 ? "repository" : "repositories"} you worked in most, in 12 months.${
+          rest > 0 && restContributions !== null
+            ? ` The other ${grouped(rest)} had ${plural(restContributions, "contribution")}.`
+            : ""
+        }`;
+  const head = "pb-2 pl-4 text-right font-normal type-small-13 text-tertiary";
+  return (
+    <section aria-labelledby="repositories-title" className="flex flex-col gap-3 p-6 max-sm:p-4">
+      <PaneHeader
+        id="repositories-title"
+        title={rows.length === 0 ? "No repositories yet" : mostWords(rows, total)}
+        note={note}
+        link={{
+          label: all > 0 ? `All ${plural(all, "repository", "repositories")}` : "Repositories",
+          href: "/repositories",
+        }}
+        className="max-sm:flex-col"
+      />
+      {rows.length > 0 && (
+        <table className="w-full table-fixed border-collapse">
+          <thead>
+            <tr>
+              <th scope="col" className="w-54 pb-2 text-left font-normal type-small-13 text-tertiary max-sm:w-auto">
+                Repository
+              </th>
+              <th scope="col" className="pb-2 pl-4 text-left font-normal type-small-13 text-tertiary max-lg:hidden">
+                Last week in it
+              </th>
+              <th scope="col" className={cx(head, "w-22 max-sm:hidden")}>
+                Commits
+              </th>
+              <th scope="col" className={cx(head, "w-22 max-md:hidden")}>
+                Reviews
+              </th>
+              <th scope="col" className={cx(head, "w-24 max-sm:w-20")}>
+                12 months
+              </th>
+              <th scope="col" className={cx(head, "w-24 max-md:hidden")}>
+                This week
+              </th>
+              <th scope="col" className={cx(head, "w-36 max-sm:w-20")}>
+                <span className="max-sm:hidden">Open pull requests</span>
+                <span className="sm:hidden">Open</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody data-list>
+            {rows.map((repo) => (
+              <Row key={repo.id} repo={repo} />
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+/** The first page of the signed-in person: what waits for them, what happened, their year and where it went. */
+export function HomeView({
+  login,
+  now,
+  needs,
+  needsFailed,
+  lately,
+  latelyFailed,
+  repositories,
+  repositoriesFailed,
+  days,
+  daysFailed,
+  offline,
+  onDone,
+  onRetry,
+}: HomeViewProps) {
+  const root = useRows();
+  return (
+    <div ref={root}>
+      {offline && <Notice kind="offline">You are offline. This is Home as it was last read.</Notice>}
+      {!offline && needs?.github === "kept" && needs.checkedAt !== null && now !== null && (
+        <Notice kind="old" action={{ label: "Try again", onClick: onRetry }}>
+          GitHub has not answered for {age(needs.checkedAt, now)}. This is the list as it was then.
+        </Notice>
+      )}
+      {!offline && needs?.github === "failed" && (
+        <Notice kind="failed" action={{ label: "Try again", onClick: onRetry }}>
+          GitHub did not answer, so review requests are missing here.
+        </Notice>
+      )}
+      {!offline && needs?.github === "not_asked" && (
+        <Notice kind="private" action={{ label: "Sign in again", href: "/sign-in?next=%2Fdashboard" }}>
+          Sign in again to see the reviews that wait for you.
+        </Notice>
+      )}
+      <div className="flex flex-col border-b border-line-default xl:flex-row">
+        <Waits
+          needs={needs}
+          failed={needsFailed}
+          now={now}
+          offline={offline}
+          onDone={onDone}
+          onRetry={onRetry}
+        />
+        <Since lately={lately} failed={latelyFailed} now={now} />
+      </div>
+      <Year days={days} failed={daysFailed} login={login} onRetry={onRetry} />
+      <Repositories
+        repositories={repositories}
+        days={days}
+        failed={repositoriesFailed}
+        onRetry={onRetry}
+      />
+    </div>
+  );
+}
