@@ -246,14 +246,15 @@ export function kindTotals(kinds: readonly KindCount[]): number[] {
 
 /** A release's days from its base to its tag, a row for each of the five kinds; days with nothing count as none. */
 export function buildUp(days: readonly BuildDay[], from: number | null, to: number): number[][] {
-  const first = days[0]?.day;
-  if (first === undefined) return BUILD_KINDS.map(() => []);
-  const start = Math.min(from === null ? first : Math.floor(from / DAY) + 1, first);
-  const end = Math.max(Math.floor(to / DAY), days.at(-1)?.day ?? first);
+  const dayOf = (time: number) => Math.floor(time / DAY);
+  if (days.length === 0) return BUILD_KINDS.map(() => []);
+  const first = dayOf(days[0]!.day);
+  const start = Math.min(from === null ? first : dayOf(from) + 1, first);
+  const end = Math.max(dayOf(to), dayOf(days.at(-1)!.day));
   const rows = BUILD_KINDS.map(() => new Array<number>(end - start + 1).fill(0));
   for (const d of days) {
     kindTotals(d.kinds).forEach((commits, k) => {
-      rows[k]![d.day - start] = commits;
+      rows[k]![dayOf(d.day) - start] = commits;
     });
   }
   return rows;

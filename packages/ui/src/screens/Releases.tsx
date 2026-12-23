@@ -312,7 +312,7 @@ function Release({
       rows={buildUp(r.build_up ?? [], from, r.tag_time)}
       from={from}
       to={unreleased ? anchor : r.tag_time}
-      fromWords={short(from ?? (r.build_up?.[0]?.day ?? 0) * 86_400)}
+      fromWords={short(from ?? r.build_up?.[0]?.day ?? 0)}
       toWords={short(unreleased ? anchor : r.tag_time)}
       kinds={kindTotals(r.kinds)}
       sha={row.commit || null}
