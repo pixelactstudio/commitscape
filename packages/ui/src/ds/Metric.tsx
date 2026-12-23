@@ -46,7 +46,7 @@ export function Metric({
           <span className="sr-only">Loading</span>
         </span>
       ) : counted !== null ? (
-        <span className="flex h-8 items-center gap-2">
+        <span className="flex h-8 items-center gap-2 whitespace-nowrap">
           <span className="type-body-14 text-secondary">Counting</span>
           <span className="type-small-13 text-tertiary">{Math.round(counted)}% read</span>
         </span>
