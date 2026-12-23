@@ -180,7 +180,10 @@ function Lead({
         )}
       </div>
       {failed && (
-        <Notice kind="failed" action={onRetry ? { label: "Try again", onClick: onRetry } : undefined}>
+        <Notice
+          kind="failed"
+          action={onRetry ? { label: "Try again", onClick: onRetry } : undefined}
+        >
           {falls.error ? "What falls could not be read." : "The land could not be read."} {failed}
         </Notice>
       )}
@@ -229,7 +232,8 @@ function Lead({
           layout={{ turn: 0.6 }}
           named={Math.max(100, Math.round((data?.lines ?? 0) / 60))}
           note={(column) => {
-            const lost = column.length === 1 ? lostNext.get(drawn.files[column[0]!]!.id) : undefined;
+            const lost =
+              column.length === 1 ? lostNext.get(drawn.files[column[0]!]!.id) : undefined;
             return lost ? `${firstName(lost)} knows it next` : undefined;
           }}
           onSelect={(column) => {
@@ -244,7 +248,9 @@ function Lead({
           <div className="px-6 max-sm:px-4">
             <NotReadYet shape="land" className="h-60" />
             <p className="type-small-13 text-tertiary">
-              {land.missing ? WRITTEN_BEFORE : "No file in this repository was written by a person."}
+              {land.missing
+                ? WRITTEN_BEFORE
+                : "No file in this repository was written by a person."}
             </p>
           </div>
         )
@@ -287,7 +293,10 @@ function HotspotPanes(props: RiskViewProps) {
   const mine = (r: HotRow) => r.owner !== null && isViewer(r.owner, viewer, logins);
   const dots = useMemo<HotFile[]>(() => {
     const busiest = new Set(
-      [...rows].sort((a, b) => b.commits - a.commits).slice(0, 4).map((r) => r.path),
+      [...rows]
+        .sort((a, b) => b.commits - a.commits)
+        .slice(0, 4)
+        .map((r) => r.path),
     );
     return rows.map((r) => ({
       id: r.path,
@@ -371,9 +380,7 @@ function HotspotPanes(props: RiskViewProps) {
                 >
                   {r.name}
                 </Stretch>
-                <span className="truncate type-small-13 text-tertiary">
-                  {whose(r, mine(r))}
-                </span>
+                <span className="truncate type-small-13 text-tertiary">{whose(r, mine(r))}</span>
               </span>
               <span className="w-8 shrink-0 text-right type-body-14 whitespace-nowrap text-primary">
                 {grouped(r.commits)}
@@ -426,8 +433,12 @@ function HotspotPanes(props: RiskViewProps) {
                   <span className="truncate type-body-14 text-secondary">{whose(r, mine(r))}</span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end">
-                  <span className="type-body-14 text-primary">{many(r.commits, "commit", "commits")}</span>
-                  <span className="type-body-14 text-secondary">{many(r.lines, "line", "lines")}</span>
+                  <span className="type-body-14 text-primary">
+                    {many(r.commits, "commit", "commits")}
+                  </span>
+                  <span className="type-body-14 text-secondary">
+                    {many(r.lines, "line", "lines")}
+                  </span>
                 </span>
               </span>
               <span aria-hidden className="block h-1.5 rounded-full bg-data-track">
@@ -470,7 +481,15 @@ function Dot({ tone, words }: { tone: string; words: string }) {
   );
 }
 
-function More({ href, words, phone }: { href: string | undefined; words: string; phone?: boolean }) {
+function More({
+  href,
+  words,
+  phone,
+}: {
+  href: string | undefined;
+  words: string;
+  phone?: boolean;
+}) {
   return (
     <Pressable
       href={href}
@@ -513,7 +532,9 @@ function Pairs({
   onTab,
 }: RiskViewProps) {
   const current = tab ?? "pairs";
-  const touching = file ? [...pairs, ...same].filter((c) => c.first === file || c.second === file) : [];
+  const touching = file
+    ? [...pairs, ...same].filter((c) => c.first === file || c.second === file)
+    : [];
   const rows = pairRows(
     file ? touching : current === "same" ? same : tab ? pairs : pairs.slice(0, PAIRS_SHOWN),
   );
@@ -538,15 +559,27 @@ function Pairs({
   return (
     <section
       aria-labelledby="risk-pairs"
-      className={cx("flex flex-col gap-3 px-6 pt-6 pb-4 max-sm:px-4", !tab && !file && "max-sm:hidden")}
+      className={cx(
+        "flex flex-col gap-3 px-6 pt-6 pb-4 max-sm:px-4",
+        !tab && !file && "max-sm:hidden",
+      )}
     >
       <PaneHeader id="risk-pairs" title={title} note={note}>
         {(file || (!tab && (pairCount > PAIRS_SHOWN || sameCount > 0 || groups.length > 0))) && (
-          <More href={href(file ? { file: undefined, tab: "pairs" } : { tab: "pairs" })} words="All pairs" />
+          <More
+            href={href(file ? { file: undefined, tab: "pairs" } : { tab: "pairs" })}
+            words="All pairs"
+          />
         )}
       </PaneHeader>
       {tab && !file && onTab && (
-        <Choice label="What changes together" value={current} options={TABS} onChange={onTab} className="w-fit" />
+        <Choice
+          label="What changes together"
+          value={current}
+          options={TABS}
+          onChange={onTab}
+          className="w-fit"
+        />
       )}
       <ul className="m-0 flex list-none flex-col p-0">
         {!file && current === "groups"
@@ -556,7 +589,9 @@ function Pairs({
                 <span className="type-small-13 text-secondary">
                   {`${many(g.file_count, "file", "files")} in ${many(g.together, "commit", "commits")}`}
                 </span>
-                <span className="w-11 text-right type-body-14 text-primary">{share(g.degree * 100, 100)}</span>
+                <span className="w-11 text-right type-body-14 text-primary">
+                  {share(g.degree * 100, 100)}
+                </span>
               </Row>
             ))
           : !file && current === "files"
@@ -594,15 +629,7 @@ function Row({ children }: { children: ReactNode }) {
   );
 }
 
-function Pair({
-  row,
-  scale,
-  href,
-}: {
-  row: PairRow;
-  scale: number;
-  href: RiskViewProps["href"];
-}) {
+function Pair({ row, scale, href }: { row: PairRow; scale: number; href: RiskViewProps["href"] }) {
   const of = (n: number) => `${(n / scale) * 100}%`;
   const half = row.both / 2;
   return (
@@ -618,7 +645,10 @@ function Pair({
       <span aria-hidden className="relative h-6 w-79 shrink-0 max-xl:w-48 max-md:hidden">
         <span
           className="absolute top-1.75 h-2.5 rounded-[2px] bg-data-rest"
-          style={{ left: `calc(50% - ${of(half + row.onlyA)})`, width: `calc(${of(row.onlyA)} - 1.5px)` }}
+          style={{
+            left: `calc(50% - ${of(half + row.onlyA)})`,
+            width: `calc(${of(row.onlyA)} - 1.5px)`,
+          }}
         />
         <span
           className="absolute top-0.75 h-4.5 rounded-[2px] bg-data-amount-5"
@@ -626,7 +656,10 @@ function Pair({
         />
         <span
           className="absolute top-1.75 h-2.5 rounded-[2px] bg-data-rest"
-          style={{ left: `calc(50% + ${of(half)} + 1.5px)`, width: `calc(${of(row.onlyB)} - 1.5px)` }}
+          style={{
+            left: `calc(50% + ${of(half)} + 1.5px)`,
+            width: `calc(${of(row.onlyB)} - 1.5px)`,
+          }}
         />
       </span>
       <span className="flex min-w-0 flex-1">

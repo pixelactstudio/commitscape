@@ -41,10 +41,9 @@ export function RiskScreen({ route, params, go, viewer }: ScreenProps) {
       ? null
       : (route.id ?? person ?? falls.data?.people[0]?.person.id ?? null);
   const listed = falls.data?.people.find((p) => p.person.id === wanted) ?? null;
-  const other = useLazyData<Falls>(
-    wanted !== null && falls.data && !listed ? "/api/falls" : null,
-    { id: wanted ?? undefined },
-  );
+  const other = useLazyData<Falls>(wanted !== null && falls.data && !listed ? "/api/falls" : null, {
+    id: wanted ?? undefined,
+  });
   const chosen = listed ?? other.data?.people.find((p) => p.person.id === wanted) ?? null;
   const logins = useContext(LoginsContext);
   const git = useGitOptional();
@@ -87,9 +86,7 @@ export function RiskScreen({ route, params, go, viewer }: ScreenProps) {
       }
       pairs={coupling?.coupling ?? []}
       pairCount={
-        folder
-          ? (coupled.data?.lists.coupling?.total ?? 0)
-          : risk.summary.cross_folder_pairs
+        folder ? (coupled.data?.lists.coupling?.total ?? 0) : risk.summary.cross_folder_pairs
       }
       same={nearby?.coupling_same_folder ?? []}
       sameCount={
@@ -107,9 +104,7 @@ export function RiskScreen({ route, params, go, viewer }: ScreenProps) {
       logins={logins}
       href={(target) => (reachable(target) ? links.href(target) : undefined)}
       onOpen={(target) => reachable(target) && links.go(target)}
-      onChoose={(id) =>
-        go({ id: id ?? undefined, held: id === null ? "nobody" : undefined }, true)
-      }
+      onChoose={(id) => go({ id: id ?? undefined, held: id === null ? "nobody" : undefined }, true)}
       onTab={(tab) => go({ tab }, true)}
       onRetry={reload}
     />

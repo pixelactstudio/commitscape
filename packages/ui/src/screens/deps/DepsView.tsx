@@ -112,7 +112,10 @@ export function DepsView(props: DepsViewProps) {
           {!crowded && !only ? (
             <div className="flex flex-wrap items-end gap-6 px-6 pt-6 pb-3 max-sm:px-4">
               <div className="flex min-w-60 flex-1 flex-col gap-1">
-                <h3 id="deps-behind" className="type-heading-16 text-balance text-primary max-sm:type-heading-20">
+                <h3
+                  id="deps-behind"
+                  className="type-heading-16 text-balance text-primary max-sm:type-heading-20"
+                >
                   {terraceTitle(counts)}
                 </h3>
                 <p className="type-small-13 text-secondary">
@@ -202,7 +205,11 @@ function Needs({ need, reportHref }: DepsViewProps & { need: readonly Dependency
           <article key={idOf(d)} className="flex min-h-63 min-w-0 flex-col gap-4 p-6">
             <div className="flex flex-col gap-1.5">
               <span className="flex items-center gap-2">
-                <Mark size={16} className={act ? "text-status-act" : "text-secondary"} aria-hidden />
+                <Mark
+                  size={16}
+                  className={act ? "text-status-act" : "text-secondary"}
+                  aria-hidden
+                />
                 <span className={cx("type-small-13-medium", act ? "text-act" : "text-primary")}>
                   {act ? "Act now" : "Plan it"}
                 </span>
@@ -474,7 +481,10 @@ function List({
             ))}
           </ul>
           {!all && !filtered(filter) && counts.watch > 0 && (
-            <Watch watching={ranked(deps.packages.filter((d) => needOf(d) === "watch")).slice(0, 3)} reportHref={reportHref} />
+            <Watch
+              watching={ranked(deps.packages.filter((d) => needOf(d) === "watch")).slice(0, 3)}
+              reportHref={reportHref}
+            />
           )}
           {rest.length > 0 ? (
             <button

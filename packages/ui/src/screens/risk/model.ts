@@ -75,10 +75,9 @@ export function choices(
   logins: ReadonlyMap<number, string>,
 ): Fall[] {
   const shown = people.slice(0, 4);
-  const keep = [
-    people.find((p) => isViewer(p.person, viewer, logins)),
-    chosen ?? undefined,
-  ].filter((p): p is Fall => p !== undefined);
+  const keep = [people.find((p) => isViewer(p.person, viewer, logins)), chosen ?? undefined].filter(
+    (p): p is Fall => p !== undefined,
+  );
   let last = shown.length - 1;
   for (const p of keep) {
     if (shown.some((s) => s.person.id === p.person.id)) continue;

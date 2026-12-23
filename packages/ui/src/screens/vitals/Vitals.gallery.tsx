@@ -32,9 +32,9 @@ const vitals: Vitals = {
   anchor: ANCHOR,
   status: "active",
   last_commit: ANCHOR - 12 * 60,
-  maintainers: (
-    ["jordan", "priya", "kenji", "riley", "maya", "sam", "aiyana", "nik"] as const
-  ).map(person),
+  maintainers: (["jordan", "priya", "kenji", "riley", "maya", "sam", "aiyana", "nik"] as const).map(
+    person,
+  ),
   bus_factor: 3,
   releases: { in_year: 9, typical_gap_days: 41, since_last_days: 1 },
   trend: { commits: 612, commits_before: 540, people: 14, people_before: 13 },

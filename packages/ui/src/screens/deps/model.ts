@@ -199,9 +199,7 @@ export function behindLine(d: Dependency): string {
 
 /** Whether any registry answered: false when the packages were only read from the manifests. */
 export const registriesRead = (list: readonly Dependency[]) =>
-  list.some(
-    (d) => d.latest !== null || d.latest_at !== null || d.repo !== null || d.deprecated,
-  );
+  list.some((d) => d.latest !== null || d.latest_at !== null || d.repo !== null || d.deprecated);
 
 const joined = (words: readonly string[]) => {
   if (words.length <= 1) return words[0] ?? "";
@@ -324,7 +322,9 @@ export function filterDeps(packages: readonly Dependency[], f: DepFilter): Depen
   return packages.filter(
     (d) =>
       (!f.prio ||
-        (f.prio === "flagged" ? d.priority === "act" || d.priority === "plan" : needOf(d) === f.prio)) &&
+        (f.prio === "flagged"
+          ? d.priority === "act" || d.priority === "plan"
+          : needOf(d) === f.prio)) &&
       (!f.eco || d.ecosystem === f.eco) &&
       (!level || levelOf(d) === level) &&
       (f.use !== "runtime" || !d.dev) &&

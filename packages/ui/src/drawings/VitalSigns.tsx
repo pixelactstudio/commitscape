@@ -186,7 +186,12 @@ export function VitalSigns({
                 />
               ) : null}
               {month !== null && at(month) !== null ? (
-                <circle cx={x(month)} cy={layout.y(at(month)!)} r={4} fill={paint("text-primary")} />
+                <circle
+                  cx={x(month)}
+                  cy={layout.y(at(month)!)}
+                  r={4}
+                  fill={paint("text-primary")}
+                />
               ) : null}
             </g>
             {narrow ? (

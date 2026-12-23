@@ -42,7 +42,8 @@ export function stateWords(v: Vitals): string {
       keep === 1
         ? "One person made three commits or more in the last 90 days."
         : `${capital(inWords(keep))} people each made three commits or more in the last 90 days.`,
-    quiet: "Nobody made three commits in the last 90 days, but somebody committed in the last year.",
+    quiet:
+      "Nobody made three commits in the last 90 days, but somebody committed in the last year.",
     abandoned: "Nobody committed in the last 365 days.",
     archived: "GitHub says its owner closed it.",
   };
@@ -94,11 +95,7 @@ type Shape = {
 };
 
 /** The six signs as the recorder draws them; a sign with nothing to measure anywhere is left out. */
-export function signsOf(
-  signs: Signs,
-  reviews: (number | null)[] | null,
-  phone: boolean,
-): Sign[] {
+export function signsOf(signs: Signs, reviews: (number | null)[] | null, phone: boolean): Sign[] {
   const points = signs.points;
   const last = points.length - 1;
   const then = signs.before;
@@ -198,7 +195,9 @@ export function signsTitle(signs: Signs, reviews: (number | null)[] | null): str
   if (bus === null) return head ? `${head} than a year ago` : "Much as it was a year ago";
   const people = `${inWords(bus)} ${bus === 1 ? "person" : "people"}`;
   if (busWas === null || bus === busWas)
-    return head ? `${head} than a year ago, carried by ${people}` : `Carried by ${people}, as a year ago`;
+    return head
+      ? `${head} than a year ago, carried by ${people}`
+      : `Carried by ${people}, as a year ago`;
   const carried = `carried by ${people}, not ${inWords(busWas)}`;
   if (!head) return capital(carried);
   return `${head}, ${bus < busWas ? "but" : "and"} ${carried}`;

@@ -25,7 +25,8 @@ const person = (who: string): PersonRef => ({
 
 const stateOf = (who: string): Presence => (who in LIFE ? presenceOf(who as Member) : "Active");
 
-const pathOf = (f: AtlasFile, i: number) => `${f.folder}/${f.part}/${f.name ?? `${f.part}-${i}.ts`}`;
+const pathOf = (f: AtlasFile, i: number) =>
+  `${f.folder}/${f.part}/${f.name ?? `${f.part}-${i}.ts`}`;
 
 const PATHS = new Map(FILES.map((f, i) => [f, pathOf(f, i)]));
 

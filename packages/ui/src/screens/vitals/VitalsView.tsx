@@ -1,11 +1,4 @@
-import type {
-  Responses,
-  ReviewTrend,
-  Signals,
-  SignalPart,
-  Signs,
-  Vitals,
-} from "@commitscape/data";
+import type { Responses, ReviewTrend, Signals, SignalPart, Signs, Vitals } from "@commitscape/data";
 import { Check, ChevronRight, Minus } from "@untitledui/icons";
 import type { ReactNode } from "react";
 import {
@@ -112,7 +105,9 @@ function Kept({ name, vitals, trend, licence, logins, href }: VitalsViewProps) {
                 aria-hidden
                 className={cx(
                   "size-4.5 shrink-0 max-sm:size-4",
-                  vitals.status === "archived" ? "rounded-[3px] bg-data-rest" : "rounded-full bg-primary",
+                  vitals.status === "archived"
+                    ? "rounded-[3px] bg-data-rest"
+                    : "rounded-full bg-primary",
                 )}
               />
             )}
@@ -157,7 +152,9 @@ function Kept({ name, vitals, trend, licence, logins, href }: VitalsViewProps) {
                   ringInside,
                 )}
               >
-                {keep.length === 1 ? "The one who keeps it" : `The ${grouped(keep.length)} who keep it`}
+                {keep.length === 1
+                  ? "The one who keeps it"
+                  : `The ${grouped(keep.length)} who keep it`}
                 <ChevronRight size={16} className="text-tertiary" aria-hidden />
               </Pressable>
             )}
@@ -243,7 +240,9 @@ function SignsPane({ signs, trend }: VitalsViewProps) {
   const reviews = data && trend !== undefined ? reviewAt(data.points, trend) : null;
   const drawn = data && data.points.length > 1 ? signsOf(data, reviews, false) : [];
   const phone = data && data.points.length > 1 ? signsOf(data, reviews, true) : [];
-  const start = data?.points[0] ? new Date(data.points[0].at * 1000).toISOString().slice(0, 10) : "";
+  const start = data?.points[0]
+    ? new Date(data.points[0].at * 1000).toISOString().slice(0, 10)
+    : "";
   const title = data ? signsTitle(data, reviews) : "Its life so far";
   const count = `${capital(inWords(drawn.length))} ${drawn.length === 1 ? "sign" : "signs"}`;
   return (
@@ -295,9 +294,7 @@ function whyNot(signals: Signals, part: SignalPart): string {
 }
 
 function Column({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <section className={cx("flex min-w-0 flex-col gap-4 p-6", className)}>{children}</section>
-  );
+  return <section className={cx("flex min-w-0 flex-col gap-4 p-6", className)}>{children}</section>;
 }
 
 function Others(props: VitalsViewProps) {
@@ -539,7 +536,13 @@ function OthersOnPhone({
         ]
       : []),
     ...(data.dependents?.length
-      ? [{ name: "Used by", value: `${grouped(total ?? 0)} packages`, detail: "Counted by deps.dev" }]
+      ? [
+          {
+            name: "Used by",
+            value: `${grouped(total ?? 0)} packages`,
+            detail: "Counted by deps.dev",
+          },
+        ]
       : []),
     ...(data.stars ? [{ name: "Stars", value: grouped(data.stars.total) }] : []),
     ...(data.forks ? [{ name: "Forks", value: grouped(data.forks.total) }] : []),

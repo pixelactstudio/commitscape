@@ -46,7 +46,9 @@ function dependency(s: Sample, i: number): Dependency {
     downloads_days: null,
     deprecated: name === "mdx-press",
     deprecation:
-      name === "mdx-press" ? "No longer maintained. Move to inkwell, which reads the same files." : null,
+      name === "mdx-press"
+        ? "No longer maintained. Move to inkwell, which reads the same files."
+        : null,
     pinned: null,
     vulns:
       name === "certkit"
@@ -132,10 +134,7 @@ function report(packages: Dependency[], manifests: string[]): Dependencies {
   };
 }
 
-const ATLAS = report(
-  DEPENDENCIES.map(dependency),
-  ["package.json", "crates/server/Cargo.toml"],
-);
+const ATLAS = report(DEPENDENCIES.map(dependency), ["package.json", "crates/server/Cargo.toml"]);
 
 const KESTREL = report(KESTREL_PACKAGES.map(dependency), ["package.json"]);
 
