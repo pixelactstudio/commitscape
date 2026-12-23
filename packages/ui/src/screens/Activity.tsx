@@ -11,7 +11,7 @@ import {
   windowWords,
   type Show,
 } from "../activity/model";
-import { dataQuery, StaleContext, useData, useSource } from "../data";
+import { StaleContext, useData } from "../data";
 import { Notice, SkeletonRow } from "../ds";
 import { useTo } from "../kit/link";
 import { activityAsked, NO_DRILL, windowOf, type Drill } from "../route";
