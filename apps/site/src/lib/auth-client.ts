@@ -1,6 +1,6 @@
 import { createAuthClient } from "better-auth/react";
 import { forgetPerson } from "#/lib/analytics";
-import { returnTo, SIGN_IN } from "#/lib/access";
+import { HOME, returnTo, SIGN_IN } from "#/lib/access";
 import { forgetRecent } from "#/lib/recent";
 import { forgetViewer } from "#/lib/viewer";
 
@@ -13,6 +13,7 @@ export async function signIn(next?: string): Promise<string | null> {
     .social({
       provider: "github",
       callbackURL: back,
+      ...(back === HOME ? { newUserCallbackURL: "/welcome" } : {}),
       errorCallbackURL: `${SIGN_IN}?${new URLSearchParams({ next: back })}`,
     })
     .catch(() => null);

@@ -1,4 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
+import { Logo } from "../../components/Logo";
+import { Button } from "../Button";
 import { cx } from "../cx";
 import { Notice } from "../Notice";
 import { SkeletonRow } from "../SkeletonRow";
@@ -34,6 +36,17 @@ export function Frame({ nav, children }: { nav: FrameNav; children: ReactNode })
           className="flex min-w-0 flex-1 flex-col overflow-clip bg-surface-sheet outline-none sm:rounded-xl sm:border sm:border-line-default"
         >
           {!online && <Notice kind="offline">No connection. What you see was read earlier.</Notice>}
+          {nav.visitor && nav.visitor.bar !== false && (
+            <div className="flex items-center gap-3 border-b border-line-default bg-surface-canvas py-3 pr-3 pl-4 sm:hidden">
+              <Logo size={28} />
+              <p className="min-w-0 flex-1 type-body-14 text-secondary">
+                commitscape draws what happened in a repository
+              </p>
+              <Button size="lg" onClick={nav.visitor.onSignIn}>
+                Sign in
+              </Button>
+            </div>
+          )}
           {children}
         </main>
       </div>

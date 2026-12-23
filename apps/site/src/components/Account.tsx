@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useRouteContext } from "@tanstack/react-router";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { Button, GitHubMark } from "@commitscape/ui/sheet";
+import { DIALOG, SignInPrompt, VEIL } from "@commitscape/ui/arriving";
 import { isOpenPage } from "#/lib/access";
 import { here, keepIntent, takeIntent } from "#/lib/account";
 import { signIn } from "#/lib/auth-client";
@@ -88,7 +88,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** The pop-up that asks to sign in. Its words are the same wherever it opens, so they tell nothing about what was pressed. */
+/** The pop-up that asks to sign in, and then does what was wanted. */
 function SignInDialog({ wanted, onClose }: { wanted: Wanted | null; onClose: () => void }) {
   const [state, setState] = useState<"ready" | "starting" | "failed">("ready");
   const start = async () => {
@@ -98,38 +98,25 @@ function SignInDialog({ wanted, onClose }: { wanted: Wanted | null; onClose: () 
     if (wanted.intent) keepIntent(wanted.intent.action, wanted.intent.data);
     if (await signIn(wanted.next)) setState("failed");
   };
+  const close = () => {
+    setState("ready");
+    onClose();
+  };
   return (
-    <Dialog
-      open={wanted !== null}
-      onOpenChange={(open: boolean) => {
-        if (open) return;
-        setState("ready");
-        onClose();
-      }}
-    >
-      <DialogBackdrop className="fixed inset-0 z-(--z-overlay) bg-(--color-bg-scrim)" />
-      <DialogContent className="fixed top-1/2 left-1/2 z-(--z-overlay) flex w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-xl border border-rule bg-canvas p-6 shadow-overlay outline-none">
-        <DialogTitle className="m-0 t-h1 text-ink">Sign in with GitHub to go on</DialogTitle>
-        <p className="m-0 t-body text-ink-2 text-pretty">
-          You come straight back, and what you pressed is done. commitscape only reads GitHub, with
-          your own GitHub allowance.
-        </p>
-        {state === "failed" && (
-          <p role="alert" className="m-0 t-body text-ink">
-            Signing in could not start. Check your connection and try again.
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="primary"
-            icon={GitHubMark}
-            onClick={() => void start()}
-            disabled={state === "starting"}
-          >
-            {state === "starting" ? "Opening GitHub…" : "Sign in with GitHub"}
-          </Button>
-          <Button onClick={onClose}>Not now</Button>
-        </div>
+    <Dialog open={wanted !== null} onOpenChange={(open: boolean) => !open && close()}>
+      <DialogBackdrop className={VEIL} />
+      <DialogContent className={`${DIALOG} sm:w-[min(440px,calc(100vw-2rem))]`}>
+        <SignInPrompt
+          title={
+            <DialogTitle className="m-0 type-heading-20 text-primary">
+              Sign in with GitHub to go on
+            </DialogTitle>
+          }
+          starting={state === "starting"}
+          failed={state === "failed"}
+          onSignIn={() => void start()}
+          onClose={close}
+        />
       </DialogContent>
     </Dialog>
   );

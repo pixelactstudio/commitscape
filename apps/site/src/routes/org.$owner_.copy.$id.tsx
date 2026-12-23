@@ -4,7 +4,7 @@ import { CopyPage, NoCopy } from "#/components/copies/CopyPage";
 import { loadCopy } from "#/lib/copies";
 
 export const Route = createFileRoute("/org/$owner_/copy/$id")({
-  staticData: { frame: "page" },
+  staticData: { frame: "workspace" },
   loader: ({ params, context, location }) => loadCopy(context.queryClient, params.id, location),
   head: ({ loaderData }) => ({
     meta: [
