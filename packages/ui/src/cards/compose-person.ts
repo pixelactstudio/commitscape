@@ -390,6 +390,7 @@ const works: Person = (data, ctx) => {
 };
 
 const MOST_SEEDS = 2_000;
+const MOST_UNIT = 33;
 
 const milestone: Person = (data, ctx, narrow) => {
   const s = sheet(ctx, narrow);
@@ -418,9 +419,10 @@ const milestone: Person = (data, ctx, narrow) => {
   );
   let line = "No milestone yet";
   if (reached && count) {
-    const unit =
+    const seeded =
       each > 1 ? `${reached.unit}, a seed for ${num(each)}` : `${reached.unit}, a seed for each`;
-    figure(s, num(count), narrow ? (reached.unit ?? "") : unit, "left");
+    const unit = narrow || seeded.length > MOST_UNIT ? reached.unit : seeded;
+    figure(s, num(count), unit, "left");
     line = `${num(count)} ${reached.unit}`;
   } else if (reached) {
     s.items.push(
