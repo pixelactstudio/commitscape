@@ -763,6 +763,88 @@ async fn commits_are_searched_by_their_words_in_the_engine_as_the_commit_list_se
 }
 
 #[tokio::test]
+async fn a_commit_page_and_one_commit_come_from_the_pack_alone() {
+    let s = setup().await;
+    let post = |path: &'static str, body: Value| {
+        let app = s.app.clone();
+        async move { call(&app, path, Some(TOKEN), Some(body)).await }
+    };
+    let (status, page) = post(
+        "/v1/commits/page",
+        json!({ "pack": ROCKET, "query": { "limit": 2 } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        (page["total"].clone(), page["all"].clone()),
+        (json!(3), json!(3))
+    );
+    let rows = page["rows"].as_array().cloned().unwrap_or_default();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["at"], json!(DAY0 + 2 * DAY));
+    assert_eq!(rows[0]["files"], 2);
+    assert_eq!(rows[0]["mainline"], true);
+    let who = rows[0]["personId"].to_string();
+    assert_eq!(page["people"][who]["name"], "Ada");
+    assert!(!page.to_string().contains("example.com"));
+
+    let (_, rest) = post(
+        "/v1/commits/page",
+        json!({ "pack": ROCKET, "query": { "limit": 2 }, "cursor": page["next"] }),
+    )
+    .await;
+    assert_eq!(rest["rows"].as_array().map(Vec::len), Some(1));
+    assert_eq!(rest["rows"][0]["scope"], "core");
+    assert_eq!(rest["next"], Value::Null);
+
+    let (_, under) = post(
+        "/v1/commits/page",
+        json!({ "pack": ROCKET, "path": "src/", "query": { "q": "bob" } }),
+    )
+    .await;
+    assert_eq!(under["total"], 1);
+
+    let (_, past) = post(
+        "/v1/commits/page",
+        json!({ "pack": ROCKET, "cursor": "OTk5OTk" }),
+    )
+    .await;
+    assert_eq!(past["rows"], json!([]));
+
+    let sha = rows[0]["sha"].as_str().unwrap_or_default().to_string();
+    let (_, one) = post("/v1/commits/one", json!({ "pack": ROCKET, "sha": sha })).await;
+    assert_eq!(one["commit"]["sha"], json!(sha));
+    assert_eq!(one["commit"]["filesTotal"], 2);
+    let mut files: Vec<(String, String)> = one["commit"]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["path"].as_str().unwrap_or_default().to_string(),
+                f["change"].as_str().unwrap_or_default().to_string(),
+            )
+        })
+        .collect();
+    files.sort();
+    assert_eq!(
+        files,
+        vec![
+            ("old.txt".to_string(), "deleted".to_string()),
+            ("src/b.rs".to_string(), "added".to_string())
+        ]
+    );
+    let (_, many) = post(
+        "/v1/commits/one",
+        json!({ "pack": ROCKET, "sha": &sha[..7] }),
+    )
+    .await;
+    assert_eq!(many, json!({ "commit": null, "ambiguous": true }));
+    let (status, _) = post("/v1/commits/one", json!({ "pack": ROCKET, "sha": "../x" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn warming_works_out_the_answers_named() {
     let s = setup().await;
     let (status, warmed) = call(

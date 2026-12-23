@@ -15,7 +15,6 @@ import {
   Lock,
   MapPin,
   Minus,
-  Share,
   Star,
   Swords,
   Zap,
@@ -62,6 +61,7 @@ import {
   type Bar,
 } from "@commitscape/ui/sheet";
 import { Section as Part } from "#/components/Boundary";
+import { ShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
@@ -250,8 +250,6 @@ function Actions({
   self: boolean;
   viewer: string | null;
 }) {
-  const toast = useToast();
-  const { origin } = Route.useLoaderData();
   const versus = self
     ? "/vs"
     : viewer
@@ -262,16 +260,7 @@ function Actions({
       <Button icon={Swords} href={versus}>
         Versus
       </Button>
-      <Button
-        icon={Share}
-        onClick={() =>
-          void navigator.clipboard
-            ?.writeText(`${origin}/u/${identity.login}`)
-            .then(() => toast("Link to the Profile copied"))
-        }
-      >
-        Share profile
-      </Button>
+      <ShareCopy ask={{ kind: "profile", login: identity.login }} label="Share profile" />
     </>
   );
 }
