@@ -130,12 +130,7 @@ function ComparePage() {
       ) : compared ? (
         <Section
           fallback={<CompareLoading names={names} />}
-          error={(error, retry) => (
-            <PageFailed
-              words={failureOf(error).words}
-              onRetry={retry}
-            />
-          )}
+          error={(error, retry) => <PageFailed words={failureOf(error).words} onRetry={retry} />}
         >
           <Compared
             names={names}
