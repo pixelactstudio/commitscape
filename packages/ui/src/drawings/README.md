@@ -61,6 +61,7 @@ Enter selects, Escape clears.
 | `SmallYear` | `posts`, `start`, `days`, `from`, `height`, `names` | One person's year, a mark a thing done |
 | `Steps` | `steps`, `labelWidth`, `rowHeight` | How long each step takes |
 | `ActivityDays` | `added`, `removed`, `start`, `from`, `to`, `releases`, `moments`, `note`, `noun`, `up`, `narrow` | Each day, added above the line and removed below; weeks or months over a long Window |
+| `DayStrip` | `hours` | One day on a 24 hour line, a mark a commit |
 | `YearSpine` | `days`, `start`, `shown`, `height`, `onSelect` | A year standing upright beside a list, to jump in time |
 | `VitalSigns` | `signs`, `start` | The signs of Vitals over the months |
 | `NotThere` | `shape` (`hills`, `river`, `strata`, `land`), `height` | What stands while a drawing is loading |

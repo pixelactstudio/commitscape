@@ -47,6 +47,7 @@ export { BackToBack, type BackToBackProps, type Side } from "./BackToBack";
 export { Columns, type ColumnsProps } from "./Columns";
 export { COLUMNS_UNDER, fewEnoughForColumns, weeksOf } from "./columnsLayout";
 export { Core, type CoreProps } from "./Core";
+export { DayStrip } from "./DayStrip";
 export type { Part, Run } from "./coreLayout";
 export type { Written } from "./erosionLayout";
 export { Hills, type HillsProps, type HillTarget } from "./Hills";
