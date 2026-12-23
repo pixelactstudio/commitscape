@@ -87,6 +87,9 @@ function ByRoom({ wide, phone }: { wide: ReactNode; phone: ReactNode }) {
   );
 }
 
+const noTide = (side: Side) =>
+  side.numbers.releases === null ? "Its releases were not read" : "No stable release yet";
+
 function Absent({ side, shape, words }: { side: Side; shape: NotReadShape; words: string }) {
   if (pending(side)) return <NotReadYet shape={shape} />;
   return (
@@ -472,7 +475,7 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
                   label={`${s.name}: commits waiting for a release on each day of 12 months`}
                 />
               ) : (
-                <Absent side={s} shape="hills" words="Its releases were not read" />
+                <Absent side={s} shape="hills" words={noTide(s)} />
               );
             return (
               <Cell
