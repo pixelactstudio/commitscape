@@ -10,7 +10,6 @@ import {
   pullConversation,
   pullHeader,
   pullLabels,
-  pullWaiting,
   spanOf,
 } from "./pulls";
 import { fakeGitHub, signedIn, testDeps, viewer } from "#/test/deps";
@@ -541,27 +540,6 @@ describe("a pull request's conversation", () => {
     expect(github.asked).toHaveLength(3);
     await pullConversation(deps, mine, "acme", "rocket", 2);
     expect(github.asked).toHaveLength(3);
-  });
-
-  test("says who is asked to review the open pull requests now, drafts aside, and reads nothing for someone signed out", async () => {
-    const { deps, github } = await signed();
-    expect(await pullWaiting(deps, viewer(), "acme", "rocket")).toEqual({
-      read: false,
-      open: 0,
-      reviewers: [],
-      teams: 0,
-    });
-    expect(github.asked).toEqual([]);
-    const mine = signedIn({ token: async () => "their-token" });
-    expect(await pullWaiting(deps, mine, "acme", "rocket")).toEqual({
-      read: true,
-      open: 3,
-      reviewers: [
-        { login: "cy", pulls: 2 },
-        { login: "bob", pulls: 1 },
-      ],
-      teams: 1,
-    });
   });
 
   test("is not sent to someone signed out, nor read without the person's token, and spends no request", async () => {

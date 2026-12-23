@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { pullCycle } from "#/server/pull-cycle";
 import { pullBoard } from "#/server/pull-board";
 import { pullLive } from "#/server/pull-live";
 import { pullWaits, reviewPairs, reviewTrend } from "#/server/pull-waits";
@@ -13,7 +12,6 @@ import {
   pullConversation,
   pullHeader,
   pullLabels,
-  pullWaiting,
 } from "#/server/pulls";
 import { deps, profileViewer, viewerOf } from "#/server/viewer";
 
@@ -86,16 +84,6 @@ export const getPullConversation = createServerFn({ method: "GET" })
   .handler(({ data }) =>
     pullConversation(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number),
   );
-
-/** Who is asked to review the open pull requests right now, read from GitHub with the signed-in person's own token. */
-export const getPullWaiting = createServerFn({ method: "GET" })
-  .validator(repo)
-  .handler(({ data }) => pullWaiting(deps(), viewerOf(getRequest()), data.owner, data.repo));
-
-/** How long merged pull requests spent in each stage, from first commit to merge, over the Window and per month. */
-export const getPullCycle = createServerFn({ method: "GET" })
-  .validator(repo.extend(span))
-  .handler(({ data }) => pullCycle(deps(), viewerOf(getRequest()), data.owner, data.repo, data));
 
 /** Every open pull request by who acts next, from what is stored. */
 export const getPullBoard = createServerFn({ method: "GET" })

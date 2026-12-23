@@ -6,7 +6,6 @@ import type {
   CodeStory,
   CommitDetail,
   CommitPatch,
-  FolderLast,
   GitBranchDetail,
   GitBranchInsight,
   GitBranches,
@@ -23,13 +22,11 @@ import type {
   PullList,
   PullStats,
   PullStatsAsk,
-  GitConflictsAcross,
   IssueAsk,
   IssueDetail,
   IssueList,
   IssueStats,
   FileReviewers,
-  ReviewedFiles,
   PullBoard,
   PullLive,
   PullWaits,
@@ -45,7 +42,6 @@ export interface GitSource {
   coupling(): Promise<GitCoupling>;
   text(sha: string): Promise<string>;
   history(path: string): Promise<PathHistory>;
-  lastIn(path: string): Promise<FolderLast>;
   story(path: string): Promise<CodeStory>;
   log(path: string, page: number): Promise<CodeLog>;
   commit(sha: string): Promise<CommitDetail>;
@@ -54,12 +50,10 @@ export interface GitSource {
   branches(): Promise<GitBranches>;
   branch(index: number): Promise<GitBranchDetail>;
   branchInsight(index: number): Promise<GitBranchInsight>;
-  branchConflicts?(): Promise<GitConflictsAcross>;
   forkPulls?(): Promise<number>;
   pulls(ask: PullAsk): Promise<PullList>;
   pull(number: number): Promise<PullHeader>;
   pullStats(ask: PullStatsAsk): Promise<PullStats>;
-  pullWaits?(ask: PullStatsAsk): Promise<PullWaits>;
   pullAuthors(q: string): Promise<PullAuthor[]>;
   pullLabels(): Promise<(PullLabel & { pulls: number })[]>;
   pullInsight(number: number): Promise<PullInsight>;
@@ -72,7 +66,6 @@ export interface GitSource {
   issueStats?(ask: IssueAsk): Promise<IssueStats>;
   issue?(number: number): Promise<IssueDetail>;
   fileReviewers?(path: string): Promise<FileReviewers>;
-  reviewedFiles?(login: string): Promise<ReviewedFiles>;
   reviewTrend?(): Promise<ReviewTrend>;
   conversation(number: number, part: "description" | "talk"): ReactNode;
   rawUrl(sha: string): string;

@@ -13,14 +13,10 @@ import { getGitStatus } from "#/functions/git";
 import {
   getPullBoard,
   getPullConversation,
-  getPullLive,
-  getPullWaits,
-  getReviewPairs,
-  getReviewTrend,
 } from "#/functions/pulls";
 import { searchContents, searchNames } from "#/functions/search";
 import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
-import { getMyChoices, getStandings } from "#/functions/standings";
+import { getMyChoices } from "#/functions/standings";
 import { getCardPage } from "#/functions/cards";
 import { getSharedWork, getWork, getWorkMore } from "#/functions/work";
 import { getVersus, getVersusFull } from "#/functions/versus";
@@ -28,7 +24,6 @@ import { getComparison } from "#/functions/compare";
 import { getMyOrgs, getProjects, getProjectUse } from "#/functions/org";
 import { getReported } from "#/functions/reported";
 import {
-  getDayCommits,
   getEngine,
   getFullProfile,
   getPersonDays,
@@ -123,33 +118,6 @@ export const engineQuery = (login: string) =>
     gcTime: KEPT,
   });
 
-export const liveEngineQuery = (login: string) =>
-  queryOptions({
-    queryKey: ["engine-live", login.toLowerCase()],
-    queryFn: () => getEngine({ data: { login } }),
-    refetchInterval: (q) =>
-      !q.state.data ||
-      q.state.data.counting > 0 ||
-      q.state.data.unread?.some((r) => r.state === "reading")
-        ? 3000
-        : false,
-  });
-
-export const standingsQuery = (owner: string, repo: string, focus?: string, limit?: number) =>
-  queryOptions({
-    queryKey: [
-      "standings",
-      owner.toLowerCase(),
-      repo.toLowerCase(),
-      focus?.toLowerCase() ?? "",
-      limit ?? "all",
-    ],
-    queryFn: () => getStandings({ data: { owner, repo, focus, limit } }),
-    staleTime: 60_000,
-    gcTime: KEPT,
-    refetchOnWindowFocus: false,
-  });
-
 export const choicesQuery = () =>
   queryOptions({ queryKey: ["choices"], queryFn: () => getMyChoices(), staleTime: 60_000 });
 
@@ -202,13 +170,6 @@ export const traitsQuery = (login: string, asOthers = false) =>
     queryFn: () => getTraits({ data: { login, public: asOthers } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
-  });
-
-export const dayCommitsQuery = (login: string, day: number) =>
-  queryOptions({
-    queryKey: ["day-commits", login.toLowerCase(), day],
-    queryFn: () => getDayCommits({ data: { login, day } }),
-    staleTime: 5 * 60_000,
   });
 
 export const dashboardQuery = () =>
@@ -285,35 +246,6 @@ export const pullBoardQuery = (owner: string, repo: string) =>
     queryKey: ["pull-board", ...named(owner, repo)],
     queryFn: () => getPullBoard({ data: { owner, repo } }),
     staleTime: 60_000,
-  });
-
-export const pullWaitsQuery = (owner: string, repo: string, ask: PullStatsAsk = {}) =>
-  queryOptions({
-    queryKey: ["pull-waits", ...named(owner, repo), ...spanned(ask)],
-    queryFn: () => getPullWaits({ data: { owner, repo, ...ask } }),
-    staleTime: 5 * 60_000,
-  });
-
-export const pullLiveQuery = (owner: string, repo: string, number: number) =>
-  queryOptions({
-    queryKey: ["pull-live", ...named(owner, repo), number],
-    queryFn: () => getPullLive({ data: { owner, repo, number } }),
-    staleTime: 60_000,
-    refetchInterval: (q) => ((q.state.data?.counts?.running ?? 0) > 0 ? 30_000 : false),
-  });
-
-export const reviewPairsQuery = (owner: string, repo: string, ask: PullStatsAsk = {}) =>
-  queryOptions({
-    queryKey: ["review-pairs", ...named(owner, repo), ...spanned(ask)],
-    queryFn: () => getReviewPairs({ data: { owner, repo, ...ask } }),
-    staleTime: 5 * 60_000,
-  });
-
-export const reviewTrendQuery = (owner: string, repo: string) =>
-  queryOptions({
-    queryKey: ["review-trend", ...named(owner, repo)],
-    queryFn: () => getReviewTrend({ data: { owner, repo } }),
-    staleTime: 30 * 60_000,
   });
 
 export const personDaysQuery = (login: string, asPublic = false) =>
