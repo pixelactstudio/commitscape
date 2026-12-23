@@ -237,7 +237,7 @@ export function strataArt(
       ? [
           {
             text: s.label,
-            x: o.x + 16,
+            x: o.x + (s.label.length > 4 ? 8 + s.label.length * 3.4 : 16),
             y: o.y + (i === 0 ? 14 : (cut[i]! + cut[i + 1]!) / 2),
             on: i < 3 ? ("text-inverse" as const) : ("text-on-mid" as const),
           },
