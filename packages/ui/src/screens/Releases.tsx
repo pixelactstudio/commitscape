@@ -21,7 +21,7 @@ import { SkeletonRow } from "../ds/SkeletonRow";
 import { date, grouped, many } from "../format";
 import { useGitOptional } from "../git/source";
 import { useLoginPerson } from "../kit/link";
-import { useIsYou, useRepo } from "../story/context";
+import { useIsYou, useRepo } from "../repo";
 import { clock } from "../commits/stream";
 import {
   buildUp,

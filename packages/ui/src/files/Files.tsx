@@ -8,7 +8,7 @@ import { useLoginPerson, useTo } from "../kit/link";
 import { codeLink, codePath, isFolderPath } from "../code/address";
 import { treeQuery } from "../code/data";
 import type { ScreenProps } from "../screens/props";
-import { useIsYou, useRepo } from "../story/context";
+import { useIsYou, useRepo } from "../repo";
 import { person } from "../to";
 import { count } from "../drawings/format";
 import { FilesView, RowsLoading, type FilesViewProps } from "./FilesView";

@@ -17,7 +17,7 @@ import { pullStatsAskOf } from "../git/ask";
 import { gitKey, useGitOptional } from "../git/source";
 import { LoginsContext } from "../help";
 import { datesOf, windowOf } from "../route";
-import { useRepo } from "../story/context";
+import { useRepo } from "../repo";
 import { NOT_COUNTED, type Tab } from "./overview/Drawing";
 import { Head, type RepoInfo } from "./overview/Head";
 import { OverviewSkeleton as Shape } from "./overview/Skeleton";

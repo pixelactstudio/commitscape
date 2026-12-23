@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { PersonRef } from "@commitscape/data";
-import { LoginsContext } from "../help";
+import { LoginsContext } from "./help";
 
 export type RepoFacts = {
   owner: string;

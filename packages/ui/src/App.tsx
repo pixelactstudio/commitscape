@@ -59,7 +59,7 @@ import { FocusBar } from "./components/FocusBar";
 import type { ScreenBar } from "./screens/props";
 import { SCREEN_VIEWS } from "./screens/registry";
 import { routeTo } from "./to";
-import { RepoContext } from "./story/context";
+import { RepoContext } from "./repo";
 
 const WINDOW_BUTTONS: Record<string, string> = {
   "30d": "30 days",

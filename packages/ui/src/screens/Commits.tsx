@@ -33,13 +33,13 @@ import { commitListOptions, commitRowOptions, windowCountOptions } from "../comm
 import { clock, DAY } from "../commits/stream";
 import { useCommit, useReleases } from "../commits/useCommit";
 import { dataQuery, useLazyData, useSource } from "../data";
+import { WEEKDAYS } from "../drawings/format";
 import { Filter, FilterMenu, IconButton, SkeletonRow } from "../ds";
 import { day, grouped, many, short } from "../format";
 import { useShortcuts } from "../keys";
 import { useTo } from "../kit/link";
 import { NO_DRILL, type Go, type Route } from "../route";
 import * as to from "../to";
-import { WEEKDAY_NAMES } from "../story/time";
 import type { ScreenProps } from "./props";
 
 const SPINE_DAYS = 364;
@@ -319,7 +319,7 @@ function Narrowed({ route, go }: { route: Route; go: Go }) {
     chips.push({
       name: "Time",
       value: [
-        route.weekday === undefined ? null : WEEKDAY_NAMES[route.weekday],
+        route.weekday === undefined ? null : WEEKDAYS[route.weekday],
         route.hour === undefined ? null : `${String(route.hour).padStart(2, "0")}:00`,
       ]
         .filter(Boolean)

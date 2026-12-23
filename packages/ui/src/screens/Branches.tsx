@@ -9,7 +9,7 @@ import { SearchField } from "../ds/SearchField";
 import { SkeletonRow } from "../ds/SkeletonRow";
 import { grouped } from "../format";
 import { gitKey, useGit, type GitSource } from "../git/source";
-import { useRepo } from "../story/context";
+import { useRepo } from "../repo";
 import { BranchesView, type BranchFilter } from "../branches/BranchesView";
 import {
   branchesOf,

@@ -23,7 +23,7 @@ import { useLoginPerson, useTo } from "../kit/link";
 import { codeLink, nameOf, repoPathOf } from "../code/address";
 import { bytes, isImage, lfsOf, SHOW_MAX, storyQuery, textQuery, treeQuery } from "../code/data";
 import type { ScreenProps } from "../screens/props";
-import { useRepo } from "../story/context";
+import { useRepo } from "../repo";
 import { person, pull as toPull } from "../to";
 import { CodePanel, type Colours } from "./CodePanel";
 import {

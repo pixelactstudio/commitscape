@@ -4,7 +4,7 @@ import { DAY_SECONDS } from "@commitscape/data/universe";
 import { useSource } from "../data";
 import { Notice } from "../ds/Notice";
 import { NotReadYet } from "../ds/NotReadYet";
-import { useIsYou } from "../story/context";
+import { useIsYou } from "../repo";
 import { useTerrain } from "../terrain/client";
 import type { Ground } from "../terrain/engine";
 import { TerrainPage, type TerrainView } from "../terrain/Page";
