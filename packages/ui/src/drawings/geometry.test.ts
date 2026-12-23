@@ -370,6 +370,8 @@ test("dates and numbers are written as they are read", () => {
     "Oct",
   ]);
   expect(dateMarks("2019-03-14", 0, 2800, 600, 44)[0]!.text).toBe("2020");
+  expect(dateMarks("2019-03-14", 0, 730, 620, 30).map((m) => m.text)).toContain("2020");
+  expect(dateMarks("2019-03-14", 0, 730, 620, 30).map((m) => m.text)).not.toContain("Jan");
   expect(dateMarks("2025-01-01", 0, 0, 100)).toEqual([]);
   expect(short(2184)).toBe("2,184");
   expect(short(212_000)).toBe("212k");
