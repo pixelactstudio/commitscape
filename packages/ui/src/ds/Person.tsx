@@ -71,7 +71,7 @@ export function Person({
     </>
   );
   const box = cx(
-    "inline-flex max-w-full min-w-0 items-center",
+    "inline-flex max-w-full min-w-0 items-center align-middle",
     size < 24 ? "gap-1.5" : "gap-2.5",
     className,
   );

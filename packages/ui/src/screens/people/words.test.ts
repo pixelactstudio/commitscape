@@ -31,7 +31,9 @@ test("the note under it leaves out the states nobody has", () => {
   expect(presenceNote({ active: 19, quiet: 5, gone: 24 })).toBe(
     "5 more are Quiet, with a last commit 6 to 12 months ago. 24 have been Gone for longer.",
   );
-  expect(presenceNote({ active: 0, quiet: 0, gone: 1 })).toBe("1 has been Gone for longer than a year.");
+  expect(presenceNote({ active: 0, quiet: 0, gone: 1 })).toBe(
+    "1 has been Gone for longer than a year.",
+  );
   expect(presenceNote({ active: 0, quiet: 0, gone: 0 })).toBe("");
 });
 

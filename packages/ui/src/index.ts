@@ -145,7 +145,6 @@ export { FaceStack, Person } from "./kit/people";
 export { ScrollRow } from "./kit/scroll";
 export { YearGrid } from "./charts/Year";
 export { AreaTrend, SeriesLegend, StackedColumns, type Point, type Series } from "./charts/Trend";
-export { Leaderboard, viewsOf } from "./standings/view";
 export { GitContext, gitKeyOf, type GitSource } from "./git/source";
 export { pullAskOf, PULLS_A_PAGE, pullStatsAskOf, pullTableAskOf } from "./git/ask";
 export { GIT_SCREENS } from "./route";

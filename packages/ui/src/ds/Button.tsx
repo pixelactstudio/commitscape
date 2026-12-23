@@ -67,7 +67,11 @@ export function Button({
         className,
       )}
     >
-      {loading ? <Spinner size={icon} /> : Lead && <Lead size={icon} aria-hidden className={cx(quiet)} />}
+      {loading ? (
+        <Spinner size={icon} />
+      ) : (
+        Lead && <Lead size={icon} aria-hidden className={cx(quiet)} />
+      )}
       {children !== undefined && <span className="px-0.5">{children}</span>}
       {Trail && <Trail size={icon} aria-hidden className={cx(quiet)} />}
     </Pressable>
