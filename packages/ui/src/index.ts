@@ -1,4 +1,10 @@
-export { default as App, ScreenColumn, Workspace, type WorkspaceSlots } from "./App";
+export {
+  default as App,
+  ScreenColumn,
+  Workspace,
+  type BuildState,
+  type WorkspaceSlots,
+} from "./App";
 export { Key } from "./components/Key";
 export { LinesSkeleton } from "./components/Loading";
 export { Logo } from "./components/Logo";
@@ -190,4 +196,3 @@ export {
   type OrgSort,
 } from "./org/model";
 export { whoWorksWhere, type Matrix } from "./org/matrix";
-export { useHistoryStrip } from "./story/strip";

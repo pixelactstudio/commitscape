@@ -6,7 +6,7 @@ export const YOU_SPANS: readonly { value: YouSpan; label: string }[] = [
   { value: "30d", label: "30 days" },
   { value: "90d", label: "90 days" },
   { value: "1y", label: "12 months" },
-  { value: "all", label: "All time" },
+  { value: "all", label: "All of it" },
 ];
 
 const DAYS: Record<Exclude<YouSpan, "all">, number> = { "30d": 30, "90d": 90, "1y": 365 };

@@ -32,6 +32,7 @@ import { FileBody } from "./FileBody";
 import { FolderStrip, FolderView } from "./Folder";
 import { FileStrip } from "./Strip";
 import { Tree } from "./Tree";
+import { TERRAIN } from "../words";
 
 const modified = (e: MouseEvent) =>
   e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
@@ -251,7 +252,7 @@ function FileBar({
           variant="ghost"
           size="sm"
           icon={Crosshair}
-          label="Focus Commits, Risk and the Universe on this folder"
+          label={`Focus Commits, Risk and ${TERRAIN} on this folder`}
           onClick={() => go({ folder: path.replace(/\/$/, "") }, true)}
         />
       )}

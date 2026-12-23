@@ -1,4 +1,5 @@
 import type { Gallery } from "../../gallery/story";
+import { commitscapeTheme } from "../theme";
 import { TEXT_STYLES } from "./tokens";
 
 const GROUPS: [name: string, why: string, names: string[]][] = [
@@ -59,7 +60,8 @@ const GROUPS: [name: string, why: string, names: string[]][] = [
 const Swatch = ({ name, scheme }: { name: string; scheme: "light" | "dark" }) => (
   <span
     className="flex w-20 justify-center rounded-md border border-line-default bg-surface-canvas py-1"
-    style={{ colorScheme: scheme }}
+    data-scheme={scheme}
+    data-astryx-theme={commitscapeTheme.name}
   >
     <span className="h-4.5 w-11 rounded-xs" style={{ background: `var(--${name})` }} />
   </span>
