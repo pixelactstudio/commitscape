@@ -73,3 +73,30 @@ jobs:
           name: real-data-answers
           path: ${{ runner.temp }}/answers
           retention-days: 14
+
+  linux:
+    name: linux
+    if: github.ref == 'refs/heads/analytics/v6-data-git'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      COMMITSCAPE_TELEMETRY: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release -p commitscape --bin commitscape
+      - run: git clone --quiet --filter=blob:none https://github.com/torvalds/linux "$RUNNER_TEMP/linux"
+      - run: |
+          out="$RUNNER_TEMP/out"
+          /usr/bin/time -v taskset -c 0,1 target/release/commitscape build --offline --no-lines --cache-dir "$RUNNER_TEMP/cache" --out "$out" -- "$RUNNER_TEMP/linux" 2>&1 | grep -E "Elapsed|Maximum|User|System" 
+          for n in 1 2; do /usr/bin/time -v taskset -c 0,1 target/release/commitscape screens "$out/pack.bin" --out "$out/screens.json" 2>&1 | grep -E "Elapsed|Maximum|User|System"; done
+          python3 - "$out/screens.json" <<'PY'
+          import gzip, json, sys
+          for k, v in json.load(open(sys.argv[1])).items():
+              t = json.dumps(v, separators=(",", ":")).encode()
+              print(k, len(t) // 1024, "KB", len(gzip.compress(t)) // 1024, "KB gz")
+          PY
+          for q in "/api/yours?window=1y&id=3" "/api/person/parts?window=1y&id=3" "/api/folder?window=1y&path=drivers/" "/api/file/facts?window=1y&path=MAINTAINERS" "/api/landscape?window=1y" "/api/outline" "/api/falls" "/api/signs" "/api/crowd?window=1y" "/api/folders?window=1y" "/api/overview?window=1y" "/api/risk?window=1y"; do echo "$q"; /usr/bin/time -v taskset -c 0,1 target/release/commitscape get "$q" "$RUNNER_TEMP/linux" --offline --no-lines --cache-dir "$RUNNER_TEMP/cache" 2>&1 >/dev/null | grep -E "Elapsed|Maximum"; done
