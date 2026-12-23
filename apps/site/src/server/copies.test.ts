@@ -30,6 +30,7 @@ const {
   proofs,
   rateLimits,
   repositories,
+  session,
   storedIndexes,
   user,
 } = schema;
@@ -136,6 +137,14 @@ async function setUp() {
     { id: "u-ann", name: "Ann", email: "ann@example.com", login: "ann" },
     { id: "u-bob", name: "Bob", email: "bob@example.com", login: "bob" },
   ]);
+  await db.insert(session).values(
+    ["ann", "bob"].map((login) => ({
+      id: `s-${login}`,
+      token: login,
+      userId: `u-${login}`,
+      expiresAt: new Date(Date.now() + 3_600_000),
+    })),
+  );
   const packs: Record<string, string> = {};
   for (const [id, githubId] of [
     ["acme/rocket", 1],
@@ -636,7 +645,9 @@ describe("when a repository is no longer public", () => {
     await privatized(w);
     await privatized(w, "acme/rocket", "publicized");
     expect(await failure(readCopy(w.deps, old.id))).toEqual(GONE);
+    await w.deps.db.update(copies).set({ since: now() - 200, createdAt: now() - 200 });
     await w.deps.db.update(closings).set({ at: now() - 100 });
+    expect(await failure(readCopy(w.deps, old.id))).toEqual(GONE);
     const again = await makeCopy(w.deps, as("ann"), ROCKET);
     expect(again.id).not.toBe(old.id);
     expect((await readCopy(w.deps, again.id)).kind).toBe("report");
