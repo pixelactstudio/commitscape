@@ -15,7 +15,7 @@ const COMMITS = 3000;
 const PEOPLE = 500;
 const DAY = 86_400;
 const AT = Math.floor(Date.now() / 1000);
-const FEW = 4000;
+const FEW = 15_000;
 
 async function filled(admin: string): Promise<{ db: Db; pool: pg.Pool }> {
   const client = new pg.Client(admin);
