@@ -154,7 +154,6 @@ function Island({
           projects={shown}
           height={Math.min(420, 260 + shown.length * 5)}
           className="-mx-4"
-          onlyNobody
           label={label}
           named={named}
           bare={land.shared !== null}

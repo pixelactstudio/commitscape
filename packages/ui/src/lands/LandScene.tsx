@@ -71,8 +71,9 @@ type Pointed = Under & { x: number; y: number; keys: boolean };
 
 const NOTHING: Under = { rank: -1, island: -1 };
 const NO_FILES: LandFile[] = [];
+const PHONE = 390;
 const ROOMS: readonly (readonly [below: number, room: number])[] = [
-  [640, 390],
+  [640, PHONE],
   [900, 760],
   [1800, 1300],
   [Infinity, 2200],
@@ -101,7 +102,12 @@ const roomOf = (width: number) =>
 const sameShown = (a: Shown, b: Shown) =>
   a.height.every((v, i) => v === b.height[i]) && a.colour.every((v, i) => v === b.colour[i]);
 
-function islandMarks(plan: Plan, name: (island: number) => SceneName | null): Mark[] {
+/** The names of the islands. On a phone only a detail that has a colour stays, so that more names fit. */
+function islandMarks(
+  plan: Plan,
+  name: (island: number) => SceneName | null,
+  phone: boolean,
+): Mark[] {
   const columns = new Int32Array(plan.islands.length);
   for (const i of plan.place.island) columns[i]!++;
   return plan.islands.flatMap((s, island): Mark[] => {
@@ -111,7 +117,7 @@ function islandMarks(plan: Plan, name: (island: number) => SceneName | null): Ma
           {
             key: s.id,
             name: n.name,
-            detail: n.detail ?? null,
+            detail: (phone && !n.tone ? null : n.detail) ?? null,
             tone: n.tone,
             quiet: n.quiet,
             weight: columns[island]! + (n.quiet ? 0 : 1e4),
@@ -257,8 +263,9 @@ export function LandScene(props: LandSceneProps) {
     [plan, look, colours],
   );
   const marks = useMemo(
-    () => (plan ? [...islandMarks(plan, name), ...pinMarks(plan, pins ?? [])] : null),
-    [plan, name, pins],
+    () =>
+      plan ? [...islandMarks(plan, name, room === PHONE), ...pinMarks(plan, pins ?? [])] : null,
+    [plan, name, pins, room],
   );
 
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -467,7 +474,8 @@ export function LandScene(props: LandSceneProps) {
         )
       : null;
   const touch = useMedia("(pointer: coarse)");
-  const does = onPick && said?.does ? said.does.replace(/^Click/, touch ? "Touch again" : "Click") : "";
+  const does =
+    onPick && said?.does ? said.does.replace(/^Click/, touch ? "Touch again" : "Click") : "";
 
   return (
     <div

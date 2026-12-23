@@ -25,7 +25,6 @@ export type OrgLandProps = {
   projects: readonly LandProject[];
   label: string;
   height: number;
-  onlyNobody?: boolean;
   named?: ReadonlySet<string>;
   bare?: boolean;
   onSelect?: (name: string) => void;
@@ -148,7 +147,6 @@ export function OrgLand({
   projects,
   label,
   height,
-  onlyNobody,
   named,
   bare,
   onSelect,
@@ -191,7 +189,7 @@ export function OrgLand({
     (i: number): SceneName | null => {
       const { name: title, keepers } = projects[i]!;
       const n = keepers.length;
-      if ((onlyNobody && n > 0) || (named && !named.has(title))) return null;
+      if (named && !named.has(title)) return null;
       return {
         name: title,
         detail:
@@ -200,7 +198,7 @@ export function OrgLand({
         quiet: n > 1,
       };
     },
-    [projects, onlyNobody, named, bare],
+    [projects, named, bare],
   );
   return (
     <LandScene
