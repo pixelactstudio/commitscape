@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { cx } from "./cx";
 import { SkeletonRow } from "./SkeletonRow";
 import { Spinner } from "./Spinner";
@@ -27,6 +27,19 @@ export function useWaitSign(waiting: boolean, after = WAIT_AFTER, least = WAIT_L
     return () => clearTimeout(timer);
   }, [waiting, shown, after, least]);
   return shown;
+}
+
+/** What the Site's line at the top listens to: a page reading something of its own, while it still shows the answer before, tells it here. */
+export const ReadingContext = createContext<(on: boolean) => void>(() => {});
+
+/** Says to the line at the top that this page is reading, for as long as `on` is true. */
+export function useReading(on: boolean): void {
+  const set = useContext(ReadingContext);
+  useEffect(() => {
+    if (!on) return;
+    set(true);
+    return () => set(false);
+  }, [on, set]);
 }
 
 /** A small spinner beside the control that asked for something; its place is kept, so nothing moves when it comes. */

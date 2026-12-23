@@ -22,8 +22,10 @@ import {
 import {
   ArrivingContext,
   Frame as PageFrame,
+  ReadingContext,
   openKeys,
   PageBar,
+  useWaitSign,
   RepositoryTile,
   SitePartsContext,
   useSiteParts,
@@ -81,16 +83,19 @@ export function Frame({ children }: { children: ReactNode }) {
   const searchable = !!user || source !== null;
   const parts = useParts(searchable ? openSearch : undefined);
   const { moving, elsewhere } = useNavigating();
+  const [reading, setReading] = useState(false);
+  const line = useWaitSign(moving || reading, 120, 250);
   return (
     <SearchContext value={openSearch}>
       <SearchSourceContext value={setSource}>
         <SitePartsContext value={parts}>
+          <ReadingContext value={setReading}>
           <ArrivingContext value={elsewhere}>
           <div data-frame={kind} className="contents">
             <a href="#main" className="skip-link">
               Skip to the page
             </a>
-            <Progress on={moving} />
+            <Progress on={line} />
             {kind === "bare" ? (
               <main id="main" tabIndex={-1} className="min-h-dvh outline-none">
                 {children}
@@ -104,6 +109,7 @@ export function Frame({ children }: { children: ReactNode }) {
             <PinSeventh />
           </div>
           </ArrivingContext>
+          </ReadingContext>
         </SitePartsContext>
       </SearchSourceContext>
     </SearchContext>

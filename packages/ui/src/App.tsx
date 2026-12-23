@@ -25,7 +25,7 @@ import { PageBarContext } from "./pageBar";
 import { useSiteParts } from "./ds/frame/site";
 import { WindowControl } from "./ds/frame/WindowControl";
 import { WindowButton } from "./ds/WindowButton";
-import { Refreshing, useWaitSign } from "./ds/waiting";
+import { Refreshing, useReading, useWaitSign } from "./ds/waiting";
 import type { Meta } from "@commitscape/data";
 import { useFocusHeading } from "./focus";
 import { dataQuery, StaleContext, useLazySection, useSource } from "./data";
@@ -224,6 +224,7 @@ function Shell({
   const target = arriving ?? route.screen;
   const leaving = target !== shown.screen;
   const comingSkeleton = useWaitSign(leaving, ARRIVING_SKELETON_AFTER, 0);
+  useReading(leaving || deferredParams !== params || shown !== asked);
   const Coming = SCREEN_VIEWS[target].Skeleton;
   const drawn = View && (git || !GIT_SCREENS.includes(shown.screen));
   const windowed = !UNWINDOWED.has(route.screen) && !file;
