@@ -338,9 +338,13 @@ async function nearest(db: Db, { ids, all }: Where, q: string): Promise<string |
       select login from ${repoPeople} where repo_id = any(${list(ids)}) and login is not null
       group by login order by sum(commits) desc limit ${NAMES_COMPARED}`),
   );
+  const out = await unlistedAmong(
+    { db },
+    people.map((p) => p.login),
+  );
   return closest(q, [
     ...ids.flatMap((id) => (all.has(id) ? [all.get(id)?.name ?? ""] : [])),
-    ...people.map((p) => p.login),
+    ...people.flatMap((p) => (out.has(p.login.toLowerCase()) ? [] : [p.login])),
   ]);
 }
 

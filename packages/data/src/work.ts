@@ -56,12 +56,12 @@ export type WorkGate = {
   repositories: { repo: string; private: boolean; commits: number }[];
 };
 
-/** A Proof of Work as everyone may see it: no private repository's name, title or link, and with `counts` only how much was done in them; without `counts` nothing of them. */
+/** A Proof of Work as everyone may see it: no private repository's name, title or link, a filter only when something public matches it, and with `counts` only how much was done in them; without `counts` nothing of them. */
 export function publicWork(work: Work, counts: boolean): Work {
-  const hidden = new Set(work.items.flatMap((i) => (i.private ? [i.repo.toLowerCase()] : [])));
+  const open = work.items.some((i) => !i.private && inFilter(i, work.filter));
   return {
     ...work,
-    filter: work.filter && hidden.has(work.filter.toLowerCase()) ? null : work.filter,
+    filter: open ? work.filter : null,
     items: work.items.flatMap((i) =>
       !i.private
         ? [i]

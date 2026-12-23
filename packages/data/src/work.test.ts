@@ -6,6 +6,7 @@ import {
   periodDates,
   periodWords,
   chosenWork,
+  publicWork,
   workMarkdown,
   workSummary,
   workTotals,
@@ -116,6 +117,31 @@ test("in brief: kinds in their fixed order, repositories busiest first, the bigg
   expect(inFilter(items[0] as WorkItem, "A/X")).toBe(true);
   expect(periodWords("2026-09-01", "2026-09-30")).toBe("1 September to 30 September 2026");
   expect(periodWords("2025-12-01", "2026-01-31")).toBe("1 December 2025 to 31 January 2026");
+});
+
+test("as everyone may see it, it says what it was narrowed to only when that is public", () => {
+  const work = (filter: string | null, items: WorkItem[]): Work => ({
+    login: "alice",
+    name: "Alice",
+    from: "2026-09-01",
+    to: "2026-09-30",
+    filter,
+    items,
+    scope: "self",
+    shared: null,
+    capped: { prDays: [], repositoryDays: [] },
+    at: 0,
+  });
+  const secret = item("pr", "secretco/vault", "2026-09-02", { private: true });
+  const open = item("pr", "acme/rocket", "2026-09-02");
+  for (const filter of ["secretco", "secretco/vault"]) {
+    expect(JSON.stringify(publicWork(work(filter, [secret]), true))).not.toContain("secretco");
+    expect(publicWork(work(filter, []), true).filter).toBeNull();
+  }
+  expect(publicWork(work("acme", [open, secret]), false)).toMatchObject({
+    filter: "acme",
+    items: [{ repo: "acme/rocket" }],
+  });
 });
 
 test("as Markdown: a summary, the notable work by kind, then everything by month, with links", () => {
