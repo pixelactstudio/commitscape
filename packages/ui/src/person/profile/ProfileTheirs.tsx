@@ -48,10 +48,13 @@ function Islands({
   onRetry?: () => void;
 }) {
   const height = phone ? 330 : 556;
+  const note = phone
+    ? "An island is a repository, a column is a day there."
+    : "An island is a repository. A column is a day there, as tall as what was done that day.";
   if (!ready(days))
     return (
-      <div className="flex flex-col gap-4">
-        <Head level={phone ? "lead" : "page"} title="Where they work" />
+      <div className="flex flex-col gap-1">
+        <Head level={phone ? "lead" : "page"} title="Where they work" note={note} />
         {days === "loading" ? (
           <Waiting height={height} label="Reading where they work" />
         ) : (
@@ -61,8 +64,6 @@ function Islands({
     );
   const repos = repositoriesOf(days);
   const top = repos[0];
-  const note =
-    "An island is a repository. A column is a day there, as tall as what was done that day.";
   const title = !top
     ? "Nothing public in the last 12 months"
     : phone
@@ -73,15 +74,17 @@ function Islands({
       <Head
         level={phone ? "lead" : "page"}
         title={title}
-        note={phone ? "An island is a repository, a column is a day there." : note}
+        note={note}
       />
       {repos.length > 0 && (
-        <YearIslands
-          repos={repos.map((r) => ({ name: r.name, days: r.days.slice(-ISLAND_ROWS) }))}
-          end={days.firstDay + days.made.length - 1}
-          label={`Where ${first} worked in 12 months`}
-          height={height}
-        />
+        <div style={{ minHeight: height }}>
+          <YearIslands
+            repos={repos.map((r) => ({ name: r.name, days: r.days.slice(-ISLAND_ROWS) }))}
+            end={days.firstDay + days.made.length - 1}
+            label={`Where ${first} worked in 12 months`}
+            height={height}
+          />
+        </div>
       )}
     </div>
   );
@@ -277,7 +280,7 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
                     size="sm"
                     icon={Scales01}
                     href={`/vs/${viewer}/${identity.login}`}
-                    className="max-sm:hidden"
+                    className="max-sm:hidden lg:min-w-0 lg:grow lg:basis-40"
                   >
                     Compare with you
                   </Button>
