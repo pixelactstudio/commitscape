@@ -413,7 +413,7 @@ export class TerrainEngine {
         const f = this.filesOf[k] as number;
         if ((this.born[f] as number) > to || (this.died[f] as number) <= to) continue;
         const lines = this.atlas.files.lines[f] as number;
-        if (lines > most) {
+        if (pick < 0 || lines > most) {
           most = lines;
           pick = f;
         }

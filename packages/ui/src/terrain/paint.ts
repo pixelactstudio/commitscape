@@ -42,7 +42,7 @@ export function bandsOf(amounts: ArrayLike<number>): number[] {
   if (most === undefined) return [];
   if (most <= 4) return Array.from({ length: most }, (_, i) => (i + 1 < most ? i + 1 : Infinity));
   const out: number[] = [];
-  for (const part of [0.68, 0.93, 0.9975]) {
+  for (const part of [0.68, 0.92, 0.9975]) {
     const at = round(some[Math.min(some.length - 1, Math.floor(some.length * part))] as number);
     const end = Math.max(at, (out[out.length - 1] ?? 0) + 1);
     if (end < most) out.push(end);
