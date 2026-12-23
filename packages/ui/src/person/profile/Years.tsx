@@ -184,7 +184,7 @@ export function Years({
                 >
                   {num(y.total)}
                 </td>
-                <td className="max-w-0 truncate rounded-r-md pl-4 type-small-13 text-secondary">
+                <td className="rounded-r-md py-1 pl-4 type-small-13 text-secondary">
                   {words.get(y.year) ?? ""}
                 </td>
               </tr>
