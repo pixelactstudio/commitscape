@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Eye, Link01, Share07 } from "@untitledui/icons";
@@ -25,6 +26,7 @@ import {
 } from "@commitscape/ui/person";
 import { Button } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
+import { ShareCopy, useShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
 import { useHydrated } from "#/lib/hydrated";
 import {
@@ -204,18 +206,10 @@ function Missing({
 
 function Person({ identity, self }: { identity: Identity; self: boolean }) {
   const { as } = Route.useSearch();
-  const toast = useToast();
   const login = identity.login;
   const asOthers = self && as === "others";
   const own = self && !asOthers;
-  const copy = () =>
-    void Promise.resolve(
-      navigator.clipboard?.writeText(`${window.location.origin}/u/${login}`) ??
-        Promise.reject(new Error()),
-    ).then(
-      () => toast("Link to the Profile copied"),
-      () => toast("The link could not be copied", "error"),
-    );
+  const copy = useCopyProfile(login);
   return (
     <YouSpace
       title={self ? "Profile" : (identity.name ?? login)}
@@ -233,9 +227,14 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
               See it as yourself
             </Button>
           )}
-          <Button icon={own ? Share07 : Link01} onClick={copy}>
-            {own ? "Share" : "Copy link"}
-          </Button>
+          <ShareCopy
+            ask={{ kind: "profile", login }}
+            trigger={(share, making) => (
+              <Button icon={own ? Share07 : Link01} onClick={share} loading={making}>
+                {own ? "Share" : "Copy link"}
+              </Button>
+            )}
+          />
         </>
       }
     >
@@ -247,6 +246,58 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
         <Body identity={identity} self={self} copy={copy} />
       </Section>
     </YouSpace>
+  );
+}
+
+/** Makes a link anybody can open to this Profile and copies it, for the phone's own share button. */
+function useCopyProfile(login: string): () => void {
+  const toast = useToast();
+  const { share, error } = useShareCopy(
+    { kind: "profile", login },
+    {
+      onLink: (link) =>
+        void Promise.resolve(
+          navigator.clipboard?.writeText(link) ?? Promise.reject(new Error()),
+        ).then(
+          () => toast("Link copied. It keeps this as it is now, and anybody with it can open it."),
+          () => toast(`Could not copy. The link is ${link}`, "error"),
+        ),
+    },
+  );
+  useEffect(() => {
+    if (error) toast(error, "error");
+  }, [error, toast]);
+  return share;
+}
+
+/** The page held out to somebody: a link anybody can open is made as it opens. */
+function HeldOut({
+  identity,
+  calendar,
+  contributions,
+  onDone,
+}: {
+  identity: Identity;
+  calendar: Profile["calendar"];
+  contributions: number;
+  onDone: () => void;
+}) {
+  const { share, link, error } = useShareCopy({ kind: "profile", login: identity.login });
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    share();
+  }, [share]);
+  return (
+    <ShowItDialog
+      identity={identity}
+      years={ringYears(yearsOf(calendar))}
+      contributions={contributions}
+      link={link}
+      error={error}
+      onDone={onDone}
+    />
   );
 }
 
@@ -272,7 +323,7 @@ const merged = (work: Work | WorkGate): WorkItem[] | "failed" => {
 
 function Body({ identity, self, copy }: { identity: Identity; self: boolean; copy: () => void }) {
   const { as, show } = Route.useSearch();
-  const { now, drawn, origin } = Route.useLoaderData();
+  const { now, drawn } = Route.useLoaderData();
   const { user } = Route.useRouteContext();
   const navigate = useNavigate({ from: "/u/$login" });
   const { login: address } = Route.useParams();
@@ -393,12 +444,10 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
         onRetry={retry}
       />
       {show === 1 && (
-        <ShowItDialog
+        <HeldOut
           identity={identity}
-          years={ringYears(yearsOf(light.calendar))}
+          calendar={light.calendar}
           contributions={twelve.contributions}
-          link={origin ? `${origin}/u/${identity.login}` : null}
-          error={null}
           onDone={() => showing(false)}
         />
       )}

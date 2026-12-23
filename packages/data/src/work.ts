@@ -56,6 +56,25 @@ export type WorkGate = {
   repositories: { repo: string; private: boolean; commits: number }[];
 };
 
+/** A Proof of Work as everyone may see it: no private repository's name, title or link, and with `counts` only how much was done in them; without `counts` nothing of them. */
+export function publicWork(work: Work, counts: boolean): Work {
+  const hidden = new Set(work.items.flatMap((i) => (i.private ? [i.repo.toLowerCase()] : [])));
+  return {
+    ...work,
+    filter: work.filter && hidden.has(work.filter.toLowerCase()) ? null : work.filter,
+    items: work.items.flatMap((i) =>
+      !i.private
+        ? [i]
+        : counts
+          ? [{ ...i, repo: "", title: "", url: "", number: null, sha: null }]
+          : [],
+    ),
+    scope: "public",
+    shared: null,
+    capped: work.capped ?? { prDays: [], repositoryDays: [] },
+  };
+}
+
 /** Whether a read came back as a Proof of Work or as the sign-in it needs. */
 export const isWorkGate = (read: Work | WorkGate): read is WorkGate => "gate" in read;
 

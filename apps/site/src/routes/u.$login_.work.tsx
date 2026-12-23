@@ -26,7 +26,7 @@ import {
 import { Button } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { YouSpace } from "#/components/YouSpace";
-import { deleteSharedWork, shareMyWork } from "#/functions/work";
+import { deleteMyCopy, shareCopy } from "#/functions/copies";
 import { signIn } from "#/lib/auth-client";
 import { useHydrated } from "#/lib/hydrated";
 import { profileLookupQuery, workMoreQuery, workQuery } from "#/lib/queries";
@@ -415,7 +415,7 @@ function Send({
 }) {
   const search = Route.useSearch();
   const toast = useToast();
-  const [made, setMade] = useState<{ id: string; url: string } | null>(null);
+  const [made, setMade] = useState<string | null>(null);
   const work = useQuery({
     ...workQuery(login, search.from, search.to, search.filter ?? null),
     enabled: self && !gated,
@@ -427,28 +427,30 @@ function Send({
     );
   const share = useMutation({
     mutationFn: () =>
-      shareMyWork({
+      shareCopy({
         data: {
+          kind: "work",
           login,
           from: search.from,
           to: search.to,
           filter: search.filter ?? null,
-          privateRepos: [],
           counts: search.show === "counts",
           off: offOf(search),
           prsOnly: search.prs === "only",
           reviews: search.reviews !== 0,
         },
       }),
-    onSuccess: ({ id }) => {
-      const url = `${window.location.origin}/u/${login}/work/${id}`;
-      setMade({ id, url });
-      put(url, "Link copied. It keeps this Proof of Work as it is now.");
+    onSuccess: ({ id, path }) => {
+      setMade(id);
+      put(
+        `${window.location.origin}${path}`,
+        "Link copied. It keeps this Proof of Work as it is now.",
+      );
     },
     onError: (e) => toast(e instanceof Error ? e.message : "Could not make the link.", "error"),
   });
   const takeBack = useMutation({
-    mutationFn: (id: string) => deleteSharedWork({ data: { id } }),
+    mutationFn: (id: string) => deleteMyCopy({ data: { id } }),
     onSuccess: () => {
       setMade(null);
       toast("The link opens nothing now.");
@@ -466,7 +468,7 @@ function Send({
   return (
     <>
       {made && !phone && (
-        <Button variant="tertiary" onClick={() => takeBack.mutate(made.id)}>
+        <Button variant="tertiary" onClick={() => takeBack.mutate(made)}>
           Take it back
         </Button>
       )}

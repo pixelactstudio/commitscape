@@ -1,20 +1,23 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, notFound } from "@tanstack/react-router";
-import { cappedWords, PRODUCT } from "@commitscape/data";
+import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
+import { cappedWords, NO_COPY, PRODUCT } from "@commitscape/data";
 import { SharedProofPage } from "@commitscape/ui/person";
-import { Button } from "@commitscape/ui/ds";
-import { sharedWorkMoreQuery, sharedWorkQuery } from "#/lib/queries";
+import { sharedWorkQuery } from "#/lib/queries";
 
 export const Route = createFileRoute("/u/$login_/work_/$id")({
   staticData: { frame: "bare" },
   loader: async ({ params, context }) => {
     try {
-      const work = await context.queryClient.ensureQueryData(sharedWorkQuery(params.id));
-      void context.queryClient.prefetchQuery(sharedWorkMoreQuery(params.id));
+      const { work } = await context.queryClient.fetchQuery(sharedWorkQuery(params.id));
+      if (work.login.toLowerCase() !== params.login.toLowerCase())
+        throw redirect({
+          to: "/u/$login/work/$id",
+          params: { login: work.login, id: params.id },
+          replace: true,
+        });
       return { work };
     } catch (e) {
-      if (e instanceof Error && e.message.startsWith("There is no shared Proof of Work"))
-        throw notFound();
+      if (e instanceof Error && e.message === NO_COPY) throw notFound();
       throw e;
     }
   },
@@ -33,24 +36,19 @@ export const Route = createFileRoute("/u/$login_/work_/$id")({
 });
 
 function Gone() {
-  const { login } = Route.useParams();
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-surface-canvas px-4 text-center">
-      <div className="flex max-w-105 flex-col gap-1">
-        <h1 className="type-title-28 text-balance text-primary">This link opens nothing</h1>
-        <p className="type-body-14 text-pretty text-secondary">
-          Its Proof of Work was deleted by the person who shared it, or never made.
-        </p>
-      </div>
-      <Button href={`/u/${login}`}>{`@${login}’s Profile`}</Button>
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-1 bg-surface-canvas px-4 text-center">
+      <h1 className="type-title-28 text-balance text-primary">This link opens nothing</h1>
+      <p className="max-w-105 type-body-14 text-pretty text-secondary">
+        It was deleted, or what it showed is no longer public.
+      </p>
     </div>
   );
 }
 
 function SharedProof() {
   const { id } = Route.useParams();
-  const { data: work } = useSuspenseQuery(sharedWorkQuery(id));
-  const { data: more } = useSuspenseQuery(sharedWorkMoreQuery(id));
+  const { work, more } = useSuspenseQuery(sharedWorkQuery(id)).data;
   return (
     <SharedProofPage
       login={work.login}

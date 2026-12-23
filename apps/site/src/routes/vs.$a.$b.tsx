@@ -9,6 +9,7 @@ import { Avatar, Button } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { PersonPicker, PersonSearch } from "#/components/PersonPicker";
 import { ShareButton } from "#/components/ShareDialog";
+import { ShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
 import { useHydrated } from "#/lib/hydrated";
@@ -20,7 +21,6 @@ import {
   versusQuery,
 } from "#/lib/queries";
 import { isTokenLost } from "#/lib/token-lost";
-import { useToast } from "#/lib/toast";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
 
 const DAY = 24 * 3600;
@@ -297,17 +297,8 @@ function Body({ picker }: { picker: ReactNode }) {
 
 function Actions({ a, b }: { a: string; b: string }) {
   const { origin } = Route.useLoaderData();
-  const toast = useToast();
   const { v } = useVersus();
   const known = v.rows.filter((r) => r.a !== null || r.b !== null);
-  const copy = () =>
-    void Promise.resolve(
-      navigator.clipboard?.writeText(`${window.location.origin}/vs/${a}/${b}`) ??
-        Promise.reject(new Error()),
-    ).then(
-      () => toast("Link to the Versus copied"),
-      () => toast("The link could not be copied", "error"),
-    );
   return (
     <>
       <ShareButton
@@ -332,9 +323,14 @@ function Actions({ a, b }: { a: string; b: string }) {
           },
         ]}
       />
-      <Button icon={Share07} onClick={copy}>
-        Share
-      </Button>
+      <ShareCopy
+        ask={{ kind: "versus", a, b }}
+        trigger={(share, making) => (
+          <Button icon={Share07} onClick={share} loading={making}>
+            Share
+          </Button>
+        )}
+      />
     </>
   );
 }

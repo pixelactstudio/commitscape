@@ -22,7 +22,7 @@ import { searchContents, searchNames } from "#/functions/search";
 import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
 import { getMyChoices, getStandings } from "#/functions/standings";
 import { getCardGallery } from "#/functions/cards";
-import { getSharedWork, getSharedWorkMore, getWork, getWorkMore } from "#/functions/work";
+import { getSharedWork, getWork, getWorkMore } from "#/functions/work";
 import { getVersus, getVersusFull } from "#/functions/versus";
 import { getCompare, getComparison } from "#/functions/compare";
 import { getMyOrgs, getOrg, getProjects, getProjectUse } from "#/functions/org";
@@ -175,14 +175,7 @@ export const sharedWorkQuery = (id: string) =>
   queryOptions({
     queryKey: ["shared-work", id],
     queryFn: () => getSharedWork({ data: { id } }),
-    staleTime: Infinity,
-  });
-
-export const sharedWorkMoreQuery = (id: string) =>
-  queryOptions({
-    queryKey: ["shared-work-more", id],
-    queryFn: () => getSharedWorkMore({ data: { id } }).catch(() => null),
-    staleTime: 5 * 60_000,
+    staleTime: 0,
   });
 
 export const versusQuery = (a: string, b: string) =>
