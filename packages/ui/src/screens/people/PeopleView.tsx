@@ -81,9 +81,9 @@ export function Standing({
 }) {
   const marks = crowd.people <= MARKS_SHOWN;
   return (
-    <div className="flex shrink-0 flex-col gap-2.5">
+    <div className="flex max-w-full shrink-0 flex-col gap-2.5">
       {!marks && (
-        <div aria-hidden className="flex h-3.5 w-105 gap-0.5">
+        <div aria-hidden className="flex h-3.5 w-105 max-w-full gap-0.5">
           {STATES.map(([state]) => (
             <span
               key={state}
@@ -93,7 +93,7 @@ export function Standing({
           ))}
         </div>
       )}
-      <ul className={cx("flex flex-wrap", marks ? "gap-3.5" : "w-105 justify-between gap-3")}>
+      <ul className={cx("flex flex-wrap", marks ? "gap-3.5" : "w-105 max-w-full justify-between gap-3")}>
         {STATES.filter(([state]) => crowd[state] > 0 || !marks).map(([state, word]) => (
           <li key={state} className="flex flex-col gap-1.5">
             <span className="flex items-baseline gap-2">

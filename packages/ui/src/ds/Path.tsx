@@ -10,7 +10,7 @@ export function Path({
   strong?: boolean;
   className?: string;
 }) {
-  const cut = path.lastIndexOf("/") + 1;
+  const cut = path.lastIndexOf("/", path.length - 2) + 1;
   return (
     <span className={cx("flex min-w-0 type-body-14", className)} title={path}>
       {cut > 0 && (

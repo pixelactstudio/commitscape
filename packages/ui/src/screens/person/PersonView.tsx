@@ -8,6 +8,7 @@ import {
   Fact,
   Key,
   PaneHeader,
+  Path,
   Person,
   Presence,
   Pressable,
@@ -237,7 +238,7 @@ function Reviewed({
   );
 }
 
-function MergedLast({ merged, anchor, login, links }: PersonViewProps) {
+function MergedLast({ merged, anchor, login, links, you }: PersonViewProps) {
   if (!login || merged === null || (merged !== "failed" && !merged.mine.read)) return null;
   const rows = merged === "failed" ? [] : merged.mine.rows.slice(0, 4);
   if (merged !== "failed" && rows.length === 0) return null;
@@ -271,7 +272,7 @@ function MergedLast({ merged, anchor, login, links }: PersonViewProps) {
             )}
           >
             {merged.mine.total === 1
-              ? `${subject.you ? "Your" : "Their"} pull requests`
+              ? `${you ? "Your" : "Their"} pull requests`
               : `All ${grouped(merged.mine.total)} pull requests`}
             <ChevronRight size={16} className="text-tertiary" aria-hidden />
           </Pressable>
@@ -484,16 +485,6 @@ function Shares({
   );
 }
 
-function PartName({ folder }: { folder: string }) {
-  const cut = folder.lastIndexOf("/") + 1;
-  return (
-    <span className="truncate">
-      <span className="type-body-14 text-tertiary">{folder.slice(0, cut)}</span>
-      <span className="type-body-14-medium text-primary">{folder.slice(cut)}</span>
-    </span>
-  );
-}
-
 function Without(p: PersonViewProps & { subject: Subject }) {
   const { parts, subject, readerId, links, showAll, onShowAll } = p;
   if (parts.parts.length === 0) return null;
@@ -563,7 +554,7 @@ function Without(p: PersonViewProps & { subject: Subject }) {
             >
               <th scope="row" className="text-left">
                 <Stretch href={links.folder(part.folder)} className="flex min-w-0">
-                  <PartName folder={part.folder} />
+                  <Path path={part.folder} strong />
                 </Stretch>
               </th>
               <td className="text-right type-small-13 text-secondary">{grouped(part.lines)}</td>

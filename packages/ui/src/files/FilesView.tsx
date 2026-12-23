@@ -90,7 +90,7 @@ function Columns({ columns, flat }: { columns: string; flat: boolean }) {
       {head("Lines", "w-19 @5xl:w-49 @max-4xl:w-14")}
       {head("Commits", "w-18 text-right @max-4xl:w-14")}
       {head(flat ? "" : columns, "w-40 @max-4xl:w-26 @max-2xl:w-22")}
-      {head("Last change", "w-28 @max-5xl:hidden")}
+      {head("Last change", "w-32 @max-5xl:hidden")}
       {head("Who commits most", "w-40 @5xl:w-53 @max-4xl:w-44")}
     </div>
   );
@@ -166,7 +166,7 @@ function PhoneWho({
   hot: boolean;
 }) {
   return (
-    <span className="flex items-center gap-1.5 type-body-14 text-secondary @2xl:hidden">
+    <span className="flex flex-wrap items-center gap-x-1.5 type-body-14 text-secondary @2xl:hidden">
       {main ? (
         <>
           <Person
@@ -184,7 +184,7 @@ function PhoneWho({
       ) : (
         <span className="truncate">{lines ? "Nobody in this time" : ""}</span>
       )}
-      {hot && <span className="min-w-0 truncate type-small-13 text-watch">Hotspot</span>}
+      {hot && <span className="type-small-13 text-watch">Hotspot</span>}
     </span>
   );
 }
@@ -257,7 +257,7 @@ function FindRow({
       tabIndex={cursor ? 0 : -1}
       onFocus={() => p.onFocus(i)}
       className={cx(
-        "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-4xl:gap-3 @max-2xl:h-16 @max-2xl:gap-2.5 @max-2xl:px-4",
+        "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-4xl:gap-3 @max-2xl:h-auto @max-2xl:min-h-16 @max-2xl:gap-2.5 @max-2xl:px-4 @max-2xl:py-1",
         ringInside,
       )}
     >
@@ -304,7 +304,7 @@ function FindRow({
         {row.commits === null ? "–" : num(row.commits)}
       </span>
       <Hill counts={row.counts} yours={null} max={p.max} per={p.per} name={name} />
-      <span role="gridcell" className="w-28 type-small-13 text-secondary @max-5xl:hidden">
+      <span role="gridcell" className="w-32 type-small-13 whitespace-nowrap text-secondary @max-5xl:hidden">
         {lastWords(row.last, p.now)}
       </span>
       <Who main={main} isYou={p.isYou} href={p.personHref} />
@@ -550,7 +550,7 @@ export function FilesView(p: FilesViewProps) {
                     tabIndex={i === cursor ? 0 : -1}
                     onFocus={() => setAt(i)}
                     className={cx(
-                      "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-4xl:gap-3 @max-2xl:h-16 @max-2xl:gap-2.5 @max-2xl:px-4",
+                      "relative flex h-11.5 items-center gap-5 border-b border-line-subtle px-6 hov:bg-surface-hover @max-4xl:gap-3 @max-2xl:h-auto @max-2xl:min-h-16 @max-2xl:gap-2.5 @max-2xl:px-4 @max-2xl:py-1",
                       ringInside,
                     )}
                   >
@@ -653,7 +653,7 @@ export function FilesView(p: FilesViewProps) {
                     />
                     <span
                       role="gridcell"
-                      className="w-28 type-small-13 text-secondary @max-5xl:hidden"
+                      className="w-32 type-small-13 whitespace-nowrap text-secondary @max-5xl:hidden"
                     >
                       {lastWords(row.last, p.now)}
                     </span>

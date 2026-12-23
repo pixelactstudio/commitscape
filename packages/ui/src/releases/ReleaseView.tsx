@@ -5,6 +5,7 @@ import { Button } from "../ds/Button";
 import { cx, ringInside } from "../ds/cx";
 import { Fact } from "../ds/Fact";
 import { PaneHeader } from "../ds/PaneHeader";
+import { Path } from "../ds/Path";
 import { Person } from "../ds/Person";
 import { grouped, many } from "../format";
 import { EntityLink, PersonLink } from "../kit/link";
@@ -330,11 +331,13 @@ export function ReleaseView(p: ReleaseViewProps) {
                 {p.folders.map((f) => (
                   <li key={f.name} className="flex flex-col gap-1.5">
                     <span className="flex items-baseline justify-between gap-3">
-                      <span className="min-w-0 truncate type-body-14 text-primary">
+                      <span className="min-w-0 flex-1 truncate type-body-14 text-primary">
                         {f.name === "the root" ? (
                           f.name
                         ) : (
-                          <EntityLink to={to.folder(`${f.name}/`)}>{f.name}</EntityLink>
+                          <EntityLink to={to.folder(`${f.name}/`)}>
+                            <Path path={f.name} />
+                          </EntityLink>
                         )}
                       </span>
                       <span className="shrink-0 type-small-13 whitespace-nowrap text-secondary">

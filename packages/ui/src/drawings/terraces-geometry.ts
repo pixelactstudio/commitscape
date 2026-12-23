@@ -61,11 +61,31 @@ const NEED_TONE: Record<Exclude<PackagePriority, "fine">, string> = {
 const URGENCY: Record<PackagePriority, number> = { act: 0, plan: 1, watch: 2, fine: 3 };
 const NARROW = 560;
 const NAME_ROOM = 84;
+const STEP_ROOM = 128;
 
 const pathOf = (points: readonly Point[]): string =>
   `M${points.map((p) => `${round(p[0])} ${round(p[1])}`).join("L")}Z`;
 
 export const terraceNameWidth = (name: string): number => name.length * 5.8;
+
+const halfOf = (packages: readonly TerracePackage[], label: { index: number }) =>
+  terraceNameWidth(packages[label.index]!.name) / 2;
+
+function apartFrom(labels: TerraceLayout["labels"], packages: readonly TerracePackage[]) {
+  const urgent = [...labels].sort(
+    (a, b) => Number(b.tone === "text-act") - Number(a.tone === "text-act"),
+  );
+  const kept: TerraceLayout["labels"] = [];
+  for (const label of urgent) {
+    const met = kept.some(
+      (k) =>
+        k.step === label.step &&
+        Math.abs(k.x - label.x) < halfOf(packages, k) + halfOf(packages, label) + 6,
+    );
+    if (!met) kept.push(label);
+  }
+  return kept;
+}
 
 /**
  * Ground that goes down a step for every kind of version further behind. A block is a package, and
@@ -90,9 +110,19 @@ export function terraceLayout(
   const least = crowded ? Math.round(D * 0.6) : 3;
   const vx = crowded ? 0.43 : 0.34;
   const vy = crowded ? 0.44 : 0.38;
-  const gapped = steps.map((s) => Math.max(least, Math.ceil(s.list.length / D)));
-  const across = gapped.reduce((a, c) => a + c + G * 2, 0);
-  const unit = stack ? 20 : Math.max(1.5, Math.min(35, (W - 40) / (across + D * vx - G * 0.3)));
+  const widthsOf = (at: number) => {
+    const columns = steps.map((s) => Math.max(at, Math.ceil(s.list.length / D)));
+    const total = columns.reduce((a, c) => a + c + G * 2, 0);
+    return {
+      gapped: columns,
+      across: total,
+      unit: stack ? 20 : Math.max(1.5, Math.min(35, (W - 40) / (total + D * vx - G * 0.3))),
+    };
+  };
+  const first = widthsOf(least);
+  const { gapped, across, unit } = stack
+    ? first
+    : widthsOf(Math.max(least, Math.ceil(STEP_ROOM / first.unit - G * 2)));
   const U = unit;
   const V: Point = [U * vx, -U * vy];
   const dz = crowded ? 26 : 34;
@@ -350,7 +380,7 @@ export function terraceLayout(
     ops,
     edges,
     blocks,
-    labels,
+    labels: apartFrom(labels, packages),
     steps: places,
   };
 }

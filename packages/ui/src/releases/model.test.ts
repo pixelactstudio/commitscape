@@ -173,7 +173,7 @@ test("buildUp fills every day from the base to the tag", () => {
   expect(rows[1]).toEqual([0, 2, 0]);
 });
 
-test("changedFolders joins Areas by their first folder", () => {
+test("changedFolders names each Area with its own count, never a sum", () => {
   const area = (folder: string, commits: number) => ({
     folder,
     commits,
@@ -181,8 +181,9 @@ test("changedFolders joins Areas by their first folder", () => {
     lines_added: null,
     lines_removed: null,
   });
-  expect(changedFolders([area("a/b", 2), area("a/c", 3), area("", 1)])).toEqual([
-    { name: "a", commits: 5 },
+  expect(changedFolders([area("a/c/", 3), area("a/b/", 2), area("", 1)])).toEqual([
+    { name: "a/c", commits: 3 },
+    { name: "a/b", commits: 2 },
     { name: "the root", commits: 1 },
   ]);
 });

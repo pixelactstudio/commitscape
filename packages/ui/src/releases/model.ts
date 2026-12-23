@@ -309,17 +309,11 @@ export function noteGroups(
   });
 }
 
-/** The folders a release changed most: its Areas joined by their first folder. */
+/** The folders a release changed most: its first six Areas, which come most changed first. */
 export function changedFolders(areas: readonly ReleaseArea[]): { name: string; commits: number }[] {
-  const by = new Map<string, number>();
-  for (const a of areas) {
-    const name = a.folder.split("/")[0] || "the root";
-    by.set(name, (by.get(name) ?? 0) + a.commits);
-  }
-  return [...by]
-    .map(([name, commits]) => ({ name, commits }))
-    .sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name))
-    .slice(0, 6);
+  return areas
+    .slice(0, 6)
+    .map((a) => ({ name: a.folder.replace(/\/$/, "") || "the root", commits: a.commits }));
 }
 
 /** The notes Markdown as groups of plain items: each `### Title` with its `- item` lines, links reduced to their words, the commit link and author dropped and the pull request kept as a number. */

@@ -63,7 +63,7 @@ export function CommitView({
     <div data-commit-page className="flex min-w-0 flex-col">
       <div className="flex flex-col gap-6 px-6 py-7 max-sm:gap-3 max-sm:px-4 max-sm:pt-2 max-sm:pb-4">
         <div className="flex items-start gap-12 max-lg:flex-col max-lg:gap-4">
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-2 max-lg:w-full">
             <h2 className="type-title-28 break-words text-primary">{title}</h2>
             <Byline author={author} coauthors={coauthors} rest={when} joiner=" " />
           </div>

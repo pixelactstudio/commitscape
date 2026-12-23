@@ -40,12 +40,19 @@ export function layoutArrivals(
     const hi = lo.map((z, i) => z + (v[i] ?? 0));
     const line = (values: number[]): Point[] =>
       sampled.map((i) => [x(i), o.height - values[i]! * scale]);
-    const thickest = v.indexOf(peak(v));
-    if ((v[thickest] ?? 0) * scale >= 17)
+    const half = Math.ceil((14 / plot) * Math.max(1, n - 1));
+    let room = { at: 0, under: 0, over: 0 };
+    for (let i = 0; i < n; i++) {
+      if (x(i) < 16 || x(i) > plot - 19) continue;
+      const under = Math.max(...lo.slice(Math.max(0, i - half), i + half + 1));
+      const over = Math.min(...hi.slice(Math.max(0, i - half), i + half + 1));
+      if (over - under > room.over - room.under) room = { at: i, under, over };
+    }
+    if ((room.over - room.under) * scale >= 13)
       inside.push({
         year: y.year,
-        x: x(thickest),
-        y: o.height - ((lo[thickest]! + hi[thickest]!) / 2) * scale,
+        x: x(room.at),
+        y: o.height - ((room.under + room.over) / 2) * scale,
       });
     ends.push({
       year: y,
@@ -64,9 +71,8 @@ export function layoutArrivals(
 
   const placed: { year: number; x: number; y: number }[] = [];
   for (const label of [...inside].reverse()) {
-    const px = Math.max(16, Math.min(plot - 19, label.x));
-    if (placed.some((p) => Math.abs(p.x - px) < 32 && Math.abs(p.y - label.y) < 15)) continue;
-    placed.push({ year: label.year, x: px, y: label.y });
+    if (placed.some((p) => Math.abs(p.x - label.x) < 32 && Math.abs(p.y - label.y) < 15)) continue;
+    placed.push(label);
   }
 
   const origin = new Date(Date.parse(start));
