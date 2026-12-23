@@ -59,9 +59,9 @@ const MONTH_NAMES = [
   "December",
 ];
 
-/** Where the middle line stands, in words that go after "Half of the code was written": since October, since October 2025 from another year, or in the last 3 weeks while it is under two months. */
+/** Where the middle line stands, in words that go after "Half of the code was written": since October, since October 2025 from another year, or in the last 3 weeks while it is under a month. */
 export function halfWords(at: number, middle: number): string {
-  if (middle < 60) return `in the last ${ageWords(middle)}`;
+  if (middle < 30) return `in the last ${ageWords(middle)}`;
   const d = new Date((at - middle * 86_400) * 1000);
   const year = d.getUTCFullYear() === new Date(at * 1000).getUTCFullYear() ? "" : ` ${d.getUTCFullYear()}`;
   return `since ${MONTH_NAMES[d.getUTCMonth()]}${year}`;

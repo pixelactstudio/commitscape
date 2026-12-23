@@ -312,7 +312,8 @@ describe("how old the code is", () => {
     expect(halfWords(at, 100)).toBe("since September");
     expect(halfWords(at, 400)).toBe("since November 2025");
     expect(halfWords(at, 20)).toBe("in the last 3 weeks");
-    expect(halfWords(at, 59)).toBe("in the last 8 weeks");
+    expect(halfWords(at, 29)).toBe("in the last 4 weeks");
+    expect(halfWords(at, 33)).toBe("since November");
   });
 
   test("an age in words", () => {
