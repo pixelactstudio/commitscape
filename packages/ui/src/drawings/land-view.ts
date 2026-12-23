@@ -317,7 +317,7 @@ export function placeNames(
       if (!best || (clear === best.clear ? v < best.v : clear)) best = { v, box, clear };
     };
     for (let dx = -96; dx <= 96; dx += 6) {
-      const x = cx + dx;
+      const x = Math.max(w / 2, Math.min(view.width - w / 2, cx + dx));
       const near = mine.filter((c) => Math.abs(c.x - x) < w / 2 + s);
       if (!near.length) continue;
       const top = Math.min(...near.map((c) => c.y - c.h - s * SQUASH));

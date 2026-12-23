@@ -42,7 +42,7 @@ export function Estate(props: EstateProps) {
       names={(island, l) => {
         const project = by(l.islands[island]!.name);
         const n = project.owners.length;
-        if (crowded && n > 0) return null;
+        if (crowded) return null;
         return {
           name: project.name,
           quiet: n > 1,
