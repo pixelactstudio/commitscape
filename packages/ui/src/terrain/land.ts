@@ -476,7 +476,7 @@ export class Land {
     const h = Math.max(0, heights[rank] as number);
     const here = this.travel.aim;
     const el = 0.42;
-    const dist = Math.min(here.dist, 30 + h * 1.5);
+    const dist = Math.min(here.dist, 72 + h * 3);
     const i = this.inset;
     let az = here.az;
     for (let k = 0; k < 16; k++) {

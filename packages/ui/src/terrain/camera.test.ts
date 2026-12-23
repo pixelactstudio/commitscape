@@ -52,6 +52,20 @@ describe("the camera", () => {
     }
   });
 
+  it("fits a land of twenty thousand files as well as a small one", () => {
+    const points = [-420, -310, 420, -310, 420, 310, -420, 310, 0, 0];
+    const inset = { top: 90, right: 40, bottom: 60, left: 20 };
+    const c = fitted(points, 4, W, H, inset, 0, REST);
+    const at = projector(c, W, H);
+    for (let i = 0; i < points.length; i += 2) {
+      const p = at(points[i] as number, 0, points[i + 1] as number);
+      expect(p[0]).toBeGreaterThan(inset.left - 2);
+      expect(p[0]).toBeLessThan(W - inset.right + 2);
+      expect(p[1]).toBeGreaterThan(inset.top - 2);
+      expect(p[1]).toBeLessThan(H - inset.bottom + 2);
+    }
+  });
+
   it("shows the same land through the lens of the still drawing", () => {
     const far = lens(cam, STILL_FOV);
     const a = projector(cam, W, H)(4, 0, -2);

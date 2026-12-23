@@ -51,7 +51,7 @@ async function work(page: Page) {
       const element = await page.waitForSelector("#story");
       await page.evaluate(() => document.fonts.ready);
       await page.waitForFunction(
-        () => !document.querySelector("#story [aria-busy=true]"),
+        () => !document.querySelector("#story [data-terrain] [aria-busy=true]"),
         undefined,
         {
           timeout: 120_000,

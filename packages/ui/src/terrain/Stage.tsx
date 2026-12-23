@@ -73,6 +73,7 @@ const CHIP =
   "absolute top-0 left-0 flex h-[22px] items-center gap-1.5 rounded-sm px-[7px] type-label-12-medium whitespace-nowrap will-change-transform";
 
 const SVG = "http://www.w3.org/2000/svg";
+const RING_NEAR = 6.5;
 
 class Lettering {
   private readonly over: Overlay;
@@ -164,22 +165,24 @@ class Lettering {
     let el = this.rings.get(rank);
     if (!el) {
       el = document.createElementNS(SVG, "path");
-      el.setAttribute(
-        "class",
-        chosen
-          ? "fill-text-primary stroke-surface-sheet [stroke-width:1.5]"
-          : "fill-surface-sheet stroke-text-primary [stroke-width:1.5]",
-      );
       this.over.lines.append(el);
       this.rings.set(rank, el);
     }
     const x = place.x[rank] as number;
     const z = place.z[rank] as number;
-    const r = chosen ? 1.08 : 0.98;
     const flat = d.at(x, h, z);
     const wide = d.at(x + 1, h, z);
     const px = Math.hypot(wide[0] - flat[0], wide[1] - flat[1]);
-    const grow = Math.max(1, 6.5 / Math.max(0.5, px)) * r;
+    const near = px > RING_NEAR;
+    el.setAttribute(
+      "class",
+      near
+        ? `fill-none stroke-text-primary ${chosen ? "[stroke-width:2.5]" : "[stroke-width:1.5]"}`
+        : chosen
+          ? "fill-text-primary stroke-surface-sheet [stroke-width:1.5]"
+          : "fill-surface-sheet stroke-text-primary [stroke-width:1.5]",
+    );
+    const grow = near ? 1.02 : Math.max(1, RING_NEAR / Math.max(0.5, px)) * (chosen ? 1.08 : 0.98);
     let path = "";
     for (let k = 0; k < 6; k++) {
       const a = Math.PI / 6 + (k * Math.PI) / 3;

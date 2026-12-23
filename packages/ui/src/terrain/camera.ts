@@ -140,9 +140,16 @@ export function fitted(
     x += (points[i * 2] as number) / n;
     z += (points[i * 2 + 1] as number) / n;
   }
+  let reach = 0;
+  for (let i = 0; i < n; i++)
+    reach = Math.max(
+      reach,
+      Math.hypot((points[i * 2] as number) - x, (points[i * 2 + 1] as number) - z),
+    );
   const w = Math.max(60, width - inset.left - inset.right);
   const h = Math.max(60, height - inset.top - inset.bottom);
-  let c: Cam = { x, y: 0, z, dist: 100, az, el, fov };
+  const start = (reach + tall) / Math.tan((fov * DEGREE) / 2);
+  let c: Cam = { x, y: 0, z, dist: Math.max(NEAREST, start), az, el, fov };
   if (n === 0) return { ...c, dist: 20 };
   for (let pass = 0; pass < 12; pass++) {
     const at = projector(c, width, height);
