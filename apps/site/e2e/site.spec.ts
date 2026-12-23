@@ -151,7 +151,7 @@ test("the API answers in plain words", async ({ request }) => {
   const list = await request.get("/api/reports/acme/ownership/commits");
   expect(list.status()).toBe(200);
   expect(await list.json()).toMatchObject({ total: 21, all: 21, next: null });
-  expect(list.headers()["cache-control"]).toBe("public, max-age=300");
+  expect(list.headers()["cache-control"]).toBe("private, max-age=300");
   expect((await request.get("/api/health")).status()).toBe(200);
 });
 

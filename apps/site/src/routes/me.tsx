@@ -28,6 +28,7 @@ import { deleteMyCopy } from "#/functions/copies";
 import { saveMyChoices } from "#/functions/standings";
 import { useAnalytics } from "#/integrations/posthog";
 import { forgetPerson } from "#/lib/analytics";
+import { forgetRecent } from "#/lib/recent";
 import { signOut as endSession } from "#/lib/auth-client";
 import { myCopiesQuery } from "#/lib/copies";
 import { forgetViewer } from "#/lib/viewer";
@@ -839,6 +840,7 @@ function Danger({ onDone }: { onDone: () => void }) {
     mutationFn: () => deleteMe(),
     onSuccess: () => {
       forgetPerson();
+      forgetRecent();
       setAsking(false);
       onDone();
     },
