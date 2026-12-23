@@ -16,6 +16,7 @@ import { useLazyData } from "../data";
 import { date } from "../format";
 import { num } from "../drawings/format";
 import { Button } from "../ds/Button";
+import { Spinner } from "../ds/Spinner";
 import { gitKey, type GitSource } from "../git/source";
 import { highlight, type Marked } from "../git/highlight";
 import { find } from "../git/tree";
@@ -556,9 +557,16 @@ export function CodeLoading() {
     <div
       role="status"
       aria-busy="true"
-      aria-label="Loading the file"
-      className="flex h-[clamp(35.5rem,calc(100dvh-13rem),61.25rem)] flex-col overflow-hidden pt-4 max-sm:h-110"
+      aria-label="Reading the file"
+      className="relative flex h-[clamp(35.5rem,calc(100dvh-13rem),61.25rem)] flex-col overflow-hidden pt-4 max-sm:h-110"
     >
+      <span
+        aria-hidden
+        className="wait-sign pointer-events-none absolute top-3 right-4 flex items-center gap-2 text-secondary"
+      >
+        <span className="wait-sign-late type-small-13">Reading the file</span>
+        <Spinner size={16} />
+      </span>
       {Array.from({ length: 40 }, (_, i) => (
         <div key={i} className="flex h-5 shrink-0 items-center pl-17">
           {(i * 37) % 9 !== 0 && (
