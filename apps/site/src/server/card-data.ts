@@ -305,7 +305,7 @@ export async function versusCardData(
   if (!versus) return null;
   const side = async (login: string, name: string | null) => {
     const p = await storedProfile(deps, login);
-    const days = p?.calendar.days.slice(-364) ?? [];
+    const days = p?.calendar.days.slice(-365) ?? [];
     return { login, name: name ?? login, days, contributions: sum(days) };
   };
   return {

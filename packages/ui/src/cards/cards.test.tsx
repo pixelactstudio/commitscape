@@ -61,6 +61,12 @@ describe("every Card", () => {
         await pictured(`first-${kind}-${theme}`, out.still);
       });
 
+  test("counts the active days of the 365 that Versus and the profile count", async () => {
+    const days = Array.from({ length: 400 }, (_, i) => (i === 34 || i === 35 || i === 399 ? 1 : 0));
+    const out = await renderCard("days", { ...CARD_FIXTURE.days, days }, context("light"));
+    expect(out.alt).toContain("2 active days of 365");
+  });
+
   test("says so in the picture when there is nothing to draw", async () => {
     for (const kind of KINDS.filter((k) => CARDS[k].subject === "person")) {
       const out = await renderCard(kind, NOBODY as never, context("light"));

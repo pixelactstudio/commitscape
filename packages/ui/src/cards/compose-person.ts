@@ -57,7 +57,7 @@ export const ordinal = (n: number): string => {
   return `${num(n)}${end}`;
 };
 
-const yearOf = (data: PersonCardData) => data.days.slice(-364);
+const yearOf = (data: PersonCardData) => data.days.slice(-365);
 const yearTotal = (data: PersonCardData) => sum(yearOf(data));
 const firstDayOf = (data: PersonCardData) => {
   const at = data.days.findIndex((v) => v > 0);
@@ -162,12 +162,12 @@ const days: Person = (data, ctx) => {
   const active = own.filter((v) => v > 0).length;
   s.art.push(daysArt(s.p, own));
   who(s, { person: data.person }, data.person.name, `12 months to ${dateWords(data.end)}`);
-  figure(s, num(active), "active days of 364", "right");
+  figure(s, num(active), "active days of 365", "right");
   mark(s, profilePath(data), 208);
   return done(s, CARD_SIZE, {
-    alt: `${data.person.name}, ${num(active)} active days of 364`,
+    alt: `${data.person.name}, ${num(active)} active days of 365`,
     title: "Every day",
-    line: `${num(active)} active of 364`,
+    line: `${num(active)} active of 365`,
     path: profilePath(data),
   });
 };
