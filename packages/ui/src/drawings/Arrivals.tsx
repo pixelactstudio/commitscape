@@ -23,11 +23,12 @@ export type ArrivalsProps = {
 };
 
 const TABLE = 264;
+const MONTH_ROOM = 64;
 
 const textOn = (tone: number): string =>
   tone > 4 ? "surface-sheet" : tone === 4 ? "text-on-mid" : "text-primary";
 
-/** Who arrived, who fades and who stays, when people are too many for a line each: a layer a year. */
+/** Who arrived, who fades and who stays, when people are too many for a line each: a layer a year. When all of them came in one year it is one shape, by month. */
 export function Arrivals({
   years,
   start,
@@ -42,7 +43,8 @@ export function Arrivals({
 }: ArrivalsProps) {
   const [box, width] = useWidth(fallback);
   useArrival(box, still);
-  const tableWidth = table && width >= 600 ? TABLE : 0;
+  const one = years.length < 2;
+  const tableWidth = table && !one && width >= 600 ? TABLE : 0;
   const layout = useMemo(
     () => layoutArrivals(years, start, { width, height, tableWidth }),
     [years, start, width, height, tableWidth],
@@ -79,6 +81,12 @@ export function Arrivals({
   const current = pointer.current;
   const hot = current ? names.indexOf(current.year) : -1;
   const origin = new Date(Date.parse(start));
+  const every = Math.max(1, Math.ceil(layout.n / Math.max(1, Math.floor(plot / MONTH_ROOM))));
+  const months = layout.januaries.length
+    ? []
+    : Array.from({ length: layout.n }, (_, i) => i).filter(
+        (i) => i % every === 0 && x(i) <= plot - MONTH_ROOM / 2,
+      );
   let tip: TipSpec | null = null;
   if (hot >= 0 && current?.month !== undefined) {
     const at = origin.getUTCMonth() + current.month;
@@ -143,7 +151,12 @@ export function Arrivals({
           {j.year}
         </Label>
       ))}
-      {layout.labels.map((l) => (
+      {months.map((i) => (
+        <Label key={i} x={Math.round(x(i))} y={height + 7} tone="text-tertiary">
+          {MONTHS[(origin.getUTCMonth() + i) % 12]}
+        </Label>
+      ))}
+      {(one ? [] : layout.labels).map((l) => (
         <Label
           key={l.year}
           x={Math.round(l.x - 13)}

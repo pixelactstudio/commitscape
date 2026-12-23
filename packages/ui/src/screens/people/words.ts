@@ -160,3 +160,14 @@ export function ago(time: number, anchor: number, day: (seconds: number) => stri
   if (s < 7 * 86_400) return `${Math.floor(s / 86_400)} days ago`;
   return day(time);
 }
+
+/** How many of those who came before the newest year still commit; when nobody came before it, how many of all of them do. */
+export function stillHereNote(
+  crowd: { people: number; active: number },
+  newest: { year: number; came: number; here: number },
+): string {
+  const before = crowd.people - newest.came;
+  if (before <= 0)
+    return `All of them came in ${newest.year}, and ${grouped(crowd.active)} are still here.`;
+  return `Of the ${grouped(before)} who came before ${newest.year}, ${grouped(Math.max(0, crowd.active - newest.here))} are still here. Choose a layer to see its people in the list.`;
+}

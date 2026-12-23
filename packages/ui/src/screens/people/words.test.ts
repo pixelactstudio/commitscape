@@ -10,6 +10,7 @@ import {
   presenceNote,
   restNote,
   reviewTitle,
+  stillHereNote,
 } from "./words";
 
 test("the lead says who still commits, singular and plural", () => {
@@ -85,4 +86,15 @@ test("a moment is told against the one the Report looks from", () => {
   expect(ago(1000, 1720, day)).toBe("12 minutes ago");
   expect(ago(0, 90_000, day)).toBe("yesterday");
   expect(ago(0, 1e9, day)).toBe("9 Sep 2019");
+});
+
+test("who is still here is said of those before the newest year, or of all of them when there is no year before", () => {
+  expect(
+    stillHereNote({ people: 1949, active: 101 }, { year: 2026, came: 80, here: 70 }),
+  ).toBe(
+    "Of the 1,869 who came before 2026, 31 are still here. Choose a layer to see its people in the list.",
+  );
+  expect(
+    stillHereNote({ people: 1819, active: 1707 }, { year: 2026, came: 1819, here: 1707 }),
+  ).toBe("All of them came in 2026, and 1,707 are still here.");
 });

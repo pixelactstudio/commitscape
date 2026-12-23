@@ -17,7 +17,7 @@ import { LivesHead, LivesRows, PhoneLives, type Opens, type Sheet } from "./Live
 import { lifeOf, rowOfLife, type Listed, type RowContext } from "./lines";
 import { Coming, listedOfLife, Part, Standing, type ReadLives } from "./PeopleView";
 import { chunks, matches, type PeopleState, type Presence } from "./state";
-import { inWindow, windowName } from "./words";
+import { inWindow, stillHereNote, windowName } from "./words";
 
 export type ThousandsProps = {
   repo: string;
@@ -130,6 +130,9 @@ export function Thousands(props: ThousandsProps) {
     [crowd.cohorts, crowd.month_starts.length],
   );
   const firstMonth = crowd.month_starts[0] ?? 0;
+  const one = years.length === 1 ? years[0]! : null;
+  const most = Math.max(0, ...(one?.months ?? []));
+  const monthAt = (i: number) => month(Math.floor((crowd.month_starts[i] ?? firstMonth) / 86_400));
 
   const narrowed = view.find !== "" || view.year !== null;
   const listed = useMemo(() => {
@@ -164,9 +167,7 @@ export function Thousands(props: ThousandsProps) {
           </h2>
           {newest && (
             <p className="type-body-14 text-secondary">
-              Of the {grouped(crowd.people - newest.came)} who came before {newest.year},{" "}
-              {grouped(Math.max(0, crowd.active - newest.here))} are still here. Choose a layer to
-              see its people in the list.
+              {stillHereNote(crowd, newest)}
             </p>
           )}
         </div>
@@ -178,16 +179,28 @@ export function Thousands(props: ThousandsProps) {
       >
         <PaneHeader
           lead
-          title={cohortTitle(crowd.cohorts, crowd.people, anchorYear)}
-          note={`A layer is a year: the people whose first commit was in it, and how many of them committed in each month since ${month(Math.floor(firstMonth / 86_400))}.`}
+          title={
+            one
+              ? `${grouped(most)} people committed in ${monthAt(one.months.indexOf(most))}, the most in one month`
+              : cohortTitle(crowd.cohorts, crowd.people, anchorYear)
+          }
+          note={
+            one
+              ? `How many people committed in each month since ${monthAt(0)}.`
+              : `A layer is a year: the people whose first commit was in it, and how many of them committed in each month since ${monthAt(0)}.`
+          }
         />
         <Arrivals
-          label="The people of each year, month by month"
+          label={one ? "People, month by month" : "The people of each year, month by month"}
           years={years}
           start={new Date(firstMonth * 1000).toISOString().slice(0, 10)}
           height={300}
           active={view.year === null ? null : { year: view.year }}
-          onSelect={(t) => onView({ year: t.year === view.year ? null : t.year, more: 0 })}
+          onSelect={
+            one
+              ? undefined
+              : (t) => onView({ year: t.year === view.year ? null : t.year, more: 0 })
+          }
         />
       </section>
       <div className="flex border-t border-line-default max-lg:flex-col">
