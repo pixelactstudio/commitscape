@@ -15,19 +15,47 @@ export type Mark = {
   | { rank: number; x: number; z: number }
 );
 
-type Box = [left: number, top: number, right: number, bottom: number];
+export type Box = [left: number, top: number, right: number, bottom: number];
+
+/** How a name is written: with its detail, alone and smaller, or cut. */
+export type NameForm = "full" | "short" | "cut";
+
+/** The name of an island that asks for a place: where the island ends on the stage and how large the name is in each form. */
+export type NameAsk = {
+  key: string;
+  left: number;
+  right: number;
+  y: number;
+  first: boolean;
+  weight: number;
+  letters: number;
+  full: readonly [number, number];
+  short: readonly [number, number];
+  was: NameForm | null;
+};
+
+export type NamePlace = { form: NameForm; x: number; y: number; width: number };
+
+/** Finds the places of the names of islands, beside what is taken already. */
+export type Fit = (
+  asks: readonly NameAsk[],
+  taken: readonly Box[],
+  drawn: Drawn,
+) => Map<string, NamePlace>;
 
 type Sign = {
   el: HTMLElement;
   name: Text;
   detail: HTMLSpanElement;
   size: [number, number] | null;
+  short: [number, number] | null;
+  form: NameForm;
   at: [number, number] | null;
   shown: boolean;
 };
 
 const ISLAND =
-  "absolute top-0 left-0 flex cursor-pointer items-baseline gap-1.5 rounded-sm border-0 px-1.5 py-px whitespace-nowrap type-body-14-medium text-primary bg-surface-sheet/92 opacity-0 max-sm:gap-1 max-sm:px-1 max-sm:type-label-12-medium transition-opacity duration-200 data-shown:pointer-events-auto data-shown:opacity-100 data-quiet:text-secondary data-hot:bg-action-fill data-hot:text-inverse";
+  "absolute top-0 left-0 flex cursor-pointer items-baseline gap-1.5 rounded-sm border-0 px-1.5 py-px whitespace-nowrap type-body-14-medium text-primary bg-surface-sheet/92 opacity-0 max-sm:gap-1 max-sm:px-1 max-sm:type-label-12-medium transition-opacity duration-200 data-shown:pointer-events-auto data-shown:opacity-100 data-quiet:text-secondary data-hot:bg-action-fill data-hot:text-inverse data-small:block data-small:overflow-hidden data-small:px-1 data-small:text-ellipsis data-small:type-label-12-medium";
 const FILE =
   "pointer-events-none absolute top-0 left-0 rounded-sm px-1 whitespace-nowrap type-label-12-medium text-primary bg-surface-sheet/92 opacity-0 transition-opacity duration-200 data-shown:opacity-100 data-chosen:bg-action-fill data-chosen:text-inverse data-hot:bg-action-fill data-hot:text-inverse";
 const UNDER = 3;
@@ -48,14 +76,16 @@ const meets = (a: Box, b: Box, gap: number) =>
 export class Lettering {
   private readonly box: HTMLElement;
   private readonly press: (island: number) => void;
+  private readonly fit: Fit | null;
   private readonly signs = new Map<string, Sign>();
   private marks: readonly Mark[] = [];
   private spans = new Map<number, Box>();
   hot: { island: number; rank: number } = { island: -1, rank: -1 };
 
-  constructor(box: HTMLElement, press: (island: number) => void) {
+  constructor(box: HTMLElement, press: (island: number) => void, fit: Fit | null = null) {
     this.box = box;
     this.press = press;
+    this.fit = fit;
   }
 
   set(marks: readonly Mark[]): void {
@@ -71,7 +101,8 @@ export class Lettering {
       const s = this.signs.get(m.key) ?? this.sign(m);
       const detail = m.detail ?? "";
       if (s.name.data !== m.name || s.detail.textContent !== detail) {
-        if (s.name.data !== m.name || s.detail.textContent?.length !== detail.length) s.size = null;
+        if (s.name.data !== m.name || s.detail.textContent?.length !== detail.length)
+          s.size = s.short = null;
         s.name.data = m.name;
         s.detail.textContent = detail;
       }
@@ -90,7 +121,7 @@ export class Lettering {
     const name = document.createTextNode(m.name);
     const detail = document.createElement("span");
     detail.className =
-      "type-label-12 tabular-nums opacity-75 data-toned:text-(--tone) data-toned:opacity-100 in-data-hot:text-inherit!";
+      "type-label-12 tabular-nums opacity-75 empty:hidden data-toned:text-(--tone) data-toned:opacity-100 in-data-hot:text-inherit! in-data-small:hidden";
     el.append(name, detail);
     if (land && el instanceof HTMLButtonElement) {
       el.type = "button";
@@ -98,7 +129,16 @@ export class Lettering {
       el.addEventListener("click", () => this.press(Number(el.dataset.island)));
     }
     this.box.append(el);
-    const s: Sign = { el, name, detail, size: null, at: null, shown: false };
+    const s: Sign = {
+      el,
+      name,
+      detail,
+      size: null,
+      short: null,
+      form: "full",
+      at: null,
+      shown: false,
+    };
     this.signs.set(m.key, s);
     return s;
   }
@@ -107,6 +147,29 @@ export class Lettering {
     if (s.shown === shown) return;
     s.shown = shown;
     s.el.toggleAttribute("data-shown", shown);
+  }
+
+  private wear(s: Sign, form: NameForm, width = 0): void {
+    s.form = form;
+    s.el.toggleAttribute("data-small", form !== "full");
+    s.el.style.maxWidth = form === "cut" ? `${width.toFixed(1)}px` : "";
+  }
+
+  /** Reads how large the names are in full and alone, all of them at once. */
+  private measure(): void {
+    const unread = [...this.signs.values()].filter((s) => !s.short);
+    const worn = unread.map((s) => s.form);
+    const sizes = (form: NameForm) => {
+      for (const s of unread) this.wear(s, form);
+      return unread.map((s): [number, number] => [s.el.offsetWidth, s.el.offsetHeight]);
+    };
+    const full = sizes("full");
+    const short = sizes("short");
+    unread.forEach((s, i) => {
+      s.size = full[i]!;
+      s.short = short[i]!;
+      this.wear(s, worn[i] === "full" ? "full" : "short");
+    });
   }
 
   /** The island whose small shape on the stage lies around a point, for a finger or a pointer that just misses it. */
@@ -139,6 +202,8 @@ export class Lettering {
     const a = d.at(d.cam.x, 0, d.cam.z);
     const b = d.at(d.cam.x + Math.cos(d.cam.az), 0, d.cam.z - Math.sin(d.cam.az));
     const pixels = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const asks: NameAsk[] = [];
+    if (this.fit) this.measure();
     const rows: { m: Mark; s: Sign; x: number; y: number; weight: number; hot: boolean }[] = [];
     for (const m of this.marks) {
       const s = this.signs.get(m.key);
@@ -163,13 +228,29 @@ export class Lettering {
           y1 = Math.max(y1, p[1]);
         }
         this.spans.set(m.island, [x0, y0, x1, y1]);
-        seen &&= d.standing(m.island) && (d.width >= NARROW || hot || x1 - x0 > size[0] * ROOM);
+        const ahead = seen;
+        seen &&=
+          d.standing(m.island) &&
+          (!!this.fit || d.width >= NARROW || hot || x1 - x0 > size[0] * ROOM);
         x = (x0 + x1) / 2 - size[0] / 2;
         y = y1 + UNDER + pixels * SHORE;
         if (x0 + x1 > 0 && x0 + x1 < width * 2)
           x = Math.max(EDGE, Math.min(width - size[0] - EDGE, x));
         const inside = x0 < width / 2 && x1 > width / 2 && y0 < bottom / 2 && y1 > bottom / 2;
         if (inside) y = Math.min(bottom - size[1] - 8, y);
+        if (this.fit && ahead)
+          asks.push({
+            key: m.key,
+            left: x0,
+            right: x1,
+            y,
+            first: !!m.tone,
+            weight: m.weight,
+            letters: m.name.length,
+            full: size,
+            short: s.short ?? size,
+            was: s.shown ? s.form : null,
+          });
       } else {
         const p = d.at(m.x, Math.max(0, d.heightOf(m.rank)), m.z);
         hot = this.hot.rank === m.rank;
@@ -177,7 +258,9 @@ export class Lettering {
         x = p[0] - size[0] / 2;
         y = p[1] - size[1] - OVER - pixels * 0.45;
       }
-      seen &&= x > -size[0] * 0.3 && x + size[0] * 0.7 < d.width && y > 0 && y + size[1] < d.height;
+      if (!this.fit || !("island" in m) || hot)
+        seen &&=
+          x > -size[0] * 0.3 && x + size[0] * 0.7 < d.width && y > 0 && y + size[1] < d.height;
       if (!seen) {
         this.see(s, false);
         continue;
@@ -185,10 +268,29 @@ export class Lettering {
       rows.push({ m, s, x, y, hot, weight: (hot ? 1e9 : 0) + (m.chosen ? 1e8 : 0) + m.weight });
     }
     rows.sort((p, q) => q.weight - p.weight);
-    for (const { m, s, x, y, hot } of rows) {
-      const [w, h] = s.size as [number, number];
+    const pins = rows.flatMap(({ m, s, x, y }): Box[] =>
+      "island" in m ? [] : [[x, y, x + s.size![0], y + s.size![1]]],
+    );
+    const places = this.fit?.(asks, pins, d);
+    for (const row of rows) {
+      const { m, s, hot } = row;
+      let { x, y } = row;
+      let [w, h] = s.size as [number, number];
+      const fits = places && "island" in m;
+      if (fits) {
+        const place = places.get(m.key);
+        if (!place && !hot) {
+          this.see(s, false);
+          continue;
+        }
+        if (place && (!hot || place.form === "full")) {
+          ({ x, y } = place);
+          if (place.form !== "full") [w, h] = [place.width, s.short![1]];
+          this.wear(s, place.form, place.width);
+        } else this.wear(s, "full");
+      }
       const box: Box = [x, y, x + w, y + h];
-      const free = !placed.some((o) => meets(box, o, s.shown ? GOES : COMES));
+      const free = !placed.some((o) => meets(box, o, fits || s.shown ? GOES : COMES));
       s.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       s.el.style.zIndex = hot || m.chosen ? "2" : "";
       s.el.toggleAttribute("data-hot", hot);
