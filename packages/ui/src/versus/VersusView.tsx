@@ -38,8 +38,6 @@ export type VersusViewProps = {
   onRetry?: () => void;
 };
 
-const tone = (you: boolean) => (you ? "data-you" : "data-amount-5");
-
 function SubLine({ person, you }: { person: VersusPerson; you: boolean }) {
   const kind = person.archetypes[0]?.title;
   const who = you ? "You" : `@${person.identity.login}`;
