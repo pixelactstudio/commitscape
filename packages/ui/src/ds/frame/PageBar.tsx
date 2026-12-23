@@ -62,7 +62,10 @@ export function PageBar({
         {beside && <span className={cx("flex", backOnly && "max-sm:hidden")}>{beside}</span>}
       </div>
       {tabs && (
-        <nav aria-label="Views" className="flex min-w-0 items-center gap-4 overflow-x-auto">
+        <nav
+          aria-label="Views"
+          className="-mx-1 flex min-w-0 items-center gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
           {tabs}
         </nav>
       )}
