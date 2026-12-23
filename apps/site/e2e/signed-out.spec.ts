@@ -103,7 +103,7 @@ test("a Shared Report opens for someone signed out", async ({ page }) => {
       .find((l) => l.startsWith("http")) ?? "";
   await page.goto(link);
   await expect(page).toHaveURL(/\/s\/[A-Za-z0-9_-]{22}$/);
-  await expect(page.getByText(/^21 commits by \d+ (person|people)$/)).toBeVisible();
+  await expect(page.getByText(/^21 commits by \d+ authors?$/)).toBeVisible();
 });
 
 test("a shared Proof of Work opens for someone signed out, its files too", async ({
