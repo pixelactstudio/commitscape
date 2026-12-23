@@ -97,7 +97,7 @@ export function CommitView({
             </div>
           )
         )}
-        <div className="flex gap-2 sm:hidden">
+        <div className="grid auto-cols-fr grid-flow-col gap-2 sm:hidden">
           {pull?.href && (
             <Button size="lg" full href={pull.href} icon={GitPullRequest}>
               #{pull.number}
