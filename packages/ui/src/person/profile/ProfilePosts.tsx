@@ -1,6 +1,6 @@
 import type { Identity, WorkItem } from "@commitscape/data";
 import { Share07 } from "@untitledui/icons";
-import { Button, Fact, IconButton } from "../../ds";
+import { Fact, IconButton } from "../../ds";
 import { monthShort, num } from "../../drawings/format";
 import { SmallYear } from "../../drawings/SmallYear";
 import { Failed, Head, Waiting } from "../parts";
