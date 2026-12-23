@@ -44,8 +44,11 @@ export function Step({
           <span
             className={cx(
               "flex-1",
-              upright ? "mb-1 w-[1.5px]" : "h-[1.5px]",
-              state === "done" ? "bg-primary" : upright ? "bg-line-strong" : "h-px bg-line-strong",
+              upright
+                ? cx("mb-1 w-[1.5px]", state === "done" ? "bg-primary" : "bg-line-strong")
+                : state === "done"
+                  ? "h-[1.5px] bg-primary"
+                  : "h-px bg-line-strong",
             )}
           />
         )}
