@@ -12,6 +12,7 @@
     "./motion/constants": "./src/motion/constants.ts",
     "./design": "./src/design/tokens.ts",
     "./drawings": "./src/drawings/index.ts",
+    "./drawings/land": "./src/drawings/land.ts",
     "./cards/render": "./src/cards/render.tsx",
     "./cards/fonts": "./src/cards/fonts.ts",
     "./theme": "./src/theme.ts",
@@ -21,7 +22,8 @@
     "./cards/style": "./src/cards/style.ts",
     "./sheet": "./src/sheet/index.ts",
     "./shell": "./src/shell/index.ts",
-    "./ds": "./src/ds/index.ts"
+    "./ds": "./src/ds/index.ts",
+    "./words": "./src/words.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p gallery",

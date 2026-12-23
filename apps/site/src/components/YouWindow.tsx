@@ -1,5 +1,5 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { WindowControl } from "@commitscape/ui/shell";
+import { WindowControl } from "@commitscape/ui/ds";
 import { spanRange, YOU_SPANS, youSpanOf, type YouSpan } from "#/lib/you-span";
 
 /** The Window on a personal screen: the four spans, written into the address as `w`, and the dates they cover. */
@@ -10,9 +10,12 @@ export function YouWindow({ fallback = "1y", first }: { fallback?: YouSpan; firs
   const range = spanRange(span, new Date(), first);
   return (
     <WindowControl
-      spans={YOU_SPANS}
+      label={YOU_SPANS.find((s) => s.value === span)?.label ?? span}
+      since={range ?? undefined}
+      spans={YOU_SPANS.map((s) => ({ ...s, commits: null }))}
       value={span}
-      onChange={(v) =>
+      range={null}
+      onSpan={(v) =>
         void navigate({
           to: ".",
           search: ((s: Record<string, unknown>) => ({
@@ -23,7 +26,6 @@ export function YouWindow({ fallback = "1y", first }: { fallback?: YouSpan; firs
           resetScroll: false,
         })
       }
-      range={range ?? undefined}
     />
   );
 }

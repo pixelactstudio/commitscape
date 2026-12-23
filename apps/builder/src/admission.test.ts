@@ -133,7 +133,7 @@ test("an estimate is above every peak measured on linux and react", () => {
     ["cold", react, 158],
     ["surviving", linux, 199],
     ["surviving", react, 121],
-    ["screens", linux, 191],
+    ["screens", linux, 232],
     ["atlas", linux, 98],
     ["atlas", react, 13],
   ];

@@ -118,7 +118,7 @@ function Space({ git, meta, route, go }: { git: GitSource; meta: Meta; route: Ro
 /** The Code screen while it loads: the tree, the file bar and lines of text, and the strip, in their places. */
 export function CodeSkeleton() {
   return (
-    <div aria-busy className="flex w-full flex-col lg:h-[calc(100dvh-53px)] lg:flex-row">
+    <div aria-busy className="flex w-full flex-col lg:h-(--main-height) lg:flex-row">
       <div className="hidden flex-col gap-3 bg-panel px-2.5 py-3 lg:flex lg:w-[264px]">
         <Skel h={28} />
         {Array.from({ length: 14 }, (_, i) => (

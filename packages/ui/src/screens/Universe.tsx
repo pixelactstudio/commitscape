@@ -57,6 +57,7 @@ import type { FileAnswer, FrameAnswer, Summary } from "../universe/protocol";
 import { Replay, ReplaySkeleton } from "../universe/Replay";
 import type { StageApi, Target } from "../universe/Stage";
 import { openers, type ScreenProps } from "./props";
+import { TERRAIN } from "../words";
 
 const Stage = lazy(() => import("../universe/Stage"));
 
@@ -146,7 +147,7 @@ export function UniverseScreen(props: ScreenProps) {
     return (
       <Message
         title="No history to replay here"
-        words="The Universe replays the commits the Site keeps for the repositories it builds. This Report does not carry them; Code shows its files at HEAD."
+        words={`${TERRAIN} replays the commits the Site keeps for the repositories it builds. This Report does not carry them; Files shows its files at HEAD.`}
         action={
           <Button
             size="sm"
@@ -182,7 +183,7 @@ function Loaded({
   if (atlas.phase === "failed")
     return (
       <Message
-        title="The Universe could not be drawn"
+        title={`${TERRAIN} could not be drawn`}
         words={atlas.message}
         action={
           <Button size="sm" icon={RotateCcw} onClick={retry}>
@@ -658,7 +659,7 @@ function Atlas({
   return (
     <section
       ref={section}
-      aria-label="The Universe: every file the default branch ever had, as land, over time"
+      aria-label={`${TERRAIN}: every file the default branch ever had, as land, over time`}
       onKeyDown={onKey}
     >
       <Layout

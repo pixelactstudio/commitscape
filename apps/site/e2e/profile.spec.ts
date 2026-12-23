@@ -87,7 +87,7 @@ test("the Site's front door opens the dashboard, whose search takes a person or 
   await page.goto("/");
   await expect(page).toHaveURL(/\/dashboard$/);
   const search = async (text: string, option: RegExp) => {
-    await page.getByRole("button", { name: /^Search or jump to/ }).click();
+    await page.getByRole("button", { name: /^Search( \/)?$/ }).click();
     const box = page.getByRole("dialog").getByRole("combobox");
     await box.fill(text);
     await expect(page.getByRole("option").first()).toHaveAccessibleName(option);

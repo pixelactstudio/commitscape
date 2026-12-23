@@ -1,43 +1,38 @@
 import { Suspense, useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import {
   Activity,
-  CircleDot,
-  CalendarDays,
-  CodeXml,
-  Flame,
-  GitBranch,
-  GitCommitHorizontal,
+  ActivityHeart,
+  AlertCircle,
+  CalendarCheck01,
+  Folder,
+  GitBranch01,
+  GitCommit,
   GitPullRequest,
-  HeartPulse,
-  Hexagon,
-  LayoutDashboard,
+  Hexagon01,
+  Map01,
   Package,
-  Tag,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
-import {
-  BuildStatus,
-  Nav,
-  Panel,
-  RepoIdentity,
-  SearchField,
-  Space,
-  TopBar,
-  type BuildState,
-} from "./shell/Shell";
-import { WindowControl } from "./shell/Window";
+  ShieldTick,
+  Tag01,
+  Users01,
+} from "@untitledui/icons";
+import { useQuery } from "@tanstack/react-query";
+import { OVERVIEW_TOP, type Overview } from "@commitscape/data";
+import type { Icon } from "./ds/Button";
+import { Frame } from "./ds/frame/Frame";
+import type { FrameNav, ReadModel } from "./ds/frame/model";
+import { PageBar } from "./ds/frame/PageBar";
+import { useSiteParts } from "./ds/frame/site";
+import { WindowControl } from "./ds/frame/WindowControl";
 import type { Meta } from "@commitscape/data";
 import { TipLayer } from "./charts/Tip";
 import { useFocusHeading } from "./components/focus";
 import { Key } from "./components/Key";
 import { AnimatePresence, DURATION, EASE, motion } from "./motion";
 import { StandingContext } from "./components/Name";
-import { CountingContext, StaleContext, useSource } from "./data";
-import { WINDOW_WORDS } from "./format";
+import { CountingContext, dataQuery, StaleContext, useSource } from "./data";
+import { day, WINDOW_WORDS } from "./format";
 import { HelpContext, LoginsContext } from "./help";
 import { SHORTCUT_WORDS, useShortcuts } from "./keys";
-import { Dates } from "./Dates";
 import { Palette } from "./Palette";
 import { GitContext, type GitSource } from "./git/source";
 import {
@@ -54,6 +49,7 @@ import {
   type Route,
   type Screen,
 } from "./route";
+import { TERRAIN } from "./words";
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
 import { LinkContext } from "./kit/link";
 import { CommitSheet } from "./commits/CommitSheet";
@@ -65,7 +61,20 @@ const WINDOW_BUTTONS: Record<string, string> = {
   "30d": "30 days",
   "90d": "90 days",
   "1y": "12 months",
-  all: "All time",
+  all: "All of it",
+};
+
+const WINDOW_DAYS: Record<string, number> = { "30d": 30, "90d": 90, "1y": 365 };
+
+const DAY = 86_400;
+
+export type BuildState = {
+  state: "built" | "failed" | "running" | "queued" | "none";
+  title: string;
+  detail?: string;
+  progress?: number | null;
+  onRebuild?: () => void;
+  rebuilding?: boolean;
 };
 
 const NO_LOGINS: ReadonlyMap<number, string> = new Map();
@@ -81,11 +90,11 @@ export type WorkspaceSlots = {
   language?: string | null;
   stars?: number | null;
   build?: BuildState | null;
+  head?: string | null;
   actions?: ReactNode;
   hero?: ReactNode;
   about?: string | null;
   viewer?: string | null;
-  history?: { bars: { value: number; inWindow: boolean }[]; from: string } | null;
   link: (route: Route) => string;
   counts?: Partial<Record<Screen, { n: number; noun: string }>>;
 };
@@ -157,7 +166,8 @@ function Shell({
   notice?: ReactNode;
   git: GitSource | null;
 }) {
-  const ranges = useSource().ranges === true;
+  const source = useSource();
+  const ranges = source.ranges === true;
   const [help, setHelp] = useState(false);
   const [palette, setPalette] = useState(false);
   const { from, to } = route;
@@ -191,7 +201,10 @@ function Shell({
   if (help) shortcuts.Escape = () => setHelp(false);
   else if (route.file) shortcuts.Escape = () => go({ file: undefined }, true);
   else if (route.held) shortcuts.Escape = () => go({ held: undefined }, true);
-  screens.forEach((s, i) => {
+  const numbered = GROUPS.flatMap((g) => g.screens)
+    .filter((s) => screens.includes(s))
+    .slice(0, 9);
+  numbered.forEach((s, i) => {
     shortcuts[String(i + 1)] = () => choose(s);
   });
   useShortcuts(shortcuts);
@@ -199,20 +212,19 @@ function Shell({
   const { Skeleton, View } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen);
-  const spans = meta.windows.map((w) => ({ value: w, label: WINDOW_BUTTONS[w] ?? w }));
-  const wide = route.screen === "universe" || route.screen === "code";
-  const window = (
-    <WindowControl
-      spans={spans}
-      value={ranged ? null : span}
-      onChange={setWindow}
-      disabled={!windowed}
-      reason="Reads the whole history"
-      history={slots.history?.bars}
-      from={slots.history?.from}
-      range={ranges ? <Dates route={route} go={go} /> : undefined}
-    />
+  const overview = useQuery(
+    dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
   );
+  const history = historyOf(overview.data?.data ?? undefined);
+  const wide = route.screen === "universe" || route.screen === "code";
+  const windowControl = windowed ? (
+    <WindowControl
+      {...windowOfPage({ history, anchor: meta.anchor, windows: meta.windows, span, route })}
+      value={ranged ? null : span}
+      onSpan={setWindow}
+      onRange={ranges ? (from, to) => go({ from, to, window: undefined }) : undefined}
+    />
+  ) : undefined;
 
   const links = useMemo(() => ({ route, go, link: slots.link }), [route, go, slots.link]);
   const repo = useMemo(
@@ -221,9 +233,19 @@ function Shell({
       name: slots.name,
       visibility: slots.visibility,
       about: slots.about,
+      language: slots.language,
+      stars: slots.stars,
       viewer: slots.viewer,
     }),
-    [slots.owner, slots.name, slots.visibility, slots.about, slots.viewer],
+    [
+      slots.owner,
+      slots.name,
+      slots.visibility,
+      slots.about,
+      slots.language,
+      slots.stars,
+      slots.viewer,
+    ],
   );
   return (
     <LinkContext value={links}>
@@ -233,7 +255,8 @@ function Shell({
             slots={slots}
             route={route}
             screens={screens}
-            window={route.screen === "universe" ? undefined : window}
+            windowControl={windowControl}
+            weeks={history ? weeksOf(history, meta.anchor) : undefined}
             onSearch={() => setPalette(true)}
             help={help}
             wide={wide}
@@ -253,7 +276,7 @@ function Shell({
                   ranged={ranged}
                   span={span}
                   filtered={!!focusOf(route).folder}
-                  screens={screens.length}
+                  screens={numbered.length}
                   windowed={windowed}
                 />
               )}
@@ -297,29 +320,102 @@ export function ScreenColumn({ wide = false, children }: { wide?: boolean; child
   return <div className={wide ? "w-full" : "w-full pb-8"}>{children}</div>;
 }
 
-const SCREEN_ICONS: Record<Screen, LucideIcon> = {
-  overview: LayoutDashboard,
+type History = { firstDay: number; days: readonly number[] };
+
+function historyOf(overview: Overview | undefined): History | null {
+  if (!overview || overview.days.length === 0) return null;
+  return { firstDay: overview.first_day, days: overview.days };
+}
+
+const between = ({ firstDay, days }: History, from: number, to: number) =>
+  days
+    .slice(Math.max(0, from - firstDay), Math.max(0, to - firstDay + 1))
+    .reduce((a, b) => a + b, 0);
+
+function weeksOf(history: History, anchor: number): number[] {
+  const last = Math.floor(anchor / DAY);
+  return Array.from({ length: 52 }, (_, i) => {
+    const end = last - (51 - i) * 7;
+    return between(history, end - 6, end);
+  });
+}
+
+function windowOfPage({
+  history,
+  anchor,
+  windows,
+  span,
+  route,
+}: {
+  history: History | null;
+  anchor: number;
+  windows: readonly string[];
+  span: string;
+  route: Route;
+}) {
+  const last = Math.floor(anchor / DAY);
+  const first = history?.firstDay ?? null;
+  const startOf = (w: string) => {
+    const length = WINDOW_DAYS[w];
+    if (length === undefined) return first;
+    return first === null ? last - length + 1 : Math.max(first, last - length + 1);
+  };
+  const ranged = route.from !== undefined || route.to !== undefined;
+  const from = ranged ? (route.from ?? first) : startOf(span);
+  const to = ranged ? (route.to ?? last) : last;
+  return {
+    label: ranged ? "Your dates" : (WINDOW_BUTTONS[span] ?? span),
+    since: from === null ? undefined : ranged ? `${day(from)} to ${day(to)}` : `since ${day(from)}`,
+    range: from === null ? null : { from, to },
+    history,
+    spans: windows.map((w) => ({
+      value: w,
+      label: WINDOW_BUTTONS[w] ?? w,
+      commits: history ? between(history, startOf(w) ?? history.firstDay, last) : null,
+    })),
+  };
+}
+
+const SCREEN_ICONS: Record<Screen, Icon> = {
+  overview: Map01,
+  universe: Hexagon01,
+  people: Users01,
   activity: Activity,
-  people: Users,
-  universe: Hexagon,
-  commits: GitCommitHorizontal,
   pulls: GitPullRequest,
-  issues: CircleDot,
-  branches: GitBranch,
-  releases: Tag,
-  digest: CalendarDays,
-  code: CodeXml,
-  risk: Flame,
+  commits: GitCommit,
+  branches: GitBranch01,
+  releases: Tag01,
+  issues: AlertCircle,
+  digest: CalendarCheck01,
+  code: Folder,
+  risk: ShieldTick,
   deps: Package,
-  vitals: HeartPulse,
+  vitals: ActivityHeart,
 };
 
-/** A Report's space: the panel with the repository, its screens in three groups and its Build, and the main area with the top bar (the screen's title, the Window, the actions). */
+function readOf(
+  build: BuildState | null | undefined,
+  head: string | null | undefined,
+): ReadModel | null {
+  if (!build) return null;
+  const again = build.onRebuild
+    ? { label: "Read again", onClick: build.onRebuild, busy: build.rebuilding }
+    : undefined;
+  if (build.state === "running" || build.state === "queued")
+    return {
+      words: build.detail ? `${build.title}: ${build.detail}` : build.title,
+      progress: build.progress ?? 0,
+    };
+  return { words: build.title, sha: head, failed: build.state === "failed", again };
+}
+
+/** A Report's page in the frame: the repository in the sidebar with its pages and what was read, and the sheet with the page's name, the Window and the actions. */
 export function Workspace({
   slots,
   route,
   screens,
-  window,
+  windowControl,
+  weeks,
   onSearch,
   help = false,
   wide = false,
@@ -328,71 +424,75 @@ export function Workspace({
   slots: WorkspaceSlots;
   route: Pick<Route, "screen"> & Partial<Route>;
   screens: readonly Screen[];
-  window?: ReactNode;
+  windowControl?: ReactNode;
+  weeks?: readonly number[];
   onSearch?: () => void;
   help?: boolean;
   wide?: boolean;
   children: ReactNode;
 }) {
+  const site = useSiteParts();
+  const keys = GROUPS.flatMap((g) => g.screens).filter((s) => screens.includes(s));
   const groups = GROUPS.map((g) => ({
-    label: g.title,
+    label: g.title === "Story" ? undefined : g.title,
     items: g.screens
       .filter((s) => screens.includes(s))
-      .map((s) => {
-        const count = slots.counts?.[s];
-        return {
-          id: s,
-          icon: SCREEN_ICONS[s],
-          label: TITLES[s],
-          href: slots.link(screenRoute({ ...route } as Route, s)),
-          on: route.screen === s,
-          count: count && count.n > 0 ? count.n : undefined,
-          end: help ? <Key keys={String(screens.indexOf(s) + 1)} /> : undefined,
-        };
-      }),
+      .map((s) => ({
+        id: s,
+        label: TITLES[s],
+        icon: SCREEN_ICONS[s],
+        href: slots.link(screenRoute({ ...route } as Route, s)),
+        current: route.screen === s,
+        count: slots.counts?.[s]?.n || null,
+        shortcut: help && keys.indexOf(s) < 9 ? String(keys.indexOf(s) + 1) : undefined,
+      })),
   })).filter((g) => g.items.length > 0);
-  const panel = (close?: () => void) => (
-    <Panel
-      label={`${slots.label}: its Report`}
-      search={
-        onSearch ? (
-          <SearchField
-            onOpen={() => {
-              close?.();
-              onSearch();
-            }}
-            placeholder="Search or jump to"
-          />
-        ) : undefined
-      }
-      identity={
-        <RepoIdentity
-          owner={slots.owner}
-          ownerHref={slots.ownerHref}
-          name={slots.name}
-          visibility={slots.visibility}
-          language={slots.language}
-          stars={slots.stars}
-          href={slots.link({ screen: "overview" })}
-        />
-      }
-      nav={<Nav label="Screens of this Report" groups={groups} onPick={close} />}
-      foot={slots.build ? <BuildStatus {...slots.build} /> : undefined}
-    />
-  );
-  const top = (openMenu: () => void) => (
-    <TopBar
-      title={TITLES[route.screen]}
-      window={window}
-      onMenu={openMenu}
-      actions={<>{slots.actions}</>}
-      wide={route.screen === "code"}
-    />
-  );
+  const full = `${slots.owner}/${slots.name}`;
+  const nav: FrameNav = {
+    home: site.home,
+    onSearch: onSearch ?? site.onSearch,
+    top: site.top,
+    groups,
+    switcher: {
+      kind: "repository",
+      owner: slots.owner,
+      name: slots.name,
+      weeks: weeks ?? [],
+      choices: site.choices.map((c) => ({ ...c, current: c.id === full.toLowerCase() })),
+      add: site.add,
+      all: site.all,
+      onUnpin: site.onUnpin,
+    },
+    account: site.account,
+    visitor: site.visitor && { ...site.visitor, repository: slots.name },
+    read: readOf(slots.build, slots.head),
+    extra: site.extra,
+    place: full,
+    page: TITLES[route.screen],
+    homeEntry: site.homeEntry,
+    others: site.others,
+  };
   return (
-    <Space panel={panel} top={top} wide={wide}>
-      {children}
-    </Space>
+    <Frame nav={nav}>
+      <PageBar
+        title={TITLES[route.screen]}
+        actions={
+          (windowControl || slots.actions) && (
+            <>
+              {windowControl}
+              {slots.actions}
+            </>
+          )
+        }
+      />
+      <div
+        className={
+          wide ? "flex w-full flex-1 flex-col" : "mx-auto flex w-full max-w-sheet flex-1 flex-col"
+        }
+      >
+        {children}
+      </div>
+    </Frame>
   );
 }
 
@@ -434,7 +534,7 @@ function Help({
           <>
             Every number is over{" "}
             <strong>{ranged ? "the dates chosen" : (WINDOW_WORDS[span] ?? span)}</strong>
-            {filtered ? ", and Commits, Risk and the Universe over the Focus" : ""}.
+            {filtered ? `, and Commits, Risk and ${TERRAIN} over the Focus` : ""}.
           </>
         ) : (
           <>

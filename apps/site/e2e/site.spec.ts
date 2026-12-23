@@ -58,7 +58,7 @@ test("a pasted link shows GitHub's facts at once, then the Report once it is bui
 }) => {
   await page.goto("/dashboard");
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: /^Search or jump to/ }).click();
+  await page.getByRole("button", { name: /^Search( \/)?$/ }).click();
   const box = page.getByRole("dialog").getByRole("combobox");
   await box.fill("https://github.com/acme/ownership/tree/main");
   await expect(page.getByRole("option").first()).toHaveAccessibleName(/acme.*ownership/);
@@ -66,7 +66,7 @@ test("a pasted link shows GitHub's facts at once, then the Report once it is bui
   await expect(page).toHaveURL(/\/gh\/acme\/ownership$/);
   await expect(page.getByText("Three people and two folders")).toBeVisible();
   await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
-  await expect(page.getByText(/^Built \d+m ago$/).first()).toBeVisible();
+  await expect(page.getByText(/^Read \d+ minutes? ago$/).first()).toBeVisible();
 });
 
 test("each screen is drawn on the server from its address, with no email address", async ({
@@ -123,7 +123,7 @@ test("a Report more than a day old shows while a newer one is built", async ({ p
   await page.goto("/gh/acme/ownership");
   await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
   await expect(page.getByText("Building a newer Report").first()).toBeVisible();
-  await expect(page.getByText(/^Built /).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/^Read .+ ago$/).first()).toBeVisible({ timeout: 30_000 });
 });
 
 test("the API answers in plain words", async ({ request }) => {

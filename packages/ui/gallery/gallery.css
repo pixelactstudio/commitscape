@@ -12,3 +12,13 @@ html,
 body {
   margin: 0;
 }
+html {
+  scrollbar-gutter: auto;
+}
+
+[data-scheme="light"] {
+  color-scheme: light;
+}
+[data-scheme="dark"] {
+  color-scheme: dark;
+}

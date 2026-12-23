@@ -1,11 +1,12 @@
 import { useCallback } from "react";
-import { useToast as useAstryxToast } from "@astryxdesign/core/Toast";
+import { useNotify } from "@commitscape/ui/ds";
 
-/** Shows a short confirmation at the edge of the screen. */
+/** Shows a short confirmation at the bottom of the window. */
 export function useToast() {
-  const show = useAstryxToast();
+  const notify = useNotify();
   return useCallback(
-    (body: string, type: "info" | "error" = "info") => void show({ body, type, uniqueID: body }),
-    [show],
+    (text: string, type: "info" | "error" = "info") =>
+      notify({ text, kind: type === "error" ? "failed" : "done" }),
+    [notify],
   );
 }

@@ -1,14 +1,36 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useMatches, useRouteContext, useRouterState } from "@tanstack/react-router";
-import { CircleHelp, Settings, SquareTerminal } from "lucide-react";
+import {
+  Building07,
+  FileCheck02,
+  Grid01,
+  HelpCircle,
+  HomeLine,
+  Image01,
+  LogOut01,
+  Scales01,
+  Settings01,
+  Terminal,
+  User01,
+} from "@untitledui/icons";
 import { TipLayer } from "@commitscape/ui";
-import { Rail, SiteSearchContext, type RailTileSpec } from "@commitscape/ui/shell";
-import type { getDashboard } from "#/functions/dashboard";
-import { dashboardQuery } from "#/lib/queries";
-import { Section as Part } from "#/components/Boundary";
+import {
+  Frame as PageFrame,
+  RepositoryTile,
+  SitePartsContext,
+  type AccountModel,
+  type FrameNav,
+  type NavGroup,
+  type SiteParts,
+  type SwitcherChoice,
+} from "@commitscape/ui/ds";
+import { SiteSearchContext } from "@commitscape/ui/shell";
 import { Footer } from "#/components/Footer";
 import { SearchPalette } from "#/components/SearchPalette";
+import { signIn, signOut } from "#/lib/auth-client";
+import { usePin } from "#/lib/pins";
+import { dashboardQuery, myOrgsQuery } from "#/lib/queries";
 import { useSiteSearch } from "#/lib/site-search";
 
 declare module "@tanstack/react-router" {
@@ -33,40 +55,57 @@ export function useOpenSearch(): () => void {
   return useContext(SearchContext);
 }
 
-/** Every page's frame: beside the rail for the signed-in spaces (a Report, You), or a plain page with the footer. */
+/** What every page's frame shares, and the frame itself for the plain pages; a Report and the person pages draw their own with these parts. */
 export function Frame({ children }: { children: ReactNode }) {
   const [searching, setSearching] = useState(false);
   const open = useCallback((o: boolean) => setSearching(o), []);
   const openSearch = useCallback(() => setSearching(true), []);
   const kind = useFrameKind();
   const site = useSiteSearch();
+  const parts = useParts(site ? openSearch : undefined);
   return (
     <SearchContext value={openSearch}>
       <SiteSearchContext value={site}>
-        <TipLayer>
-          <div data-frame={kind} className="contents">
-            <a href="#main" className="skip-link">
-              Skip to content
-            </a>
-            <Progress />
-            {kind === "page" || kind === "bare" ? (
-              <>
+        <SitePartsContext value={parts}>
+          <TipLayer>
+            <div data-frame={kind} className="contents">
+              <a href="#main" className="skip-link">
+                Skip to content
+              </a>
+              <Progress />
+              {kind === "bare" ? (
                 <main id="main" tabIndex={-1} className="min-h-dvh outline-none">
                   {children}
                 </main>
-                {kind === "page" && <Footer />}
-              </>
-            ) : (
-              <div className="flex min-h-dvh bg-canvas">
-                <SiteRail />
-                {children}
-              </div>
-            )}
-            {site && <SearchPalette isOpen={searching} onOpenChange={open} source={site} />}
-          </div>
-        </TipLayer>
+              ) : kind === "page" ? (
+                <Plain parts={parts}>{children}</Plain>
+              ) : (
+                children
+              )}
+              {site && <SearchPalette isOpen={searching} onOpenChange={open} source={site} />}
+            </div>
+          </TipLayer>
+        </SitePartsContext>
       </SiteSearchContext>
     </SearchContext>
+  );
+}
+
+function Plain({ parts, children }: { parts: SiteParts; children: ReactNode }) {
+  const { user } = useRouteContext({ from: "__root__" });
+  const nav: FrameNav = {
+    ...parts,
+    groups: parts.others,
+    others: [],
+    visitor: parts.visitor,
+    place: user?.name ?? "commitscape",
+    page: "Everything else",
+  };
+  return (
+    <PageFrame nav={nav}>
+      <div className="flex-1">{children}</div>
+      <Footer />
+    </PageFrame>
   );
 }
 
@@ -75,79 +114,155 @@ function Progress() {
   return <div aria-hidden className={`nav-progress ${loading ? "nav-progress-on" : ""}`} />;
 }
 
-function monogram(name: string): string {
-  const words = name.split(/[-_.\s]+/).filter(Boolean);
-  const two = words.length > 1 ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}` : name.slice(0, 2);
-  return (two[0]?.toUpperCase() ?? "") + (two[1]?.toLowerCase() ?? "");
-}
-
-function SiteRail() {
-  const { user } = useRouteContext({ from: "__root__" });
-  const bare = <RailOf data={null} />;
-  if (!user) return bare;
-  return (
-    <Part fallback={bare} error={() => bare}>
-      <SignedRail />
-    </Part>
-  );
-}
-
-function SignedRail() {
-  const { data } = useSuspenseQuery(dashboardQuery());
-  return <RailOf data={data} />;
-}
-
-type Dash = Awaited<ReturnType<typeof getDashboard>>;
-
-function RailOf({ data }: { data: Dash | null }) {
-  const { user } = useRouteContext({ from: "__root__" });
+function useParts(onSearch: (() => void) | undefined): SiteParts {
+  const { user, public: settings } = useRouteContext({ from: "__root__" });
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const current = path.match(/^\/gh\/([^/]+)\/([^/]+)/);
-  const here = current ? `${current[1]}/${current[2]}`.toLowerCase() : null;
-  const listed = (data?.repositories ?? [])
-    .filter((r) => r.builtAt !== null || r.building)
-    .slice(0, 8);
-  const tiles: RailTileSpec[] = listed.map((r) => ({
-    id: r.id,
-    label: `${r.owner}/${r.name}`,
-    mono: monogram(r.name),
-    href: `/gh/${r.owner}/${r.name}`,
-    on: r.id === here,
-    progress: r.building ? 50 : null,
-  }));
-  if (here && current && !tiles.some((t) => t.on))
-    tiles.unshift({
-      id: here,
-      label: `${current[1]}/${current[2]}`,
-      mono: monogram(current[2] ?? ""),
-      href: `/gh/${current[1]}/${current[2]}`,
-      on: true,
-    });
+  const signedIn = !!user;
+  const { data } = useQuery({ ...dashboardQuery(), enabled: signedIn });
+  const { data: orgs } = useQuery({ ...myOrgsQuery(), enabled: signedIn });
+  const pin = usePin();
   const login = user?.login ?? null;
-  const name = user?.name ?? login ?? "You";
-  const youOn = !here && !path.startsWith("/s/");
-  return (
-    <Rail
-      home={user ? "/dashboard" : "/"}
-      you={user ? { login, name, href: "/dashboard", on: youOn } : null}
-      tiles={tiles}
-      add={
-        user
-          ? {
-              href: data?.install ?? "/me#repositories",
-              label: "Add a repository",
-            }
-          : undefined
+  const me = login ? `/u/${login}` : null;
+  const on = (href: string, exact = true) =>
+    exact ? path === href : path === href || path.startsWith(`${href}/`);
+
+  const repositories = data?.repositories ?? [];
+  const recent = repositories
+    .filter((r) => r.pinned || r.builtAt !== null || r.building)
+    .sort(
+      (a, b) =>
+        Number(b.pinned) - Number(a.pinned) ||
+        (b.viewedAt ?? b.builtAt ?? 0) - (a.viewedAt ?? a.builtAt ?? 0),
+    );
+  const choices: SwitcherChoice[] = recent.map((r) => ({
+    id: r.id,
+    owner: r.owner,
+    name: r.name,
+    href: `/gh/${r.owner}/${r.name}`,
+    pinned: r.pinned,
+  }));
+  const add = signedIn
+    ? { label: "Add a repository", href: data?.install ?? "/me#repositories" }
+    : undefined;
+
+  const you: NavGroup = {
+    label: "You",
+    items: [
+      ...(me
+        ? [
+            { id: "profile", label: "Profile", icon: User01, href: me, current: on(me) },
+            {
+              id: "work",
+              label: "Proof of work",
+              icon: FileCheck02,
+              href: `${me}/work`,
+              current: on(`${me}/work`, false),
+            },
+            {
+              id: "cards",
+              label: "Cards",
+              icon: Image01,
+              href: `${me}/cards`,
+              current: on(`${me}/cards`),
+            },
+          ]
+        : []),
+      { id: "versus", label: "Versus", icon: Scales01, href: "/vs", current: on("/vs", false) },
+    ],
+  };
+  const pinned = recent.filter((r) => r.pinned);
+  const organisations = orgs && "orgs" in orgs ? orgs.orgs.slice(0, 6) : [];
+  const others: NavGroup[] = [
+    you,
+    ...(pinned.length > 0
+      ? [
+          {
+            label: "Pinned",
+            items: pinned.map((r) => ({
+              id: `pinned:${r.id}`,
+              label: `${r.owner}/${r.name}`,
+              icon: Grid01,
+              lead: <RepositoryTile weeks={[]} size={18} />,
+              href: `/gh/${r.owner}/${r.name}`,
+              current: on(`/gh/${r.owner}/${r.name}`, false),
+            })),
+          },
+        ]
+      : []),
+    ...(organisations.length > 0
+      ? [
+          {
+            label: "Organisations",
+            items: organisations.map((o) => ({
+              id: `org:${o.login}`,
+              label: o.login,
+              icon: Building07,
+              href: `/org/${o.login}`,
+              current: on(`/org/${o.login}`),
+            })),
+          },
+        ]
+      : []),
+  ];
+
+  const account: AccountModel | null = user
+    ? {
+        name: user.name ?? login ?? "You",
+        login,
+        items: [
+          ...(me ? [{ id: "profile", label: "Profile", icon: User01, href: me }] : []),
+          { id: "settings", label: "Settings", icon: Settings01, href: "/me" },
+          { id: "cli", label: "The command line", icon: Terminal, href: "/me#command-line" },
+          {
+            id: "help",
+            label: "Keys and what the numbers mean",
+            icon: HelpCircle,
+            onSelect: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "?" })),
+          },
+          {
+            id: "sign-out",
+            label: "Sign out",
+            icon: LogOut01,
+            onSelect: () => void signOut().then(() => globalThis.location.assign("/sign-in")),
+          },
+        ],
       }
-      buttons={[
-        { icon: SquareTerminal, label: "The command line", href: "/me#command-line" },
-        {
-          icon: CircleHelp,
-          label: "Help: what the numbers mean, and every key (?)",
-          onClick: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "?" })),
+    : null;
+
+  return {
+    home: user ? "/dashboard" : "/",
+    onSearch,
+    top: user
+      ? [
+          {
+            id: "home",
+            label: "Home",
+            icon: HomeLine,
+            href: "/dashboard",
+            current: on("/dashboard"),
+          },
+          {
+            id: "repositories",
+            label: "Repositories",
+            icon: Grid01,
+            href: "/repositories",
+            current: on("/repositories"),
+            count: data ? repositories.length : null,
+          },
+        ]
+      : [],
+    account,
+    visitor: user
+      ? null
+      : {
+          whatIsThis: settings?.PUBLIC_LANDING_URL ?? "/",
+          onSignIn: () => void signIn(path),
         },
-        { icon: Settings, label: "Settings", href: "/me" },
-      ]}
-    />
-  );
+    homeEntry: user ? { href: "/dashboard", current: on("/dashboard") } : null,
+    others,
+    choices,
+    add,
+    all: signedIn ? { label: "All repositories", href: "/repositories" } : undefined,
+    onUnpin: (choice) => pin.mutate({ owner: choice.owner, name: choice.name, pinned: false }),
+  };
 }
