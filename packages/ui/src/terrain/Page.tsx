@@ -30,7 +30,7 @@ import { IconButton } from "../ds/IconButton";
 import { PhoneSheetHead } from "../ds/PhoneSheetHead";
 import { Spinner } from "../ds/Spinner";
 import { ViewTab } from "../ds/ViewTab";
-import { useWaitSign, WaitMark } from "../ds/waiting";
+import { WaitMark } from "../ds/waiting";
 import { grouped } from "../format";
 import { PageBarParts } from "../pageBar";
 import type { ColumnFacts, FileFacts, Found, Ground, Laid, Left, Scene, Stretch } from "./engine";
@@ -612,7 +612,6 @@ export function TerrainPage(props: TerrainPageProps) {
     : laid && scene
       ? findingOf(laid, scene, you, span)
       : null;
-  const slow = useWaitSign(!laid);
 
   const head = (
     <div className={cx(BAND, "flex items-start gap-6", phone ? "px-4 pt-3" : "px-6 pt-4")}>
@@ -723,18 +722,20 @@ export function TerrainPage(props: TerrainPageProps) {
     </div>
   );
 
-  const waits = !laid && (
+  const waits = !laid && !props.idle && (
     <div
       role="status"
-      className={cx(
-        "pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 transition-opacity duration-200",
-        slow || props.waiting ? "opacity-100" : "opacity-0",
-      )}
+      className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3"
     >
-      <span className="text-secondary">
+      <span className="wait-sign text-secondary">
         <Spinner size={24} />
       </span>
-      <p className="max-w-[70%] text-center type-body-14 text-secondary">
+      <p
+        className={cx(
+          "max-w-[70%] text-center type-body-14 text-secondary",
+          props.waiting ? "wait-sign" : "wait-sign-late",
+        )}
+      >
         {props.waiting ?? `Reading every file ${name} ever had`}
       </p>
     </div>
