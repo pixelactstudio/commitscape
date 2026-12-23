@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { HOME, isOpenPage, returnTo, SIGN_IN, signInFor } from "#/lib/access";
+import { HOME, isLinkPage, isOpenPage, returnTo, SIGN_IN, signInFor } from "#/lib/access";
 
 const OPEN_API = [
   /^\/api\/cards\//,
@@ -11,6 +11,8 @@ const OPEN_API = [
   /^\/api\/telemetry$/,
   /^\/api\/feeds\/[^/]+\/[^/]+$/,
 ];
+
+const COPY_API = /^\/api\/copies\/[A-Za-z0-9_-]{22}\/\d\/(answer|commits|git|atlas)$/;
 
 const OPEN_FILES = [
   /^\/assets\//,
@@ -38,12 +40,13 @@ export type Access =
 
 const OPEN: Access = { kind: "open" };
 
-/** What a request may do: Cards, Shared Reports, shared Proof of Work, signing in, health, webhooks, digest feeds (which check the personal API token in their address), the command's usage counts, files and the counting PostHog does through the Site are open; Report answers also open to a personal API token; anything else needs a session, so a page sends someone signed out to sign in and back, and the API and server functions answer 401. */
+/** What a request may do: Cards, Shared Reports, reading Copies, signing in, health, webhooks, digest feeds (which check the personal API token in their address), the command's usage counts, files and the counting PostHog does through the Site are open; Report answers also open to a personal API token; anything else needs a session, so a page sends someone signed out to sign in and back, and the API and server functions answer 401. */
 export async function accessOf(url: URL, method: string, options: GateOptions): Promise<Access> {
   const path = url.pathname;
   const reading = method === "GET" || method === "HEAD";
   if (OPEN_FILES.some((p) => p.test(path))) return OPEN;
   if (path.startsWith("/api/reports/") && (await options.tokenHolder?.())) return OPEN;
+  if (reading && COPY_API.test(path)) return OPEN;
   if (path.startsWith("/api/"))
     return OPEN_API.some((p) => p.test(path)) || (await options.signedIn())
       ? OPEN
@@ -80,5 +83,20 @@ export async function gate(request: Request, options: GateOptions): Promise<Resp
   return new Response(JSON.stringify({ error: SIGN_IN_WORDS, reason: "sign_in" }), {
     status: 401,
     headers: { ...headers, "content-type": "application/json" },
+  });
+}
+
+/** A response as it leaves the Site: a page a link opens is kept by nothing and listed by no search engine, so once its Copy is gone nobody is shown it, and no server function's answer is kept either. */
+export function unkept(request: Request, response: Response, fnBase: string): Response {
+  const { pathname } = new URL(request.url);
+  const link = isLinkPage(pathname);
+  if (!link && !pathname.startsWith(fnBase)) return response;
+  const headers = new Headers(response.headers);
+  headers.set("cache-control", "private, no-store");
+  if (link) headers.set("x-robots-tag", "noindex");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
   });
 }

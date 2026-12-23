@@ -7,7 +7,7 @@ import {
   type TerraceBlock,
   type TerraceLayout,
   type TerracePackage,
-} from "./terraces";
+} from "./terraces-geometry";
 
 export type TerracesProps = {
   packages: readonly TerracePackage[];
