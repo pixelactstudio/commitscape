@@ -21,6 +21,7 @@ import type { Icon } from "./ds/Button";
 import { Frame } from "./ds/frame/Frame";
 import type { FrameNav, ReadModel } from "./ds/frame/model";
 import { PageBar } from "./ds/frame/PageBar";
+import { PageBarContext } from "./pageBar";
 import { useSiteParts } from "./ds/frame/site";
 import { WindowControl } from "./ds/frame/WindowControl";
 import type { Meta } from "@commitscape/data";
@@ -432,6 +433,12 @@ export function Workspace({
   children: ReactNode;
 }) {
   const site = useSiteParts();
+  const [tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null);
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+  const slotsOfBar = useMemo(
+    () => ({ tabs: tabsSlot, actions: actionsSlot }),
+    [tabsSlot, actionsSlot],
+  );
   const keys = GROUPS.flatMap((g) => g.screens).filter((s) => screens.includes(s));
   const groups = GROUPS.map((g) => ({
     label: g.title === "Story" ? undefined : g.title,
@@ -476,13 +483,17 @@ export function Workspace({
     <Frame nav={nav}>
       <PageBar
         title={TITLES[route.screen]}
+        tabs={
+          SCREEN_VIEWS[route.screen].tabs ? (
+            <div ref={setTabsSlot} className="contents" />
+          ) : undefined
+        }
         actions={
-          (windowControl || slots.actions) && (
-            <>
-              {windowControl}
-              {slots.actions}
-            </>
-          )
+          <>
+            <span ref={setActionsSlot} className="contents" />
+            {windowControl}
+            {slots.actions}
+          </>
         }
       />
       <div
@@ -490,7 +501,7 @@ export function Workspace({
           wide ? "flex w-full flex-1 flex-col" : "mx-auto flex w-full max-w-sheet flex-1 flex-col"
         }
       >
-        {children}
+        <PageBarContext value={slotsOfBar}>{children}</PageBarContext>
       </div>
     </Frame>
   );
