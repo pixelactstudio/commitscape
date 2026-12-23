@@ -268,11 +268,12 @@ export function TerrainPage(props: TerrainPageProps) {
       if (!live) return;
       const named = b.map((r) => {
         const region = ground.regions[r.region];
-        const name = region?.name || ground.islands[region?.island ?? -1]?.name || "the top folder";
-        return { name, path: region?.path || name };
+        const island = ground.islands[region?.island ?? -1]?.name;
+        const name = region?.name || island || "the top folder";
+        return { name, longer: region?.name && island ? `${region.name} in ${island}` : name };
       });
       const twice = named.length > 1 && named[0]?.name === named[1]?.name;
-      setBusiest(named.map((n) => (twice ? n.path : n.name)));
+      setBusiest(named.map((n) => (twice ? n.longer : n.name)));
     });
     return () => {
       live = false;
