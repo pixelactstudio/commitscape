@@ -22,7 +22,16 @@ import { find } from "../git/tree";
 import { LoginsContext, useReader } from "../reader";
 import { useTo } from "../entityLink";
 import { codeLink, nameOf, repoPathOf } from "../code/address";
-import { bytes, isImage, lfsOf, SHOW_MAX, storyQuery, textQuery, treeQuery } from "../code/data";
+import {
+  bytes,
+  isImage,
+  lfsOf,
+  readable,
+  SHOW_MAX,
+  storyQuery,
+  textQuery,
+  treeQuery,
+} from "../code/data";
 import type { ScreenProps } from "../screens/props";
 import { person, pull as toPull } from "../to";
 import { CodePanel, type Colours } from "./CodePanel";
@@ -88,11 +97,13 @@ export function OneFile({
   const limit = raw ? SHOW_MAX : FILE_BYTES_MAX;
   const binary = !!told && (told.flags & FILE_BINARY) !== 0;
   const big = !!told && !binary && told.bytes > limit;
-  const readable = !!told && !binary && !big;
-  const text = useQuery({ ...textQuery(git, raw, path, told?.sha ?? ""), enabled: readable });
+  const text = useQuery({
+    ...textQuery(git, raw, path, told?.sha ?? ""),
+    enabled: !!story.data && readable(story.data),
+  });
   const pointer = text.data ? lfsOf(text.data) : null;
   const link = !!told && (told.flags & FILE_LINK) !== 0;
-  const source = readable && !pointer && !link && !!text.data;
+  const source = !!story.data && readable(story.data) && !pointer && !link && !!text.data;
   const lines = useMemo(() => (source && text.data ? linesOf(text.data) : []), [source, text.data]);
   const [marked, setMarked] = useState<{ text: string; value: Marked | null } | null>(null);
   useEffect(() => {
@@ -533,7 +544,7 @@ export function CodeLoading() {
       role="status"
       aria-busy="true"
       aria-label="Loading the file"
-      className="flex h-[clamp(33rem,calc(100dvh-13rem),59rem)] flex-col overflow-hidden pt-4 max-sm:h-96"
+      className="flex h-[clamp(35.5rem,calc(100dvh-13rem),61.25rem)] flex-col overflow-hidden pt-4 max-sm:h-110"
     >
       {Array.from({ length: 40 }, (_, i) => (
         <div key={i} className="flex h-5 shrink-0 items-center pl-17">

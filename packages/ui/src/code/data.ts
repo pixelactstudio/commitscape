@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { rawPath } from "@commitscape/data";
+import { FILE_BINARY, FILE_BYTES_MAX, rawPath, type CodeStory } from "@commitscape/data";
 import { gitKey, type GitSource } from "../git/source";
 
 export const LFS = "version https://git-lfs.github.com/spec/";
@@ -65,6 +65,13 @@ export const isImage = (path: string): boolean =>
   IMAGES.has(path.slice(path.lastIndexOf(".") + 1).toLowerCase());
 
 export const SHOW_MAX = 1024 * 1024;
+
+/** Whether a story's file has text to read on the page: it is not binary and not longer than what is shown. */
+export function readable(story: Pick<CodeStory, "file" | "raw">): boolean {
+  const told = story.file;
+  if (!told || (told.flags & FILE_BINARY) !== 0) return false;
+  return told.bytes <= (story.raw ? SHOW_MAX : FILE_BYTES_MAX);
+}
 
 /** How long ago a moment was, in the fewest letters: "today", "3d", "4mo", "2y". */
 export function ageOf(at: number, now: number): string {

@@ -2,7 +2,9 @@ import { codePath, isFolderPath, nameOf } from "../code/address";
 import { OneFile } from "../files/File";
 import { FileBar } from "../files/FileBar";
 import { Files } from "../files/Files";
+import { useHeldPath } from "../files/held";
 import { SkeletonRow } from "../ds/SkeletonRow";
+import { Refreshing } from "../ds/waiting";
 import { useGit } from "../git/source";
 import type { Route } from "../route";
 import type { BarProps, OwnBar } from "./bar";
@@ -11,11 +13,15 @@ import type { ScreenProps } from "./props";
 /** The files of a repository: the Files page for the top and for a folder, one file's page for a file. Which one, and at which line, lives in the address (`code`, `line`, `end`). */
 export function CodeScreen(props: ScreenProps) {
   const git = useGit();
-  const path = codePath(props.route);
-  return isFolderPath(path) ? (
-    <Files {...props} git={git} />
-  ) : (
-    <OneFile key={path} {...props} git={git} path={path} />
+  const { shown, waiting } = useHeldPath(git, codePath(props.route));
+  if (isFolderPath(shown)) return <Files {...props} git={git} />;
+  const route = waiting
+    ? { ...props.route, code: shown, line: undefined, end: undefined }
+    : props.route;
+  return (
+    <Refreshing busy={waiting} className="min-w-0">
+      <OneFile key={shown} {...props} route={route} git={git} path={shown} />
+    </Refreshing>
   );
 }
 
