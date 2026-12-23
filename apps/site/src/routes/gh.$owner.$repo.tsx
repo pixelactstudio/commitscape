@@ -1,9 +1,9 @@
-import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Share } from "lucide-react";
 import { Button as SheetButton, GitHubMark, RuleH } from "@commitscape/ui/sheet";
-import { Button } from "@commitscape/ui/ds";
+import { Button, Notice } from "@commitscape/ui/ds";
 import {
   FAILURE_WORDS,
   OVERVIEW_TOP,
@@ -409,9 +409,11 @@ function Repository() {
           slots={slots}
           counting={!lookup.report.lines}
           notice={
-            busy && !lookup.report.lines && where.screen === "overview" ? (
+            !busy || where.screen !== "overview" ? undefined : lookup.report.lines ? (
+              <ReadAgain progress={progress.data} at={lookup.report.at} />
+            ) : (
               <FirstBuild progress={progress.data} />
-            ) : undefined
+            )
           }
         />
       </Suspense>
@@ -451,6 +453,29 @@ function FirstBuild({ progress }: { progress: BuildProgress | null | undefined }
       <div className="-mx-4 sm:-mx-sheet-pad">
         <RuleH />
       </div>
+    </div>
+  );
+}
+
+/** Above the Overview while a newer Report is built: what is on screen is the one before, and the steps of the new one on asking. */
+function ReadAgain({ progress, at }: { progress: BuildProgress | null | undefined; at: number }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="-mx-4 sm:-mx-sheet-pad">
+      <Notice
+        kind="reading"
+        action={{
+          label: shown ? "Hide the steps" : "See the steps",
+          onClick: () => setShown((s) => !s),
+        }}
+      >
+        Reading the new commits. Until then this is what was read {ago(at)}, complete.
+      </Notice>
+      {shown && (
+        <div className="px-4 py-6 sm:px-sheet-pad">
+          <BuildSteps progress={progress ?? undefined} />
+        </div>
+      )}
     </div>
   );
 }
