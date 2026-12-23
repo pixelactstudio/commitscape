@@ -229,7 +229,7 @@ test("the page's Delete button, and share --delete, take a Shared Report down", 
   const link = share("--yes", join(root, "fixtures/ownership"));
   await page.goto(link);
   await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
-  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete it now" }).click();
   await expect(page.getByRole("heading", { name: "Deleted", level: 1 })).toBeVisible();
   await expect(page.getByText("This link no longer opens anything.")).toBeVisible();
   expect(
