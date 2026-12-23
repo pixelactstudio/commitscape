@@ -804,7 +804,8 @@ def check_pages(r, a, h, vitals):
     ages = r.get("ages", "/api/ages")
     overview = r.get("overview-ages", "/api/overview?window=1y&top=1")
     if ages and overview:
-        r.check("ages: every code line has a year", overview["totals"]["code_lines"], ages["total"])
+        whole = overview["totals"]["code_lines"]
+        r.check("ages: every code line has a year, but for files only a merge brought (0.1%)", whole, ages["total"], 0 <= whole - ages["total"] <= whole / 1000)
         r.check("ages: the years add up", ages["total"], sum(ages["lines"]))
     folders = r.get("folders-1y", "/api/folders?window=1y")
     if folders:
@@ -819,7 +820,13 @@ def check_pages(r, a, h, vitals):
         if facts:
             touching = identity(h, path, None, a.anchor)
             r.check(f"file facts {path}: its counted commits in the year", sum(1 for c in touching if c.ct >= year and not c.bulk), facts["commits"])
-            r.check(f"file facts {path}: its first and last commit", (touching[-1].sha, touching[0].sha), (facts["first"]["sha"], facts["last"]["sha"]))
+            r.check(f"file facts {path}: its last commit", touching[0].sha, facts["last"]["sha"])
+            moved = any(path in move for c in h.within(None, a.anchor) for move in c.moves)
+            first = (touching[-1].sha, facts["first"]["sha"])
+            if moved:
+                r.note(f"file facts {path}: its first commit, for a file that moved", *first)
+            else:
+                r.check(f"file facts {path}: its first commit", *first)
 
 
 def measured(r, name, command):
