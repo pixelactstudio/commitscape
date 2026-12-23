@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { OVERVIEW_TOP, type Overview, type PullBoard } from "@commitscape/data";
-import { Button } from "../ds";
+import { Button, Spinner } from "../ds";
 import { dataQuery, useSource } from "../data";
 import { grouped } from "../format";
 import { useGit } from "../git/source";
 import type { Route } from "../route";
 import { NEW_TAB } from "./links";
+import { readingWords } from "./ReadingLine";
 import { spelled } from "./time";
 
 const DOTS: [number, number][] = [
@@ -104,8 +105,8 @@ export function EmptyPulls({
     return (
       <div className={WRAP}>
         <Head
-          title={`No pull request #${missing} was read`}
-          text="It may be an issue, or newer than the last read."
+          title={`No pull request #${missing}`}
+          text="GitHub has no pull request with that number here. It may be an issue."
         />
         <span>
           <Button href={`${git.github}/pull/${missing}`} {...NEW_TAB}>
@@ -114,16 +115,32 @@ export function EmptyPulls({
         </span>
       </div>
     );
-  if (!board || !board.read)
+  if (!board || !board.read) {
+    const reading = board?.reading;
+    const going = !!reading?.going;
     return (
       <div className={WRAP}>
         <Head
           title="Pull requests not read yet"
-          text="They are read from GitHub after a Build, and show here once they are."
+          text={
+            going
+              ? "They are being read from GitHub now, the open ones first, and show here as they come."
+              : "They are read from GitHub after a Build, and show here once they are."
+          }
         />
+        {reading && (
+          <p
+            role="status"
+            className="flex items-center gap-2.5 type-body-14 text-secondary"
+          >
+            {going && <Spinner size={16} />}
+            {readingWords(reading)}
+          </p>
+        )}
         <Explained />
       </div>
     );
+  }
   const { merged, closed } = board.counts;
   if (merged + closed === 0) {
     const data = overview.data?.data;

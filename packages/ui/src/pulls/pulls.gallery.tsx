@@ -11,7 +11,7 @@ import {
   Tag01,
   Users01,
 } from "@untitledui/icons";
-import type { DataSource, PullBoard } from "@commitscape/data";
+import type { DataSource, PullBoard, PullFile, PullFileNote } from "@commitscape/data";
 import { TOTAL } from "../../gallery/atlas";
 import {
   ATLAS_BOARD,
@@ -34,10 +34,12 @@ import type { FrameNav } from "../ds/frame/model";
 import { GitContext, type GitSource } from "../git/source";
 import type { BoardFilter } from "./board";
 import { BoardView, type BoardViewProps } from "./BoardView";
+import { ChangesView } from "./ChangesView";
 import { CycleSkeletonView, CycleView } from "./CycleView";
 import { EmptyPulls } from "./Empty";
 import type { PullLinks } from "./links";
 import { ListView } from "./ListView";
+import { ReadingLine } from "./ReadingLine";
 import { OneView, PullSkeletonView } from "./OneView";
 import { Peek } from "./Peek";
 import { GitHubAction, PullBar, PullsBar, PullsPhoneTabs, type PullsView } from "./PullsBar";
@@ -50,6 +52,7 @@ const HREFS = { open: "#", merged: "#", closed: "#", time: "#" };
 
 const links: PullLinks = {
   pull: () => "#",
+  pullTab: () => "#",
   person: () => "#",
   file: () => "#",
   commit: () => "#",
@@ -183,15 +186,16 @@ const merged = framed(
     <ListView
       state="merged"
       list={MERGED_LIST}
+      rows={MERGED_LIST.rows}
+      more={{ has: true, loading: false, load: noop }}
       span="in the last year"
-      stale={false}
+      busy={false}
       now={PULLS_NOW}
       filter={{}}
       onFilter={noop}
       options={{ authors: [], reviewers: [], labels: [] }}
       sort="default"
       onSort={noop}
-      onPage={noop}
       selected={MERGED_LIST.rows[0]?.number ?? null}
       onSelect={noop}
       onOpen={noop}
@@ -238,6 +242,92 @@ const one = (over: { failed?: boolean } = {}) =>
     </>,
     "Pull request 2852",
   );
+
+const PATCH = `@@ -12,7 +12,9 @@ export function parse(input: string) {
+   const fields = split(input);
+-  const first = fields[0];
++  const first = fields[0] ?? "";
++  const rest = fields.slice(1);
+   if (!first) return null;
+   return { first, rest };
+ }
+@@ -40,3 +42,4 @@ export function join(parts: string[]) {
+   return parts.join(".");
++  // nested names keep their dots
+ }`;
+
+const FILES: PullFile[] = [
+  {
+    path: "src/forms/parse.ts",
+    old: null,
+    status: "modified",
+    added: 4,
+    removed: 1,
+    patch: PATCH,
+  },
+  {
+    path: "pnpm-lock.yaml",
+    old: null,
+    status: "modified",
+    added: 120,
+    removed: 80,
+    patch: "@@ -1,2 +1,2 @@\n a\n-b\n+c",
+  },
+  {
+    path: "docs/logo.png",
+    old: null,
+    status: "added",
+    added: 0,
+    removed: 0,
+    patch: null,
+  },
+];
+
+const NOTES: PullFileNote[] = [
+  {
+    id: 1,
+    replyTo: null,
+    path: "src/forms/parse.ts",
+    line: 14,
+    side: "new",
+    login: "maya",
+    at: "2026-03-01T10:00:00Z",
+    body: "Why not return an empty string here?",
+    url: "",
+  },
+];
+
+const changes = (over: Partial<Parameters<typeof ChangesView>[0]> = {}) =>
+  framed(
+    <>
+      <PullBar number={2852} back="#" />
+      <ChangesView
+        files={FILES}
+        notes={NOTES}
+        total={3}
+        added={124}
+        removed={81}
+        signedIn
+        loading={false}
+        failed={null}
+        more={{ has: false, loading: false, load: noop }}
+        github={`${GITHUB}/pull/2852`}
+        fileHref={() => "#"}
+        onRetry={noop}
+        onSignIn={noop}
+        {...over}
+      />
+    </>,
+    "Pull request 2852",
+  );
+
+const reading = framed(
+  <>
+    {bar("open", ATLAS_BOARD)}
+    <ReadingLine reading={{ have: 8200, of: 12_423, going: true }} />
+    <BoardSkeletonView />
+  </>,
+);
 
 const time = (waits = ATLAS_WAITS) =>
   framed(
@@ -301,6 +391,21 @@ export default {
       height: 900,
       node: framed(<PullSkeletonView />),
     },
+    { name: "The changes", width: 1440, node: changes() },
+    { name: "The changes on a phone", width: 390, node: changes() },
+    {
+      name: "The changes, signed out",
+      width: 1440,
+      height: 600,
+      node: changes({ signedIn: false, files: [] }),
+    },
+    {
+      name: "The changes, loading",
+      width: 1440,
+      height: 700,
+      node: changes({ loading: true, files: [] }),
+    },
+    { name: "While they are read", width: 1440, height: 700, node: reading },
     { name: "How long it takes", width: 1440, node: time() },
     { name: "How long it takes on a phone", width: 390, node: time() },
     {

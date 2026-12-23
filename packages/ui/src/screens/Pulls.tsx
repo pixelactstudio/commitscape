@@ -1,7 +1,8 @@
 import { useContext, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
-import type { BoardPull, PullBoard, PullRow } from "@commitscape/data";
-import { PageFailed } from "../ds";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { BoardPull, PullBoard, PullFile, PullHeader, PullList, PullRow } from "@commitscape/data";
+import { failureOf } from "../arriving";
+import { PageFailed, useSiteParts } from "../ds";
 import { grouped, within } from "../format";
 import {
   PULLS_A_PAGE,
@@ -16,6 +17,7 @@ import { LoginsContext } from "../reader";
 import { treeQuery } from "../code/data";
 import { isFiltered, matches, groupsOf, type BoardFilter } from "../pulls/board";
 import { BoardView, firstShown } from "../pulls/BoardView";
+import { ChangesView } from "../pulls/ChangesView";
 import { CycleSkeletonView, CycleView } from "../pulls/CycleView";
 import { EmptyPulls } from "../pulls/Empty";
 import type { Choice, FilterOptions } from "../pulls/FilterBar";
@@ -23,15 +25,19 @@ import type { PullLinks } from "../pulls/links";
 import { ListView, type ListState } from "../pulls/ListView";
 import { OneView, PullSkeletonView } from "../pulls/OneView";
 import { Peek, type PeekPull } from "../pulls/Peek";
+import { ReadingLine } from "../pulls/ReadingLine";
+import { useWhileReading } from "../pulls/useReading";
 import { BoardSkeletonView } from "../pulls/Skeleton";
 import { GitHubAction, PullBar, PullsBar, PullsPhoneTabs, type PullsView } from "../pulls/PullsBar";
 import {
   authorsQuery,
   boardQuery,
+  changesQuery,
   headerQuery,
   insightQuery,
   keptQuery,
   labelsQuery,
+  listPagesQuery,
   listQuery,
   liveQuery,
   pairsQuery,
@@ -156,7 +162,7 @@ function OneBar({ route, board }: { route: Route; board: PullBoard | undefined }
   return (
     <PullBar
       number={number}
-      back={git.href({ ...route, pr: undefined })}
+      back={git.href({ ...route, pr: undefined, tab: undefined })}
       place={
         found
           ? `${grouped(found.at + 1)} of ${grouped(found.own.length)} ${words[found.row.group]}`
@@ -174,7 +180,10 @@ function useLinks(route: Route): PullLinks {
   return useMemo(() => {
     const ids = new Map([...logins].map(([id, login]) => [login.toLowerCase(), id]));
     return {
-      pull: (number) => git.href({ ...route, screen: "pulls", pr: number, id: undefined }),
+      pull: (number) =>
+        git.href({ ...route, screen: "pulls", pr: number, id: undefined, tab: undefined }),
+      pullTab: (number, tab) =>
+        git.href({ ...route, screen: "pulls", pr: number, id: undefined, tab }),
       person: (login) => {
         const id = ids.get(login.toLowerCase());
         return id === undefined ? undefined : git.href(routeTo(route, person(id)));
@@ -201,6 +210,7 @@ function Open({ meta, route, go }: ScreenProps) {
   const git = useGit();
   const links = useLinks(route);
   const board = useQuery(boardQuery(git));
+  useWhileReading(git, board.data?.reading);
   const filter = filterOf(route);
   const sort = pullSortOf(route.by) ?? "acts";
   const data = board.data;
@@ -230,7 +240,9 @@ function Open({ meta, route, go }: ScreenProps) {
   const chosen = data.rows.find((r) => r.number === selected);
   const onSelect = (id: number) => go({ id }, true);
   return (
-    <BoardView
+    <>
+      <ReadingLine reading={data.reading} />
+      <BoardView
       board={data}
       filter={filter}
       onFilter={(change) => go({ ...routeOfFilter(change), id: undefined }, true)}
@@ -276,7 +288,8 @@ function Open({ meta, route, go }: ScreenProps) {
           />
         ) : undefined
       }
-    />
+      />
+    </>
   );
 }
 
@@ -335,29 +348,43 @@ function PeekOf({
 
 function Listed({ meta, route, go, state }: ScreenProps & { state: ListState }) {
   const git = useGit();
+  const client = useQueryClient();
   const links = useLinks(route);
-  const ask = pullTableAskOf({ ...route, state, per: route.per ?? PULLS_A_PAGE }, meta.window);
-  const list = useQuery(listQuery(git, state === "open" ? { ...ask, state: "open" } : ask));
+  const ask = pullTableAskOf(
+    { ...route, state, page: undefined, per: route.per ?? PULLS_A_PAGE },
+    meta.window,
+  );
+  const asked = state === "open" ? { ...ask, state: "open" as const } : ask;
+  const list = useInfiniteQuery(
+    listPagesQuery(git, asked, client.getQueryData<PullList>(listQuery(git, asked).queryKey)),
+  );
   const board = useQuery(boardQuery(git));
   const authors = useQuery(authorsQuery(git));
   const labels = useQuery(labelsQuery(git));
   const stats = useQuery(statsQuery(git, pullStatsAskOf(route, meta.window)));
-  const data = list.data;
+  const head = list.data?.pages[0];
+  const reading = head?.reading ?? board.data?.reading;
+  useWhileReading(git, reading);
+  const rows = useMemo(() => {
+    const seen = new Map<number, PullRow>();
+    for (const page of list.data?.pages ?? []) for (const r of page.rows) seen.set(r.number, r);
+    return [...seen.values()];
+  }, [list.data]);
   const filter = filterOf(route);
   const at = board.data?.at ?? git.status.builtAt;
-  if (!data)
+  if (!head)
     return list.isError ? (
       <PageFailed words="The list could not be read." onRetry={() => void list.refetch()} />
     ) : (
       <BoardSkeletonView />
     );
-  if (!data.read && board.data && !board.data.read)
+  if (!head.read && board.data && !board.data.read)
     return <EmptyPulls board={board.data} route={route} />;
   const span = within(
     route.from !== undefined || route.to !== undefined ? "range" : windowOf(route, meta),
   );
-  const selected = route.id === 0 ? null : (route.id ?? data.rows[0]?.number ?? null);
-  const chosen: PullRow | undefined = data.rows.find((r) => r.number === selected);
+  const selected = route.id === 0 ? null : (route.id ?? rows[0]?.number ?? null);
+  const chosen: PullRow | undefined = rows.find((r) => r.number === selected);
   const onSelect = (id: number) => go({ id }, true);
   const options: FilterOptions = {
     authors: (authors.data ?? []).map((a) => ({
@@ -377,44 +404,54 @@ function Listed({ meta, route, go, state }: ScreenProps & { state: ListState }) 
     })),
   };
   return (
-    <ListView
-      state={state}
-      list={data}
-      span={span}
-      stale={list.isPlaceholderData}
-      now={at}
-      filter={filter}
-      onFilter={(change) => go({ ...routeOfFilter(change), page: undefined, id: undefined }, true)}
-      options={options}
-      sort={pullSortOf(route.by) ?? "default"}
-      onSort={(by) =>
-        go({ by: by === "default" ? undefined : by, page: undefined, id: undefined }, true)
-      }
-      onPage={(page) => go({ page: page > 1 ? page : undefined, id: undefined }, true)}
-      selected={selected}
-      onSelect={onSelect}
-      onOpen={(pr) => go({ pr, id: undefined })}
-      links={links}
-      tabs={
-        <PullsPhoneTabs
-          view={state}
-          counts={board.data?.counts ?? null}
-          hrefs={tabHrefs(git.href.bind(git), route)}
-        />
-      }
-      peek={
-        chosen ? (
-          <PeekOf
-            pull={chosen}
-            you={board.data?.you ?? null}
-            now={at}
-            links={links}
-            order={data.rows.map((r) => r.number)}
-            onSelect={onSelect}
+    <>
+      <ReadingLine reading={reading} />
+      <ListView
+        state={state}
+        list={head}
+        rows={rows}
+        more={{
+          has: !!list.hasNextPage,
+          loading: list.isFetchingNextPage,
+          load: () => void list.fetchNextPage(),
+        }}
+        span={span}
+        busy={list.isPlaceholderData}
+        now={at}
+        filter={filter}
+        onFilter={(change) =>
+          go({ ...routeOfFilter(change), page: undefined, id: undefined }, true)
+        }
+        options={options}
+        sort={pullSortOf(route.by) ?? "default"}
+        onSort={(by) =>
+          go({ by: by === "default" ? undefined : by, page: undefined, id: undefined }, true)
+        }
+        selected={selected}
+        onSelect={onSelect}
+        onOpen={(pr) => go({ pr, id: undefined })}
+        links={links}
+        tabs={
+          <PullsPhoneTabs
+            view={state}
+            counts={board.data?.counts ?? null}
+            hrefs={tabHrefs(git.href.bind(git), route)}
           />
-        ) : undefined
-      }
-    />
+        }
+        peek={
+          chosen ? (
+            <PeekOf
+              pull={chosen}
+              you={board.data?.you ?? null}
+              now={at}
+              links={links}
+              order={rows.map((r) => r.number)}
+              onSelect={onSelect}
+            />
+          ) : undefined
+        }
+      />
+    </>
   );
 }
 
@@ -425,6 +462,7 @@ function Time({ meta, route }: ScreenProps) {
   const waits = useQuery(waitsQuery(git, ask));
   const board = useQuery(boardQuery(git));
   const data = waits.data;
+  useWhileReading(git, data?.reading ?? board.data?.reading);
   if (!data)
     return waits.isError ? (
       <PageFailed
@@ -437,7 +475,9 @@ function Time({ meta, route }: ScreenProps) {
   if (!data.read && board.data && !board.data.read)
     return <EmptyPulls board={board.data} route={route} />;
   return (
-    <CycleView
+    <>
+      <ReadingLine reading={data.reading ?? board.data?.reading} />
+      <CycleView
       waits={data}
       window={ask.window ?? "range"}
       board={board.data}
@@ -457,7 +497,8 @@ function Time({ meta, route }: ScreenProps) {
           hrefs={tabHrefs(git.href.bind(git), route)}
         />
       }
-    />
+      />
+    </>
   );
 }
 
@@ -473,6 +514,7 @@ function One({ route, number }: ScreenProps & { number: number }) {
   const live = useQuery(liveQuery(git, number));
   const board = useQuery(boardQuery(git));
   const tree = useQuery({ ...treeQuery(git), enabled: (insight.data?.files.length ?? 0) > 0 });
+  const view = route.tab === "changes" ? "changes" : "conversation";
 
   if (header.isError) {
     const missing =
@@ -509,6 +551,42 @@ function One({ route, number }: ScreenProps & { number: number }) {
       description={git.conversation(number, "description")}
       conversation={git.conversation(number, "talk")}
       branch={branch}
+      view={view}
+      changes={view === "changes" ? <Changes h={h} links={links} /> : undefined}
+    />
+  );
+}
+
+function Changes({ h, links }: { h: PullHeader; links: PullLinks }) {
+  const git = useGit();
+  const site = useSiteParts();
+  const read = useInfiniteQuery(changesQuery(git, h.number));
+  const files = useMemo(() => {
+    const seen = new Map<string, PullFile>();
+    for (const page of read.data?.pages ?? []) for (const f of page.files) seen.set(f.path, f);
+    return [...seen.values()];
+  }, [read.data]);
+  const notes = useMemo(() => (read.data?.pages ?? []).flatMap((p) => p.notes), [read.data]);
+  const first = read.data?.pages[0];
+  return (
+    <ChangesView
+      files={files}
+      notes={notes}
+      total={first?.total ?? h.changedFiles}
+      added={h.additions}
+      removed={h.deletions}
+      signedIn={first?.read ?? true}
+      loading={read.isPending}
+      failed={read.isError ? failureOf(read.error).words : null}
+      more={{
+        has: !!read.hasNextPage,
+        loading: read.isFetchingNextPage,
+        load: () => void read.fetchNextPage(),
+      }}
+      github={`${links.github}/pull/${h.number}`}
+      fileHref={links.file}
+      onRetry={() => void read.refetch()}
+      onSignIn={site.visitor?.onSignIn}
     />
   );
 }

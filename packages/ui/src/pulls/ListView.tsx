@@ -1,7 +1,7 @@
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { GitMerge, GitPullRequest, XCircle } from "@untitledui/icons";
 import type { PullList, PullRow as Row } from "@commitscape/data";
-import { Button, cx, NoMatch, PhonePullRow, PullRow } from "../ds";
+import { Button, cx, NoMatch, PhonePullRow, PullRow, Refreshing, Spinner } from "../ds";
 import { grouped, within } from "../format";
 import { useShortcuts } from "../keys";
 import { checksOf, isFiltered, type BoardFilter } from "./board";
@@ -54,18 +54,21 @@ export function StateMark({ row }: { row: Pick<Row, "state" | "draft"> }) {
   );
 }
 
+export type ListMore = { has: boolean; loading: boolean; load: () => void };
+
 export type ListViewProps = {
   state: ListState;
   list: PullList;
+  rows: Row[];
+  more: ListMore;
   span: string;
-  stale: boolean;
+  busy: boolean;
   now: number;
   filter: BoardFilter;
   onFilter: (change: BoardFilter) => void;
   options: FilterOptions;
   sort: string;
   onSort: (sort: string) => void;
-  onPage: (page: number) => void;
   selected: number | null;
   onSelect: (number: number) => void;
   onOpen: (number: number) => void;
@@ -74,19 +77,20 @@ export type ListViewProps = {
   tabs?: ReactNode;
 };
 
-/** Pull requests of one state, a page at a time, with the same filters and rows as the open list. */
+/** Pull requests of one state, more of them as the page is read down, with the same filters and rows as the open list. */
 export function ListView({
   state,
   list,
+  rows,
+  more,
   span,
-  stale,
+  busy,
   now,
   filter,
   onFilter,
   options,
   sort,
   onSort,
-  onPage,
   selected,
   onSelect,
   onOpen,
@@ -96,9 +100,20 @@ export function ListView({
 }: ListViewProps) {
   const box = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  const { has, loading, load } = more;
+  useEffect(() => {
+    const el = foot.current;
+    if (!el || !has || loading || typeof IntersectionObserver === "undefined") return;
+    const watch = new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && load(), {
+      rootMargin: "800px 0px",
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [has, loading, load, rows.length]);
   const step = (by: number) => {
-    const at = list.rows.findIndex((r) => r.number === selected);
-    const next = list.rows[Math.min(list.rows.length - 1, Math.max(0, at + by))];
+    const at = rows.findIndex((r) => r.number === selected);
+    const next = rows[Math.min(rows.length - 1, Math.max(0, at + by))];
     if (!next) return;
     onSelect(next.number);
     box.current?.querySelector<HTMLElement>(`[data-pull="${next.number}"] [data-stretch]`)?.focus();
@@ -122,11 +137,6 @@ export function ListView({
         : all === total
           ? "Newest first unless another order is chosen."
           : `Filtered from ${grouped(all ?? 0)}.`;
-  const per =
-    list.page < list.pages || list.pages < 2
-      ? list.rows.length
-      : (total - list.rows.length) / (list.pages - 1);
-  const from = (list.page - 1) * per + 1;
   const end = state === "open" ? "Opened" : COLUMNS_END[state];
   const age = (r: Row) =>
     waited(Math.max(0, now - (state === "open" ? r.createdAt : when(r, state))));
@@ -166,7 +176,7 @@ export function ListView({
   return (
     <div className="flex flex-col sm:min-h-[calc(100dvh-4.25rem)]">
       <div className="flex min-w-0 flex-1">
-        <div ref={box} className={cx("flex min-w-0 flex-1 flex-col", stale && "opacity-60")}>
+        <div ref={box} className="flex min-w-0 flex-1 flex-col">
           <div className="flex flex-col gap-1 px-6 pt-6 pb-3 max-sm:px-4 max-sm:pt-4">
             <h2 className="type-title-28 text-balance text-primary">{title}</h2>
             <p className="type-body-14 text-secondary">{sub}</p>
@@ -203,11 +213,11 @@ export function ListView({
               </p>
             ) : null
           ) : (
-            <>
+            <Refreshing busy={busy}>
               <ColumnHeads end={end} />
-              <div className="max-sm:hidden">{list.rows.map(row)}</div>
+              <div className="max-sm:hidden">{rows.map(row)}</div>
               <div className="divide-y divide-line-subtle border-t border-line-default sm:hidden">
-                {list.rows.map((r) => (
+                {rows.map((r) => (
                   <PhonePullRow
                     key={r.number}
                     number={r.number}
@@ -221,30 +231,21 @@ export function ListView({
                   />
                 ))}
               </div>
-              <div className="flex min-h-13 flex-wrap items-center gap-3 px-6 py-2 max-sm:px-4">
-                <span className="flex-1 type-small-13 text-tertiary">
-                  {grouped(from)} to {grouped(from + list.rows.length - 1)} of {grouped(total)}
+              <div
+                ref={foot}
+                className="flex min-h-13 flex-wrap items-center gap-3 px-6 py-2 max-sm:px-4"
+              >
+                <span className="flex flex-1 items-center gap-2 type-small-13 text-tertiary">
+                  {grouped(rows.length)} of {grouped(total)}
+                  {loading && <Spinner size={14} />}
                 </span>
-                {list.pages > 1 && (
-                  <>
-                    <Button
-                      disabled={list.page <= 1}
-                      onClick={() => onPage(list.page - 1)}
-                      className="max-sm:h-11"
-                    >
-                      The page before
-                    </Button>
-                    <Button
-                      disabled={list.page >= list.pages}
-                      onClick={() => onPage(list.page + 1)}
-                      className="max-sm:h-11"
-                    >
-                      The next {grouped(Math.max(0, Math.min(per, total - list.page * per)) || per)}
-                    </Button>
-                  </>
+                {has && !loading && (
+                  <Button onClick={load} className="max-sm:h-11">
+                    Show more
+                  </Button>
                 )}
               </div>
-            </>
+            </Refreshing>
           )}
         </div>
         {peek && total > 0 && (

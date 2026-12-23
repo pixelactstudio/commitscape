@@ -415,12 +415,21 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
         repository: {
           pullRequests: {
             pageInfo: { hasNextPage: false, endCursor: null },
-            nodes: [
-              node(4, "bob", ["alice"], 0),
-              node(3, "bob", ["carol"], 0),
-              node(2, "alice", ["bob"], 0),
-              node(1, "carol", [], 0),
-            ],
+            nodes: Array.isArray(variables.states)
+              ? variables.states.includes("MERGED")
+                ? [
+                    node(4, "bob", ["alice"], 0),
+                    node(3, "bob", ["carol"], 0),
+                    node(2, "alice", ["bob"], 0),
+                    node(1, "carol", [], 0),
+                  ]
+                : []
+              : [
+                  node(4, "bob", ["alice"], 0),
+                  node(3, "bob", ["carol"], 0),
+                  node(2, "alice", ["bob"], 0),
+                  node(1, "carol", [], 0),
+                ],
           },
         },
       },
@@ -432,7 +441,8 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
   if (cloned) {
     const from = Number(variables.after ?? 0);
     const to = from + Number(variables.first ?? 25);
-    const all = clonedPulls(cloned);
+    const states = Array.isArray(variables.states) ? (variables.states as string[]) : null;
+    const all = clonedPulls(cloned).filter((n) => !states || states.includes(String(n.state)));
     return {
       data: {
         repository: {

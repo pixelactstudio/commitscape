@@ -32,6 +32,7 @@ import {
   Size,
   SkeletonRow,
   Step,
+  ViewTab,
 } from "../ds";
 import { date, grouped, many, tight } from "../format";
 import { checksOf } from "./board";
@@ -74,6 +75,8 @@ export type OneViewProps = {
   description?: ReactNode;
   conversation?: ReactNode;
   branch?: string | undefined;
+  view?: "conversation" | "changes";
+  changes?: ReactNode;
 };
 
 /** One pull request for its reviewer: what it is, what to know first, where it lands, how far it has come, its files, and who and what goes with it. */
@@ -94,6 +97,8 @@ export function OneView({
   description,
   conversation,
   branch,
+  view = "conversation",
+  changes,
 }: OneViewProps) {
   const names = namesOf(insight);
   const nameOfLogin = (login: string | null) => (login ? names.get(lower(login)) : undefined);
@@ -180,7 +185,26 @@ export function OneView({
         </div>
       </section>
 
-      {!nothingToSay && (
+      <nav
+        aria-label="This pull request"
+        className="flex gap-6 px-6 max-sm:gap-5 max-sm:px-4"
+      >
+        <ViewTab label="Conversation" current={view === "conversation"} href={links.pullTab(h.number, undefined)} />
+        <ViewTab
+          label="Changes"
+          current={view === "changes"}
+          count={h.changedFiles}
+          href={links.pullTab(h.number, "changes")}
+        />
+      </nav>
+
+      {view === "changes" && (
+        <section aria-label="What it changes" className="flex min-w-0 flex-col">
+          {changes}
+        </section>
+      )}
+
+      {view === "conversation" && !nothingToSay && (
         <div className="flex flex-col divide-y divide-line-default lg:flex-row lg:divide-x lg:divide-y-0">
           <section
             aria-label="Before you review"
@@ -210,6 +234,7 @@ export function OneView({
         </div>
       )}
 
+      {view === "conversation" && (
       <section className="flex flex-col gap-5 p-6 pb-7 max-sm:px-4" aria-labelledby="pull-course">
         <div className="flex flex-col gap-1">
           <h2 id="pull-course" className="type-heading-16 text-primary max-sm:type-heading-20">
@@ -245,7 +270,9 @@ export function OneView({
           ))}
         </ol>
       </section>
+      )}
 
+      {view === "conversation" && (
       <div className="flex flex-col divide-y divide-line-default xl:flex-row xl:divide-x xl:divide-y-0">
         <Files h={h} insight={insight} tree={tree} you={you} links={links} />
         <Beside
@@ -261,7 +288,8 @@ export function OneView({
           insight={insight}
         />
       </div>
-      {conversation && (
+      )}
+      {view === "conversation" && conversation && (
         <section className="flex flex-col gap-3 p-6 max-sm:px-4" aria-labelledby="pull-talk">
           <h2 id="pull-talk" className="type-heading-16 text-primary max-sm:type-heading-20">
             What was said

@@ -2,6 +2,7 @@ import type { MouseEvent } from "react";
 
 export type PullLinks = {
   pull: (number: number) => string;
+  pullTab: (number: number, tab: "changes" | undefined) => string;
   person: (login: string) => string | undefined;
   file: (path: string) => string | undefined;
   commit: (sha: string) => string | undefined;

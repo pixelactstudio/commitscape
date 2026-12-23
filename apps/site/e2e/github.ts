@@ -255,6 +255,85 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
           : [],
       );
     }
+    const one = /^\/repos\/acme\/ownership\/pulls\/(\d+)(\/files|\/comments|\/reviews)?$/.exec(
+      url.pathname,
+    );
+    if (one) {
+      const n = Number(one[1]);
+      const first = url.searchParams.get("page") === "1";
+      if (!one[2])
+        return n <= 4 || n === 77
+          ? send(200, {
+              number: n,
+              title: `Change ${n}`,
+              state: "closed",
+              merged: true,
+              body: "Three is the number.",
+              created_at: "2026-03-01T10:00:00Z",
+              updated_at: "2026-03-02T10:00:00Z",
+              closed_at: "2026-03-02T10:00:00Z",
+              merged_at: "2026-03-02T10:00:00Z",
+              user: { login: "bob" },
+              merged_by: { login: "alice" },
+              merge_commit_sha: "c".repeat(40),
+              additions: 3,
+              deletions: 1,
+              changed_files: 2,
+              commits: 1,
+              comments: 0,
+              draft: false,
+              labels: [],
+              head: {
+                ref: "three",
+                sha: "d".repeat(40),
+                repo: { full_name: "acme/ownership", owner: { login: "acme" } },
+              },
+              base: { ref: "main" },
+              html_url: `https://github.com/acme/ownership/pull/${n}`,
+            })
+          : send(404, { message: "Not Found" });
+      if (one[2] === "/files")
+        return send(
+          200,
+          first
+            ? [
+                {
+                  filename: "alpha/f.txt",
+                  status: "modified",
+                  additions: 2,
+                  deletions: 1,
+                  patch: "@@ -1,2 +1,3 @@\n one\n-two\n+three\n+four",
+                },
+                {
+                  filename: "pnpm-lock.yaml",
+                  status: "modified",
+                  additions: 1,
+                  deletions: 1,
+                  patch: "@@ -1,2 +1,2 @@\n a\n-b\n+c",
+                },
+              ]
+            : [],
+        );
+      if (one[2] === "/comments")
+        return send(
+          200,
+          first
+            ? [
+                {
+                  id: 11,
+                  path: "alpha/f.txt",
+                  line: 2,
+                  side: "RIGHT",
+                  user: { login: "alice" },
+                  created_at: "2026-03-02T09:00:00Z",
+                  body: "Why three and not two?",
+                  html_url: "https://github.com/acme/ownership/pull/4#discussion_r11",
+                },
+              ]
+            : [],
+        );
+      return send(200, []);
+    }
     const listed = /^\/repos\/([^/]+)\/([^/]+)\/pulls$/.exec(url.pathname);
     if (listed) {
       const id = `${listed[1]}/${listed[2]}`.toLowerCase();
