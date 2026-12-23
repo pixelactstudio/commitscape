@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import { useNavigate, useRouteContext, useRouterState } from "@tanstack/react-router";
 import { Globe01, Link01, SwitchHorizontal01 } from "@untitledui/icons";
 import {
+  cappedWords,
   COPY_WORDS,
   NO_COPY,
   type CopiedReport,
@@ -24,9 +25,9 @@ import {
   type WorkspaceSlots,
 } from "@commitscape/ui";
 import { LinkClosed } from "@commitscape/ui/arriving";
+import { ProofDoc } from "@commitscape/ui/person";
 import { Sheet } from "@commitscape/ui/sheet";
 import { Button, Frame, PageBar, useNotify, useSiteParts, type FrameNav } from "@commitscape/ui/ds";
-import { WorkDoc } from "#/components/you/WorkDoc";
 import { copyGit, copySource } from "#/lib/copies";
 import { useHydrated } from "#/lib/hydrated";
 
@@ -161,10 +162,16 @@ function Body({ copy }: { copy: Copy }): ReactNode {
       );
     case "work":
       return (
-        <WorkDoc
-          work={copy.work}
+        <ProofDoc
+          login={copy.work.login}
           name={copy.work.name ?? copy.work.login}
-          eyebrow={`Proof of Work, kept on ${madeOn(copy.at)}`}
+          from={copy.work.from}
+          to={copy.work.to}
+          at={copy.work.at}
+          items={copy.work.items}
+          more={copy.more}
+          reviews={copy.work.noReviews !== true}
+          capped={cappedWords(copy.work.capped)}
         />
       );
     case "profile":

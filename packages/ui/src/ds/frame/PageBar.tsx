@@ -9,6 +9,7 @@ export function PageBar({
   tabs,
   actions,
   headingRef,
+  phoneActions = true,
   className,
 }: {
   title: ReactNode;
@@ -16,6 +17,8 @@ export function PageBar({
   tabs?: ReactNode;
   actions?: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
+  /** False where the page draws its own actions on a phone. */
+  phoneActions?: boolean;
   className?: string;
 }) {
   return (
@@ -50,7 +53,12 @@ export function PageBar({
         </nav>
       )}
       {actions && (
-        <div className="ml-auto flex min-h-13 flex-wrap items-center justify-end gap-2 py-1.5 max-sm:ml-0 max-sm:w-full max-sm:justify-start max-sm:pt-3 max-sm:pb-0 max-sm:[&_a]:min-h-11 max-sm:[&_button]:min-h-11">
+        <div
+          className={cx(
+            "ml-auto flex min-h-13 flex-wrap items-center justify-end gap-2 py-1.5 max-sm:ml-0 max-sm:w-full max-sm:justify-start max-sm:pt-3 max-sm:pb-0 max-sm:[&_a]:min-h-11 max-sm:[&_button]:min-h-11",
+            !phoneActions && "max-sm:hidden",
+          )}
+        >
           {actions}
         </div>
       )}

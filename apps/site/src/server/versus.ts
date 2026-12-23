@@ -14,13 +14,58 @@ import {
   type VersusPerson,
   type VersusRow,
   type VersusSide,
+  type VersusSpan,
 } from "@commitscape/data";
 import { survivingTotal } from "./engine";
+import { graphql } from "./graphql";
 import { SiteError } from "./http";
 import { choicesOf } from "./people";
 import { readProfile, STORED_ONLY, type ProfileDeps, type ProfileViewer } from "./profiles";
 
 const VERSUS_PRS_FOR = 3 * 365 * 86_400;
+
+const COUNTS = `query($login: String!, $to: DateTime!, $month: DateTime!, $quarter: DateTime!, $year: DateTime!) {
+  user(login: $login) {
+    month: contributionsCollection(from: $month, to: $to) { totalCommitContributions totalPullRequestReviewContributions }
+    quarter: contributionsCollection(from: $quarter, to: $to) { totalCommitContributions totalPullRequestReviewContributions }
+    year: contributionsCollection(from: $year, to: $to) { totalCommitContributions totalPullRequestReviewContributions }
+  }
+}`;
+
+type Collection = {
+  totalCommitContributions: number;
+  totalPullRequestReviewContributions: number;
+};
+
+/** A person's commits and reviews in each Window, asked of GitHub for exactly those days; null without a token or when GitHub does not answer. */
+async function countsOf(
+  deps: ProfileDeps,
+  token: string | null,
+  login: string,
+): Promise<VersusPerson["counted"] | null> {
+  if (!token) return null;
+  const to = Math.floor(Date.now() / 1000);
+  const from = (span: VersusSpan) =>
+    new Date((to - VERSUS_SPANS[span] * 86_400) * 1000).toISOString();
+  const answer = await graphql<{
+    user: Partial<Record<"month" | "quarter" | "year", Collection>> | null;
+  }>({ api: deps.github.api, token, fetcher: deps.github.fetcher }, COUNTS, {
+    login,
+    to: new Date(to * 1000).toISOString(),
+    month: from("30d"),
+    quarter: from("90d"),
+    year: from("1y"),
+  }).catch(() => null);
+  const count = (c: Collection | undefined) =>
+    c && {
+      commits: c.totalCommitContributions,
+      reviews: c.totalPullRequestReviewContributions,
+    };
+  const month = count(answer?.user?.month);
+  const quarter = count(answer?.user?.quarter);
+  const year = count(answer?.user?.year);
+  return month && quarter && year ? { "30d": month, "90d": quarter, "1y": year } : null;
+}
 
 async function read(deps: ProfileDeps, login: string, reader: ProfileViewer, full = true) {
   if (!isLogin(login)) throw new SiteError(404, "That is not a GitHub username.");
@@ -121,12 +166,16 @@ export async function versusFullOf(
   if (a.toLowerCase() === b.toLowerCase())
     throw new SiteError(400, "A Versus needs two different people.");
   const [x, y] = await Promise.all([read(deps, a, reader, full), read(deps, b, reader, full)]);
+  const token = full ? await reader.token().catch(() => null) : null;
+  const [ca, cb] = await Promise.all([countsOf(deps, token, a), countsOf(deps, token, b)]);
+  const counted = (p: VersusPerson, c: VersusPerson["counted"] | null): VersusPerson =>
+    c ? { ...p, counted: c } : p;
   const [sa, sb] = [side(x.p, x.engine?.surviving ?? null), side(y.p, y.engine?.surviving ?? null)];
   return {
     a: sa,
     b: sb,
     rows: versusRows(sa, sb),
-    people: { a: personOf(x.p, x.engine), b: personOf(y.p, y.engine) },
+    people: { a: counted(personOf(x.p, x.engine), ca), b: counted(personOf(y.p, y.engine), cb) },
     shared: sharedRepositories(x.p.repositories, y.p.repositories),
     between: betweenOf(x.p, y.p),
   };

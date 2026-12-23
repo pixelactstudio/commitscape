@@ -129,7 +129,9 @@ test("a shared Proof of Work opens for someone signed out, its files too", async
   expect(link).toMatch(/\/u\/alice\/work\/[A-Za-z0-9_-]+$/);
   await page.goto(link);
   await expect(page).toHaveURL(link);
-  await expect(page.getByRole("heading", { name: "What Alice Example shipped" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: /pieces? of work in 31 days/ }),
+  ).toBeVisible();
   const id = link.split("/").at(-1) ?? "";
   const md = await request.get(`/api/work/s/${id}/proof.md`);
   expect(md.status()).toBe(200);

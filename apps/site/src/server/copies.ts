@@ -6,6 +6,7 @@ import {
   GATHERED_KEYS,
   isGathering,
   NO_COPY,
+  chosenWork,
   publicWork,
   repositoriesIn,
   withoutRepositories,
@@ -498,14 +499,27 @@ async function workMade(
   if (mine?.toLowerCase() !== ask.login.toLowerCase())
     throw new SiteError(403, "Only the person themselves can share their Proof of Work.");
   const read = await workOf(deps, { ...maker, member: async () => true }, ask.login, ask);
-  const shown = publicWork(read, ask.counts ?? false);
+  const chosen = chosenWork(read, { off: ask.off, prsOnly: ask.prsOnly });
+  const shown = publicWork(chosen, ask.counts ?? false);
   const named = shown.items.filter((i) => !i.private);
-  const more = await workMoreOf(deps, STORED_ONLY, { ...shown, items: named });
-  const { body, repositories } = await listed(deps, { ...shown, more }, read.at);
+  const found = await workMoreOf(deps, STORED_ONLY, { ...shown, items: named });
+  const more =
+    ask.reviews === false ? { ...found, reviews: { pulls: 0, repositories: [] } } : found;
+  const work = ask.reviews === false ? { ...shown, noReviews: true } : shown;
+  const { body, repositories } = await listed(deps, { ...work, more }, read.at);
   return {
     ...workCopy(body as Work, userId),
     repositories,
-    version: JSON.stringify([ask.from, ask.to, ask.filter ?? "", ask.counts ?? false, read.at]),
+    version: JSON.stringify([
+      ask.from,
+      ask.to,
+      ask.filter ?? "",
+      ask.counts ?? false,
+      ask.off ?? [],
+      ask.prsOnly ?? false,
+      ask.reviews ?? true,
+      read.at,
+    ]),
     since: read.at,
   };
 }

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Share07 } from "@untitledui/icons";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
@@ -147,12 +147,13 @@ export function ShareCopy({
   search,
   label = "Share",
   private: closed,
+  trigger,
 }: {
   ask: CopyAsk;
   search?: string;
   label?: string;
-  compact?: boolean;
   private?: { owner: string; name: string } | undefined;
+  trigger?: (open: () => void) => ReactNode;
 }) {
   const notify = useNotify();
   const [open, setOpen] = useState(false);
@@ -206,9 +207,13 @@ export function ShareCopy({
   const pictures = picturesOf(ask);
   return (
     <>
-      <Button icon={Share07} onClick={opening}>
-        {label}
-      </Button>
+      {trigger ? (
+        trigger(opening)
+      ) : (
+        <Button icon={Share07} onClick={opening}>
+          {label}
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={(next: boolean) => setOpen(next)}>
         <DialogBackdrop className={VEIL} />
         <DialogContent className={`${DIALOG} sm:w-[min(560px,calc(100vw-2rem))]`}>

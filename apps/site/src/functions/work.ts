@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { sharedWork } from "#/server/copies";
+import { gone, readCopy } from "#/server/copies";
 import { deps, profileDeps, profileViewer } from "#/server/viewer";
 import { WorkGateError, workOf } from "#/server/work";
 import { workMoreOf } from "#/server/work-more";
@@ -42,7 +42,11 @@ export const getWorkMore = createServerFn({ method: "GET" })
     }
   });
 
-/** A shared Proof of Work. */
+/** A shared Proof of Work, and what the repositories read here added to it when it was made. */
 export const getSharedWork = createServerFn({ method: "GET" })
   .validator(z.object({ id: z.string().min(1).max(40) }))
-  .handler(({ data }) => sharedWork(deps(), data.id));
+  .handler(async ({ data }) => {
+    const copy = await readCopy(deps(), data.id);
+    if (copy.kind !== "work") throw gone();
+    return { work: copy.work, more: copy.more };
+  });

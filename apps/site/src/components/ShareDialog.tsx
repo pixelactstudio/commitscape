@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Dialog,
   DialogBackdrop,
@@ -24,12 +24,14 @@ export function ShareButton({
   label = "Share",
   title = "Share a Card",
   variant = "secondary",
+  trigger,
 }: {
   choices: CardChoice[];
   origin: string;
   label?: string;
   title?: string;
   variant?: "primary" | "secondary";
+  trigger?: (open: () => void) => ReactNode;
 }) {
   const { mode } = useRouteContext({ from: "__root__" });
   const [open, setOpen] = useState(false);
@@ -41,9 +43,13 @@ export function ShareButton({
   if (choices.length === 0) return null;
   return (
     <Dialog open={open} onOpenChange={(o) => setOpen(o)}>
-      <Button variant={variant} icon={Share} onClick={() => setOpen(true)}>
-        {label}
-      </Button>
+      {trigger ? (
+        trigger(() => setOpen(true))
+      ) : (
+        <Button variant={variant} icon={Share} onClick={() => setOpen(true)}>
+          {label}
+        </Button>
+      )}
       <DialogBackdrop className="fixed inset-0 z-(--z-overlay) bg-(--color-bg-scrim) transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
       <DialogContent className="fixed inset-0 z-(--z-overlay) m-auto flex h-dvh w-full flex-col overflow-hidden bg-canvas shadow-overlay outline-none transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 sm:h-[min(820px,92dvh)] sm:w-[min(1080px,94vw)] sm:rounded-[14px]">
         <div className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-rule px-4 sm:px-6">

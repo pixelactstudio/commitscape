@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouteContext, useRouterState } from "@tanstack/react-router";
-import { Home01 } from "@untitledui/icons";
+import { Home01, User01 } from "@untitledui/icons";
 import {
   Allowance,
+  Avatar,
   Frame,
   PageBar,
   useSiteParts,
@@ -26,6 +27,8 @@ export function YouSpace({
   actions,
   children,
   organisation,
+  looking,
+  phoneActions,
   wide = false,
 }: {
   title: ReactNode;
@@ -33,6 +36,9 @@ export function YouSpace({
   actions?: ReactNode;
   children: ReactNode;
   organisation?: string;
+  /** The person whose page this is, when it is not yours: named in the sidebar. */
+  looking?: { login: string; name: string };
+  phoneActions?: boolean;
   wide?: boolean;
 }) {
   const { user } = useRouteContext({ from: "__root__" });
@@ -61,7 +67,24 @@ export function YouSpace({
           ],
         },
       ]
-    : site.others;
+    : looking
+      ? [
+          {
+            label: "Looking at",
+            items: [
+              {
+                id: "looking",
+                label: looking.name,
+                icon: User01,
+                lead: <Avatar login={looking.login} name={looking.name} size={20} />,
+                href: `/u/${looking.login}`,
+                current: true,
+              },
+            ],
+          },
+          ...site.others,
+        ]
+      : site.others;
   const current = groups.flatMap((g) => g.items).find((entry) => entry.current);
   const allowance = hydrated ? live?.core : undefined;
   const nav: FrameNav = {
@@ -100,13 +123,19 @@ export function YouSpace({
         lost={lost}
       />
     ) : undefined,
-    place: organisation ?? name,
-    page: typeof title === "string" && !organisation ? title : (current?.label ?? "Overview"),
+    place: organisation ?? looking?.name ?? name,
+    page: looking
+      ? "Profile"
+      : typeof title === "string" && !organisation
+        ? title
+        : (current?.label ?? "Overview"),
+    lead: looking && <Avatar login={looking.login} name={looking.name} size={32} />,
   };
   return (
     <Frame nav={nav}>
       <PageBar
         title={title}
+        phoneActions={phoneActions}
         actions={
           (window || actions) && (
             <>
