@@ -11,6 +11,20 @@ const Cell = ({ width, height, children }: CellProps) => (
   </div>
 );
 
+const spike = (year: number, rest: number, big: number) => {
+  const days = Array.from({ length: 364 }, (_, d) => (d >= 300 && d < 330 ? big : rest));
+  return { year, total: days.reduce((a, b) => a + b, 0), days };
+};
+
+const SPIKY = [
+  spike(2021, 0, 0),
+  spike(2022, 1, 2),
+  spike(2023, 1, 8),
+  spike(2024, 1, 40),
+  spike(2025, 1, 100),
+  spike(2026, 2, 400),
+];
+
 const gallery: Gallery = {
   title: "Drawings/Rings",
   stories: [
@@ -46,6 +60,18 @@ const gallery: Gallery = {
         <Cell width={400} height={220}>
           <div style={{ width: 210 }}>
             <Rings label="Thirty years" years={RING_THIRTY} size={210} />
+          </div>
+        </Cell>
+      ),
+    },
+    {
+      name: "One month at a hundred times the rest",
+      width: 476,
+      height: 476,
+      node: (
+        <Cell width={476} height={476}>
+          <div style={{ width: 464 }}>
+            <Rings label="Six years, one huge month" years={SPIKY} size={420} tone="you" months />
           </div>
         </Cell>
       ),

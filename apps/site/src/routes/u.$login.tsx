@@ -241,7 +241,13 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
     >
       <div className="flex w-full min-w-0 flex-1 flex-col">
         <Section
-          fallback={<ProfileWaiting identity={identity} note="Reading them from GitHub." />}
+          fallback={
+            <ProfileWaiting
+              identity={identity}
+              yours={own}
+              note={own ? "Reading your years from GitHub." : "Reading them from GitHub."}
+            />
+          }
           title="This Profile could not be read"
         >
           <Body identity={identity} self={self} copy={copy} />
