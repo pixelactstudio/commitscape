@@ -84,6 +84,8 @@ const PHONE = { top: 76, right: 12, bottom: 12, left: 12 };
 const NO_FILES: LandFile[] = [];
 const STEP_MS = 260;
 const DESK_BELOW = 9;
+const SIGNS_AT_MOST = 14;
+const NO_MARKS: Mark[] = [];
 const PHONE_BELOW = 76;
 const MONTH = 30.44 * 86_400;
 
@@ -384,10 +386,14 @@ export function TerrainPage(props: TerrainPageProps) {
       weight: x.to - x.from,
       inside: false,
     }));
-    if (island >= 0)
-      for (const g of ground.islands[island]?.regions ?? []) {
-        const region = ground.regions[g];
-        if (!region?.name) continue;
+    const size = (r: number) => (ground.regions[r]?.to ?? 0) - (ground.regions[r]?.from ?? 0);
+    const signs = (ground.islands[island]?.regions ?? [])
+      .filter((r) => ground.regions[r]?.name)
+      .sort((a, b) => size(b) - size(a))
+      .slice(0, SIGNS_AT_MOST);
+    for (const g of signs) {
+      const region = ground.regions[g];
+      if (region)
         out.push({
           id: 10_000 + g,
           name: region.name,
@@ -396,7 +402,7 @@ export function TerrainPage(props: TerrainPageProps) {
           weight: 1e6 + region.to - region.from,
           inside: true,
         });
-      }
+    }
     return out;
   }, [ground, island, islandDetail, outlines, props.name]);
 
@@ -766,7 +772,7 @@ export function TerrainPage(props: TerrainPageProps) {
               key={attempt}
               place={where}
               look={look}
-              marks={marks}
+              marks={first ? marks : NO_MARKS}
               chosen={chosenThread}
               threads={threads}
               insets={insets}
