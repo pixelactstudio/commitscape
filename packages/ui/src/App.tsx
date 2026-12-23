@@ -262,6 +262,7 @@ function Shell({
             wide={wide}
           >
             {route.screen === "overview" && slots.hero}
+            {notice}
             <div
               className={
                 wide
@@ -269,7 +270,6 @@ function Shell({
                   : "px-4 empty:hidden sm:px-sheet-pad"
               }
             >
-              {notice}
               <FocusBar route={route} go={go} />
               {help && (
                 <Help
@@ -425,7 +425,7 @@ export function Workspace({
   route: Pick<Route, "screen"> & Partial<Route>;
   screens: readonly Screen[];
   windowControl?: ReactNode;
-  weeks?: readonly number[];
+  weeks?: readonly number[] | null;
   onSearch?: () => void;
   help?: boolean;
   wide?: boolean;
@@ -457,7 +457,7 @@ export function Workspace({
       kind: "repository",
       owner: slots.owner,
       name: slots.name,
-      weeks: weeks ?? [],
+      weeks: weeks === undefined ? [] : weeks,
       choices: site.choices.map((c) => ({ ...c, current: c.id === full.toLowerCase() })),
       add: site.add,
       all: site.all,
