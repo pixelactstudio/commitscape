@@ -40,6 +40,7 @@ export { YearIslands, type YearIslandsProps } from "./YearIslands";
 export type { YearRepo } from "./year-islands";
 
 export { ActivityDays, type ActivityDaysProps } from "./ActivityDays";
+export { AmongAll, type AmongAllProps } from "./AmongAll";
 export { Arrivals, type ArrivalsProps, type ArrivalTarget } from "./Arrivals";
 export type { ArrivalYear } from "./arrivalsLayout";
 export type { ApartRow } from "./apartLayout";

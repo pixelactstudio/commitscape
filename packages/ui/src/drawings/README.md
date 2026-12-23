@@ -62,4 +62,5 @@ Enter selects, Escape clears.
 | `Steps` | `steps`, `labelWidth`, `rowHeight` | How long each step takes |
 | `ActivityDays` | `added`, `removed`, `start`, `from`, `to`, `releases`, `moments`, `note`, `noun`, `up` | Each day, added above the line and removed below |
 | `VitalSigns` | `signs`, `start` | The signs of Vitals over the months |
+| `AmongAll` | `name`, `mine`, `all`, `starts`, `step`, `you`, `height` | One person's commits inside everybody's |
 | `NotThere` | `shape` (`hills`, `river`, `strata`, `land`), `height` | What stands while a drawing is loading |
