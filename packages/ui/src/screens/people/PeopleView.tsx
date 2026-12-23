@@ -30,13 +30,7 @@ import {
 import { JoinedPane } from "./JoinedPane";
 import { ReviewsPane, type Reviewers, type Reviewing } from "./ReviewsPane";
 import { chunks, matches, type PeopleState, type Presence as State } from "./state";
-import {
-  busFactorTitle,
-  peopleTitle,
-  presenceNote,
-  restNote,
-  windowName,
-} from "./words";
+import { busFactorTitle, peopleTitle, presenceNote, restNote, windowName } from "./words";
 
 /** Reads the Lives of some people and hands them to what draws them. */
 export type ReadLives = ComponentType<{
@@ -312,9 +306,7 @@ export function PeopleView(props: PeopleViewProps) {
     <>
       <Lead crowd={crowd} repo={repo} />
       <div className="flex flex-col gap-1 px-4 pt-6 pb-3 sm:hidden">
-        <h2 className="type-title-28 text-primary">
-          {bus ?? peopleTitle(crowd, repo)}
-        </h2>
+        <h2 className="type-title-28 text-primary">{bus ?? peopleTitle(crowd, repo)}</h2>
         <p className="type-body-16 text-secondary">
           Commits {window === "all" ? "in all" : `in ${windowName(window)?.toLowerCase()}`}. The
           thread is every week since {began}, thicker where it was busy.

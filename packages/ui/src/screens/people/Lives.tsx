@@ -66,7 +66,7 @@ export function LivesRows({
   const [active, setActive] = useState<number | null>(null);
   const lives = useMemo(() => rows.map((r) => lifeOf(r, sheet.weeks)), [rows, sheet.weeks]);
   const grid = useMemo(
-    () => sheet.columns.all ? januaries(sheet.weeksStart, sheet.weeks).map((j) => j.week) : [],
+    () => (sheet.columns.all ? januaries(sheet.weeksStart, sheet.weeks).map((j) => j.week) : []),
     [sheet.weeksStart, sheet.weeks, sheet.columns.all],
   );
   const reviews = sheet.columns.reviews;
