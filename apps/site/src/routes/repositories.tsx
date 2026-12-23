@@ -89,7 +89,7 @@ function Repositories() {
             ),
           },
       );
-      return before;
+      return { before };
     },
     onSuccess: (_, v) =>
       notify(
@@ -100,8 +100,8 @@ function Repositories() {
             }
           : { text: `${v.repo.name} is back` },
       ),
-    onError: (e, v, before) => {
-      if (before) client.setQueryData(list, before);
+    onError: (e, v, context) => {
+      if (context?.before) client.setQueryData(list, context.before);
       notify({
         kind: "failed",
         text: e.message,
