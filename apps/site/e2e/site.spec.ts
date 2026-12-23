@@ -16,6 +16,7 @@ const setup = JSON.parse(readFileSync(join(root, "target", "site-e2e-env.json"),
 
 const commits = (page: Page) => page.getByRole("tab", { name: /^Commits/ });
 const TWENTY_ONE = /^Commits\s*21(?!\d)/;
+const sharedCommits = (page: Page) => page.getByText(/^21 commits by \d+ (person|people)$/);
 
 async function sql(text: string): Promise<Record<string, unknown>[]> {
   const client = new pg.Client(setup.databaseUrl);
@@ -218,7 +219,7 @@ test("a Shared Report opens from the link commitscape share printed, and its key
     seen.push([r.url(), JSON.stringify(r.headers()), r.postData() ?? ""].join("\n")),
   );
   await page.goto(link);
-  await expect(commits(page)).toHaveText(TWENTY_ONE, { timeout: 20_000 });
+  await expect(sharedCommits(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/expires in (1 h 5\d|2 h 0) min/).first()).toBeAttached();
   expect(page.url()).not.toContain("#");
   expect(seen.length).toBeGreaterThan(3);
@@ -253,7 +254,7 @@ test("the page's Delete button, and share --delete, take a Shared Report down", 
 }) => {
   const link = share("--yes", join(root, "fixtures/ownership"));
   await page.goto(link);
-  await expect(commits(page)).toHaveText(TWENTY_ONE, { timeout: 20_000 });
+  await expect(sharedCommits(page)).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByRole("heading", { name: "Deleted", level: 1 })).toBeVisible();
   await expect(page.getByText("This link no longer opens anything.")).toBeVisible();

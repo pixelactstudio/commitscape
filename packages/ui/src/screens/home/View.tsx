@@ -159,80 +159,100 @@ function Waits({
           </p>
         )}
       </div>
-      {!needs ? (
-        failed ? (
-          <Notice kind="failed" action={{ label: "Try again", onClick: onRetry }}>
-            What waits for you could not be read.
+      <div className="min-h-85 max-sm:min-h-0">
+        {!offline && needs?.github === "kept" && needs.checkedAt !== null && now !== null && (
+          <Notice kind="old" action={{ label: "Try again", onClick: onRetry }}>
+            GitHub has not answered since {clock(needs.checkedAt)}. This is the list as it was then.
           </Notice>
+        )}
+        {!offline && needs?.github === "failed" && (
+          <Notice kind="failed" action={{ label: "Try again", onClick: onRetry }}>
+            GitHub did not answer, so review requests are missing here.
+          </Notice>
+        )}
+        {!offline && needs?.github === "not_asked" && (
+          <Notice
+            kind="private"
+            action={{ label: "Sign in again", href: "/sign-in?next=%2Fdashboard" }}
+          >
+            Sign in again to see the reviews that wait for you.
+          </Notice>
+        )}
+        {!needs ? (
+          failed ? (
+            <Notice kind="failed" action={{ label: "Try again", onClick: onRetry }}>
+              What waits for you could not be read.
+            </Notice>
+          ) : (
+            <div role="status" aria-busy="true" aria-label="Loading">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <SkeletonRow key={i} shape="two" />
+              ))}
+            </div>
+          )
+        ) : items.length === 0 ? (
+          needs.done > 0 && (
+            <p className="px-6 pb-6 type-body-14 text-secondary max-sm:px-4">
+              {plural(needs.done, "thing is", "things are")} marked done, and{" "}
+              {needs.done === 1 ? "comes" : "come"} back when asked again.
+            </p>
+          )
         ) : (
-          <div role="status" aria-busy="true" aria-label="Loading">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <SkeletonRow key={i} shape="two" />
-            ))}
-          </div>
-        )
-      ) : items.length === 0 ? (
-        needs.done > 0 && (
-          <p className="px-6 pb-6 type-body-14 text-secondary max-sm:px-4">
-            {plural(needs.done, "thing is", "things are")} marked done, and{" "}
-            {needs.done === 1 ? "comes" : "come"} back when asked again.
-          </p>
-        )
-      ) : (
-        <>
-          <ul
-            data-list
-            aria-label="What waits for you"
-            className="flex flex-col divide-y divide-line-subtle border-t border-line-default max-sm:hidden"
-          >
-            {items.map((item, i) => {
-              const words = needWords(item);
-              return (
-                <li key={item.key} data-need={item.key}>
-                  <NeedRow
-                    title={words.title}
-                    reason={words.reason}
-                    where={item.repo}
-                    age={now === null ? "" : age(item.at, now)}
-                    act={item.kind === "vulnerable"}
-                    icon={ICON[item.kind]}
-                    href={words.href}
-                    action={
-                      offline
-                        ? undefined
-                        : { label: words.action, href: words.href, primary: i === 0 }
-                    }
-                    onDone={offline ? undefined : () => mark(item.key, true)}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-          <ul
-            data-list
-            aria-label="What waits for you"
-            className="flex flex-col divide-y divide-line-subtle border-t border-line-default sm:hidden"
-          >
-            {items.map((item) => {
-              const words = needWords(item);
-              return (
-                <li key={item.key} data-need={item.key}>
-                  <PhoneRow
-                    title={words.title}
-                    reason={words.reason}
-                    where={repoName(item.repo)}
-                    age={now === null ? "" : age(item.at, now)}
-                    level={item.kind === "vulnerable" ? "act" : "normal"}
-                    icon={ICON[item.kind]}
-                    href={words.href}
-                    onDone={offline ? undefined : () => mark(item.key, true)}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
+          <>
+            <ul
+              data-list
+              aria-label="What waits for you"
+              className="flex flex-col divide-y divide-line-subtle border-t border-line-default max-sm:hidden"
+            >
+              {items.map((item, i) => {
+                const words = needWords(item);
+                return (
+                  <li key={item.key} data-need={item.key}>
+                    <NeedRow
+                      title={words.title}
+                      reason={words.reason}
+                      where={item.repo}
+                      age={now === null ? "" : age(item.at, now)}
+                      act={item.kind === "vulnerable"}
+                      icon={ICON[item.kind]}
+                      href={words.href}
+                      action={
+                        offline
+                          ? undefined
+                          : { label: words.action, href: words.href, primary: i === 0 }
+                      }
+                      onDone={offline ? undefined : () => mark(item.key, true)}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+            <ul
+              data-list
+              aria-label="What waits for you"
+              className="flex flex-col divide-y divide-line-subtle border-t border-line-default sm:hidden"
+            >
+              {items.map((item) => {
+                const words = needWords(item);
+                return (
+                  <li key={item.key} data-need={item.key}>
+                    <PhoneRow
+                      title={words.title}
+                      reason={words.reason}
+                      where={repoName(item.repo)}
+                      age={now === null ? "" : age(item.at, now)}
+                      level={item.kind === "vulnerable" ? "act" : "normal"}
+                      icon={ICON[item.kind]}
+                      href={words.href}
+                      onDone={offline ? undefined : () => mark(item.key, true)}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </div>
       {said && (
         <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 max-sm:bottom-20">
           {said.kind === "done" ? (
@@ -398,10 +418,12 @@ function Year({
             Your year could not be read.
           </Notice>
         ) : (
-          <NotThere shape="hills" height={320} label="Loading your year" />
+          <div className="h-85 overflow-hidden max-sm:h-50">
+            <NotThere shape="hills" height={340} label="Loading your year" />
+          </div>
         )
       ) : (
-        <div className="flex items-center gap-6">
+        <div className="flex min-h-85 items-center gap-6 max-sm:min-h-50">
           <div className="min-w-0 flex-1">
             {[
               { className: "max-sm:hidden", amp: 230, width: 810 },
@@ -592,24 +614,6 @@ export function HomeView({
     <div ref={root} className="flex flex-col">
       {offline && (
         <Notice kind="offline">You are offline. This is Home as it was last read.</Notice>
-      )}
-      {!offline && needs?.github === "kept" && needs.checkedAt !== null && now !== null && (
-        <Notice kind="old" action={{ label: "Try again", onClick: onRetry }}>
-          GitHub has not answered since {clock(needs.checkedAt)}. This is the list as it was then.
-        </Notice>
-      )}
-      {!offline && needs?.github === "failed" && (
-        <Notice kind="failed" action={{ label: "Try again", onClick: onRetry }}>
-          GitHub did not answer, so review requests are missing here.
-        </Notice>
-      )}
-      {!offline && needs?.github === "not_asked" && (
-        <Notice
-          kind="private"
-          action={{ label: "Sign in again", href: "/sign-in?next=%2Fdashboard" }}
-        >
-          Sign in again to see the reviews that wait for you.
-        </Notice>
       )}
       <div className="flex flex-col border-line-default max-sm:contents sm:border-b xl:flex-row">
         <Waits
