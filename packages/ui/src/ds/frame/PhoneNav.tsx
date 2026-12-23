@@ -53,7 +53,9 @@ export function PhoneNav({ nav, className }: { nav: FrameNav; className?: string
         : [{ items: (nav.top ?? []).filter((entry) => entry.id !== "home") }, ...nav.groups].filter(
             (g) => g.items.length > 0,
           );
-  const sections = [...pages, ...(nav.others ?? []).filter((g) => g.label !== "Pinned")];
+  const sections = [...pages, ...(nav.others ?? []).filter(
+      (g) => g.label !== "Pinned" && g.label !== "Your repositories",
+    )];
   return (
     <div className={cx("z-40", className)}>
       <PhoneBar

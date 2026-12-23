@@ -144,7 +144,7 @@ export function YouSpace({
       <PageBar
         title={title}
         phoneActions={phoneActions}
-        crumb={crumb}
+        crumb={crumb ?? (site.back ? { page: site.back, href: `/gh/${site.back}` } : undefined)}
         actions={
           (window || actions) && (
             <>

@@ -507,6 +507,7 @@ export function Workspace({
       name: slots.name,
       weeks: weeks === undefined ? [] : weeks,
       choices: site.choices.map((c) => ({ ...c, current: c.id === full.toLowerCase() })),
+      organisations: site.organisations,
       add: site.add,
       all: site.all,
       onUnpin: site.onUnpin,

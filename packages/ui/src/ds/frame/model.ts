@@ -26,6 +26,8 @@ export type SwitcherChoice = {
   waiting?: number | null;
 };
 
+export type SwitcherOrganisation = { id: string; name: string; href: string; current?: boolean };
+
 export type SwitcherModel = {
   kind: "repository" | "you" | "organisation";
   name: string;
@@ -33,6 +35,7 @@ export type SwitcherModel = {
   weeks?: readonly number[] | null;
   login?: string | null;
   choices: readonly SwitcherChoice[];
+  organisations?: readonly SwitcherOrganisation[];
   add?: { label: string; href: string };
   all?: { label: string; href: string };
   onUnpin?: (choice: SwitcherChoice) => void;
@@ -91,8 +94,5 @@ export type Note = {
   action?: { label: string; onClick: () => void };
 };
 
-/** The places above the pages: on the pages of a repository or an organisation only Home, since those have a list of their own. */
-export const topOf = (nav: FrameNav): readonly NavEntry[] =>
-  (nav.top ?? []).filter(
-    (entry) => entry.id === "home" || !nav.switcher || nav.switcher.kind === "you",
-  );
+/** The places above the pages: Home and Repositories, on every page. */
+export const topOf = (nav: FrameNav): readonly NavEntry[] => nav.top ?? [];

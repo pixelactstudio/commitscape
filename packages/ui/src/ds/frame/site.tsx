@@ -10,6 +10,8 @@ export type SiteParts = {
   homeEntry: FrameNav["homeEntry"];
   others: readonly NavGroup[];
   choices: readonly SwitcherChoice[];
+  organisations: readonly SwitcherOrganisation[];
+  back: string | null;
   add?: { label: string; href: string };
   all?: { label: string; href: string };
   onUnpin?: (choice: SwitcherChoice) => void;
@@ -24,6 +26,8 @@ const NONE: SiteParts = {
   homeEntry: null,
   others: [],
   choices: [],
+  organisations: [],
+  back: null,
 };
 
 export const SitePartsContext = createContext<SiteParts>(NONE);

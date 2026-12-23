@@ -26,14 +26,18 @@ import {
   type SiteParts,
   type SwitcherChoice,
 } from "@commitscape/ui/ds";
+import { weeksOfDays } from "@commitscape/ui/places";
 import { SearchSourceContext, type SearchSource } from "@commitscape/ui/search";
 import { Footer } from "#/components/Footer";
 import { PinSeventh } from "#/components/PinSeventh";
 import { Search } from "#/components/Search";
 import { signIn, signOut } from "#/lib/auth-client";
 import { usePin } from "#/lib/pins";
-import { dashboardQuery, myOrgsQuery } from "#/lib/queries";
+import { wayBack } from "#/lib/way-back";
+import { dashboardQuery, myOrgsQuery, myRepositoriesQuery } from "#/lib/queries";
 import { useWaiting } from "#/lib/waiting";
+
+const REPOSITORIES_SHOWN = 6;
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
@@ -135,7 +139,9 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
   const signedIn = !!user;
   const { data } = useQuery({ ...dashboardQuery(), enabled: signedIn });
   const { data: orgs } = useQuery({ ...myOrgsQuery(), enabled: signedIn });
+  const { data: list } = useQuery({ ...myRepositoriesQuery(), enabled: signedIn });
   const pin = usePin();
+  const back = wayBack(path);
   const login = user?.login ?? null;
   const me = login ? `/u/${login}` : null;
   const waiting = useWaiting(login);
@@ -150,12 +156,16 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
         Number(b.pinned) - Number(a.pinned) ||
         (b.viewedAt ?? b.builtAt ?? 0) - (a.viewedAt ?? a.builtAt ?? 0),
     );
+  const hills = new Map(
+    (list?.repositories ?? []).map((r) => [r.id, r.days ? weeksOfDays(r.days) : null] as const),
+  );
   const choices: SwitcherChoice[] = recent.map((r) => ({
     id: r.id,
     owner: r.owner,
     name: r.name,
     href: `/gh/${r.owner}/${r.name}`,
     pinned: r.pinned,
+    weeks: hills.get(r.id),
   }));
   const add = signedIn ? { label: "Add a repository", href: "/repositories?add=true" } : undefined;
 
@@ -184,22 +194,54 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
       { id: "versus", label: "Versus", icon: Scales01, href: "/vs", current: on("/vs", false) },
     ],
   };
-  const pinned = recent.filter((r) => r.pinned);
-  const organisations = orgs && "orgs" in orgs ? orgs.orgs.slice(0, 6) : [];
+  const organisations = orgs && "orgs" in orgs ? orgs.orgs : [];
+  const [backOwner = "", backName = ""] = back?.split("/") ?? [];
+  const listed = recent.map((r) => ({
+    id: r.id,
+    owner: r.owner,
+    name: r.name,
+    weeks: hills.get(r.id),
+  }));
+  const before = back ? back.toLowerCase() : null;
+  const ordered = before
+    ? [
+        listed.find((r) => r.id === before) ?? {
+          id: before,
+          owner: backOwner,
+          name: backName,
+          weeks: undefined,
+        },
+        ...listed.filter((r) => r.id !== before),
+      ]
+    : listed;
+  const shown = ordered.slice(0, REPOSITORIES_SHOWN);
+  const named = (name: string) => shown.filter((r) => r.name === name).length > 1;
   const others: NavGroup[] = [
     you,
-    ...(pinned.length > 0
+    ...(shown.length > 0
       ? [
           {
-            label: "Pinned",
-            items: pinned.map((r) => ({
-              id: `pinned:${r.id}`,
-              label: `${r.owner}/${r.name}`,
-              icon: Grid01,
-              lead: <RepositoryTile weeks={[]} size={18} />,
-              href: `/gh/${r.owner}/${r.name}`,
-              current: on(`/gh/${r.owner}/${r.name}`, false),
-            })),
+            label: "Your repositories",
+            items: [
+              ...shown.map((r) => ({
+                id: `repo:${r.id}`,
+                label: named(r.name) ? `${r.owner}/${r.name}` : r.name,
+                icon: Grid01,
+                lead: <RepositoryTile weeks={r.weeks === undefined ? [] : r.weeks} size={18} />,
+                href: `/gh/${r.owner}/${r.name}`,
+                current: path.toLowerCase().startsWith(`/gh/${r.id}`),
+              })),
+              ...(repositories.length > shown.length
+                ? [
+                    {
+                      id: "all-repositories",
+                      label: `All ${repositories.length}`,
+                      icon: Grid01,
+                      href: "/repositories",
+                    },
+                  ]
+                : []),
+            ],
           },
         ]
       : []),
@@ -207,7 +249,7 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
       ? [
           {
             label: "Organisations",
-            items: organisations.map((o) => ({
+            items: organisations.slice(0, 6).map((o) => ({
               id: `org:${o.login}`,
               label: o.login,
               icon: Building07,
@@ -271,6 +313,13 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
     homeEntry: user ? { href: "/dashboard", current: on("/dashboard"), waiting } : null,
     others,
     choices,
+    organisations: organisations.map((o) => ({
+      id: o.login,
+      name: o.login,
+      href: `/org/${o.login}`,
+      current: on(`/org/${o.login}`),
+    })),
+    back,
     add,
     all: signedIn ? { label: "All repositories", href: "/repositories" } : undefined,
     onUnpin: (choice) => pin.mutate({ owner: choice.owner, name: choice.name, pinned: false }),
