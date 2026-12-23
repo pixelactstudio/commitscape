@@ -104,7 +104,6 @@ export function copyGit(
     pullLabels: () => ask("pullLabels"),
     pullInsight: (number) => ask("pullInsight", number),
     pullBoard: () => ask("pullBoard"),
-    pullWaits: (about) => ask("pullWaits", about),
     pullLive: () => Promise.reject(new Error(NOT_LIVE)),
     reviewPairs: (about) => ask("reviewPairs", about),
     pullGit: (number) => ask("pullGit", number),
