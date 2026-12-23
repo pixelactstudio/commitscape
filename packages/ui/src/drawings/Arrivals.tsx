@@ -85,7 +85,7 @@ export function Arrivals({
   const months = layout.januaries.length
     ? []
     : Array.from({ length: layout.n }, (_, i) => i).filter(
-        (i) => i % every === 0 && x(i) <= plot - MONTH_ROOM / 2,
+        (i) => i % every === 0 && x(i) <= plot - MONTH_ROOM,
       );
   let tip: TipSpec | null = null;
   if (hot >= 0 && current?.month !== undefined) {
