@@ -98,10 +98,12 @@ export async function projectsOf(
   const repos = shownOf(listed.repos, publicOnly);
   const ids = repos.map((r) => r.full_name.toLowerCase());
   const firstDay = Math.floor(at / DAY) - WEEKS * 7 + 1;
-  const rows = ids.length
+  const listedAs = new Map(repos.map((r) => [r.full_name.toLowerCase(), r.id]));
+  const found = ids.length
     ? await deps.db
         .select({
           id: repositories.id,
+          githubId: repositories.githubId,
           reportAt: repositories.reportAt,
           codeLines: repositories.codeLines,
           index: repositories.indexId,
@@ -109,11 +111,18 @@ export async function projectsOf(
         .from(repositories)
         .where(inArray(repositories.id, ids))
     : [];
+  const rows = found.filter(
+    (r) => r.githubId === null || (listedAs.get(r.id) ?? r.githubId) === r.githubId,
+  );
   const read = rows.filter((r) => r.reportAt !== null && r.index !== null).map((r) => r.id);
   const [days, people, open, reading] = await Promise.all([
     repositoryDays(deps.db, read, null, firstDay, WEEKS * 7),
     peopleIn(deps.db, read, at),
-    openPulls(deps.db, ids, null),
+    openPulls(
+      deps.db,
+      rows.map((r) => r.id),
+      null,
+    ),
     buildingOf(deps, ids),
   ]);
   const active = new Set(
