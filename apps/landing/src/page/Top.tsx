@@ -23,7 +23,7 @@ export function Field({ className }: { className?: string }) {
       value=""
       onChange={nothing}
       onOpen={nothing}
-      className={`max-sm:[&_label]:sr-only ${className ?? ""}`}
+      className={`max-sm:[&_input]:ml-0 max-sm:[&_label]:sr-only max-sm:[&>span]:h-15 ${className ?? ""}`}
     />
   );
 }
@@ -68,12 +68,12 @@ export function Top() {
           See what happened in any repository
         </h1>
         <div className="flex flex-col gap-5 lg:pt-2.5">
-          <p className="type-body-14 text-secondary sm:type-body-18">
+          <p className="type-body-16 text-secondary sm:type-body-18">
             {PRODUCT} reads the whole history of a repository on GitHub and draws it: who works
             where, what waits, and what nobody looks after any more.
           </p>
           <Field />
-          <p className="type-small-13 text-secondary sm:type-body-14">
+          <p className="type-body-14 text-secondary">
             You sign in with GitHub, and it is read for you. Free, and open source.
           </p>
         </div>
@@ -92,22 +92,22 @@ export function Top() {
       >
         <OverviewPage />
       </Fit>
-      <div className="mx-auto mt-6 max-w-120 px-4 sm:hidden">
+      <p className="mx-auto mt-6 max-w-120 px-4 type-small-13 text-tertiary sm:hidden">
+        northwind/atlas is an example: its people and numbers are invented.
+      </p>
+      <div className="mx-auto mt-3 max-h-138 max-w-120 overflow-hidden px-4 sm:hidden">
         <Fit
           width={358}
-          height={536}
+          height={620}
           label="The first page of the example repository northwind/atlas on a phone"
         >
           <OverviewCard />
         </Fit>
-        <p className="pt-3 type-body-14 text-tertiary">
-          northwind/atlas is an example: its people and numbers are invented.
-        </p>
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 max-sm:hidden">
         <HillEdge weeks={TOTAL} height={132} />
       </div>
-      <div className="pointer-events-none -mt-6 sm:hidden">
+      <div className="pointer-events-none relative -mt-18 sm:hidden">
         <HillEdge weeks={TOTAL} height={72} />
       </div>
     </section>

@@ -35,7 +35,7 @@ export function People() {
           </dl>
         </div>
         <div className="relative h-103 lg:static lg:h-auto">
-          <div className="absolute -top-6 left-1/2 w-107 -translate-x-1/2 lg:top-[-26px] lg:right-15 lg:left-auto lg:w-155 lg:translate-x-0 [&_svg]:h-auto [&_svg]:w-full">
+          <div className="absolute -top-6 left-15 w-107.5 sm:left-1/2 sm:-translate-x-1/2 lg:top-[-26px] lg:right-15 lg:left-auto lg:w-155 lg:translate-x-0 [&_svg]:h-auto [&_svg]:w-full">
             <Rings
               years={RING_YEARS}
               size={620}

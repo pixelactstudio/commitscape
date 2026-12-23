@@ -60,7 +60,7 @@ function List() {
             defaultChecked={q.id === FIRST}
             className="peer sr-only"
           />
-          <span className="type-body-14 text-primary peer-checked:type-body-14-medium">
+          <span className="type-body-14 text-primary peer-checked:type-body-14-medium max-sm:type-body-16 max-sm:peer-checked:type-body-16-medium">
             {q.asks}
           </span>
           <span className="type-small-13 text-secondary">{q.page}</span>
@@ -76,7 +76,7 @@ export function Questions() {
     <section aria-labelledby="questions" className="pages overflow-hidden bg-surface-selected">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <div className="mx-auto grid w-full max-w-360 gap-6 px-4 pt-12 pb-10 sm:px-8 sm:pt-18 sm:pb-0 lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-17 lg:gap-y-7 xl:px-30">
-        <h2 id="questions" className="type-title-28 text-primary sm:type-display-40">
+        <h2 id="questions" className="type-title-28 text-balance text-primary sm:type-display-40">
           Each page answers one question
         </h2>
         <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-6">

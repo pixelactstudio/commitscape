@@ -384,8 +384,8 @@ function Card({ title, note, children }: { title: string; note: string; children
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden rounded-xl border border-line-strong bg-surface-sheet p-4">
       <div className="flex flex-col gap-1">
-        <h3 className="type-heading-20 text-primary">{title}</h3>
-        <p className="type-small-13 text-secondary">{note}</p>
+        <h3 className="type-title-28 text-primary">{title}</h3>
+        <p className="type-body-14 text-secondary">{note}</p>
       </div>
       {children}
     </div>
@@ -417,7 +417,7 @@ export const NARROW: Record<string, ReactNode> = {
       title={FINDINGS.branches}
       note="A piece of land is a branch, as large as what main does not have."
     >
-      {drift(326, 420)}
+      <div className="-mx-4">{drift(356, 800)}</div>
     </Card>
   ),
   risk: (

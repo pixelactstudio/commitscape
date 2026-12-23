@@ -228,6 +228,7 @@ function Years() {
   return (
     <Card
       name="Every year"
+      className="max-sm:order-first"
       mark={me}
       title="Maya Chen"
       sub="@mayachen"
@@ -395,7 +396,7 @@ export function Shelf() {
       data-shelf
       aria-label="Cards"
       role="group"
-      className="flex flex-col gap-6 max-lg:flex-row max-lg:snap-x max-lg:overflow-x-auto max-lg:px-4 sm:max-lg:px-8"
+      className="flex flex-col gap-6 max-lg:flex-row max-lg:snap-x max-lg:scroll-px-4 max-lg:overflow-x-auto max-lg:px-4 sm:max-lg:scroll-px-8 sm:max-lg:px-8"
     >
       <ul className="flex gap-6 lg:pl-8 xl:pl-30 max-lg:contents">
         <Release />

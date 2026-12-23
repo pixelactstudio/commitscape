@@ -5,13 +5,24 @@ import { HOLDERS, IDLE_PULLS, LINES, NOBODY_SHARE, OPEN_PULLS } from "./atlas";
 import { Fit } from "./Fit";
 import { TwoHills } from "./TwoHills";
 
-function Asked({ asks, title, note }: { asks: string; title: string; note?: string }) {
+function Asked({
+  asks,
+  title,
+  note,
+  short,
+}: {
+  asks: string;
+  title: string;
+  note?: string;
+  short?: string;
+}) {
   return (
     <div className="flex flex-col gap-2.5">
       <p className="type-body-14 text-secondary">{asks}</p>
       <div className="flex flex-col gap-1">
         <h3 className="type-heading-20 text-primary">{title}</h3>
         {note && <p className="type-body-14 text-secondary max-sm:hidden">{note}</p>}
+        {short && <p className="type-body-14 text-secondary sm:hidden">{short}</p>}
       </div>
     </div>
   );
@@ -66,7 +77,11 @@ const narrow = [
   jordan!,
   priya!,
   maya!,
-  { ...others!, lines: others!.lines + riley!.lines, share: others!.share + riley!.share },
+  {
+    ...others!,
+    lines: others!.lines + riley!.lines,
+    share: Math.round(((others!.lines + riley!.lines) * 100) / LINES),
+  },
   { ...nobody!, name: "Nobody" },
 ];
 
@@ -90,10 +105,8 @@ export function Answers() {
               asks="What happened?"
               title="Render passed router in August"
               note="Commits a week in the two busiest folders over 12 months. A dotted line is a release."
+              short="Commits a week in the two busiest folders over 12 months. Router is the pale one."
             />
-            <p className="type-small-13 text-secondary sm:hidden">
-              Commits a week in the two busiest folders over 12 months. Router is the pale one.
-            </p>
             <div className="max-sm:hidden">
               <TwoHills />
             </div>
@@ -125,7 +138,15 @@ export function Answers() {
                 />
               </Fit>
               <Fit width={326} height={102} label={`${waits}, a dot each`} className="sm:hidden">
-                <Waits items={OPEN_PULLS} label={waits} width={326} height={80} max={10500} still />
+                <Waits
+                  items={OPEN_PULLS}
+                  label={waits}
+                  width={326}
+                  height={80}
+                  max={10500}
+                  dot={10}
+                  still
+                />
               </Fit>
             </Box>
             <Box className="border-line-default max-lg:border-t lg:border-l lg:pb-9">
