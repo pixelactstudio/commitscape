@@ -6,6 +6,7 @@ import {
   busy,
   forgetBuildEvent,
   labelsOf,
+  noteClosed,
   now,
   PRIORITY,
   queueBuild,
@@ -296,6 +297,16 @@ async function rebuildAfterPush(
   return true;
 }
 
+const closing = (r: { id: string; githubId: number | null }) => ({
+  name: r.id,
+  githubId: r.githubId,
+});
+
+const closingOf = (r: (Named & { id?: number }) | undefined) => ({
+  name: idOf(r) || undefined,
+  githubId: typeof r?.id === "number" ? r.id : null,
+});
+
 async function onInstallation(
   db: Db,
   storage: Storage,
@@ -308,12 +319,14 @@ async function onInstallation(
       .select()
       .from(repositories)
       .where(eq(repositories.installationId, installation));
+    await noteClosed(db, [...gone.map(closing), ...(event.repositories ?? []).map(closingOf)]);
     await removeReports(db, storage, gone);
     return gone.length;
   }
   if (kind === "installation_repositories" && event.action === "removed") {
     const names = (event.repositories_removed ?? []).map(idOf).filter(Boolean);
     if (names.length === 0) return 0;
+    await noteClosed(db, (event.repositories_removed ?? []).map(closingOf));
     const gone = await db
       .select()
       .from(repositories)
@@ -336,7 +349,7 @@ async function onInstallation(
   return 0;
 }
 
-/** Keeps the Site in step with GitHub from the App's webhooks, asking GitHub nothing: removes Reports the App lost or that went away, follows renames and visibility, rebuilds after a push to the default branch, keeps pull requests, reviews and counts, and records what happened for the activity feed. */
+/** Keeps the Site in step with GitHub from the App's webhooks, asking GitHub nothing: removes Reports the App lost or that went away, ends the Copies of what is no longer public, follows renames and visibility, rebuilds after a push to the default branch, keeps pull requests, reviews and counts, and records what happened for the activity feed. */
 export async function onWebhook(
   deps: WebhookDeps,
   kind: string | null,
@@ -375,8 +388,16 @@ export async function onWebhook(
   const githubId = event.repository?.id;
   if (!row && typeof githubId === "number")
     [row] = await db.select().from(repositories).where(eq(repositories.githubId, githubId));
+  const ended = kind === "repository" && ["deleted", "privatized"].includes(event.action ?? "");
+  const turned = event.repository?.private === true && row?.isPrivate === false;
+  if (ended || turned)
+    await noteClosed(db, [closingOf(event.repository), ...(row ? [closing(row)] : [])]);
   if (!row) return handled;
   const id = row.id;
+  if (turned) {
+    await db.update(repositories).set({ isPrivate: true }).where(eq(repositories.id, id));
+    await deps.storage.deletePrefix(`cards/gh/${id}/`);
+  }
   if (event.repository) await keepCounts(db, row, event.repository);
   const actor = loginOf(event.sender);
   switch (kind) {

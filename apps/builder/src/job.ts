@@ -4,6 +4,8 @@ import {
   besidePack,
   BUILD_FORMAT,
   type createDb,
+  dropIndexes,
+  dropPacks,
   liveIndex,
   LOADED,
   loadExport,
@@ -40,6 +42,7 @@ import { build, BUILD_ATTEMPTS, timeLimitOf, type Deps, type Made, type Outcome 
 import { Phases, type Telemetry } from "./telemetry";
 import { restoreState, saveState, stateKeys } from "./state";
 import { storeAtlas } from "./universe";
+import { checkVisibility } from "./visibility";
 
 const { builds, repoPeople, repositories, storedIndexes, surviving } = schema;
 
@@ -388,6 +391,10 @@ async function claimedJob(
     );
   } else {
     await end("failed", { reason: why?.reason ?? "error", detail: why?.detail ?? null });
+    if (!repo.isPrivate && ctx.github.token && ["not_found", "private"].includes(why?.reason ?? ""))
+      await checkVisibility(db, ctx.github, [{ name: repo.id, githubId: repo.githubId }]).catch(
+        (e: unknown) => log(`visibility of ${repo.id}: ${(e as Error).message}`),
+      );
   }
   ctx.telemetry?.capture("build failed", who, {
     ...summary,
@@ -634,9 +641,7 @@ async function publishBuild(
     ctx.log(`events of ${target.current.id}: ${(e as Error).message}`),
   );
   if (target.replaced && target.replaced !== pack) {
-    await storage.delete([target.replaced]).catch(() => undefined);
-    for (const beside of besidePack(si, target.replaced))
-      await storage.deletePrefix(beside).catch(() => undefined);
+    await dropPacks(db, storage, [{ si, pack: target.replaced }]).catch(() => undefined);
   }
   if (atlasPending)
     await ctx
@@ -644,10 +649,7 @@ async function publishBuild(
       .catch((e: unknown) =>
         ctx.log(`atlas of ${target.current.id} not queued: ${(e as Error).message}`),
       );
-  for (const old of target.dropped) {
-    if (old.pack) await storage.delete([old.pack, screensKey(old.pack)]).catch(() => undefined);
-    await storage.deletePrefix(`atlas/${old.id}/`).catch(() => undefined);
-  }
+  await dropIndexes(db, storage, target.dropped).catch(() => undefined);
   if (target.current.reportKey && target.current.reportKey !== prefix)
     await storage.deletePrefix(`${target.current.reportKey}/`).catch(() => undefined);
   return { id: target.current.id, prefix, people, fresh: target.current.reportKey !== prefix };
