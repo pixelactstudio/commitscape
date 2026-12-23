@@ -641,13 +641,11 @@ async function pullResolved(
     : { path: asked.path, params, key: keyOf(asked.path, params) };
 }
 
-const VITALS_PATH = "/api/vitals";
+export const VITALS_PATH = "/api/vitals";
 
 /** Vitals with GitHub's word on whether the repository is archived, which its history cannot tell. */
-function withArchived(row: Row, vitals: unknown): unknown {
-  const facts = row.facts ? (JSON.parse(row.facts) as Lookup["facts"]) : null;
-  return vitals && facts?.archived ? { ...vitals, status: "archived" } : vitals;
-}
+export const withArchived = (facts: Lookup["facts"], vitals: unknown): unknown =>
+  vitals && facts?.archived ? { ...vitals, status: "archived" } : vitals;
 
 async function joinedEntry(
   deps: Deps,
@@ -656,16 +654,20 @@ async function joinedEntry(
   asked: ReturnType<typeof askedKey>,
   started: number,
 ): Promise<unknown> {
+  const vitals = async () =>
+    withArchived(
+      row.facts ? (JSON.parse(row.facts) as Lookup["facts"]) : null,
+      await entryOf(deps, viewer, row, questionOf(VITALS_PATH), started),
+    );
   if (asked.path === DIGEST_PATH)
     return digestOf(deps.db, row, asked.params, (key) =>
-      entryOf(deps, viewer, row, questionOf(key), started),
+      key === VITALS_PATH ? vitals() : entryOf(deps, viewer, row, questionOf(key), started),
     );
   if (asked.path === AGES_PATH) {
     const counted = await linesByYear(deps.db, row.id);
     if (counted) return counted;
   }
-  if (asked.path === VITALS_PATH)
-    return withArchived(row, await entryOf(deps, viewer, row, asked, started));
+  if (asked.path === VITALS_PATH) return vitals();
   const resolved = await pullResolved(deps, row, asked);
   if (!resolved) return null;
   const value = await entryOf(deps, viewer, row, resolved, started);

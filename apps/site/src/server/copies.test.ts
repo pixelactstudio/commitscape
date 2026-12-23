@@ -18,6 +18,7 @@ import { copyAnswer, copyGit, NOT_IN_COPY } from "./copy-reads";
 import { SIGN_IN_WORDS } from "./gate";
 import { SiteError } from "./http";
 import { deleteMyData } from "./me";
+import { jsonOf } from "./packed";
 import { saveChoices } from "./people";
 import { known, lookup, reportHead, requestBuild, resolve } from "./repos";
 import { serveCopy } from "./serve-copy";
@@ -245,7 +246,9 @@ async function setUp() {
     await world.during(a);
     return a.endpoint === "/v1/answer" && a.body.path === "/api/risk"
       ? { window: a.body.params.window, pack: a.body.pack }
-      : undefined;
+      : a.endpoint === "/v1/answer" && a.body.path === "/api/vitals"
+        ? { status: "active", maintainers: [{}], bus_factor: 1 }
+        : undefined;
   });
   const deps = await testDeps({
     engine,
@@ -601,6 +604,27 @@ describe("reading a Copy", () => {
     const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
     await w.deps.db.update(repoAges).set({ ages: counted(2026) });
     expect(await (await get(w, id, "0/answer?path=%2Fapi%2Fages")()).json()).toEqual(counted(2024));
+  });
+
+  test("one GitHub says is archived is archived in its Vitals and in its week, kept or not", async () => {
+    const w = await setUp();
+    const facts = { archived: true };
+    w.github["/repos/acme/rocket"] = repoFacts(1, facts);
+    await w.deps.db
+      .update(repositories)
+      .set({ facts: JSON.stringify({ fullName: "acme/rocket", sizeKb: 1, ...facts }) })
+      .where(eq(repositories.id, "acme/rocket"));
+    const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
+    const said = async (path: string) => {
+      const { value } = await copyAnswer(w.deps, HERE, id, 0, path);
+      return value && jsonOf(value);
+    };
+    expect(await said("/api/vitals?")).toEqual({
+      status: "archived",
+      maintainers: [{}],
+      bus_factor: 1,
+    });
+    expect(await said("/api/digest?")).toMatchObject({ vitals: { now: { status: "archived" } } });
   });
 
   test("a comparison answers each part from its own pack, and no part it has not", async () => {
