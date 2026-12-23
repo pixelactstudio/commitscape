@@ -94,7 +94,6 @@ function Huge() {
       repo="atlas"
       crowd={CROWD_4000}
       window="1y"
-      since={YEAR}
       anchor={ANCHOR}
       context={context(CROWD_4000)}
       directory={null}

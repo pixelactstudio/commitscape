@@ -15,7 +15,7 @@ import {
 import { Arrivals, lifeScale } from "../../drawings";
 import { grouped, month } from "../../format";
 import { LivesHead, LivesRows, PhoneLives, type Opens, type Sheet } from "./Lives";
-import { lifeOf, rowOfLife, weekOf, type Listed, type RowContext } from "./lines";
+import { lifeOf, rowOfLife, type Listed, type RowContext } from "./lines";
 import { Coming, listedOfLife, Part, Standing, type ReadLives } from "./PeopleView";
 import { chunks, matches, type PeopleState, type Presence } from "./state";
 import { inWindow, windowName } from "./words";
@@ -24,7 +24,6 @@ export type ThousandsProps = {
   repo: string;
   crowd: Crowd;
   window: string;
-  since: number | null;
   anchor: number;
   context: RowContext;
   directory: readonly Listed[] | null;
@@ -104,7 +103,7 @@ function Bands({ crowd, window }: { crowd: Crowd; window: string }) {
 
 /** People of a repository too large for a line each: the years they came as layers, a list to choose from and how much each made. */
 export function Thousands(props: ThousandsProps) {
-  const { crowd, repo, window, since, context, directory, view, onView, links, Lives } = props;
+  const { crowd, repo, window, context, directory, view, onView, links, Lives } = props;
   const list = useRef<HTMLDivElement>(null);
   useListKeys(list);
   const byId = useMemo(() => new Map(crowd.lives.map((l) => [l.person.id, l])), [crowd.lives]);
@@ -117,8 +116,7 @@ export function Thousands(props: ThousandsProps) {
     weeksStart: crowd.weeks_start,
     weeks: crowd.weeks,
     max,
-    window:
-      since === null ? undefined : [weekOf(since, crowd.weeks_start, crowd.weeks), crowd.weeks],
+    window: undefined,
     columns: { window: column, reviews: false, all: false },
   };
   const anchorYear = new Date(props.anchor * 1000).getUTCFullYear();
@@ -156,7 +154,6 @@ export function Thousands(props: ThousandsProps) {
     return { rows: kept.slice(0, busiest.length + view.more * PAGE), total: kept.length };
   }, [crowd, byId, directory, view.state, view.find, view.year, view.more, narrowed, context]);
 
-  const began = new Date(crowd.weeks_start * 1000).getUTCFullYear();
   const rest = listed ? listed.total - listed.rows.length : 0;
 
   return (
@@ -229,7 +226,6 @@ export function Thousands(props: ThousandsProps) {
           <div className="border-t border-line-default">
             <LivesHead first="Most commits first" sheet={sheet} />
           </div>
-          <p className="sr-only">Every week since {began}</p>
           {listed === null ? (
             <Coming />
           ) : listed.rows.length === 0 ? (

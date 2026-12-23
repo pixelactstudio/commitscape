@@ -14,7 +14,7 @@ export function looksAfter(who: Subject, parts: number, files: number, repo: str
     return `${call(who)} ${does} after ${grouped(parts)} ${parts === 1 ? "part" : "parts"} of ${repo}`;
   if (files > 0)
     return `${call(who)} ${who.you ? "are" : "is"} the main owner of ${grouped(files)} ${files === 1 ? "file" : "files"}`;
-  return `${call(who)} ${does} after no part of ${repo} yet`;
+  return `${call(who)} ${does} after no part of ${repo}`;
 }
 
 /** What the person would leave behind: the one who knows most of their parts next. */

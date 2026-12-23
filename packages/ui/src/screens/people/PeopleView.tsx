@@ -14,7 +14,7 @@ import {
   useListKeys,
 } from "../../ds";
 import { lifeScale } from "../../drawings";
-import { date, grouped } from "../../format";
+import { grouped } from "../../format";
 import { LivesHead, LivesRows, PhoneLives, type Opens, type Sheet } from "./Lives";
 import {
   firstRows,
@@ -32,7 +32,6 @@ import { ReviewsPane, type Reviewers, type Reviewing } from "./ReviewsPane";
 import { chunks, matches, type PeopleState, type Presence as State } from "./state";
 import {
   busFactorTitle,
-  firstName,
   peopleTitle,
   presenceNote,
   restNote,
@@ -313,7 +312,7 @@ export function PeopleView(props: PeopleViewProps) {
     <>
       <Lead crowd={crowd} repo={repo} />
       <div className="flex flex-col gap-1 px-4 pt-6 pb-3 sm:hidden">
-        <h2 className="type-title-28 text-balance text-primary">
+        <h2 className="type-title-28 text-primary">
           {bus ?? peopleTitle(crowd, repo)}
         </h2>
         <p className="type-body-16 text-secondary">
@@ -459,7 +458,7 @@ export function PeopleView(props: PeopleViewProps) {
         <section className="flex flex-col gap-3 px-4 py-5 sm:hidden">
           <PaneHeader
             title={`Nobody is left for ${props.left.folder}`}
-            note={`${props.left.owner.person.name} made ${Math.round(props.left.owner.share * 100)}% of it and has gone${props.left.owner_last ? `, last on ${date(props.left.owner_last)}` : ""}.`}
+            note={`${props.left.owner.person.name} made ${Math.round(props.left.owner.share * 100)}% of it and has gone.`}
           />
           <Pressable
             href={links.folder(props.left.folder)}
@@ -468,9 +467,7 @@ export function PeopleView(props: PeopleViewProps) {
               ringInside,
             )}
           >
-            {props.left.next
-              ? `${firstName(props.left.next.person.name)} knows it next`
-              : "Who knows it next"}
+            Who knows it next
             <ChevronRight size={16} className="text-tertiary" aria-hidden />
           </Pressable>
         </section>

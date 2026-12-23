@@ -53,6 +53,16 @@ export type PersonViewProps = {
 
 const PHONE_PARTS = 5;
 
+const PHONE_HEADER = "max-sm:[&_a]:hidden max-sm:[&_h2]:type-heading-20 max-sm:[&_p]:type-body-14";
+
+const longDate = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
 const STATE_WORD = { active: "Active", quiet: "Quiet", gone: "Gone" } as const;
 
 function Head(p: PersonViewProps) {
@@ -101,14 +111,23 @@ function Facts({ parts, window, merged, reviews, login }: PersonViewProps) {
       <dl className="flex flex-col gap-4 max-lg:gap-0 lg:mx-6 lg:border-t lg:border-line-default lg:pt-6 max-lg:[&>div]:border-b max-lg:[&>div]:border-line-subtle max-lg:[&>div]:py-3.5">
         <Fact
           name="Commits"
-          value={`${grouped(parts.in_window)} ${span}`}
-          detail={`${percent(parts.share)} of all commits`}
+          value={
+            <>
+              {grouped(parts.in_window)}
+              <span className="max-sm:hidden"> {span}</span>
+            </>
+          }
+          detail={
+            <>
+              {percent(parts.share)} of all<span className="max-sm:hidden"> commits</span>
+            </>
+          }
           className="max-lg:order-1"
         />
         {parts.first !== null && (
           <Fact
             name="Since"
-            value={date(parts.first)}
+            value={longDate(parts.first)}
             detail={`${grouped(parts.commits)} ${parts.commits === 1 ? "commit" : "commits"}`}
             className="max-lg:order-4"
           />
@@ -117,7 +136,12 @@ function Facts({ parts, window, merged, reviews, login }: PersonViewProps) {
           <Fact
             name="Merged"
             value={`${grouped(merged.mine.total)} ${merged.mine.total === 1 ? "pull request" : "pull requests"}`}
-            detail={`of ${grouped(merged.all)} ${span}`}
+            detail={
+              <>
+                of {grouped(merged.all)}
+                <span className="max-sm:hidden"> {span}</span>
+              </>
+            }
             className="max-lg:order-2"
           />
         )}
@@ -315,7 +339,10 @@ function PartsLand({
   return (
     <section
       aria-label="What they look after"
-      className="flex flex-col max-lg:order-2 max-lg:border-t max-lg:border-line-default"
+      className={cx(
+        "flex flex-col max-lg:order-2 max-lg:border-t max-lg:border-line-default",
+        files.length === 0 && "pb-7",
+      )}
     >
       <div className="flex flex-col gap-1 px-6 pt-7 max-lg:px-4 max-lg:pt-6">
         <h2 className="type-title-28 text-balance text-primary max-lg:type-heading-20">
@@ -376,7 +403,13 @@ function Year({ parts, links, subject }: PersonViewProps & { subject: Subject })
     >
       <PaneHeader
         title={latelyTitle(subject, parts.lately)}
-        note={`Commits a ${step}, up to ${grouped(most)}.`}
+        className={PHONE_HEADER}
+        note={
+          <>
+            <span className="max-sm:hidden">{`Commits a ${step}, up to ${grouped(most)}.`}</span>
+            <span className="sm:hidden">{`Commits a ${step}, everybody’s behind.`}</span>
+          </>
+        }
         link={
           links.commits && parts.in_window > 0
             ? { label: `All ${grouped(parts.in_window)} commits`, href: links.commits }
@@ -406,9 +439,9 @@ function Year({ parts, links, subject }: PersonViewProps & { subject: Subject })
           height={120}
         />
       </div>
-      <div className="flex gap-4">
+      <div className="flex gap-4 max-sm:hidden">
         <Key tone={subject.you ? "you" : "amount"}>{who}</Key>
-        <Key tone="rest">Everybody</Key>
+        <Key tone="rest">Everyone</Key>
       </div>
     </section>
   );
@@ -479,10 +512,19 @@ function Without(p: PersonViewProps & { subject: Subject }) {
     >
       <PaneHeader
         title={title}
+        className={PHONE_HEADER}
         note={
-          parts.parts_total > parts.parts.length
-            ? `${note} The ${parts.parts.length} largest.`
-            : note
+          <>
+            <span className="max-sm:hidden">
+              {parts.parts_total > parts.parts.length
+                ? `${note} The ${parts.parts.length} largest.`
+                : note}
+            </span>
+            <span className="sm:hidden">
+              Who made the commits in each part since it began.
+              {parts.parts.length > PHONE_PARTS ? " The five largest." : ""}
+            </span>
+          </>
         }
         link={links.risk ? { label: "Open Risk", href: links.risk } : undefined}
       />

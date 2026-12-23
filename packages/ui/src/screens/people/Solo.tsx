@@ -3,7 +3,7 @@ import { NotReadYet, Person } from "../../ds";
 import { SmallHill } from "../../drawings";
 import { grouped } from "../../format";
 import type { Row } from "./lines";
-import { inWindow } from "./words";
+import { inWindow, spelled } from "./words";
 
 export type SoloProps = {
   person: Row;
@@ -51,7 +51,7 @@ export function Solo({ person, window, days, folders, files, reviews, href }: So
           {grouped(person.inWindow || person.commits)}{" "}
           {person.inWindow || window === "all" ? inWindow(window) : "in all"}
           {day > 0 ? `, on ${grouped(day)} ${day === 1 ? "day" : "days"}` : ""}. Nobody else has
-          made a commit.
+          changed a line.
         </p>
       </div>
       <div className="flex items-center gap-6 border-b border-line-default px-6 pt-2 pb-7 max-sm:flex-col max-sm:items-start max-sm:px-4">
@@ -61,7 +61,7 @@ export function Solo({ person, window, days, folders, files, reviews, href }: So
             login={person.login}
             who={you ? "you" : "somebody"}
             size={32}
-            detail={folders > 1 ? `All ${grouped(folders)} folders` : undefined}
+            detail={folders > 1 ? `All ${spelled(folders)} folders` : undefined}
             href={href}
           />
         </div>

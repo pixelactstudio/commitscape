@@ -28,17 +28,23 @@ export function LivesHead({ first, sheet }: { first: string; sheet: Sheet }) {
       className="flex h-8.5 items-center gap-4 border-b border-line-default px-6 type-small-13 text-tertiary max-sm:hidden"
     >
       <span className="w-50 shrink-0">{first}</span>
-      <span className="relative h-4.5 min-w-0 flex-1">
-        {januaries(sheet.weeksStart, sheet.weeks).map((j) => (
-          <span
-            key={j.year}
-            className="absolute top-px pl-1 type-label-12"
-            style={{ left: `${(j.week / Math.max(1, sheet.weeks - 1)) * 100}%` }}
-          >
-            {j.year}
-          </span>
-        ))}
-      </span>
+      {sheet.columns.all ? (
+        <span className="relative h-4.5 min-w-0 flex-1">
+          {januaries(sheet.weeksStart, sheet.weeks).map((j) => (
+            <span
+              key={j.year}
+              className="absolute top-px pl-1 type-label-12"
+              style={{ left: `${(j.week / Math.max(1, sheet.weeks - 1)) * 100}%` }}
+            >
+              {j.year}
+            </span>
+          ))}
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1">
+          Every week since {new Date(sheet.weeksStart * 1000).getUTCFullYear()}
+        </span>
+      )}
       {sheet.columns.all && <span className="w-18 shrink-0 text-right">All commits</span>}
       <span className="w-22 shrink-0 text-right">{sheet.columns.window}</span>
       {sheet.columns.reviews && <span className="w-18 shrink-0 text-right">Reviews</span>}
@@ -60,8 +66,8 @@ export function LivesRows({
   const [active, setActive] = useState<number | null>(null);
   const lives = useMemo(() => rows.map((r) => lifeOf(r, sheet.weeks)), [rows, sheet.weeks]);
   const grid = useMemo(
-    () => januaries(sheet.weeksStart, sheet.weeks).map((j) => j.week),
-    [sheet.weeksStart, sheet.weeks],
+    () => sheet.columns.all ? januaries(sheet.weeksStart, sheet.weeks).map((j) => j.week) : [],
+    [sheet.weeksStart, sheet.weeks, sheet.columns.all],
   );
   const reviews = sheet.columns.reviews;
   return (
@@ -96,7 +102,7 @@ export function LivesRows({
                 {grouped(r.commits)}
               </span>
             )}
-            <span className="flex w-22 shrink-0 justify-end gap-1.5 whitespace-nowrap">
+            <span className="flex w-22 shrink-0 items-baseline justify-end gap-1.5 whitespace-nowrap">
               <span className="sr-only">{sheet.columns.window} </span>
               {r.inWindow > 0 ? (
                 <>
@@ -175,7 +181,7 @@ export function PhoneLives({
             className={r.you ? "ring-2 ring-data-you" : ""}
           />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <div className="flex items-center gap-2 type-body-14-medium">
+            <div className="flex items-center gap-2 type-body-16-medium">
               <Stretch
                 href={href(r.id)}
                 className={cx("min-w-0 flex-1 truncate", r.you ? "text-you" : "text-primary")}
