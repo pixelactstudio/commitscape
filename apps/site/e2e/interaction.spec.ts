@@ -480,3 +480,40 @@ test("every main page passes axe in light and dark: names, roles, headings, land
     }
   }
 });
+
+test("how old the code is says its finding, answers the arrow keys and gives a phone its rows", async ({
+  page,
+}) => {
+  await ready(page, "/gh/acme/ownership");
+  const pane = page.locator("section[aria-labelledby='age-title']");
+  await pane.scrollIntoViewIfNeeded();
+  await expect(pane.getByRole("heading", { level: 2 })).toHaveText(/\S/);
+  const drawing = pane.getByRole("img").first();
+  await drawing.focus();
+  await page.keyboard.press("ArrowLeft");
+  const tip = pane.locator("[data-drawing-tip]");
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText("Lines still there");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(pane.getByRole("list").first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("the Activity plot keeps its height whether it shows lines, commits or people", async ({
+  page,
+}) => {
+  await ready(page, "/gh/acme/ownership?screen=activity");
+  const plot = page.getByRole("img", { name: /Press a day to see its commits/ }).filter({
+    visible: true,
+  });
+  const height = async () => Math.round((await plot.boundingBox())!.height);
+  const first = await height();
+  for (const word of ["Commits", "People"]) {
+    const choice = page.getByLabel("What the days show").filter({ visible: true });
+    if ((await choice.getByText(word, { exact: true }).count()) === 0) continue;
+    await choice.getByText(word, { exact: true }).click();
+    await expect(page).toHaveURL(/[?&]view=/);
+    await expect(plot).toBeVisible();
+    expect(await height()).toBe(first);
+  }
+});
