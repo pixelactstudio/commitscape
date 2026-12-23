@@ -16,7 +16,15 @@ import {
 } from "../ds";
 import { date, grouped, many } from "../format";
 import { highlight, slotClass, type Marked } from "../git/highlight";
-import { anchorsOf, foldOf, MOST_LINES, textOf, threadsOf, type Thread } from "./changes";
+import {
+  anchorsOf,
+  changeAnchor,
+  foldOf,
+  MOST_LINES,
+  textOf,
+  threadsOf,
+  type Thread,
+} from "./changes";
 import { NEW_TAB } from "./links";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -167,7 +175,7 @@ function Section({
   const Arrow = open ? ChevronDown : ChevronRight;
   return (
     <section
-      id={`change-${index}`}
+      id={changeAnchor(index)}
       aria-label={file.path}
       className="min-w-0 scroll-mt-16 border-b border-line-default last:border-b-0"
     >
@@ -237,7 +245,7 @@ function Index({
         {files.map((f, i) => (
           <li key={f.path}>
             <a
-              href={`#change-${i}`}
+              href={`#${changeAnchor(i)}`}
               title={f.path}
               className={cx(
                 "flex flex-col gap-0.5 rounded-lg px-3 py-2 no-underline hov:bg-surface-hover",
@@ -285,6 +293,14 @@ export function ChangesView({
     [files, notes],
   );
   const { has, loading: reading, load } = more;
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current || files.length === 0) return;
+    const there = document.getElementById(window.location.hash.slice(1));
+    if (!there) return;
+    arrived.current = true;
+    there.scrollIntoView();
+  }, [files.length]);
   useEffect(() => {
     const el = foot.current;
     if (!el || !has || reading || typeof IntersectionObserver === "undefined") return;

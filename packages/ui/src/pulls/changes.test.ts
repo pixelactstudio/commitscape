@@ -1,7 +1,8 @@
 import { expect, test } from "vite-plus/test";
-import type { PullFile, PullFileNote } from "@commitscape/data";
+import type { PullFile, PullFileNote, PullFiles } from "@commitscape/data";
+import { HEADER_2852, INSIGHT_2852 } from "../../gallery/atlas/pulls";
 import { patchRows } from "../commits/patch";
-import { anchorsOf, foldOf, textOf, threadsOf } from "./changes";
+import { anchorsOf, changeAnchor, filesOfPages, filesUnknown, foldOf, textOf, threadsOf } from "./changes";
 
 const file = (over: Partial<PullFile>): PullFile => ({
   path: "src/a.ts",
@@ -77,4 +78,27 @@ test("a thread sits after the row of its line, and one whose line is not in the 
 test("the lines of a patch are one text, a line to a row", () => {
   const rows = patchRows("@@ -1,2 +1,2 @@\n a\n-b\n+c\n@@ -9,1 +9,1 @@\n z");
   expect(textOf(rows)).toBe("a\nb\nc\nz");
+});
+
+test("the files are unknown only when the Build holds none of a pull request that changes some", () => {
+  const none = { ...INSIGHT_2852, files: [], filesTotal: 0 };
+  expect(filesUnknown(HEADER_2852, none)).toBe(true);
+  expect(filesUnknown(HEADER_2852, INSIGHT_2852)).toBe(false);
+  expect(filesUnknown(HEADER_2852, undefined)).toBe(false);
+  expect(filesUnknown({ ...HEADER_2852, changedFiles: 0, additions: 0, deletions: 0 }, none)).toBe(false);
+});
+
+test("the files of the pages read are in GitHub's order, each once", () => {
+  const page = (n: number, paths: string[]): PullFiles => ({
+    read: true,
+    files: paths.map((path) => file({ path })),
+    total: 4,
+    page: n,
+    more: n < 2,
+    notes: [],
+  });
+  const files = filesOfPages([page(1, ["a", "b", "c"]), page(2, ["c", "d"])]);
+  expect(files.map((f) => f.path)).toEqual(["a", "b", "c", "d"]);
+  expect(filesOfPages(undefined)).toEqual([]);
+  expect(changeAnchor(3)).toBe("change-3");
 });

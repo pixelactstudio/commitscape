@@ -1,6 +1,6 @@
 import { useContext, useMemo } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { BoardPull, PullBoard, PullFile, PullHeader, PullList, PullRow } from "@commitscape/data";
+import type { BoardPull, PullBoard, PullHeader, PullList, PullRow } from "@commitscape/data";
 import { failureOf } from "../arriving";
 import { PageFailed, useSiteParts } from "../ds";
 import { grouped, within } from "../format";
@@ -18,6 +18,7 @@ import { treeQuery } from "../code/data";
 import { isFiltered, matches, groupsOf, type BoardFilter } from "../pulls/board";
 import { BoardView, firstShown } from "../pulls/BoardView";
 import { ChangesView } from "../pulls/ChangesView";
+import { filesOfPages, filesUnknown } from "../pulls/changes";
 import { CycleSkeletonView, CycleView } from "../pulls/CycleView";
 import { EmptyPulls } from "../pulls/Empty";
 import type { Choice, FilterOptions } from "../pulls/FilterBar";
@@ -515,6 +516,20 @@ function One({ route, number }: ScreenProps & { number: number }) {
   const board = useQuery(boardQuery(git));
   const tree = useQuery({ ...treeQuery(git), enabled: (insight.data?.files.length ?? 0) > 0 });
   const view = route.tab === "changes" ? "changes" : "conversation";
+  const unknown = !!h && filesUnknown(h, insight.data);
+  const listing = useInfiniteQuery({ ...changesQuery(git, number), enabled: unknown });
+  const listed = useMemo(
+    () =>
+      unknown
+        ? {
+            files: filesOfPages(listing.data?.pages),
+            total: listing.data?.pages[0]?.total ?? null,
+            read: listing.data?.pages[0]?.read ?? true,
+            loading: listing.isPending,
+          }
+        : undefined,
+    [unknown, listing.data, listing.isPending],
+  );
 
   if (header.isError) {
     const missing =
@@ -553,6 +568,7 @@ function One({ route, number }: ScreenProps & { number: number }) {
       branch={branch}
       view={view}
       changes={view === "changes" ? <Changes h={h} links={links} /> : undefined}
+      listed={listed}
     />
   );
 }
@@ -561,11 +577,7 @@ function Changes({ h, links }: { h: PullHeader; links: PullLinks }) {
   const git = useGit();
   const site = useSiteParts();
   const read = useInfiniteQuery(changesQuery(git, h.number));
-  const files = useMemo(() => {
-    const seen = new Map<string, PullFile>();
-    for (const page of read.data?.pages ?? []) for (const f of page.files) seen.set(f.path, f);
-    return [...seen.values()];
-  }, [read.data]);
+  const files = useMemo(() => filesOfPages(read.data?.pages), [read.data]);
   const notes = useMemo(() => (read.data?.pages ?? []).flatMap((p) => p.notes), [read.data]);
   const first = read.data?.pages[0];
   return (

@@ -205,7 +205,7 @@ const merged = framed(
   </>,
 );
 
-const one = (over: { failed?: boolean } = {}) =>
+const one = (over: { failed?: boolean; fromGitHub?: boolean } = {}) =>
   framed(
     <>
       <PullBar number={2852} back="#" place="1 of 4 that wait for you" next="#" />
@@ -214,7 +214,13 @@ const one = (over: { failed?: boolean } = {}) =>
         now={PULLS_NOW}
         you="maya"
         links={links}
-        insight={over.failed ? undefined : INSIGHT_2852}
+        insight={
+          over.failed
+            ? undefined
+            : over.fromGitHub
+              ? { ...INSIGHT_2852, files: [], filesTotal: 0, landed: [] }
+              : INSIGHT_2852
+        }
         insightFailed={over.failed ?? false}
         onRetry={noop}
         waits={ATLAS_WAITS}
@@ -238,6 +244,11 @@ const one = (over: { failed?: boolean } = {}) =>
         ]}
         description={<p>A form inside a form now keeps its own action.</p>}
         branch="#"
+        listed={
+          over.fromGitHub
+            ? { files: FILES, total: FILES.length, read: true, loading: false }
+            : undefined
+        }
       />
     </>,
     "Pull request 2852",
@@ -385,6 +396,11 @@ export default {
     { name: "One pull request at 820", width: 820, node: one() },
     { name: "One pull request on a phone", width: 390, node: one() },
     { name: "One pull request, its files unread", width: 1440, node: one({ failed: true }) },
+    {
+      name: "One pull request, its files read from GitHub",
+      width: 1440,
+      node: one({ fromGitHub: true }),
+    },
     {
       name: "One pull request, loading",
       width: 1440,

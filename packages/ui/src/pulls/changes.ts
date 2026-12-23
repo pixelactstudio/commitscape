@@ -1,9 +1,23 @@
-import type { PullFile, PullFileNote } from "@commitscape/data";
+import type { PullFile, PullFileNote, PullFiles, PullHeader, PullInsight } from "@commitscape/data";
 import { many } from "../format";
 import type { PatchRow } from "../commits/patch";
 
 export const OPEN_UP_TO = 400;
 export const MOST_LINES = 200;
+
+/** The id of the section of one file on the Changes tab, so a list elsewhere can link to its place. */
+export const changeAnchor = (index: number): string => `change-${index}`;
+
+/** The files of the pages read so far, in the order GitHub gave them, each once. */
+export function filesOfPages(pages: PullFiles[] | undefined): PullFile[] {
+  const seen = new Map<string, PullFile>();
+  for (const page of pages ?? []) for (const f of page.files) seen.set(f.path, f);
+  return [...seen.values()];
+}
+
+/** True when the last Build holds none of the files of a pull request that changes some, so GitHub is the only place to read them from. */
+export const filesUnknown = (h: PullHeader, insight: PullInsight | null | undefined): boolean =>
+  insight?.files.length === 0 && ((h.changedFiles ?? 0) > 0 || h.additions + h.deletions > 0);
 
 const LOCK =
   /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|Gemfile\.lock|poetry\.lock|Pipfile\.lock|composer\.lock|go\.sum|flake\.lock|Podfile\.lock|packages\.lock\.json|mix\.lock|pubspec\.lock)$/;

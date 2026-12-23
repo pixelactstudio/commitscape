@@ -11,6 +11,7 @@ import {
 import type {
   GitPullCommit,
   GitTree,
+  PullFile,
   PullHeader,
   PullInsight,
   PullLive,
@@ -36,6 +37,7 @@ import {
 } from "../ds";
 import { date, grouped, many, tight } from "../format";
 import { checksOf } from "./board";
+import { changeAnchor, filesUnknown } from "./changes";
 import { foldersOf, nameOf, namesOf, reviewNotes, type ChangedFolder } from "./insight";
 import { journeyOf } from "./journey";
 import { landingOf } from "./land";
@@ -53,10 +55,14 @@ const lower = (s: string) => s.toLowerCase();
 
 const NOT_BUILT = "Its files are not in the last Build yet.";
 
-const filesUnknown = (h: PullHeader, insight: PullInsight | null | undefined) =>
-  insight?.files.length === 0 && ((h.changedFiles ?? 0) > 0 || h.additions + h.deletions > 0);
-
 export type KeptCommit = GitPullCommit;
+
+export type ListedFiles = {
+  files: PullFile[];
+  total: number | null;
+  read: boolean;
+  loading: boolean;
+};
 
 export type OneViewProps = {
   h: PullHeader;
@@ -77,6 +83,7 @@ export type OneViewProps = {
   branch?: string | undefined;
   view?: "conversation" | "changes";
   changes?: ReactNode;
+  listed?: ListedFiles | undefined;
 };
 
 /** One pull request for its reviewer: what it is, what to know first, where it lands, how far it has come, its files, and who and what goes with it. */
@@ -99,6 +106,7 @@ export function OneView({
   branch,
   view = "conversation",
   changes,
+  listed,
 }: OneViewProps) {
   const names = namesOf(insight);
   const nameOfLogin = (login: string | null) => (login ? names.get(lower(login)) : undefined);
@@ -117,6 +125,7 @@ export function OneView({
         base: h.base,
       })
     : [];
+  const placed = insight?.files.length !== 0;
   const nothingToSay =
     !insightFailed && !!insight && notes.length === 0 && filesUnknown(h, insight);
   const opened =
@@ -208,7 +217,10 @@ export function OneView({
         <div className="flex flex-col divide-y divide-line-default lg:flex-row lg:divide-x lg:divide-y-0">
           <section
             aria-label="Before you review"
-            className="flex shrink-0 flex-col gap-5 p-6 max-sm:gap-4.5 max-sm:px-4 lg:w-98"
+            className={cx(
+              "flex flex-col gap-5 p-6 max-sm:gap-4.5 max-sm:px-4",
+              placed ? "shrink-0 lg:w-98" : "min-w-0 flex-1",
+            )}
           >
             <h2 className="type-heading-20 text-primary">Before you review</h2>
             {insightFailed ? (
@@ -223,14 +235,12 @@ export function OneView({
                 <SkeletonRow shape="two" />
               </div>
             ) : notes.length > 0 ? (
-              <Notes notes={notes} roomy />
+              <Notes notes={notes} roomy wide={!placed} />
             ) : (
               <p className="type-body-14 text-secondary">Nothing in its files asks for care.</p>
             )}
           </section>
-          {insight?.files.length !== 0 && (
-            <Lands insight={insight} tree={tree} you={you} links={links} />
-          )}
+          {placed && <Lands insight={insight} tree={tree} you={you} links={links} />}
         </div>
       )}
 
@@ -274,7 +284,7 @@ export function OneView({
 
       {view === "conversation" && (
       <div className="flex flex-col divide-y divide-line-default xl:flex-row xl:divide-x xl:divide-y-0">
-        <Files h={h} insight={insight} tree={tree} you={you} links={links} />
+        <Files h={h} insight={insight} tree={tree} you={you} links={links} listed={listed} />
         <Beside
           h={h}
           now={now}
@@ -367,12 +377,13 @@ function Files({
   tree,
   you,
   links,
-}: Pick<OneViewProps, "h" | "insight" | "tree" | "you" | "links">) {
+  listed,
+}: Pick<OneViewProps, "h" | "insight" | "tree" | "you" | "links" | "listed">) {
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const [all, setAll] = useState(false);
   const [every, setEvery] = useState(false);
   const folders = insight ? foldersOf(insight, you) : [];
-  const listed = folders.reduce((n, f) => n + f.files.length, 0);
+  const inFolders = folders.reduce((n, f) => n + f.files.length, 0);
   const churn = churnOf(tree);
   const owners = new Map((insight?.owners ?? []).map((o) => [o.path, o.person]));
   const hot = new Set((insight?.companion?.hotspots ?? []).map((x) => x.path));
@@ -465,9 +476,11 @@ function Files({
           ))}
         </div>
       ) : insight.files.length === 0 ? (
-        <p className="px-6 pb-6 type-body-14 text-secondary max-sm:px-4">
-          {filesUnknown(h, insight) ? `${NOT_BUILT} Its lines are on the Changes tab.` : "It changes no file."}
-        </p>
+        filesUnknown(h, insight) ? (
+          <Listed h={h} links={links} listed={listed} />
+        ) : (
+          <p className="px-6 pb-6 type-body-14 text-secondary max-sm:px-4">It changes no file.</p>
+        )
       ) : (
         <>
           {!every && (
@@ -500,7 +513,7 @@ function Files({
                   ringInside,
                 )}
               >
-                All {many(listed, "file", "files")}
+                All {many(inFolders, "file", "files")}
                 <ChevronRight size={16} className="text-tertiary" aria-hidden />
               </button>
             </div>
@@ -537,15 +550,15 @@ function Files({
                 </div>
               );
             })}
-            {(listed > limit || insight.filesTotal > listed) && (
+            {(inFolders > limit || insight.filesTotal > inFolders) && (
               <div className="flex min-h-11 items-center gap-4 px-6 max-sm:px-4">
-                {listed > limit ? (
+                {inFolders > limit ? (
                   <Button onClick={() => setAll(true)} className="max-sm:h-11">
-                    All {grouped(listed)} files
+                    All {grouped(inFolders)} files
                   </Button>
                 ) : (
                   <span className="type-small-13 text-tertiary">
-                    {grouped(insight.filesTotal - listed)} more past the first {grouped(listed)}
+                    {grouped(insight.filesTotal - inFolders)} more past the first {grouped(inFolders)}
                   </span>
                 )}
               </div>
@@ -554,6 +567,78 @@ function Files({
         </>
       )}
     </section>
+  );
+}
+
+const folderPart = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+const namePart = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+function Listed({
+  h,
+  links,
+  listed,
+}: Pick<OneViewProps, "h" | "links"> & { listed: ListedFiles | undefined }) {
+  const tab = links.pullTab(h.number, "changes");
+  if (!listed || listed.loading)
+    return (
+      <div aria-busy="true" aria-label="Loading">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <SkeletonRow key={i} />
+        ))}
+      </div>
+    );
+  if (!listed.read || listed.files.length === 0)
+    return (
+      <p className="px-6 pb-6 type-body-14 text-secondary max-sm:px-4">
+        {NOT_BUILT}{" "}
+        <a href={tab} className={cx("text-primary underline", ringInside)}>
+          Its lines are on the Changes tab.
+        </a>
+      </p>
+    );
+  const shown = listed.files.slice(0, FILES_SHOWN);
+  const all = listed.total ?? listed.files.length;
+  return (
+    <>
+      <ul>
+        {shown.map((f, i) => (
+          <li
+            key={f.path}
+            className="relative flex min-h-9 items-center gap-3.5 border-b border-line-subtle px-6 hov:bg-surface-hover max-sm:min-h-11 max-sm:px-4"
+          >
+            <a
+              href={`${tab}#${changeAnchor(i)}`}
+              title={f.path}
+              className={cx(
+                "flex min-w-0 flex-1 no-underline after:absolute after:inset-0 hov:underline",
+                ringInside,
+              )}
+            >
+              <span className="min-w-0 shrink-[999] truncate type-body-14 text-tertiary max-sm:hidden">
+                {folderPart(f.path)}
+              </span>
+              <span className="min-w-0 truncate type-body-14 text-primary">{namePart(f.path)}</span>
+            </a>
+            <span className="w-11 shrink-0 max-sm:hidden">
+              <ChangeMark added={f.added} removed={f.removed} />
+            </span>
+            <span className="w-8.5 shrink-0 text-right type-small-13 text-primary">
+              +{grouped(f.added)}
+            </span>
+            <span className="w-8.5 shrink-0 text-right type-small-13 text-tertiary">
+              −{grouped(f.removed)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="flex min-h-11 items-center px-6 max-sm:px-4">
+        <a href={tab} className={cx("type-small-13 text-primary underline", ringInside)}>
+          {all > shown.length
+            ? `All ${grouped(all)} files and their lines`
+            : "Their lines, on the Changes tab"}
+        </a>
+      </div>
+    </>
   );
 }
 

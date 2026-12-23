@@ -25,9 +25,24 @@ const TONE = { act: "text-act", watch: "text-watch", note: "text-secondary" } as
 const SPOKEN = { act: "Needs action: ", watch: "Worth watching: ", note: "" } as const;
 
 /** What to know before a review, one thing a line, each with its shape. */
-export function Notes({ notes, roomy = false }: { notes: ReviewNote[]; roomy?: boolean }) {
+export function Notes({
+  notes,
+  roomy = false,
+  wide = false,
+}: {
+  notes: ReviewNote[];
+  roomy?: boolean;
+  wide?: boolean;
+}) {
   return (
-    <ul className={cx("flex flex-col max-sm:gap-4", roomy ? "gap-5" : "gap-3")}>
+    <ul
+      className={cx(
+        "max-sm:gap-4",
+        wide
+          ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-x-10 gap-y-5"
+          : cx("flex flex-col", roomy ? "gap-5" : "gap-3"),
+      )}
+    >
       {notes.map((n) => {
         const Mark = ICONS[n.icon];
         return (
