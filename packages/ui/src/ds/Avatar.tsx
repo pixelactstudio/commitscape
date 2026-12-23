@@ -21,13 +21,16 @@ export type AvatarProps = {
   className?: string;
 };
 
-/** A person's GitHub picture, or two letters of their name. The name is said by what stands beside it. */
+/** A person's GitHub picture, or two letters of their name until the picture has loaded. The name is said by what stands beside it. */
 export function Avatar({ login, name, size = 24, className }: AvatarProps) {
   const [broken, setBroken] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<string | null>(null);
   const image = useRef<HTMLImageElement>(null);
   useLayoutEffect(() => {
     const img = image.current;
-    if (img && img.complete && img.naturalWidth === 0) setBroken(login ?? null);
+    if (!img || !img.complete) return;
+    if (img.naturalWidth === 0) setBroken(login ?? null);
+    else setLoaded(login ?? null);
   }, [login]);
   return (
     <span
@@ -52,8 +55,12 @@ export function Avatar({ login, name, size = 24, className }: AvatarProps) {
           height={size}
           loading="lazy"
           decoding="async"
+          onLoad={() => setLoaded(login)}
           onError={() => setBroken(login)}
-          className="col-start-1 row-start-1 size-full bg-data-track object-cover"
+          className={cx(
+            "col-start-1 row-start-1 size-full object-cover",
+            loaded === login ? "bg-data-track" : "opacity-0",
+          )}
         />
       )}
     </span>
