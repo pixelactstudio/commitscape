@@ -49,7 +49,13 @@ import { coastOf } from "./coast";
 import { bordersOf, clearBetween, EMPTY, gridOf, hitOf, type Grid, type Vec3 } from "./grid";
 import { rgbOf, type Look } from "./look";
 import { BEVEL, prism } from "./prism";
-import { LAND_FRAGMENT, LAND_VERTEX, WATER_FRAGMENT, WATER_VERTEX } from "./shaders";
+import {
+  FLOOR_FRAGMENT,
+  LAND_FRAGMENT, 
+  LAND_VERTEX,
+  WATER_FRAGMENT,
+  WATER_VERTEX,
+} from "./shaders";
 
 export type Place = {
   count: number;
@@ -63,7 +69,17 @@ export type Shown = { height: Float32Array; colour: Uint8Array };
 
 export type Quality = 0 | 1 | 2;
 
-export type Drawn = { at: Project; cam: Cam; width: number; height: number; heightOf: (rank: number) => number };
+/** One drawn frame as those who write over it need it: where points are, what lies under a pixel, whether the top of a file can be seen and how bright it is. */
+export type Drawn = {
+  at: Project;
+  cam: Cam;
+  width: number;
+  height: number;
+  heightOf: (rank: number) => number;
+  hit: (px: number, py: number) => number;
+  sees: (rank: number) => boolean;
+  shadeOf: (rank: number) => number;
+};
 
 export type LandHooks = {
   wake: () => void;
@@ -98,7 +114,7 @@ export class Land {
   private readonly place: Place;
   private readonly scene = new Scene();
   private readonly chunks: Chunk[] = [];
-  private readonly water: Mesh;
+  private readonly materials: RawShaderMaterial[];
   private readonly uniforms: Uniforms;
   private readonly height: DataTexture;
   private readonly colour: DataTexture;
@@ -215,7 +231,16 @@ export class Land {
       uniforms: this.uniforms,
       transparent: true,
       depthWrite: false,
+      defines: { LEVEL: "0.0" },
     });
+    const floor = new RawShaderMaterial({
+      glslVersion: GLSL3,
+      vertexShader: WATER_VERTEX,
+      fragmentShader: FLOOR_FRAGMENT,
+      uniforms: this.uniforms,
+      defines: { LEVEL: "-1.4" },
+    });
+    this.materials = [land, water, floor];
 
     const borders = bordersOf(g, x, z, region);
     const crisp = prism(true);
@@ -259,10 +284,12 @@ export class Land {
     }
     const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     this.geometries.push(plane);
-    this.water = new Mesh(plane, water);
-    this.water.frustumCulled = false;
-    this.water.renderOrder = 1;
-    this.scene.add(this.water);
+    for (const material of [floor, water]) {
+      const mesh = new Mesh(plane, material);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = material === water ? 1 : 0;
+      this.scene.add(mesh);
+    }
     this.scene.matrixWorldAutoUpdate = false;
 
     this.rest = { x: 0, y: 0, z: 0, dist: 100, az: 0, el: REST, fov: FOV };
@@ -301,12 +328,8 @@ export class Land {
   setQuality(q: Quality): void {
     this.quality = q;
     const t = TIERS[q];
-    const materials = new Set([
-      this.water.material as RawShaderMaterial,
-      ...this.chunks.slice(0, 1).map((c) => c.near.material as RawShaderMaterial),
-    ]);
-    for (const m of materials) {
-      m.defines = { SUN_STEPS: t.sun, MIRROR_STEPS: t.mirror };
+    for (const m of this.materials) {
+      m.defines = { ...m.defines, SUN_STEPS: t.sun, MIRROR_STEPS: t.mirror };
       m.needsUpdate = true;
     }
     this.hooks.ratio(t.ratio);
@@ -323,7 +346,7 @@ export class Land {
     put("uSpark", look.spark);
     put("uInk", look.ink);
     (u.uNight as IUniform<number>).value = look.night ? 1 : 0;
-    this.clear.setRGB(...look.open);
+    this.clear.setRGB(...look.sheet);
     this.wake();
   }
 
@@ -602,13 +625,26 @@ export class Land {
       width: this.width,
       height: this.tall,
       heightOf: (rank) => this.now[rank] ?? EMPTY,
+      hit: (px, py) => this.rankAt(px, py),
+      sees: (rank) =>
+        clearBetween(
+          this.grid,
+          this.now,
+          this.tallest,
+          [this.place.x[rank] as number, (this.now[rank] as number) + 0.02, this.place.z[rank] as number],
+          at,
+        ),
+      shadeOf: (rank) => {
+        const c = this.colour.image.data as Uint8Array;
+        const i = (this.grid.cellOf[rank] as number) * 4;
+        return ((c[i] as number) * 0.3 + (c[i + 1] as number) * 0.59 + (c[i + 2] as number) * 0.11) / 255;
+      },
     });
   }
 
   dispose(): void {
     for (const g of this.geometries) g.dispose();
-    (this.water.material as RawShaderMaterial).dispose();
-    for (const c of this.chunks.slice(0, 1)) (c.near.material as RawShaderMaterial).dispose();
+    for (const m of this.materials) m.dispose();
     this.height.dispose();
     this.colour.dispose();
     this.coast.dispose();

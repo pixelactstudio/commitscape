@@ -208,8 +208,8 @@ void main() {
     col = mix(col, uInk, vPointed * smoothstep(0.80 - w, 0.80 + w, vEdge));
   } else if (vPart < 1.5) {
     float catchLight = mix(0.10, 0.42, smoothstep(0.55, 0.98, facing)) * mix(0.35, 1.0, lit);
-    vec3 glow = mix(vec3(1.0), mix(own, vec3(1.0), 0.45), uNight);
-    col = mix(own * mix(cool, vec3(1.0), lit), glow, catchLight * mix(1.0, 0.55, uNight));
+    vec3 glow = mix(vec3(1.0), min(own * 1.7 + 0.05, vec3(1.0)), uNight);
+    col = mix(own * mix(cool, vec3(1.0), lit), glow, catchLight);
     col = mix(col, uInk, 0.34 * vBorder * uRegions);
     col = mix(col, uInk, vPointed);
   } else {
@@ -240,7 +240,7 @@ in vec3 position;
 out vec3 vWorld;
 
 void main() {
-  vWorld = vec3(uReach.x + position.x * uReach.z, 0.0, uReach.y + position.z * uReach.z);
+  vWorld = vec3(uReach.x + position.x * uReach.z, LEVEL, uReach.y + position.z * uReach.z);
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
 }
 `;
@@ -349,8 +349,8 @@ void main() {
   float breath = 0.05 * sin(uTime * 0.6 + p.x * 0.35 + p.y * 0.27);
   float line = 1.0 - smoothstep(0.10, 0.10 + w * 1.6, near);
   float second = 1.0 - smoothstep(w * 0.6, w * 1.8, abs(near - 0.48 - breath));
-  float foam = max(line * 0.75, second * 0.28 * fine);
-  col = mix(col, mix(vec3(1.0), uShallow * 2.1, uNight), foam);
+  float foam = max(line * mix(0.8, 0.4, uNight), second * mix(0.3, 0.12, uNight) * fine);
+  col = mix(col, mix(vec3(1.0), uShallow * 2.4, uNight), foam);
   alpha = max(alpha, foam);
 
   vec3 h = normalize(uSun - view);
@@ -362,5 +362,15 @@ void main() {
 
   float haze = hazeAt(vWorld);
   outColour = vec4(mix(col, uSheet, haze), max(alpha, haze));
+}
+`;
+
+export const FLOOR_FRAGMENT = `
+${SHARED}
+in vec3 vWorld;
+out vec4 outColour;
+
+void main() {
+  outColour = vec4(mix(uShallow, uSheet, hazeAt(vWorld)), 1.0);
 }
 `;

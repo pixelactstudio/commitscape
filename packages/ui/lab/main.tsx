@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { layoutLand, type LandFile } from "../src/drawings/land";
 import { bytesOf, type Place, type Shown } from "../src/terrain/land";
-import { lookOf } from "../src/terrain/look";
+import { lookOf, reader } from "../src/terrain/look";
 import { outline } from "../src/terrain/names";
 import Stage, { type Mark, type StageApi } from "../src/terrain/Stage";
 import "./lab.css";
@@ -57,7 +57,7 @@ for (let t = 0; t < times; t++)
   }
 const heats = files.map((f) => f.heat).sort((a, b) => b - a);
 const cut = [3, 91, 403, 1264].map((c) => heats[c * times] as number);
-const land = layoutLand(files, { aspect: Number(q.get("aspect") ?? 1.38) });
+const land = layoutLand(files, { aspect: Number(q.get("aspect") ?? 1.05) });
 const n = land.columns.length;
 const place: Place = {
   count: n,
@@ -65,8 +65,7 @@ const place: Place = {
   z: Float32Array.from(land.columns, (c) => c.z),
   region: Int32Array.from(land.columns, (c) => c.region),
 };
-const css = getComputedStyle(document.documentElement);
-const read = (name: string) => css.getPropertyValue(`--${name}`);
+const read = reader();
 const TONES = ["data-ground", "data-amount-2", "data-amount-4", "data-amount-6", "data-amount-7"];
 const OWNERS: [string, number][] = [["data-you", 0], ["data-held", 0], ["data-quiet", 2], ["status-act", 1]];
 const height = new Float32Array(n);

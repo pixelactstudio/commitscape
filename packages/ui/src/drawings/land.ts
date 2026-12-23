@@ -50,6 +50,7 @@ export type LandOptions = {
   aspect?: number;
   gap?: number;
   turn?: number;
+  columns?: number;
 };
 
 export const HEX_DX = Math.sqrt(3);
@@ -65,10 +66,10 @@ const DIRECTIONS = 24;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const LEAN = 1.2;
 
-/** How many files one column stands for: one up to 5,000 files, then a fixed round number that keeps the land near 2,000 columns. */
-export function filesPerColumn(total: number): number {
-  if (total <= MOST_COLUMNS_ONE_A_FILE) return 1;
-  const want = total / COLUMNS_WHEN_GROUPED;
+/** How many files one column stands for: one up to 5,000 files, then a fixed round number that keeps the land near 2,000 columns, or under `columns` when that is given. */
+export function filesPerColumn(total: number, columns?: number): number {
+  if (total <= (columns ?? MOST_COLUMNS_ONE_A_FILE)) return 1;
+  const want = total / (columns ?? COLUMNS_WHEN_GROUPED);
   for (let ten = 1; ; ten *= 10) {
     for (const step of [1, 2, 5]) if (ten * step >= want) return ten * step;
   }
@@ -272,7 +273,7 @@ const mean = (values: readonly number[]): number =>
  */
 export function layoutLand(files: readonly LandFile[], options: LandOptions = {}): Land {
   const { aspect = 1.45, gap = 3, turn = 4.95 } = options;
-  const per = filesPerColumn(files.length);
+  const per = filesPerColumn(files.length, options.columns);
   const scale = Math.min(
     TALLEST_LINES,
     Math.max(

@@ -10,17 +10,26 @@ export type Look = {
   spark: Rgb;
 };
 
-/** Reads a colour written as `#rrggbb` or `rgb(...)`, each part from 0 to 1. */
+/** Reads a colour written as `rgb(r, g, b)`, each part from 0 to 1. */
 export function rgbOf(css: string): Rgb {
-  const text = css.trim();
-  const hex = /^#([0-9a-f]{6})/i.exec(text)?.[1];
-  if (hex) {
-    const n = Number.parseInt(hex, 16);
-    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-  }
-  const parts = text.match(/[\d.]+/g)?.map(Number) ?? [];
-  const [r = 128, g = 128, b = 128] = parts;
+  const [r = 128, g = 128, b = 128] = css.match(/[\d.]+/g)?.map(Number) ?? [];
   return [r / 255, g / 255, b / 255];
+}
+
+/** Gives the colours of the design by name, as the page shows them in its theme. */
+export function reader(): (name: string) => string {
+  const known = new Map<string, string>();
+  const probe = document.createElement("span");
+  return (name) => {
+    const had = known.get(name);
+    if (had) return had;
+    document.body.append(probe);
+    probe.style.color = `var(--${name})`;
+    const css = getComputedStyle(probe).color;
+    probe.remove();
+    known.set(name, css);
+    return css;
+  };
 }
 
 export const blend = (a: Rgb, b: Rgb, k: number): Rgb => [

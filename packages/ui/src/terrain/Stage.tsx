@@ -61,8 +61,9 @@ const FILE_NAMES = 26;
 const NAME =
   "absolute top-0 left-0 flex cursor-pointer items-baseline gap-1.5 whitespace-nowrap border-0 bg-transparent p-0 type-body-14-medium text-primary will-change-transform [text-shadow:0_0_3px_var(--surface-sheet),0_0_8px_var(--surface-sheet)]";
 const COUNT = "type-label-12 text-secondary";
-const FILE_NAME =
-  "absolute top-0 left-0 whitespace-nowrap type-label-12 text-primary will-change-transform [text-shadow:0_0_2px_var(--surface-sheet),0_0_5px_var(--surface-sheet)]";
+const SIGN =
+  "absolute top-0 left-0 flex cursor-pointer items-baseline gap-1.5 rounded-sm border-0 bg-surface-raised/90 px-[7px] py-px whitespace-nowrap type-label-12-medium text-primary will-change-transform";
+const FILE_NAME = "absolute top-0 left-0 whitespace-nowrap type-label-12-medium will-change-transform";
 const CHIP =
   "absolute top-0 left-0 flex h-[22px] items-center gap-1.5 rounded-sm px-[7px] type-label-12-medium whitespace-nowrap will-change-transform";
 
@@ -121,7 +122,7 @@ class Lettering {
       el = document.createElement("button");
       el.type = "button";
       el.tabIndex = -1;
-      el.className = NAME;
+      el.className = m.inside ? SIGN : NAME;
       el.append(m.name);
       if (m.detail) {
         const d = document.createElement("span");
@@ -252,8 +253,10 @@ class Lettering {
       const [w, tall] = this.sizeOf(this.chipEl(t, first));
       const p = d.at(x, h, z);
       if (p[2] <= 0) return;
-      const right = p[0] + 12 + w / 2;
-      const left = p[0] - 12 - w / 2;
+      const beside = d.at(x + 1, h, z);
+      const off = Math.max(12, Math.hypot(beside[0] - p[0], beside[1] - p[1]) + 5);
+      const right = p[0] + off + w / 2;
+      const left = p[0] - off - w / 2;
       chips.push({
         key: t.rank,
         width: w,
@@ -313,24 +316,34 @@ class Lettering {
       if (wide < Math.min(26, w * 0.45)) continue;
       const under = low + Math.min(14, unit * 1.1) + 2;
       const middle = (low + high) / 2 - tall / 2;
+      const spots: [number, number][] = m.inside
+        ? [
+            [cx, middle],
+            [cx, high - tall],
+            [cx, under],
+          ]
+        : [
+            [cx, under],
+            [cx - wide * 0.2, under],
+            [cx + wide * 0.2, under],
+            [cx - wide * 0.34, under - 6],
+            [cx + wide * 0.34, under - 6],
+            [cx, under + 12],
+            [cx, high - tall - 26],
+          ];
+      const dry = (at: [number, number]) =>
+        [-0.5, -0.17, 0.17, 0.5].filter((k) => d.hit(at[0] + k * w, at[1] + tall / 2) >= 0).length;
       names.push({
         key: m.id,
         width: w,
         height: tall,
         weight: m.weight,
         spots: m.inside
-          ? [
-              [cx, middle],
-              [cx, high - tall],
-              [cx, under],
-            ]
-          : [
-              [cx, under],
-              [cx - wide * 0.2, under],
-              [cx + wide * 0.2, under],
-              [cx, under + 10],
-              [cx, high - tall - 26],
-            ],
+          ? spots
+          : spots
+              .map((at) => ({ at, on: dry(at) }))
+              .sort((p, q) => p.on - q.on)
+              .map((s) => s.at),
       });
     }
 
@@ -370,8 +383,9 @@ class Lettering {
     const wanted: Wanted[] = [];
     const keep = new Set<number>();
     for (const n of near) {
+      if (keep.size >= FILE_NAMES || !d.sees(n.rank)) continue;
       const name = nameOf(n.rank);
-      if (!name || keep.size >= FILE_NAMES) continue;
+      if (!name) continue;
       keep.add(n.rank);
       let el = this.files.get(n.rank);
       if (!el) {
@@ -381,6 +395,8 @@ class Lettering {
         this.over.names.append(el);
         this.files.set(n.rank, el);
       }
+      const bright = d.shadeOf(n.rank) > 0.5;
+      el.style.color = bright ? "#141814" : "#ffffff";
       const [w, h] = this.sizeOf(el);
       wanted.push({
         key: n.rank,

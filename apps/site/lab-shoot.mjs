@@ -17,8 +17,10 @@ const SHOTS = [
   ["phone", "view=far&aspect=0.65", 390, 640],
   ["big", "view=far&times=8", 1200, 828],
 ];
-for (const [name, query, width, height] of SHOTS)
-  for (const theme of ["light", "dark"]) {
+const queue = SHOTS.flatMap((s) => ["light", "dark"].map((t) => [...s, t]));
+async function work() {
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const [name, query, width, height, theme] = next;
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
     page.on("console", (m) => m.type() !== "log" && console.log(name, theme, m.type(), m.text().slice(0, 1500)));
     page.on("pageerror", (e) => console.log(name, theme, "ERROR", e.stack?.slice(0, 1500)));
@@ -33,4 +35,6 @@ for (const [name, query, width, height] of SHOTS)
     await page.screenshot({ path: join(out, `${name}-${theme}.png`) });
     await page.close();
   }
+}
+await Promise.all([work(), work(), work(), work()]);
 await browser.close();
