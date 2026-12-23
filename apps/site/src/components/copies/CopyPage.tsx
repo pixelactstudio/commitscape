@@ -220,6 +220,8 @@ function CopiedReportPage({ copy, report }: { copy: Copy; report: CopiedReport }
     name: report.name,
     visibility: "Copy",
     stars: report.facts?.stars ?? null,
+    license: report.facts?.license ?? null,
+    archived: report.facts?.archived ?? false,
     about: report.facts?.description ?? null,
     viewer: user?.login ?? null,
     head: report.head,

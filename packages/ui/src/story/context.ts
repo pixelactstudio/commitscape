@@ -9,6 +9,8 @@ export type RepoFacts = {
   about?: string | null;
   language?: string | null;
   stars?: number | null;
+  license?: string | null;
+  archived?: boolean;
   viewer?: string | null;
 };
 

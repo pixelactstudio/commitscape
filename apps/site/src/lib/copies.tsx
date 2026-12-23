@@ -121,6 +121,7 @@ export function copyGit(
     pulls: ({ per: _, ...about }) => ask("pulls", about),
     pull: (number) => ask("pull", number),
     pullStats: (about) => ask("pullStats", about),
+    pullWaits: (about) => ask("pullWaits", about),
     pullAuthors: (q) => ask("pullAuthors", q),
     pullLabels: () => ask("pullLabels"),
     pullInsight: (number) => ask("pullInsight", number),

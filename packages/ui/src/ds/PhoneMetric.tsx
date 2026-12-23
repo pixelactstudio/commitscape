@@ -6,6 +6,8 @@ export type PhoneMetricProps = Omit<PressableProps, "children" | "value"> & {
   value: string | null;
   change?: string | null;
   current?: boolean;
+  /** Why there is no number. */
+  none?: string;
 };
 
 /** A number over the drawing on a phone, two by two; the chosen one is what the drawing shows. */
@@ -14,6 +16,7 @@ export function PhoneMetric({
   value,
   change,
   current = false,
+  none = "None yet",
   className,
   ...rest
 }: PhoneMetricProps) {
@@ -37,7 +40,7 @@ export function PhoneMetric({
         {label}
       </span>
       {value === null ? (
-        <span className="type-body-16 text-tertiary">None yet</span>
+        <span className="type-body-16 text-tertiary">{none}</span>
       ) : (
         <span className="flex items-baseline gap-2 whitespace-nowrap">
           <span className={cx("type-figure-28", current ? "text-primary" : "text-secondary")}>

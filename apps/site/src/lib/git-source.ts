@@ -88,6 +88,7 @@ export function siteGit(
     pulls: (ask) => getPulls({ data: { owner, repo, ...ask } }),
     pull: (number) => getPull({ data: { owner, repo, number } }),
     pullStats: (ask) => getPullStats({ data: { owner, repo, ...ask } }),
+    pullWaits: (ask) => getPullWaits({ data: { owner, repo, ...ask } }),
     pullAuthors: (q) => getPullAuthors({ data: { owner, repo, q } }),
     pullLabels: () => getPullLabels({ data: { owner, repo } }),
     pullInsight: (number) => getPullInsight({ data: { owner, repo, number } }),

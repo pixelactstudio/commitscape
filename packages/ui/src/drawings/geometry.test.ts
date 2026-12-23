@@ -23,7 +23,7 @@ import { marksOf } from "./marksLayout";
 import { crest, hill, lift, mono, samples, spread } from "./math";
 import { layoutPosts } from "./postsLayout";
 import { bands } from "./riverLayout";
-import { busiestWeek, layers } from "./shorelineLayout";
+import { busiestWeek, layers, layoutShoreline } from "./shorelineLayout";
 import { density, FEW, layoutSteps } from "./stepsLayout";
 import { bandTone, columns, mergeYears, yearLabels } from "./strataLayout";
 import { namedReleases, tideSegments } from "./tideLayout";
@@ -346,6 +346,20 @@ test("four layers at most, the largest at the bottom", () => {
   expect(busiestWeek([1, 1, 1, 1, 1, 1, 1, 1]).total).toBe(7);
 });
 
+test("a year names its repositories where no name covers another", () => {
+  const year = (id: string, at: number, made: number) => ({
+    id,
+    name: id,
+    made: days(364, { [at]: made, [at + 1]: made }),
+  });
+  const out = layoutShoreline(
+    [year("big", 300, 60), year("atlas", 40, 40), year("lumen", 180, 30)],
+    { width: 1000, amp: 230, maxScale: 6, head: 30 },
+  );
+  expect(out.names.map((n) => n.id)).toEqual(["atlas", "lumen"]);
+  expect(out.pin.day).toBe(301);
+});
+
 test("under ten pull requests each one is a dot", () => {
   const step = (n: number) => ({
     id: "a",
@@ -410,6 +424,8 @@ test("dates and numbers are written as they are read", () => {
     "Oct",
   ]);
   expect(dateMarks("2019-03-14", 0, 2800, 600, 44)[0]!.text).toBe("2020");
+  expect(dateMarks("2019-03-14", 0, 730, 620, 30).map((m) => m.text)).toContain("2020");
+  expect(dateMarks("2019-03-14", 0, 730, 620, 30).map((m) => m.text)).not.toContain("Jan");
   expect(dateMarks("2025-01-01", 0, 0, 100)).toEqual([]);
   expect(short(2184)).toBe("2,184");
   expect(short(212_000)).toBe("212k");

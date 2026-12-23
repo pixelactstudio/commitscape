@@ -58,6 +58,7 @@ export interface GitSource {
   pulls(ask: PullAsk): Promise<PullList>;
   pull(number: number): Promise<PullHeader>;
   pullStats(ask: PullStatsAsk): Promise<PullStats>;
+  pullWaits?(ask: PullStatsAsk): Promise<PullWaits>;
   pullAuthors(q: string): Promise<PullAuthor[]>;
   pullLabels(): Promise<(PullLabel & { pulls: number })[]>;
   pullInsight(number: number): Promise<PullInsight>;

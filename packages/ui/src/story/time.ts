@@ -51,21 +51,6 @@ export function shortDay(seconds: number): string {
   return `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]}`;
 }
 
-/** Commits a day, from `firstDay` (days since 1970), summed into calendar months. */
-export function daysToMonths(
-  firstDay: number,
-  days: readonly number[],
-): { start: number; value: number }[] {
-  const out: { start: number; value: number }[] = [];
-  days.forEach((n, i) => {
-    const start = monthStart((firstDay + i) * DAY);
-    const last = out.at(-1);
-    if (last && last.start === start) last.value += n;
-    else out.push({ start, value: n });
-  });
-  return out;
-}
-
 /** How long ago a moment was, against the Report's anchor: "today", "yesterday", "3d ago", or the date. */
 export function ago(seconds: number | null | undefined, anchor: number): string {
   if (seconds === null || seconds === undefined) return "";

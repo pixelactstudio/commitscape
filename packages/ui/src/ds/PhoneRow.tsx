@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { GitPullRequest, ShieldOff } from "@untitledui/icons";
+import { Check, GitPullRequest, ShieldOff } from "@untitledui/icons";
 import { Avatar } from "./Avatar";
 import type { Icon } from "./Button";
 import { cx, rowRing } from "./cx";
+import { IconButton } from "./IconButton";
 import { Stretch } from "./Stretch";
 
 export type PhoneRowProps = {
@@ -15,6 +16,7 @@ export type PhoneRowProps = {
   person?: { name: string; login?: string | null };
   href?: string;
   onOpen?: () => void;
+  onDone?: () => void;
   className?: string;
   "data-preview"?: string;
 };
@@ -30,6 +32,7 @@ export function PhoneRow({
   person,
   href,
   onOpen,
+  onDone,
   className,
   "data-preview": preview,
 }: PhoneRowProps) {
@@ -64,6 +67,15 @@ export function PhoneRow({
         {where && <span className="type-body-14 text-tertiary">{where}</span>}
       </span>
       {age && <span className="shrink-0 type-body-14 whitespace-nowrap text-tertiary">{age}</span>}
+      {onDone && (
+        <IconButton
+          icon={Check}
+          label="Mark done"
+          size="touch"
+          onClick={onDone}
+          className="relative -my-2.5 -mr-2"
+        />
+      )}
     </div>
   );
 }

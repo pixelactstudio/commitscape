@@ -38,12 +38,13 @@ Enter selects, Escape clears.
 
 | Drawing | Its own props | What it draws |
 |---|---|---|
-| `Hills` | `rows`, `start`, `from`, `to`, `releases`, `amp`, `rowMin`, `maxRows`, `labelWidth`, `valueWidth`, `onWindow`, `emptyNote` | Commits a week, one row a folder, yours in blue |
+| `Hills` | `rows`, `start`, `from`, `to`, `releases`, `amp`, `rowMin`, `maxRows`, `labelWidth`, `valueWidth`, `onWindow`, `monthly`, `emptyNote` | Commits a week, one row a folder, yours in blue |
 | `HistoryStrip` | `weeks`, `start`, `from`, `to`, `onWindow`, `onDrag`, `inset`, `height` | All of history, with two handles that pick a Window |
-| `River` | `people`, `start`, `from`, `to`, `height`, `labelWidth` | Who committed over time |
+| `River` | `people`, `start`, `from`, `to`, `height`, `labelWidth`, `period` | Who committed over time |
 | `YearsOfCode` | `folders`, `years`, `andBefore`, `seam`, `height`, `labelWidth`, `minWidth` | Lines left, by folder and the year they were written |
 | `AgeRows` | `folders`, `years`, `seam`, `onSelect` | The same on a phone, as rows |
-| `Columns` | `weeks`, `mine`, `start`, `height` | A column a week, for eight commits a week or fewer (`fewEnoughForColumns`, `weeksOf`) |
+| `CommitPeaks` | `commits`, `from`, `to`, `now`, `height` | Every commit of a young repository at its own moment, as tall as the lines it added |
+| `Columns` | `weeks`, `mine`, `start`, `height`, `noun`, `many`, `titleOf` | A column a week, for eight commits a week or fewer (`fewEnoughForColumns`, `weeksOf`) |
 | `SmallHill` | `days`, `per` (`day`, `week`, `month`), `mine`, `you`, `max`, `height`, `empty` | A sparkline for rows and tiles; `smallScale(rows)` gives a shared `max` |
 | `Shoreline` | `repositories`, `start`, `ramp`, `amp`, `maxScale`, `head`, `emptyNote` | Your year, by repository |
 | `Waits` | `items`, `height`, `max`, `empty`, `emptyNote`, `noun` | How long open things have waited |

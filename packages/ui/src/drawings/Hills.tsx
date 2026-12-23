@@ -1,5 +1,5 @@
 import { memo, useId, useMemo } from "react";
-import { count, dateMarks, dayName, dayOf, fit, num, textWidth } from "./format";
+import { count, dateMarks, dayName, dayOf, fit, MONTHS, num, textWidth } from "./format";
 import {
   dayAt,
   layoutHills,
@@ -10,7 +10,7 @@ import {
   type LaidHill,
 } from "./hillsLayout";
 import { useArrival, usePointer, useTween, useWidth } from "./hooks";
-import { clamp, f1, paint, sum } from "./math";
+import { clamp, f1, paint, periodOf, sum } from "./math";
 import { DataTable, Label, Ramp, Surface, Words, type TipSpec } from "./surface";
 
 export type HillTarget = { row: string; day?: number };
@@ -36,6 +36,8 @@ export type HillsProps = {
   onSelect?: (target: HillTarget) => void;
   /** A stretch of weeks was dragged across. */
   onWindow?: (from: number, to: number) => void;
+  /** Every day of a row holds its month's share: a month is named, and no day is marked. */
+  monthly?: boolean;
   /** What stands under "No commits in this Window". */
   emptyNote?: string;
   still?: boolean;
@@ -114,6 +116,7 @@ export function Hills({
   onHover,
   onSelect,
   onWindow,
+  monthly,
   emptyNote,
   still,
   width: fallback = 810,
@@ -134,8 +137,9 @@ export function Hills({
         rowMin,
         labelWidth,
         valueWidth,
+        marks: !monthly,
       }),
-    [ranked, width, from, to, amp, rowMin, labelWidth, valueWidth],
+    [ranked, width, from, to, amp, rowMin, labelWidth, valueWidth, monthly],
   );
   const moving = useTween([from, to, target.scale, ...target.rows.map((r) => r.base)], box);
   const [tFrom = from, tTo = to, tScale = target.scale, ...tBases] = moving;
@@ -152,6 +156,7 @@ export function Hills({
         valueWidth,
         scale: tScale,
         bases: tBases,
+        marks: !monthly,
       });
   const shownFrom = settled ? from : Math.round(tFrom);
 
@@ -184,8 +189,9 @@ export function Hills({
       let day = current.day ?? to - 1;
       if (key === "ArrowUp") j--;
       if (key === "ArrowDown") j++;
-      if (key === "ArrowLeft") day -= WEEK;
-      if (key === "ArrowRight") day += WEEK;
+      const stride = monthly ? 30 : WEEK;
+      if (key === "ArrowLeft") day -= stride;
+      if (key === "ArrowRight") day += stride;
       if (key === "Home") day = from;
       if (key === "End") day = to - 1;
       return {
@@ -211,11 +217,17 @@ export function Hills({
   if (hotRow && current?.day !== undefined && current.day >= from) {
     const day = current.day;
     const row = ranked[hot]!;
-    const week = (series?: number[]) => sum(series?.slice(Math.max(0, day - 3), day + 4) ?? []);
+    const [lo, hi] = monthly
+      ? periodOf(start, day, "month", from, to)
+      : [Math.max(0, day - 3), day + 4];
+    const week = (series?: number[]) => sum(series?.slice(lo, hi) ?? []);
+    const named = dayOf(start, day);
     cross = { x: labelWidth + x(day), y: ridge(layout, hot, day) };
     tip = {
       ...cross,
-      title: `Week of ${dayName(dayOf(start, day - 3))}`,
+      title: monthly
+        ? `${MONTHS[named.getUTCMonth()]} ${named.getUTCFullYear()}`
+        : `Week of ${dayName(dayOf(start, day - 3))}`,
       rows: [
         ...(row.you
           ? []
@@ -313,7 +325,7 @@ export function Hills({
               kind="label-medium"
               tone="text-primary"
             >
-              {num(layout.giant.week)} in one week
+              {num(layout.giant.week)} in one {monthly ? "month" : "week"}
             </Label>
           </g>
         ) : null}

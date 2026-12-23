@@ -1,0 +1,201 @@
+import { useContext } from "react";
+import { ChevronRight } from "@untitledui/icons";
+import type { Landscape, River as Data } from "@commitscape/data";
+import { PaneHeader, Person, Pressable, ringInside, rowRing, Stretch, cx } from "../../ds";
+import { River, type RiverPerson } from "../../drawings";
+import { LoginsContext } from "../../help";
+import { useTo } from "../../kit/link";
+import * as to from "../../to";
+import { useKept } from "./Drawing";
+import { dayNumber, isoDay } from "./series";
+import { grouped, inSpan, MANY_PEOPLE, percent, riverWords, namer, type Span } from "./words";
+
+const band = (from: number, until: number | null, people: number) =>
+  `${grouped(people)} with ${until === null ? `over ${from - 1}` : from === until ? "one" : `${from} to ${until}`}`;
+
+function streamsOf(
+  river: Data,
+  landscape: Landscape,
+  you: number | null,
+  kept: ReturnType<typeof useKept>,
+): RiverPerson[] {
+  const who = namer(you);
+  const series = (key: string, counts: number[]) =>
+    kept(key, {
+      base: landscape.first_day,
+      length: dayNumber(landscape.to) - landscape.first_day + 1,
+      from: landscape.first_day,
+      to: dayNumber(landscape.to),
+      periods: { ...landscape.periods, counts },
+    });
+  if (river.people > MANY_PEOPLE)
+    return river.bands
+      .filter((b) => b.people > 0)
+      .map((b) => ({
+        id: `band:${b.from}`,
+        name: band(b.from, b.to, b.people),
+        days: series(`band:${b.from}`, b.counts),
+      }));
+  const out: RiverPerson[] = river.rows.map((r) => ({
+    id: String(r.person.id),
+    name: who(r.person),
+    days: series(`person:${r.person.id}`, r.counts),
+    you: r.person.id === you,
+  }));
+  if (river.others)
+    out.push({
+      id: "others",
+      name: `${grouped(river.others.people)} others`,
+      days: series("others", river.others.counts),
+      others: river.others.people,
+    });
+  return out;
+}
+
+function AllPeople({ people, className }: { people: number; className: string }) {
+  const { href } = useTo();
+  return (
+    <Pressable
+      href={href({ screen: "people", id: undefined })}
+      className={cx(
+        "items-center gap-1 self-start rounded-sm type-body-14 text-primary no-underline hov:underline",
+        ringInside,
+        className,
+      )}
+    >
+      All {grouped(people)} people
+      <ChevronRight size={16} className="text-tertiary" aria-hidden />
+    </Pressable>
+  );
+}
+
+export function RiverPane({
+  landscape,
+  you,
+  span,
+  anchor,
+}: {
+  landscape: Landscape;
+  you: number | null;
+  span: Span;
+  anchor: number;
+}) {
+  const { go } = useTo();
+  const kept = useKept();
+  const river = landscape.river;
+  const words = riverWords(river, you, span, anchor);
+  const unit = landscape.periods.step === "month" ? "month" : "week";
+  const huge = river.people > MANY_PEOPLE;
+  const note = huge
+    ? `Commits a ${unit}, by how many each person made ${inSpan[span]}.`
+    : river.people === 0
+      ? `Commits a ${unit} by person.`
+      : `Commits a ${unit} by person. The river is widest where the ${unit} was busiest, ${grouped(river.most)} ${river.most === 1 ? "commit" : "commits"}.`;
+  const streams = streamsOf(river, landscape, you, kept);
+  const open = (target: { person: string }) => {
+    const id = Number(target.person);
+    if (Number.isInteger(id)) go(to.person(id));
+  };
+  const drawn = {
+    people: streams,
+    start: isoDay(landscape.first_day),
+    label: `${words.title}. ${note}`,
+    period: unit,
+    onSelect: open,
+  } as const;
+  return (
+    <section
+      aria-labelledby="river-title"
+      className="flex min-w-0 flex-1 flex-col gap-5 p-6 max-sm:p-4"
+    >
+      <div className="flex items-start gap-4">
+        <PaneHeader
+          id="river-title"
+          title={words.title}
+          note={
+            <>
+              <span className="max-xl:hidden">{note}</span>
+              <span className="xl:hidden">Commits a {unit} by person.</span>
+            </>
+          }
+          className="min-w-0 flex-1 max-sm:[&_h2]:type-heading-20 max-sm:[&_p]:type-body-14"
+        />
+        {river.people > 0 && <AllPeople people={river.people} className="hidden sm:max-xl:flex" />}
+      </div>
+      <div className="max-sm:hidden">
+        <River {...drawn} height={268} labelWidth={huge ? 164 : 110} />
+      </div>
+      <div className="sm:hidden">
+        <River {...drawn} height={220} labelWidth={huge ? 130 : 90} width={358} />
+      </div>
+      {river.people > 0 && <AllPeople people={river.people} className="flex min-h-11 sm:hidden" />}
+    </section>
+  );
+}
+
+export function WhoList({
+  landscape,
+  you,
+  span,
+  anchor,
+}: {
+  landscape: Landscape;
+  you: number | null;
+  span: Span;
+  anchor: number;
+}) {
+  const { href } = useTo();
+  const logins = useContext(LoginsContext);
+  const river = landscape.river;
+  const words = riverWords(river, you, span, anchor);
+  return (
+    <section
+      aria-labelledby="who-title"
+      className="flex shrink-0 flex-col gap-3 border-line-default p-6 max-sm:hidden max-xl:pt-0 xl:w-85 xl:border-l"
+    >
+      <PaneHeader id="who-title" title={words.list} note={words.note} className="max-xl:sr-only" />
+      <ul
+        data-list
+        className="flex flex-col max-xl:grid max-xl:grid-flow-col max-xl:grid-cols-2 max-xl:grid-rows-3 max-xl:gap-x-6"
+      >
+        {river.rows.slice(0, 6).map((row) => {
+          const id = row.person.id;
+          return (
+            <li
+              key={id}
+              className={cx(
+                "relative flex min-h-11.5 items-center gap-2 hov:bg-surface-hover",
+                rowRing,
+              )}
+            >
+              <Stretch
+                href={href(to.person(id))}
+                className="flex min-w-0 flex-1 items-center self-stretch py-1"
+              >
+                <Person
+                  name={row.person.name}
+                  login={row.person.login ?? logins.get(id)}
+                  who={id === you ? "you" : "somebody"}
+                  size={32}
+                  detail={row.folders.map((f) => f.folder.replace(/\/$/, "")).join(", ")}
+                  wrap
+                  className="text-left"
+                />
+              </Stretch>
+              <span className="shrink-0 type-body-14 text-primary">
+                {grouped(row.commits)}
+                <span className="sr-only"> commits</span>
+              </span>
+              <span className="w-9 shrink-0 text-right type-small-13 text-tertiary">
+                {row.share < 0.1 && river.people > MANY_PEOPLE
+                  ? `${(row.share * 100).toFixed(1)}%`
+                  : percent(row.share)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {river.people > 0 && <AllPeople people={river.people} className="flex max-xl:hidden" />}
+    </section>
+  );
+}
