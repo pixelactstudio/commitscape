@@ -83,6 +83,23 @@ test("each screen is drawn on the server from its address, with no email address
   await expect(page.getByText("Alice Example").first()).toBeVisible();
 });
 
+test("the People list takes the pointer, the arrow keys and a phone", async ({ page }) => {
+  await page.goto("/gh/acme/ownership?screen=people");
+  const drawing = page.getByRole("img", { name: "The people with the most commits" });
+  await drawing.hover({ position: { x: 20, y: 26 } });
+  await expect(page.getByText(/, week of /).first()).toBeVisible();
+  await drawing.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/[?&]id=\d+/);
+  await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/gh/acme/ownership?screen=people");
+  await expect(
+    page.getByRole("list", { name: / people$/ }).getByRole("link", { name: "Alice Example" }),
+  ).toBeVisible();
+});
+
 test("the repository's page carries its social preview, and the card is served", async ({
   request,
 }) => {
