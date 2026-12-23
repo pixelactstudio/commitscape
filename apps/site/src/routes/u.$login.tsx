@@ -179,6 +179,7 @@ function ProfilePage() {
         action={{ label: "Open the organisation", href: `/org/${login}` }}
       />
     );
+  if (lookup.status !== "ok") return null;
   return <Person identity={lookup.identity} self={lookup.self} />;
 }
 
