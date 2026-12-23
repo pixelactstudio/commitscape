@@ -7,17 +7,6 @@ import {
 } from "@commitscape/data";
 import { capital, plural, SECONDS_A_DAY, times, word } from "../words";
 
-/** The items as somebody with the link gets them: private work counted without a name or a title, or left out. */
-export function asOthersGet(items: readonly WorkItem[], count: boolean): WorkItem[] {
-  return items.flatMap((i) =>
-    !i.private || i.repo === ""
-      ? [i]
-      : count
-        ? [{ ...i, repo: "", title: "", url: "", number: null, sha: null }]
-        : [],
-  );
-}
-
 const KINDS: Record<WorkKind, string> = {
   feature: "new things",
   fix: "repairs",

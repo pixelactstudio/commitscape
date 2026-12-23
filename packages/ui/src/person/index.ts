@@ -1,3 +1,4 @@
+export * from "./parts";
 export * from "./profile/model";
 export * from "./profile/panes";
 export * from "./profile/ProfilePosts";
