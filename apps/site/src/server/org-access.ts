@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { and, inArray, isNotNull } from "drizzle-orm";
 import type { AppState } from "@commitscape/data";
-import { cachedGet, installationOfAccount, schema } from "@commitscape/server";
+import { cachedGet, installationOfAccount, now, schema } from "@commitscape/server";
 import { apiOf } from "./github";
 import type { AccountKind } from "./org-estate";
 import type { Deps } from "./repos";
@@ -10,6 +10,28 @@ const { builds, repositories } = schema;
 
 const PAGES = 10;
 const REPOSITORIES_TTL = 60;
+const INSTALLATION_FOR = 30;
+
+type Installation = Awaited<ReturnType<typeof installationOfAccount>>;
+
+const kept = new Map<string, { until: number; found: Installation }>();
+
+async function installationOnce(deps: Deps, owner: string): Promise<Installation> {
+  const key = owner.toLowerCase();
+  const known = kept.get(key);
+  if (known && known.until > now()) return known.found;
+  const found = await installationOfAccount(deps.app, owner).catch(() => null);
+  if (found) {
+    if (kept.size > 500) kept.clear();
+    kept.set(key, { until: now() + INSTALLATION_FOR, found });
+  }
+  return found;
+}
+
+/** Forgets which accounts the GitHub App was last found installed on; one it was not found on is asked again every time, so an install is seen at once. */
+export function forgetInstallations(): void {
+  kept.clear();
+}
 
 export type Access = { app: AppState | null; connected: Set<string> };
 
@@ -64,7 +86,7 @@ export async function accessOf(
   const configured = !!(deps.app?.appId && deps.app.privateKey);
   const owners = kind === "organization" ? `https://github.com/orgs/${owner}/people` : null;
   const install = configured ? installUrl(slug, back) : null;
-  const installed = configured ? await installationOfAccount(deps.app, owner).catch(() => null) : null;
+  const installed = configured ? await installationOnce(deps, owner) : null;
   if (installed) {
     if (installed.covers === "all") for (const n of names) connected.add(n);
     else
