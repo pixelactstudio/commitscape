@@ -270,9 +270,8 @@ export function RepositoriesView(props: RepositoriesViewProps) {
               className={cx(GRID, "h-8.5 border-y border-line-default type-small-13 text-tertiary")}
             >
               <span>{head}</span>
-              <span className="truncate">
-                12 months<span className={NARROW_OUT}> of commits</span>, yours in blue.
-                <span className={NARROW_OUT}> Every hill to its own height</span>
+              <span className="truncate" title="Every hill to its own height">
+                12 months<span className={NARROW_OUT}> of commits</span>, yours in blue
               </span>
               <span className="text-right">Commits</span>
               <span className={cx("text-right", NARROW_OUT)}>Yours</span>
