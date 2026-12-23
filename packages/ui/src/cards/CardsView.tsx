@@ -378,7 +378,7 @@ export function CardsView({
           )}
         />
       </nav>
-      <div className="flex min-w-0 flex-1 flex-col xl:flex-row">
+      <div className="flex min-w-0 flex-1 flex-col min-[1440px]:flex-row">
         <section aria-labelledby="card-title" className="flex min-w-0 flex-1 flex-col gap-4 sm:p-6">
           <header className="flex flex-col gap-1 max-sm:px-4 max-sm:pt-3">
             <h2 id="card-title" className="type-title-28 text-balance text-primary">
@@ -445,7 +445,7 @@ export function CardsView({
         </section>
         <section
           aria-label="Choices"
-          className="flex shrink-0 flex-col gap-5 border-line-default p-6 max-xl:border-t max-sm:p-4 xl:w-85 xl:border-l"
+          className="flex shrink-0 flex-col gap-5 border-line-default p-6 max-[1440px]:border-t max-sm:p-4 min-[1440px]:w-85 min-[1440px]:border-l"
         >
           <div className="flex flex-col gap-2">
             <h3 className="type-body-14-medium text-primary">Colour</h3>
