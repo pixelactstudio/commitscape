@@ -1,7 +1,9 @@
 import "@tanstack/react-start/server-only";
 import { and, inArray, isNotNull } from "drizzle-orm";
 import { isLogin } from "@commitscape/data";
-import { repoId, schema } from "@commitscape/server";
+import { closedAmong, now, repoId, schema } from "@commitscape/server";
+import { TOKEN_LOST } from "#/lib/token-lost";
+import { GITHUB_TTL } from "./github";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
 import { isHidden } from "./people";
@@ -33,7 +35,7 @@ type Node = {
 
 const QUERY = `query($q: String!) { search(query: $q, type: ISSUE, first: ${ASKED}) { issueCount nodes { ... on PullRequest { number title url mergedAt repository { nameWithOwner isPrivate } } } } }`;
 
-/** The pull requests of a person merged last, in public repositories only, from one request to GitHub however busy they are; each says whether the Site holds a Report of its repository, so the page can open it here. */
+/** The pull requests of a person merged last, in public repositories only, from one request to GitHub however busy they are; each says whether the Site holds a Report of its repository, so the page can open it here. Someone signed in reads with their own token and is asked to sign in again when it is gone; everybody else gets the answer kept for an hour, less the repositories closed since. */
 export async function mergedLastOf(
   deps: ProfileDeps,
   viewer: ProfileViewer,
@@ -43,6 +45,8 @@ export async function mergedLastOf(
   if (await isHidden(deps, login))
     throw new SiteError(404, "This person has chosen to stay out, so their work is hidden.");
   const own = await viewer.token().catch(() => null);
+  const member = (await viewer.member?.().catch(() => false)) ?? false;
+  if (member && !own) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
   const gh: GraphQL = {
     api: deps.github.api,
     token: own ?? deps.github.token ?? null,
@@ -52,9 +56,21 @@ export async function mergedLastOf(
   const { search } = await graphql<{
     search: { issueCount: number; nodes: (Node | Record<string, never>)[] };
   }>(gh, QUERY, { q: `author:${login} is:pr is:merged is:public sort:updated-desc` });
-  const found = search.nodes
+  const open = search.nodes
     .filter((n): n is Node => "number" in n && !n.repository.isPrivate)
-    .sort((a, b) => b.mergedAt.localeCompare(a.mergedAt))
+    .sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
+  const closed = own
+    ? new Set<string>()
+    : await closedAmong(
+        deps.db,
+        [...new Set(open.map((n) => n.repository.nameWithOwner))].map((name) => ({
+          name,
+          githubId: null,
+        })),
+        now() - GITHUB_TTL.graphql,
+      );
+  const found = open
+    .filter((n) => !closed.has(n.repository.nameWithOwner.toLowerCase()))
     .slice(0, SHOWN);
   const ids = found.flatMap((n) => idOf(n.repository.nameWithOwner) ?? []);
   const held = new Set(
