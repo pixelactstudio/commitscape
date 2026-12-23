@@ -126,14 +126,7 @@ const ONE: OrgData = { ...NORTHWIND, projects: [NORTHWIND.projects[0]!] };
 const noop = () => undefined;
 
 const view = (data: OrgData, use: ProjectUse | null = USE) => (
-  <OrgView
-    data={data}
-    use={use}
-    onCopy={noop}
-    onRead={noop}
-    onReadAll={noop}
-    onOpen={noop}
-  />
+  <OrgView data={data} use={use} onCopy={noop} onRead={noop} onReadAll={noop} onOpen={noop} />
 );
 
 const gallery: Gallery = {
@@ -150,7 +143,12 @@ const gallery: Gallery = {
     {
       name: "From a Shared link",
       width: 1192,
-      node: <OrgView data={{ ...PART, projects: PART.projects.map((p) => ({ ...p, href: null })) }} linked={false} />,
+      node: (
+        <OrgView
+          data={{ ...PART, projects: PART.projects.map((p) => ({ ...p, href: null })) }}
+          linked={false}
+        />
+      ),
     },
     { name: "No project", width: 1192, node: view({ ...NORTHWIND, projects: [] }, null) },
     { name: "Loading", width: 1192, node: <OrgLoading /> },

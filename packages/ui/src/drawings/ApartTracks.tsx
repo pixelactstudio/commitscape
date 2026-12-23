@@ -87,17 +87,19 @@ export function ApartTracks({
                   strokeWidth={2}
                 />
               )}
-              {row.values.slice(1).map((v, i) =>
-                v === null ? null : (
-                  <path
-                    key={names[i + 1]}
-                    d={markPath(i + 1, x(at(v)), 12)}
-                    fill={paint(FILLS[i + 1]!)}
-                    stroke={paint(STROKES[i + 1]!)}
-                    strokeWidth={i === 2 ? 2.25 : 2}
-                  />
-                ),
-              )}
+              {row.values
+                .slice(1)
+                .map((v, i) =>
+                  v === null ? null : (
+                    <path
+                      key={names[i + 1]}
+                      d={markPath(i + 1, x(at(v)), 12)}
+                      fill={paint(FILLS[i + 1]!)}
+                      stroke={paint(STROKES[i + 1]!)}
+                      strokeWidth={i === 2 ? 2.25 : 2}
+                    />
+                  ),
+                )}
             </svg>
             {names.length > 2 ? (
               <span className="sr-only">

@@ -183,7 +183,8 @@ export function PeopleCircles({
     hit: (x, y) => circles.findIndex((c) => Math.hypot(c.x - x, c.y - y) <= c.r + 1),
     step: (current, key) => stepped(current, key, circles.length),
   });
-  const at = pointer.current !== null && pointer.current >= 0 ? circles[pointer.current] : undefined;
+  const at =
+    pointer.current !== null && pointer.current >= 0 ? circles[pointer.current] : undefined;
   const hot = at ? people[at.index] : undefined;
   const tip: TipSpec | null =
     at && hot
@@ -319,7 +320,10 @@ export function CodeIsle({
         title: hot === "flat" ? "No Active owner" : "Looked after",
         rows: [
           {
-            name: unowned === null ? `${num(lines)} lines` : `${num(lines * (hot === "flat" ? gone : 1 - gone))} lines`,
+            name:
+              unowned === null
+                ? `${num(lines)} lines`
+                : `${num(lines * (hot === "flat" ? gone : 1 - gone))} lines`,
             value: unowned === null ? undefined : percent(hot === "flat" ? gone : 1 - gone),
           },
         ],
@@ -528,7 +532,9 @@ export function WaitSpread({
   );
   const half = `half by ${hours(median / 3600)}`;
   const over =
-    withinDay === null ? null : `${percent(1 - withinDay)} ${compact ? "over" : "waited over"} a day`;
+    withinDay === null
+      ? null
+      : `${percent(1 - withinDay)} ${compact ? "over" : "waited over"} a day`;
   const halfWidth = textWidth(half, 7);
   const overStart = width - (over ? textWidth(over, 6.6) : 0);
   const left = layout.median - 8 - halfWidth >= 0;
@@ -582,7 +588,11 @@ export function WaitSpread({
         <path d={layout.area} fill={`url(#${uid}a)`} />
         <path d={layout.curve} fill="none" stroke={paint("data-amount-6")} strokeWidth={1.5} />
       </g>
-      <path d={`M${f1(layout.median)} 4V${height}`} stroke={paint("text-primary")} strokeWidth={2} />
+      <path
+        d={`M${f1(layout.median)} 4V${height}`}
+        stroke={paint("text-primary")}
+        strokeWidth={2}
+      />
       <path d={`M0 ${height + 0.5}H${width}`} stroke={paint("line-strong")} />
       {compact ? null : (
         <Label
@@ -689,9 +699,7 @@ export function ReleasePile({
         />
         <path d={layout.stems} stroke={paint("data-amount-7")} strokeWidth={2} />
       </g>
-      {hot ? (
-        <circle cx={f1(hot.x)} cy={f1(hot.y)} r={4} fill={paint("text-primary")} />
-      ) : null}
+      {hot ? <circle cx={f1(hot.x)} cy={f1(hot.y)} r={4} fill={paint("text-primary")} /> : null}
       <path d={`M0 ${height + 0.5}H${width}`} stroke={paint("line-strong")} />
       {marks
         .filter((m) => layout.x(m.at) + 30 <= width)

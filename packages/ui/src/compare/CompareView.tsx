@@ -228,7 +228,10 @@ function Band({
 
 /** A number of a side as the head of its cell, or why there is none. */
 const shown = (side: Side, key: Measure, oldBefore: number) =>
-  valueWords(side, measures(oldBefore).find((m) => m.key === key)!).text;
+  valueWords(
+    side,
+    measures(oldBefore).find((m) => m.key === key)!,
+  ).text;
 
 function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore: number }) {
   const hill = Math.max(1, ...sides.map((s) => (s.series ? weekPeak(s.series.values) : 0)));
@@ -329,11 +332,7 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
         </Band>
       )}
       {sides.some((s) => s.numbers.lines) && (
-        <Band
-          id="compare-land"
-          {...landFinding(sides)}
-          phoneNote={landFinding(sides, true).note}
-        >
+        <Band id="compare-land" {...landFinding(sides)} phoneNote={landFinding(sides, true).note}>
           {sides.map((s, i) => {
             const lines = s.numbers.lines;
             const gone = s.numbers.withoutActiveOwner;
@@ -657,10 +656,7 @@ function InWords({ sides, at, other }: { sides: Side[]; at: number; other: numbe
   const rows = wordRows(sides, at);
   const two = sides.length === 2;
   return (
-    <section
-      aria-labelledby="compare-words"
-      className="flex flex-col gap-3 p-6 pb-4 max-sm:p-4"
-    >
+    <section aria-labelledby="compare-words" className="flex flex-col gap-3 p-6 pb-4 max-sm:p-4">
       <h3 id="compare-words" className="type-heading-16 text-primary">
         In words
       </h3>
@@ -705,7 +701,9 @@ function InWords({ sides, at, other }: { sides: Side[]; at: number; other: numbe
       <div className="sm:hidden">
         <PhoneWords sides={sides} rows={rows} other={other} />
       </div>
-      {sides.length === 4 && <p className="type-body-14 text-secondary sm:hidden">Four is the most.</p>}
+      {sides.length === 4 && (
+        <p className="type-body-14 text-secondary sm:hidden">Four is the most.</p>
+      )}
     </section>
   );
 }
@@ -747,7 +745,17 @@ const weeksNote = (side: Side) =>
     ? `up to ${grouped(Math.round(weekPeak(side.series.values)))} a ${side.series.step}`
     : undefined;
 
-function OwnHill({ side, height, width, note }: { side: Side; height: number; width: number; note?: string }) {
+function OwnHill({
+  side,
+  height,
+  width,
+  note,
+}: {
+  side: Side;
+  height: number;
+  width: number;
+  note?: string;
+}) {
   return side.series ? (
     <WeekHill
       values={side.series.values}
@@ -783,7 +791,12 @@ function ApartHeads({ sides, onRemove }: Pick<CompareViewProps, "sides" | "onRem
           >
             {s.state === "ready" ? s.description : STATE_WORDS[s.state]}
           </p>
-          <OwnHill side={s} height={112} width={sides.length === 3 ? 351 : 251} note={weeksNote(s)} />
+          <OwnHill
+            side={s}
+            height={112}
+            width={sides.length === 3 ? 351 : 251}
+            note={weeksNote(s)}
+          />
         </div>
       ))}
     </div>
@@ -863,7 +876,10 @@ function Several(props: CompareViewProps) {
           <div className="flex flex-col gap-2 sm:hidden">
             <p className="flex flex-wrap gap-x-4 gap-y-1">
               {names.slice(1).map((n, i) => (
-                <span key={n} className="inline-flex items-center gap-1 type-body-14 text-secondary">
+                <span
+                  key={n}
+                  className="inline-flex items-center gap-1 type-body-14 text-secondary"
+                >
                   <ApartMark mark={i + 1} />
                   {n}
                 </span>

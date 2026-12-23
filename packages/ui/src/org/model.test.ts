@@ -36,14 +36,15 @@ const project = (name: string, keepers: string[] | null, rest: Partial<OrgProjec
 
 test("each project of a bundle is in the group its people put it in", () => {
   const groups = grouping(data.projects);
-  expect(Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, v.map((p) => p.name)])))
-    .toEqual({
-      nobody: ["fuel"],
-      one: ["boosters"],
-      several: ["rockets"],
-      unread: ["vault"],
-      archived: ["engines"],
-    });
+  expect(
+    Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, v.map((p) => p.name)])),
+  ).toEqual({
+    nobody: ["fuel"],
+    one: ["boosters"],
+    several: ["rockets"],
+    unread: ["vault"],
+    archived: ["engines"],
+  });
   expect(headline("acme", groups)).toBe("Nobody looks after 1 of acme’s 3 projects");
 });
 

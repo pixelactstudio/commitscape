@@ -179,7 +179,12 @@ const KESTREL: Side = {
     oldCode: 0.68,
     scorecard: 6.9,
   },
-  series: series(alloc(shape(556, WEEKS, 0.3).map((v) => v * 0.3 + 0.7), 180_000)),
+  series: series(
+    alloc(
+      shape(556, WEEKS, 0.3).map((v) => v * 0.3 + 0.7),
+      180_000,
+    ),
+  ),
 };
 
 const SALT: Side = {

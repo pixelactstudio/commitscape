@@ -337,12 +337,7 @@ function List({
                       href={linked && keeper.login ? `/u/${keeper.login}` : undefined}
                     />
                   </span>
-                  <Avatar
-                    login={keeper.login}
-                    name={keeper.name}
-                    size={28}
-                    className="sm:hidden"
-                  />
+                  <Avatar login={keeper.login} name={keeper.name} size={28} className="sm:hidden" />
                 </>
               ) : (
                 <Stack p={p} />
@@ -425,7 +420,10 @@ function Unread({
               </span>
             </div>
             {p.reading ? (
-              <span role="status" className="shrink-0 type-small-13 text-secondary max-sm:type-body-14">
+              <span
+                role="status"
+                className="shrink-0 type-small-13 text-secondary max-sm:type-body-14"
+              >
                 Being read…
               </span>
             ) : onRead ? (
@@ -507,20 +505,14 @@ export function OrgView({
         <Island data={data} groups={groups} onOpen={onOpen} />
         {groups.nobody.length + groups.one.length + groups.several.length > 0 && (
           <p className="type-small-13 text-tertiary max-sm:hidden">
-            An island is a project. It is as large as its code, one column for every 1,000 lines, and
-            taller where the code was changed more often in 12 months. Whatever somebody looks after
-            stands up from the page, what nobody looks after lies flat on it.
+            An island is a project. It is as large as its code, one column for every 1,000 lines,
+            and taller where the code was changed more often in 12 months. Whatever somebody looks
+            after stands up from the page, what nobody looks after lies flat on it.
           </p>
         )}
       </section>
       {groups.nobody.length > 0 && (
-        <Decide
-          data={data}
-          use={use}
-          projects={groups.nobody}
-          linked={linked}
-          onCopy={onCopy}
-        />
+        <Decide data={data} use={use} projects={groups.nobody} linked={linked} onCopy={onCopy} />
       )}
       {lists.length > 0 && (
         <div

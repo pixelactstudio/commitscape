@@ -423,7 +423,8 @@ export function leadOf(sides: Side[], oldBefore: number): string {
   const by = [...sides].sort((a, b) => a.numbers[measured]! - b.numbers[measured]!);
   const smallest = by[0]!;
   const reviewed = sides.filter((s) => s.numbers.firstReview !== null);
-  if (reviewed.length < 2) return `${smallest.name} is the smallest, ${by.at(-1)!.name} the largest`;
+  if (reviewed.length < 2)
+    return `${smallest.name} is the smallest, ${by.at(-1)!.name} the largest`;
   const fastest = [...reviewed].sort((a, b) => a.numbers.firstReview! - b.numbers.firstReview!)[0]!;
   return fastest === smallest
     ? `${smallest.name} is the smallest and reviews the fastest`
@@ -470,7 +471,8 @@ const busiest = (series: Series): string | null => {
 
 export function commitsFinding(sides: Side[]): { title: string; note: string } {
   const [a, b] = sides as [Side, Side];
-  const each = a.series?.step === "month" ? "Each month of two years." : "Each week of three years.";
+  const each =
+    a.series?.step === "month" ? "Each month of two years." : "Each week of three years.";
   const busy = [a, b].flatMap((s) => {
     const month = s.series ? busiest(s.series) : null;
     return month ? [{ name: s.name, month }] : [];
@@ -585,7 +587,9 @@ function period(perYear: number): { every: string; unit: string } {
   if (days < 2) return { every: "every day or so", unit: "" };
   if (days < 10) {
     const n = Math.round(days);
-    return n >= 6 ? { every: "every week", unit: "" } : { every: `every ${spelled(n)}`, unit: "days" };
+    return n >= 6
+      ? { every: "every week", unit: "" }
+      : { every: `every ${spelled(n)}`, unit: "days" };
   }
   if (days < 75) {
     const n = Math.round(days / 7);
@@ -649,11 +653,7 @@ export const STATUS_WORDS: Record<VitalsStatus, string> = {
 
 /** What is a word and not an amount. */
 export function wordRows(sides: Side[], at: number): WordRow[] {
-  const cell = (
-    side: Side,
-    text: string | null,
-    missing = NOT_READ,
-  ): WordRow["cells"][number] =>
+  const cell = (side: Side, text: string | null, missing = NOT_READ): WordRow["cells"][number] =>
     text === null
       ? { text: side.state === "ready" ? missing : STATE_WORDS[side.state], kind: "none" }
       : { text, kind: "word" };
@@ -662,9 +662,7 @@ export function wordRows(sides: Side[], at: number): WordRow[] {
       label: "Status",
       short: "Status",
       cells: sides.map((s) =>
-        s.status
-          ? { text: STATUS_WORDS[s.status], kind: "word", status: s.status }
-          : cell(s, null),
+        s.status ? { text: STATUS_WORDS[s.status], kind: "word", status: s.status } : cell(s, null),
       ),
     },
     {

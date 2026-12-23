@@ -25,9 +25,7 @@ test("a kind this Site does not know says the link needs a newer Site", () => {
 test("a Report is drawn as a Report", () => {
   const report = { meta: { name: "acme/rockets" } as Meta, data: {} };
   expect(
-    renderToStaticMarkup(
-      <SharedBundle shared={{ kind: "report", report }} report={drawn} />,
-    ),
+    renderToStaticMarkup(<SharedBundle shared={{ kind: "report", report }} report={drawn} />),
   ).toBe("<p>the report of acme/rockets</p>");
 });
 
@@ -67,8 +65,6 @@ test("an org bundle draws its projects and whether somebody looks after each", a
 
 test("an org bundle without an organisation says so", () => {
   expect(
-    renderToStaticMarkup(
-      <SharedBundle shared={{ kind: "org", org: null }} report={drawn} />,
-    ),
+    renderToStaticMarkup(<SharedBundle shared={{ kind: "org", org: null }} report={drawn} />),
   ).toContain("This link holds no repositories");
 });
