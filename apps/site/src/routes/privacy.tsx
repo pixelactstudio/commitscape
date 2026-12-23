@@ -145,10 +145,10 @@ function Privacy() {
               token GitHub gave the sign-in (encrypted, to read GitHub for you and ask which
               repositories you may see), your choices in Settings, and which repositories you chose
               in {PRODUCT}’s GitHub App, which can only read. Which Reports you opened, when last,
-              and which repositories you pinned, follow or left out, to list them for you alone. When
-              you were last here, what you marked done, and the last list of what waits for you, to
-              draw your Home. For a repository you chose, its Report, as above. The short-lived
-              tokens a Build reads a repository with are never stored.
+              and which repositories you pinned, follow or left out, to list them for you alone.
+              When you were last here, what you marked done, and the last list of what waits for
+              you, to draw your Home. For a repository you chose, its Report, as above. The
+              short-lived tokens a Build reads a repository with are never stored.
             </Item>
             <Item label="Where">
               Our database and R2. A private repository’s history is cloned onto our server for its
