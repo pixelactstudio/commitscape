@@ -12,7 +12,7 @@ import type { JobContext } from "./job";
 import type { Ran } from "./run";
 import { budgetOf, runSurvival, SURVIVING_BUDGET_MAX } from "./survival";
 
-const { repositories, surviving } = schema;
+const { repoAges, repositories, surviving } = schema;
 const migrations = fileURLToPath(new URL("../../../packages/server/drizzle", import.meta.url));
 
 async function setup(
@@ -109,8 +109,8 @@ const rows = async (db: Db) =>
 const oldestOf = async (db: Db, id: number) =>
   (await db.select().from(surviving)).find((r) => r.personId === id)?.oldest;
 
-const everyone = (people: unknown[], complete = true) =>
-  JSON.stringify({ head: "a".repeat(40), complete, files: 9, people });
+const everyone = (people: unknown[], complete = true, ages: unknown = null) =>
+  JSON.stringify({ head: "a".repeat(40), complete, files: 9, ages, people });
 const alice = {
   id: 3,
   name: "Alice",
@@ -181,6 +181,34 @@ test("a count is everyone's, whoever asked: each person's answer is recorded at 
   ]);
   expect(await oldestOf(db, 3)).toBe(1_500_000_000);
   expect(await oldestOf(db, 4)).toBeNull();
+});
+
+test("the age of the lines is kept with the head it was counted at, and the newest count replaces it", async () => {
+  const ages = (total: number) => ({
+    by: "lines",
+    at: 1_700_000_000,
+    place: "",
+    years: [2023],
+    total,
+    before_year: 0,
+    lines: [total],
+    folders: [],
+    more: null,
+  });
+  let total = 75;
+  const { db, ctx } = await setup(async () => ({
+    code: 0,
+    stderr: "",
+    timedOut: false,
+    stdout: everyone([alice], true, ages(total)),
+  }));
+  const job = { repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] };
+  await runSurvival(job, ctx);
+  total = 80;
+  await runSurvival(job, ctx);
+  const kept = await db.select().from(repoAges);
+  expect(kept).toHaveLength(1);
+  expect(kept[0]).toMatchObject({ head: "a".repeat(40), ages: ages(80) });
 });
 
 test("a count waits while another job holds the repository, and saves its State holding it too", async () => {

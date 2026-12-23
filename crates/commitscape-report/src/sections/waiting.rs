@@ -15,6 +15,7 @@ pub const PATH: &str = "/api/waiting";
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct WaitingDays {
     pub window: String,
+    pub released: bool,
     pub first_day: i64,
     pub counts: Vec<u32>,
     pub most: u32,
@@ -157,17 +158,29 @@ impl Shipping {
 }
 
 impl WaitingDays {
-    /// How many commits waited for a stable release at the end of each day of a Window (UTC), and the releases that took them. None when no stable release is on the default branch.
-    pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str) -> Option<WaitingDays> {
-        let shipping = Shipping::of(input)?;
+    /// How many commits waited for a stable release at the end of each day of a Window (UTC), and the releases that took them. `released` is false, and the rest empty, when no stable release is on the default branch.
+    pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str) -> WaitingDays {
         let to = a.window().to;
         let first_day = first_of(a).div_euclid(DAY);
+        let Some(shipping) = Shipping::of(input) else {
+            return WaitingDays {
+                window: label.to_string(),
+                released: false,
+                first_day,
+                counts: Vec::new(),
+                most: 0,
+                now: 0,
+                oldest: None,
+                releases: Vec::new(),
+            };
+        };
         let counts: Vec<u32> = (first_day..=to.div_euclid(DAY))
             .map(|d| shipping.waiting(((d + 1) * DAY - 1).min(to)))
             .collect();
         let now = shipping.waiting(to);
-        Some(WaitingDays {
+        WaitingDays {
             window: label.to_string(),
+            released: true,
             first_day,
             most: counts.iter().copied().max().unwrap_or(0),
             counts,
@@ -176,7 +189,7 @@ impl WaitingDays {
                 .then(|| shipping.arrived.get(shipping.base(to)).map(|&(t, _)| t))
                 .flatten(),
             releases: shipping.releases(a, None),
-        })
+        }
     }
 }
 
@@ -217,7 +230,7 @@ mod tests {
             ..scripted::input(&index, &[])
         };
         let a = Analysis::new(&index, Window::last(10, ANCHOR), Options::default());
-        let w = WaitingDays::of(&input, &a, "range").unwrap();
+        let w = WaitingDays::of(&input, &a, "range");
         assert_eq!(w.counts, [0, 1, 2, 0, 0, 0, 0, 0, 1, 1, 1]);
         assert_eq!((w.most, w.now, w.oldest), (2, 1, Some(at(2))));
         let shipped: Vec<(&str, u32, Option<u32>)> = w
@@ -229,6 +242,7 @@ mod tests {
         let ann = scripted::id_of(&index, ANN);
         let hers = Shipping::of(&input).unwrap().releases(&a, Some(ann));
         assert_eq!((hers[0].commits, hers[1].commits), (3, 0));
-        assert_eq!(WaitingDays::of(&scripted::input(&index, &[]), &a, "range"), None);
+        let none = WaitingDays::of(&scripted::input(&index, &[]), &a, "range");
+        assert_eq!((none.released, none.counts.len()), (false, 0));
     }
 }

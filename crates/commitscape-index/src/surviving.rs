@@ -483,6 +483,28 @@ impl<'i> Survival<'i> {
         Ok(Some(out))
     }
 
+    /// Hands every run of lines the head's Ownership holds to `seen`: the file, when the commit that last wrote them was made, and how many. False, with nothing handed over, when the Ownership is not complete or not of this head.
+    pub fn written(
+        &self,
+        ownership: &Ownership,
+        seen: &mut dyn FnMut(FileId, i64, u32),
+    ) -> bool {
+        if !ownership.complete || ownership.head != Some(self.head) {
+            return false;
+        }
+        for h in &self.index.head {
+            let Some(path) = self.index.paths.path_name(h.path) else {
+                continue;
+            };
+            for (commit, lines) in ownership.counts(path) {
+                if let Some(c) = self.commit_at.get(self.index, &commit) {
+                    seen(h.file, c.time, lines);
+                }
+            }
+        }
+        true
+    }
+
     fn closure<S: BlameSource>(
         &mut self,
         source: &S,

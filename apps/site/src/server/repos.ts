@@ -35,6 +35,7 @@ import {
   type Storage,
 } from "@commitscape/server";
 import { lendToken } from "@commitscape/server";
+import { AGES_PATH, linesByYear } from "./ages";
 import { isTokenSession } from "./api-tokens";
 import { apiOf, askGitHub, GITHUB_TTL, type GitHubConfig } from "./github";
 import { SiteError } from "./http";
@@ -630,6 +631,10 @@ async function joinedEntry(
     return digestOf(deps.db, row, asked.params, (key) =>
       entryOf(deps, viewer, row, questionOf(key), started),
     );
+  if (asked.path === AGES_PATH) {
+    const counted = await linesByYear(deps.db, row.id);
+    if (counted) return counted;
+  }
   const resolved = await pullResolved(deps, row, asked);
   if (!resolved) return null;
   const value = await entryOf(deps, viewer, row, resolved, started);
@@ -641,7 +646,10 @@ async function joinedEntry(
 }
 
 const joined = (path: string) =>
-  JOINED_PATHS.includes(path) || path === PLACES_PATH || path === DIGEST_PATH;
+  JOINED_PATHS.includes(path) ||
+  path === PLACES_PATH ||
+  path === DIGEST_PATH ||
+  path === AGES_PATH;
 
 /** One answer of a Report the viewer may read: from the engine service, which answers from its Stored Index's pack, else read from the stored Report of a repository not built since; a range of dates only as whole days and within the address's limit. Release answers have GitHub's releases and pull requests joined in. With `refresh` false, GitHub's facts are not asked again. */
 export async function reportEntry(

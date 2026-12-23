@@ -12,6 +12,7 @@ use commitscape_index::{
 };
 use commitscape_metrics::{Analysis, Window};
 use commitscape_report::api::{Surviving, SurvivingPerson, SurvivingStatus};
+use commitscape_report::sections::ages::{Ages, AgesBy, AgesCounter};
 
 use crate::format::{chosen, render, Format};
 use crate::{
@@ -160,6 +161,14 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
             (ownership, everyone)
         };
         ownership.keep_moves()?;
+        let mainline = commitscape_index::mainline(&repo, index)?;
+        let whole = Analysis::on(index, &mainline.bits, Window::all(now()), metrics);
+        let mut counter = AgesCounter::new(&whole);
+        let ages: Option<Ages> = survival
+            .written(&ownership, &mut |file, time, lines| {
+                counter.add(file, time, u64::from(lines));
+            })
+            .then(|| counter.done(AgesBy::Lines));
         let seconds = (started.elapsed().as_secs_f64() * 1000.0).round() / 1000.0;
         let people: Vec<SurvivingPerson> = everyone
             .unwrap_or_default()
@@ -189,6 +198,7 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
             "head": survival.head().to_hex(),
             "complete": ownership.complete,
             "files": ownership.len(),
+            "ages": ages,
             "people": people,
         });
         return printed(&out, format);
