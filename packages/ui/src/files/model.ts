@@ -28,10 +28,13 @@ export function foldersAbove(path: string): string[] {
 /** The finding over the strip: the largest folder, and the one that changes the most. */
 export function filesTitle(told: Folders): string {
   const [largest] = told.folders;
-  if (!largest) return count(told.files, "file");
+  if (!largest) return told.files ? count(told.files, "file") : "No files yet";
   const busiest = told.folders.reduce((a, b) => (b.commits > a.commits ? b : a), largest);
   const name = (f: FolderRow) => nameIn(f.path, told.place);
-  if (told.folders.length === 1) return `Everything is in ${name(largest)}`;
+  if (told.folders.length === 1)
+    return largest.files >= told.files
+      ? `Everything is in ${name(largest)}`
+      : `${name(largest)} is the only folder`;
   return busiest === largest || busiest.commits === 0
     ? `${name(largest)} is the largest folder`
     : `${name(largest)} is the largest folder, ${name(busiest)} changes the most`;
