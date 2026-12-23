@@ -70,7 +70,10 @@ export function HowFarApart({
     },
   });
   const hot = layout.rows.find((r) => r.row.id === pointer.current);
-  const word = (r: ApartRow, i: number) => r.words?.[i] ?? written(r.values[i]!);
+  const word = (r: ApartRow, i: number) => {
+    const v = r.values[i];
+    return r.words?.[i] ?? (v === null || v === undefined ? "Not read" : written(v));
+  };
   const tip: TipSpec | null = hot
     ? {
         x: layout.zero,

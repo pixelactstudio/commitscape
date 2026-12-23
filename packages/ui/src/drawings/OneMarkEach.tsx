@@ -7,10 +7,13 @@ export function OneMarkEach({
   count,
   size,
   label,
+  you = false,
 }: {
   count: number;
   size: number;
   label: string;
+  /** Drawn in your colour, on your own pages. */
+  you?: boolean;
 }) {
   const layout = useMemo(() => layoutMarks(count, size), [count, size]);
   return (
@@ -24,7 +27,7 @@ export function OneMarkEach({
       className="block max-w-full"
     >
       {layout.paths.map((p) => (
-        <path key={p.token} d={p.d} fill={paint(p.token)} />
+        <path key={p.token} d={p.d} fill={paint(you ? "data-you" : p.token)} />
       ))}
     </svg>
   );

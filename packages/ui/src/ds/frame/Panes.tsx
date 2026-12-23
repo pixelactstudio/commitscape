@@ -14,7 +14,7 @@ export function Pane({
   return (
     <section
       aria-labelledby={labelledBy}
-      className={cx("flex min-w-0 flex-col gap-5 p-6 max-sm:p-4", className)}
+      className={cx("flex min-w-0 flex-col gap-5 p-6 *:max-w-375 max-sm:p-4", className)}
     >
       {children}
     </section>
@@ -42,7 +42,7 @@ export function SideColumn({ children, aside }: { children: ReactNode; aside: Re
       <div className="flex min-w-0 flex-1 flex-col divide-y divide-line-default min-[105rem]:max-w-290">
         {children}
       </div>
-      <aside className="flex shrink-0 flex-col divide-y divide-line-default border-line-default max-xl:border-t xl:w-85 xl:border-l">
+      <aside className="flex shrink-0 flex-col divide-y divide-line-default border-line-default max-xl:border-t xl:ml-auto xl:w-85 xl:border-l">
         {aside}
       </aside>
     </div>

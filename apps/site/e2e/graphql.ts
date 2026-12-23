@@ -223,10 +223,53 @@ function needsFor(requested: string) {
   };
 }
 
+const RECENT: Record<string, [kind: string, repo: string, ago: number, count: number][]> = {
+  alice: [
+    ["commit", "acme/ownership", 10, 4],
+    ["commit", "acme/private-thing", 5, 3],
+    ["commit", "alice/dots", 40, 2],
+    ["pull", "acme/ownership", 20, 1],
+    ["review", "acme/ownership", 8, 1],
+  ],
+  bob: [["commit", "acme/ownership", 12, 5]],
+};
+
+function daysFor(login: string, query: string, variables: Record<string, unknown>) {
+  if (query.includes("totalCommitContributions"))
+    return {
+      totalCommitContributions: 4,
+      totalPullRequestContributions: 1,
+      totalPullRequestReviewContributions: 2,
+    };
+  const from = Date.parse(String(variables.from));
+  const to = Date.parse(String(variables.to));
+  const listed = (kind: string) =>
+    (RECENT[login] ?? []).flatMap(([k, name, ago, count]) => {
+      const at = Date.now() - ago * 86_400_000;
+      if (k !== kind || at < from || at > to) return [];
+      return [
+        {
+          repository: { nameWithOwner: name, isPrivate: name === "acme/private-thing" },
+          contributions: {
+            pageInfo: { hasNextPage: false },
+            nodes: [{ occurredAt: new Date(at).toISOString(), commitCount: count }],
+          },
+        },
+      ];
+    });
+  return {
+    commitContributionsByRepository: listed("commit"),
+    pullRequestContributionsByRepository: listed("pull"),
+    pullRequestReviewContributionsByRepository: listed("review"),
+  };
+}
+
 /** GitHub's GraphQL API as the Site's Profiles ask it, answered by hand. */
 export function graphqlAnswer(query: string, variables: Record<string, unknown>): unknown {
   const login = String(variables.login ?? "").toLowerCase();
   if (query.includes("requested: search(")) return { data: needsFor(String(variables.r ?? "")) };
+  if (query.includes("days: contributionsCollection("))
+    return { data: { user: { days: daysFor(login, query, variables) } } };
   if (query.includes("w: contributionsCollection(")) {
     const from = String(variables.from ?? "").slice(0, 10);
     const to = String(variables.to ?? "").slice(0, 10);

@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
-import { worthALook, type Org } from "@commitscape/data";
-import { OrgView } from "@commitscape/ui";
+import type { Org } from "@commitscape/data";
+import { orgOfBundle, OrgView } from "@commitscape/ui";
 import { DeadEnd } from "@commitscape/ui/arriving";
-import { Sheet } from "@commitscape/ui/sheet";
-import { SharedHead } from "./SharedHead";
+import { useToast } from "#/lib/toast";
+import { SharedFrame } from "./SharedFrame";
 
-/** A Shared org bundle: an organisation's repositories as the machine that made it read them, with who keeps them going and what is worth a look. */
+/** A Shared org bundle: an organisation's repositories as the machine that made it read them, and whether somebody looks after each. */
 export function SharedOrg({ org, actions }: { org: Org | null; actions?: ReactNode }) {
+  const toast = useToast();
   if (!org)
     return (
       <DeadEnd
@@ -15,21 +16,18 @@ export function SharedOrg({ org, actions }: { org: Org | null; actions?: ReactNo
         actions={actions}
       />
     );
-  const worth = worthALook(
-    org.rows.flatMap((r) =>
-      r.vitals ? [{ repo: r.remote ?? r.name, name: r.name, vitals: r.vitals }] : [],
-    ),
-    org.read_at,
-  );
   return (
-    <Sheet>
-      <SharedHead
-        eyebrow="A Shared organisation"
-        title={org.owner}
-        words="Locked on the machine that made it, with a key only its link holds. Each repository was read there, from its own clone."
-        actions={actions}
+    <SharedFrame title={org.owner} actions={actions}>
+      <OrgView
+        data={orgOfBundle(org)}
+        linked={false}
+        onCopy={(text) =>
+          void navigator.clipboard?.writeText(text).then(
+            () => toast("Question copied"),
+            () => toast("Could not copy", "error"),
+          )
+        }
       />
-      <OrgView org={org} worth={worth} />
-    </Sheet>
+    </SharedFrame>
   );
 }

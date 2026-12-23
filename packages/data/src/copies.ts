@@ -112,6 +112,9 @@ export type CopyAsk =
       to: string;
       filter?: string | null;
       counts?: boolean;
+      off?: string[];
+      prsOnly?: boolean;
+      reviews?: boolean;
     }
   | { kind: "compare"; repos: string[] }
   | { kind: "org"; owner: string };

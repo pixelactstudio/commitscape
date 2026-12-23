@@ -25,6 +25,12 @@
       "cache": false,
       "passThroughEnv": ["GALLERY_FILTER", "PLAYWRIGHT_*"]
     },
+    "shoot": {
+      "description": "Photograph the built landing page in light and dark at phone, tablet, desktop and very wide, and check its field and its questions in a browser.",
+      "dependsOn": ["build"],
+      "cache": false,
+      "passThroughEnv": ["PLAYWRIGHT_*"]
+    },
     "typecheck": {
       "description": "Type-check one app or package with tsc.",
       "dependsOn": ["transit"],

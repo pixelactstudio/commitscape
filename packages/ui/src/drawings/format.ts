@@ -93,6 +93,7 @@ export function dateMarks(
   let month = first.getUTCMonth() + (first.getUTCDate() > 1 ? 1 : 0);
   const origin = Date.parse(start);
   const out: Mark[] = [];
+  const years = span > 400;
   for (;;) {
     const time = Date.UTC(year, month, 1);
     const at = Math.round((time - origin) / DAY);
@@ -101,7 +102,7 @@ export function dateMarks(
     const m = date.getUTCMonth();
     const y = date.getUTCFullYear();
     if (every < 12) {
-      if (m % every === 0) out.push({ at, text: monthShort(m) });
+      if (m % every === 0) out.push({ at, text: m === 0 && years ? String(y) : monthShort(m) });
     } else if (m === 0 && y % (every / 12) === 0) {
       out.push({ at, text: String(y) });
     }

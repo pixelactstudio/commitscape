@@ -24,13 +24,18 @@ export {
   type LandRegion,
 } from "./land";
 export { ActivityDays, type ActivityDaysProps } from "./ActivityDays";
+export { AmongAll, type AmongAllProps } from "./AmongAll";
 export { Arrivals, type ArrivalsProps, type ArrivalTarget } from "./Arrivals";
 export type { ArrivalYear } from "./arrivalsLayout";
 export type { ApartRow } from "./apartLayout";
+export { ApartMark, ApartTracks } from "./ApartTracks";
 export { BackToBack, type BackToBackProps, type Side } from "./BackToBack";
 export { Columns, type ColumnsProps } from "./Columns";
 export { COLUMNS_UNDER, fewEnoughForColumns, weeksOf } from "./columnsLayout";
+export { CommitPeaks, type CommitPeaksProps } from "./CommitPeaks";
+export { peakRange, type PeakCommit } from "./commitPeaksLayout";
 export { Core, type CoreProps } from "./Core";
+export { DayStrip } from "./DayStrip";
 export type { Part, Run } from "./coreLayout";
 export type { Written } from "./erosionLayout";
 export { FolderStrip, type FolderStripProps } from "./FolderStrip";
@@ -57,6 +62,7 @@ export type { YearRepository } from "./shorelineLayout";
 export { SmallHill, type SmallHillProps } from "./SmallHill";
 export { smallScale } from "./smallHillLayout";
 export { SmallYear, type SmallYearProps } from "./SmallYear";
+export { Stems, type StemMark, type StemsProps } from "./Stems";
 export { Steps, type StepsProps, type StepTarget } from "./Steps";
 export type { Step } from "./stepsLayout";
 export type { CodeFolder } from "./strataLayout";
@@ -68,12 +74,15 @@ export type { Waiting } from "./waitsLayout";
 export { Week, type WeekProps, type WeekTarget } from "./Week";
 export { WhatStillRuns, type WhatStillRunsProps } from "./WhatStillRuns";
 export { AgeRows, YearsOfCode, type StrataTarget, type YearsOfCodeProps } from "./YearsOfCode";
+export { YearSpine, type YearSpineProps } from "./YearSpine";
 export { PullLand, type PullLandFile, type PullLandProps } from "./PullLand";
 export { RepoPicture, type RepoPictureProps } from "./RepoPicture";
 export { Rings, type RingsProps } from "./Rings";
 export { ringLayout, type RingLayout, type RingTone, type RingYear } from "./rings-geometry";
 export { TakenAway, type Standing, type TakenAwayProps } from "./TakenAway";
-export { Terraces, type TerracesProps } from "./Terraces";
+export { Terraces, TerraceSwatch, type TerracesProps } from "./Terraces";
+export { PartedBar, type Slice } from "./PartedBar";
+export { Growth } from "./Growth";
 export {
   TERRACE_LEVELS,
   terraceLayout,
@@ -83,3 +92,13 @@ export {
 } from "./terraces-geometry";
 export { YearIslands, type YearIslandsProps } from "./YearIslands";
 export type { YearRepo } from "./year-islands";
+export {
+  AgeLayers,
+  CodeIsle,
+  PeopleCircles,
+  ReleasePile,
+  WaitSpread,
+  WeekHill,
+  type CirclePerson,
+} from "./Duo";
+export { pilePeak, waitDensity, weekPeak, type PileRelease } from "./duoLayout";

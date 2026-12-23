@@ -22,6 +22,7 @@ export type LandName = {
   detail?: string;
   quiet?: boolean;
   detailTone?: string;
+  first?: boolean;
 };
 
 export type FilesLandProps = {
@@ -218,7 +219,8 @@ export function FilesLand(props: FilesLandProps) {
           island,
           n,
           width: bare + (n.detail ? n.detail.length * size + 6 : 0),
-          brief: n.detail && !n.detailTone ? bare : undefined,
+          brief: n.detail && (!n.detailTone || n.first) ? bare : undefined,
+          first: n.first,
         },
       ];
     });

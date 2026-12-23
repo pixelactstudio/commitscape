@@ -60,19 +60,33 @@ export function CodeLine({
   );
 }
 
-/** Lines without a change, folded away; pressing shows them. */
-export function CodeFold({ lines, onOpen }: { lines: number; onOpen: () => void }) {
+/** Lines folded away, said in words; pressing shows them when they are there to show. */
+export function CodeFold({
+  lines,
+  onOpen,
+  label,
+}: {
+  lines?: number;
+  onOpen?: () => void;
+  label?: string;
+}) {
+  const words = label ?? `${many(lines ?? 0, "line", "lines")} without a change`;
+  const look =
+    "flex min-h-7 w-full items-center gap-1.5 bg-surface-sunken py-1 pr-4 pl-4 text-left type-small-13 text-secondary";
+  const body = (
+    <>
+      <ChevronSelectorVertical size={14} className="shrink-0" aria-hidden />
+      {words}
+    </>
+  );
+  if (!onOpen) return <div className={look}>{body}</div>;
   return (
     <button
       type="button"
       onClick={onOpen}
-      className={cx(
-        "flex h-7 w-full cursor-pointer items-center gap-1.5 bg-surface-sunken pl-4 text-left type-small-13 text-secondary hov:text-primary",
-        ringInside,
-      )}
+      className={cx(look, "cursor-pointer hov:text-primary", ringInside)}
     >
-      <ChevronSelectorVertical size={14} aria-hidden />
-      {many(lines, "line", "lines")} without a change
+      {body}
     </button>
   );
 }

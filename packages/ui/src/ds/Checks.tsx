@@ -9,11 +9,13 @@ export function Checks({
   state,
   failed = 1,
   word = true,
+  words,
   className,
 }: {
   state: ChecksState;
   failed?: number;
   word?: boolean;
+  words?: string;
   className?: string;
 }) {
   const look = {
@@ -26,11 +28,11 @@ export function Checks({
   return (
     <span
       className={cx("inline-flex items-center gap-1 type-small-13 whitespace-nowrap", className)}
-      title={look.words}
+      title={words ?? look.words}
     >
       <Mark size={16} className={cx("shrink-0", look.tone)} aria-hidden />
       <span className={word ? (state === "failed" ? "text-act" : "text-secondary") : "sr-only"}>
-        {look.words}
+        {words ?? look.words}
       </span>
     </span>
   );

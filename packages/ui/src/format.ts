@@ -100,3 +100,10 @@ export function within(window: string): string {
 export function short(n: number): string {
   return Math.abs(n) >= 10_000 ? compact(n) : grouped(n);
 }
+
+/** A count of lines in a row: in full below 10,000, then in k with one decimal. */
+export function tight(n: number): string {
+  if (n < 10_000) return grouped(n);
+  if (n >= 1e6) return compact(n);
+  return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+}

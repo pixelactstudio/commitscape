@@ -10,7 +10,12 @@ const out = fileURLToPath(new URL("./shots/", import.meta.url));
 const filter = (process.env.GALLERY_FILTER ?? "").toLowerCase();
 
 const browser = await chromium.launch({
-  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+  args: [
+    "--font-render-hinting=none",
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader",
+    "--ignore-gpu-blocklist",
+  ],
 });
 const errors: string[] = [];
 

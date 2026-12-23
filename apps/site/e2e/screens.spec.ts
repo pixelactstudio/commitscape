@@ -22,6 +22,8 @@ const REPOS: Repo[] = (process.env.SCREENS_REPOS ?? "acme/ownership|alpha/f.txt|
 const SCREENS: [string, string][] = [
   ["overview", ""],
   ["people", "screen=people"],
+  ["people-all", "screen=people&view=all"],
+  ["person", "screen=people&id=1"],
   ["activity", "screen=activity"],
   ["map", "screen=map"],
   ["commits", "screen=commits"],
@@ -41,6 +43,9 @@ const SCREENS: [string, string][] = [
   ["universe", "screen=universe"],
   ["branches", "screen=branches"],
   ["pulls", "screen=pulls"],
+  ["pulls-merged", "screen=pulls&state=merged&window=all"],
+  ["pulls-time", "screen=pulls&tab=time"],
+  ["issues", "screen=issues&window=all"],
 ];
 
 const PAGES: [string, string][] = [
@@ -141,6 +146,13 @@ for (const repo of REPOS) {
       await shoot(page, `${repo.name}-${screen}`, `/gh/${repo.id}${query ? `?${query}` : ""}`);
     });
   }
+  test(`${repo.name} commit`, async ({ page }) => {
+    test.setTimeout(5 * 60_000);
+    const list = (await (
+      await page.request.get(`/api/reports/${repo.id}/commits?limit=1&mainline=1&merges=0`)
+    ).json()) as { rows?: { sha: string }[] };
+    await shoot(page, `${repo.name}-commit`, `/gh/${repo.id}?sha=${list.rows?.[0]?.sha}`);
+  });
   test(`${repo.name} code`, async ({ page }) => {
     test.setTimeout(5 * 60_000);
     await shoot(page, `${repo.name}-code`, `/gh/${repo.id}?code=${encodeURIComponent(repo.file)}`);
@@ -152,11 +164,6 @@ for (const repo of REPOS) {
         page,
         `${repo.name}-pull-${repo.pr}`,
         `/gh/${repo.id}?screen=pulls&pr=${repo.pr}`,
-      );
-      await shoot(
-        page,
-        `${repo.name}-pull-${repo.pr}-insights`,
-        `/gh/${repo.id}?screen=pulls&pr=${repo.pr}&tab=insights`,
       );
     });
   }

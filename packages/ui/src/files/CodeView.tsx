@@ -171,7 +171,7 @@ export function CodeView({
                   </a>
                 }
                 blame={
-                  note ? (
+                  note && !phone ? (
                     <button
                       type="button"
                       tabIndex={-1}

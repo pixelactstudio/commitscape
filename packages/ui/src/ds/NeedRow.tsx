@@ -3,6 +3,7 @@ import { Check, GitPullRequest, ShieldOff } from "@untitledui/icons";
 import { Button } from "./Button";
 import type { Icon } from "./Button";
 import { cx, rowRing } from "./cx";
+import { IconButton } from "./IconButton";
 import { Stretch } from "./Stretch";
 
 export type NeedRowProps = {
@@ -15,8 +16,10 @@ export type NeedRowProps = {
   icon?: Icon;
   href?: string;
   onOpen?: () => void;
-  action?: { label: string; onClick: () => void };
+  action?: { label: string; onClick?: () => void; href?: string; primary?: boolean };
   onUndo?: () => void;
+  /** Marks the row done; the button shows on hover and focus, and always where nothing hovers. */
+  onDone?: () => void;
   className?: string;
   "data-preview"?: string;
 };
@@ -34,6 +37,7 @@ export function NeedRow({
   onOpen,
   action,
   onUndo,
+  onDone,
   className,
   "data-preview": preview,
 }: NeedRowProps) {
@@ -43,7 +47,7 @@ export function NeedRow({
       data-preview={preview}
       data-done={done || undefined}
       className={cx(
-        "@container relative flex min-h-17 items-center gap-4 px-6 hov:bg-surface-hover",
+        "group @container relative flex min-h-17 items-center gap-4 px-6 hov:bg-surface-hover",
         rowRing,
         className,
       )}
@@ -80,6 +84,15 @@ export function NeedRow({
       <span className="w-10 shrink-0 text-right type-small-13 whitespace-nowrap text-tertiary">
         {age}
       </span>
+      {onDone && !done && (
+        <IconButton
+          icon={Check}
+          label="Mark done"
+          size="xs"
+          onClick={onDone}
+          className="relative opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+        />
+      )}
       <span className="relative flex w-28 shrink-0 justify-end @max-xl:w-auto">
         {done
           ? onUndo && (
@@ -92,7 +105,12 @@ export function NeedRow({
               </button>
             )
           : action && (
-              <Button size="xs" onClick={action.onClick}>
+              <Button
+                size="xs"
+                variant={action.primary ? "primary" : "secondary"}
+                href={action.href}
+                onClick={action.onClick}
+              >
                 {action.label}
               </Button>
             )}

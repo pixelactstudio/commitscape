@@ -24,7 +24,7 @@ export type PackageRowProps = {
   latest: string | null;
   behind: string;
   runs: string;
-  files: string;
+  files?: string;
   addedBy: string;
   selected?: boolean;
   href?: string;
@@ -92,9 +92,11 @@ export function PackageRow({
         <span className="w-24 shrink-0 truncate type-small-13 text-secondary @max-4xl:hidden">
           {runs}
         </span>
-        <span className="w-18 shrink-0 text-right type-small-13 whitespace-nowrap text-secondary @max-4xl:hidden">
-          {files}
-        </span>
+        {files !== undefined && (
+          <span className="w-18 shrink-0 text-right type-small-13 whitespace-nowrap text-secondary @max-4xl:hidden">
+            {files}
+          </span>
+        )}
         <span
           className="w-30 shrink-0 truncate type-small-13 text-secondary @max-5xl:hidden"
           title={addedBy}

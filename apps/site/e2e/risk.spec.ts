@@ -35,3 +35,20 @@ test("the Risk screen of a Shared Report lists the Hotspots commitscape get give
   for (const h of risk.hotspots.slice(0, 3))
     await expect(page.locator(`[title="${h.path}"]`).first()).toBeVisible({ timeout: 30_000 });
 });
+
+test("the land on Risk answers the arrow keys and fits a phone", async ({ page }) => {
+  await page.goto("/gh/acme/ownership?screen=risk&window=all");
+  const land = page.locator('[aria-roledescription="drawing"]').first();
+  await expect(land).toBeVisible({ timeout: 30_000 });
+  const said = land.locator('[aria-live="polite"]');
+  await land.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(said).not.toBeEmpty();
+  await page.keyboard.press("Escape");
+  await expect(said).toBeEmpty();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(land).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+    .toBeLessThanOrEqual(0);
+});

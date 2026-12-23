@@ -1,77 +1,89 @@
-@import "@commitscape/ui/styles.css";
-@import "@fontsource-variable/jetbrains-mono/wght.css";
+@layer reset, astryx-base, astryx-theme, theme, base, components, utilities;
+
+@import "@astryxdesign/core/reset.css";
+@import "../../../packages/ui/src/design/tokens.css";
+@import "../../../packages/ui/src/design/fonts.css";
 @import "tailwindcss/theme.css" layer(theme);
 @import "@astryxdesign/core/tailwind-theme.css";
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 
 @source "./";
-@source "../../../packages/ui/src/kit/primitives.tsx";
-@source "../../../packages/ui/src/components/Face.tsx";
+@source "../../../packages/ui/src/ds";
+@source "../../../packages/ui/src/drawings";
 @source "../../../packages/ui/src/components/Logo.tsx";
-@source not inline("size-{16,20,24,32,36,40,48,60,64,72,96,128,144,180}");
-@source not inline("{sm,md,lg}:size-{16,20,24,32,36,40,48,60,64,72,96,128,144,180}");
+@source not "../../../packages/ui/src/**/*.gallery.tsx";
 
 @import "../../../packages/ui/src/design/theme.css";
 
-@font-face {
-  font-family: InterVariable;
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("/fonts/InterVariable.woff2") format("woff2");
+@property --fit-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 
-.terminal {
-  --term-bg: #0b0c0e;
-  --term-text: #e7e7ea;
-  --term-path: #f0b86e;
-  --term-link: #7cc4ff;
-  background: var(--term-bg);
-  color: var(--term-text);
-}
-.terminal-dim {
-  color: color-mix(in oklab, var(--term-text) 62%, transparent);
-}
-.terminal-bright {
-  color: var(--on-stage);
-}
-.terminal-path {
-  color: var(--term-path);
-}
-.terminal-link {
-  color: var(--term-link);
-}
-.menu summary::-webkit-details-marker {
-  display: none;
-}
-.skip-link {
-  position: fixed;
-  inset-block-start: 0.5rem;
-  inset-inline-start: 0.5rem;
-  z-index: var(--z-progress);
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-md);
-  background: var(--color-bg-inverse);
-  color: var(--color-text-inverse);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  text-decoration: none;
-}
-.skip-link:not(:focus-visible) {
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  clip-path: inset(50%);
-}
-
-.js .themed-card:not([data-loaded]) {
-  background: var(--color-skeleton);
-}
-.js .themed-card:not([data-loaded]) img {
-  opacity: 0;
-}
-.themed-card img {
-  transition: opacity var(--duration-base) var(--ease-out);
+@layer base {
+  :root {
+    color-scheme: light dark;
+    --spacing-1: 0.25rem;
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    margin: 0;
+    background: var(--surface-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-plex-sans);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-feature-settings: var(--font-features);
+  }
+  :focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+  }
+  .logo {
+    display: block;
+  }
+  [hidden]:not([hidden="until-found"]) {
+    display: none !important;
+  }
+  .skip-link {
+    position: fixed;
+    top: 0.5rem;
+    left: 0.5rem;
+    z-index: 100;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-md);
+    background: var(--action-fill);
+    color: var(--text-inverse);
+  }
+  .skip-link:not(:focus-visible) {
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .fit {
+    position: relative;
+    overflow: hidden;
+    container-type: inline-size;
+    aspect-ratio: var(--crop-w, var(--w)) / var(--h);
+  }
+  .fit > div {
+    --fit-width: 100cqw;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(var(--w) * 1px);
+    transform-origin: 0 0;
+    transform: scale(tan(atan2(var(--fit-width), calc(var(--crop-w, var(--w)) * 1px))));
+  }
+  form[data-wrong] > span {
+    border-width: 2px !important;
+    border-color: var(--status-act) !important;
+  }
 }

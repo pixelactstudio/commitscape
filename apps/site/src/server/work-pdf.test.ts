@@ -33,7 +33,7 @@ const pages = (pdf: Uint8Array) =>
       .match(/\/Type \/Page\b/g) ?? []
   ).length;
 
-test("a summary page, the work by kind, then the appendix, numbered", async () => {
+test("the finding first, then every piece of work by repository, over numbered pages", async () => {
   const titles = [
     "feat: thrust",
     "fix: fins",

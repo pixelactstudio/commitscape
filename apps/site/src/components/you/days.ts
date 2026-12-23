@@ -76,9 +76,6 @@ export function monthWord(year: number, month: number, withYear = false): string
   return month === 0 || withYear ? `${MONTHS[month]} ${year}` : (MONTHS[month] ?? "");
 }
 
-/** A month's anchor on the Proof of Work page. */
-export const monthAnchor = (month: string) => `m-${month}`;
-
 export type Progress = {
   id: string;
   title: string;

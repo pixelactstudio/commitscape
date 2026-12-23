@@ -1,7 +1,7 @@
 import { memo, useMemo } from "react";
 import { dateMarks, dayName, dayOf, fit, MONTHS, num } from "./format";
 import { useArrival, usePointer, useTween, useWidth } from "./hooks";
-import { clamp, f1, paint, sum } from "./math";
+import { clamp, f1, paint, periodOf, sum } from "./math";
 import { bands, layoutRiver, type RiverPerson } from "./riverLayout";
 import { DataTable, Label, Surface, Words, type TipSpec } from "./surface";
 
@@ -18,6 +18,8 @@ export type RiverProps = {
   active?: RiverTarget | null;
   onHover?: (target: RiverTarget | null) => void;
   onSelect?: (target: RiverTarget) => void;
+  /** Every day holds its week's or month's share: the whole of it is counted under the pointer. */
+  period?: "week" | "month";
   still?: boolean;
   width?: number;
 };
@@ -65,6 +67,7 @@ export function River({
   active,
   onHover,
   onSelect,
+  period,
   still,
   width: fallback = 810,
 }: RiverProps) {
@@ -102,8 +105,9 @@ export function River({
       let day = current.day ?? to - 1;
       if (key === "ArrowUp") j--;
       if (key === "ArrowDown") j++;
-      if (key === "ArrowLeft") day -= 7;
-      if (key === "ArrowRight") day += 7;
+      const stride = period === "month" ? 30 : 7;
+      if (key === "ArrowLeft") day -= stride;
+      if (key === "ArrowRight") day += stride;
       if (key === "Home") day = from;
       if (key === "End") day = to - 1;
       return {
@@ -132,7 +136,11 @@ export function River({
   let cross = -1;
   if (hot >= 0 && current?.day !== undefined && current.day >= from) {
     const day = current.day;
-    const week = (series: number[]) => sum(series.slice(Math.max(0, day - 3), day + 4));
+    const [lo, hi] = period
+      ? periodOf(start, day, period, from, to)
+      : [Math.max(0, day - 3), day + 4];
+    const week = (series: number[]) => sum(series.slice(lo, hi));
+    const month = dayOf(start, day);
     const all = sum(named.map((p) => week(p.days)));
     const mine = week(named[hot]!.days);
     cross = x(day);
@@ -142,7 +150,11 @@ export function River({
     tip = {
       x: cross,
       y: (b.lo[i]! + b.hi[i]!) / 2,
-      title: `${named[hot]!.name}, ${range(dayOf(start, day - 3), dayOf(start, day + 3))}`,
+      title: `${named[hot]!.name}, ${
+        period === "month"
+          ? `${MONTHS[month.getUTCMonth()]} ${month.getUTCFullYear()}`
+          : range(dayOf(start, lo), dayOf(start, Math.max(lo, hi - 1)))
+      }`,
       rows: [{ name: `${num(mine)} of ${num(all)} commits` }],
     };
   }

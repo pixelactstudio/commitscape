@@ -5,8 +5,8 @@ export type ApartRow = {
   id: string;
   name: string;
   what: string;
-  /** The first repository's value, then each of the others'. */
-  values: number[];
+  /** The first repository's value, then each of the others'; null where one was not read. */
+  values: (number | null)[];
   words?: string[];
 };
 
@@ -16,8 +16,10 @@ const clampRatio = (v: number, base: number): number => {
   return Math.min(1000, Math.max(0.001, v / base));
 };
 
-const far = (row: ApartRow): number =>
-  peak(row.values.slice(1).map((v) => Math.abs(Math.log(clampRatio(v, row.values[0]!)))));
+const ratios = (row: ApartRow): number[] =>
+  row.values.slice(1).flatMap((v) => (v === null ? [] : [clampRatio(v, row.values[0] ?? 0)]));
+
+const far = (row: ApartRow): number => peak(ratios(row).map((r) => Math.abs(Math.log(r))));
 
 /** The furthest rows first; less than twice apart is grey and last. */
 export function sortRows(rows: readonly ApartRow[]): {
@@ -59,9 +61,7 @@ export function layoutApart(
   },
 ) {
   const { apart, alike } = sortRows(rows);
-  const all = rows.flatMap((r) =>
-    r.values.slice(1).map((v) => Math.log(clampRatio(v, r.values[0]!))),
-  );
+  const all = rows.flatMap((r) => ratios(r).map((v) => Math.log(v)));
   const low = Math.min(0, ...all);
   const high = Math.max(0, ...all);
   const start = o.labelWidth + o.valueWidth + 16;
@@ -87,11 +87,17 @@ export function layoutApart(
   const place = (row: ApartRow, quiet: boolean) => {
     const middle = Math.round(y);
     y += o.rowHeight;
-    const points = row.values.slice(1).map((v, i) => ({
-      x: x(Math.log(clampRatio(v, row.values[0]!))),
-      text: row.words?.[i + 1] ?? written(v),
-      mark: i + 1,
-    }));
+    const points = row.values.slice(1).flatMap((v, i) =>
+      v === null
+        ? []
+        : [
+            {
+              x: x(Math.log(clampRatio(v, row.values[0] ?? 0))),
+              text: row.words?.[i + 1] ?? written(v),
+              mark: i + 1,
+            },
+          ],
+    );
     const lo = Math.min(zero, ...points.map((p) => p.x));
     const hi = Math.max(zero, ...points.map((p) => p.x));
     return {
@@ -118,7 +124,7 @@ export function layoutApart(
 }
 
 function placeValues(
-  points: { x: number; text: string }[],
+  points: { x: number; text: string; mark: number }[],
   y: number,
   rowHeight: number,
   o: { zero: number; lo: number; hi: number; width: number; start: number },
@@ -161,7 +167,7 @@ function placeValues(
         x: Math.round(best!.box[0]),
         y: Math.round(best!.box[1]),
         text: p.text,
-        mark: p.i + 1,
+        mark: p.mark,
       };
     });
 }

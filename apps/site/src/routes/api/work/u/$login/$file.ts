@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { chosenWork } from "@commitscape/data";
 import { env } from "#/server/env";
 import { answer, clientAddress } from "#/server/http";
 import { serveWork } from "#/server/serve-work";
@@ -17,10 +18,15 @@ export const Route = createFileRoute("/api/work/u/$login/$file")({
             to: q.get("to") ?? "",
             filter: q.get("filter"),
           });
+          const show = q.get("show");
           return serveWork(
             d.db,
             clientAddress(request, env.CLIENT_IP_HEADER),
-            work,
+            chosenWork(work, {
+              off: q.get("off")?.split(","),
+              prsOnly: q.get("prs") === "only",
+              show: show === "counts" || show === "hidden" ? show : undefined,
+            }),
             params.file,
           );
         }),

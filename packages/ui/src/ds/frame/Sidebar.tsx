@@ -6,7 +6,7 @@ import { ReasonToSignIn } from "../ReasonToSignIn";
 import { SidebarItem } from "../SidebarItem";
 import { WhatIsThis } from "../WhatIsThis";
 import { AccountRow, ReadState } from "./Account";
-import type { FrameNav, NavEntry } from "./model";
+import { topOf, type FrameNav, type NavEntry } from "./model";
 import { RepositorySwitcher } from "./RepositorySwitcher";
 
 const item = (entry: NavEntry) => (
@@ -41,9 +41,9 @@ export function Sidebar({ nav, className }: { nav: FrameNav; className?: string 
         {nav.onSearch && (
           <SidebarItem icon={SearchMd} label="Search" shortcut="/" onClick={nav.onSearch} />
         )}
-        {nav.top?.map(item)}
+        {topOf(nav).map(item)}
       </div>
-      {nav.switcher && <RepositorySwitcher model={nav.switcher} />}
+      {nav.switcher && nav.switcher.kind !== "you" && <RepositorySwitcher model={nav.switcher} />}
       <nav aria-label="Pages" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         {nav.groups.map((group, i) => (
           <div key={group.label ?? i} className="flex flex-col gap-0.5">

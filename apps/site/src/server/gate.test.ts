@@ -26,6 +26,7 @@ const OPEN = [
   ["GET", "/api/cards/u/alice/acme/ownership/standing.png?theme=dark"],
   ["GET", "/api/cards/gh/acme/ownership/hall-of-fame.svg"],
   ["GET", "/api/cards/vs/alice/bob/versus.png"],
+  ["GET", "/api/cards/org/acme/projects.svg"],
   ["GET", "/api/cards/site/preview.png"],
   ["POST", "/api/shares"],
   ["GET", "/api/shares/AbCdEfGhIjKlMnOpQrStUv"],

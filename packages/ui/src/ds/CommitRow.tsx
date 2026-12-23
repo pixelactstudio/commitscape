@@ -1,4 +1,5 @@
-import { grouped } from "../format";
+import type { MouseEvent } from "react";
+import { short } from "../format";
 import { Avatar } from "./Avatar";
 import { cx, rowRing } from "./cx";
 import { Stretch } from "./Stretch";
@@ -13,7 +14,7 @@ export type CommitRowProps = {
   time: string;
   selected?: boolean;
   href?: string;
-  onOpen?: () => void;
+  onOpen?: (event: MouseEvent<HTMLElement>) => void;
   className?: string;
   "data-preview"?: string;
 };
@@ -38,7 +39,7 @@ export function CommitRow({
       <div
         data-preview={preview}
         className={cx(
-          "relative flex h-11 items-center gap-2.5 pr-6 pl-5",
+          "relative flex h-11 items-center gap-2.5 border-b border-line-subtle pr-6 pl-5",
           selected ? "bg-surface-selected" : "hov:bg-surface-hover",
           rowRing,
           className,
@@ -68,10 +69,10 @@ export function CommitRow({
           {pull ? `#${pull}` : ""}
         </span>
         <span className="w-11.5 shrink-0 text-right type-small-13 whitespace-nowrap text-primary @max-lg:hidden">
-          {added === null ? "" : `+${grouped(added)}`}
+          {added === null ? "" : `+${short(added)}`}
         </span>
         <span className="w-11.5 shrink-0 type-small-13 whitespace-nowrap text-tertiary @max-lg:hidden">
-          {removed === null ? "" : `−${grouped(removed)}`}
+          {removed === null ? "" : `−${short(removed)}`}
         </span>
         <span className="w-9 shrink-0 text-right type-small-13 whitespace-nowrap text-secondary">
           {time}

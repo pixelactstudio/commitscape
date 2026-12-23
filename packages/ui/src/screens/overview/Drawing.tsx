@@ -1,0 +1,380 @@
+import { useRef, type ReactNode } from "react";
+import { ChevronRight } from "@untitledui/icons";
+import type { Days, Hill, Landscape, PullStats, Yours } from "@commitscape/data";
+import { Button, Key, PaneHeader } from "../../ds";
+import { ActivityDays, Columns, Hills, HistoryStrip, type HillRow } from "../../drawings";
+import { layoutHills, rankRows } from "../../drawings/hillsLayout";
+import { textWidth } from "../../drawings/format";
+import { useTo } from "../../kit/link";
+import * as to from "../../to";
+import {
+  dayNumber,
+  daySeries,
+  daysOfWeeks,
+  historyWeeks,
+  isMonthly,
+  isoDay,
+  weekSpan,
+  type History,
+} from "./series";
+import { grouped, hillsTitle, inSpan, MONTHS, plural, short, word, type Span } from "./words";
+
+const DAY = 86_400;
+
+export type Tab = "commits" | "people" | "lines" | "merged";
+
+export type Later<T> = {
+  data: T | null;
+  loading: boolean;
+  missing?: boolean;
+  error?: string | null;
+};
+
+export const NOT_COUNTED = "This Report was written before commitscape counted this.";
+
+type Placed = { base: number; length: number; from: number; to: number };
+
+/** Where the Window lies in a series that begins with the history, so two Windows share their days. */
+function place(landscape: Landscape, history: History | null, anchor: number): Placed {
+  const base = history ? Math.min(history.firstDay, landscape.first_day) : landscape.first_day;
+  const last = Math.max(dayNumber(anchor), dayNumber(landscape.to));
+  const length = Math.max(1, last - base + 1);
+  return {
+    base,
+    length,
+    from: Math.max(0, landscape.first_day - base),
+    to: Math.min(length, dayNumber(landscape.to) - base + 1),
+  };
+}
+
+export function useKept() {
+  const kept = useRef(new Map<string, number[]>());
+  return (key: string, o: Omit<Parameters<typeof daySeries>[0], "before">) => {
+    const out = daySeries({ ...o, before: kept.current.get(key) });
+    kept.current.set(key, out);
+    return out;
+  };
+}
+
+type Kept = ReturnType<typeof useKept>;
+
+function hillRows(
+  landscape: Landscape,
+  yours: Yours | null,
+  placed: Placed,
+  kept: Kept,
+): HillRow[] {
+  const monthly = isMonthly(landscape.periods.step);
+  const window = {
+    base: placed.base,
+    length: placed.length,
+    from: landscape.first_day,
+    to: dayNumber(landscape.to),
+  };
+  const series = (
+    key: string,
+    part: { counts: number[]; days: number[] },
+    first: number,
+    periods: Landscape["periods"],
+  ) =>
+    kept(key, {
+      ...window,
+      ...(monthly
+        ? { periods: { ...periods, counts: part.counts } }
+        : { days: { first, counts: part.days } }),
+    });
+  const mine = new Map(yours?.folders.map((f) => [f.path, f]));
+  const row = (hill: Pick<Hill, "path" | "counts" | "days">, name: string): HillRow => {
+    const own = hill.path === "more" ? yours?.more : mine.get(hill.path);
+    return {
+      id: hill.path,
+      name,
+      days: series(`all:${hill.path}`, hill, landscape.first_day, landscape.periods),
+      mine: own ? series(`you:${hill.path}`, own, yours!.first_day, yours!.periods) : undefined,
+    };
+  };
+  const rows = landscape.hills.rows.map((h) => row(h, h.path.replace(/\/$/, "")));
+  const more = landscape.hills.more;
+  if (more) rows.push(row({ path: "more", ...more }, `${grouped(more.folders)} more`));
+  return rows;
+}
+
+const busiest = (rows: HillRow[], landscape: Landscape, many: number): HillRow[] => {
+  const count = new Map(landscape.hills.rows.map((h) => [h.path, h.commits]));
+  return [...rows]
+    .filter((r) => r.id !== "more")
+    .sort((a, b) => (count.get(b.id) ?? 0) - (count.get(a.id) ?? 0))
+    .slice(0, many);
+};
+
+export function CommitsDrawing({
+  landscape,
+  yours,
+  history,
+  anchor,
+  span,
+  onRange,
+  expanded,
+  onExpand,
+  windowControl,
+}: {
+  landscape: Landscape;
+  yours: Yours | null;
+  history: History | null;
+  anchor: number;
+  span: Span;
+  onRange?: (from: number, to: number) => void;
+  expanded: boolean;
+  onExpand: (on: boolean) => void;
+  windowControl?: ReactNode;
+}) {
+  const { go } = useTo();
+  const kept = useKept();
+  const placed = place(landscape, history, anchor);
+  const monthly = isMonthly(landscape.periods.step);
+  const rows = hillRows(landscape, yours, placed, kept);
+  const labelWidth = Math.min(
+    190,
+    Math.max(84, ...rows.map((r) => Math.ceil(textWidth(r.name)) + 14)),
+  );
+  const ceiling = layoutHills(rankRows(rows, placed.from, placed.to), {
+    width: 810,
+    from: placed.from,
+    to: placed.to,
+    amp: 148,
+    rowMin: 30,
+    labelWidth,
+    valueWidth: 44,
+    marks: false,
+  }).ceiling;
+  const hills = landscape.hills;
+  const title = hillsTitle(hills, span, anchor);
+  const releases = landscape.releases.map((r) => ({
+    day: dayNumber(r.time) - placed.base,
+    name: r.name,
+  }));
+  const yourPart = rows.some((r) => r.mine);
+  const unit = monthly ? "month" : "week";
+  const most = grouped(monthly ? hills.most : ceiling);
+  const note = !hills.commits
+    ? `Commits a ${unit} in each folder.`
+    : hills.more
+      ? `Commits a ${unit} in the nine busiest of ${grouped(hills.folders)} folders, the other ${grouped(hills.more.folders)} in one row. One scale, up to ${most}.`
+      : `Commits a ${unit} in each folder, on one scale up to ${most}. A commit that changes two folders counts in both.`;
+  const yoursToo = yourPart ? ", yours in blue" : "";
+  const select = (target: { row: string }) => {
+    if (target.row !== "more") go(to.folder(target.row));
+  };
+  const range =
+    onRange &&
+    ((from: number, until: number) =>
+      onRange((placed.base + from) * DAY, (placed.base + until - 1) * DAY));
+  const six = expanded ? rows : busiest(rows, landscape, 6);
+  const drawn = {
+    start: isoDay(placed.base),
+    from: placed.from,
+    to: placed.to,
+    monthly,
+    onSelect: select,
+    emptyNote: span === "all" ? undefined : "Choose a longer Window to see the hills.",
+  };
+  return (
+    <div className="flex flex-col gap-5 p-6 max-sm:p-4">
+      <div className="flex items-start gap-4">
+        <PaneHeader
+          lead
+          id="hills-title"
+          title={title}
+          note={
+            <>
+              <span className="max-xl:hidden">{note}</span>
+              <span className="max-sm:hidden xl:hidden">
+                Commits a {unit} in each folder{yoursToo}.
+              </span>
+              <span className="sm:hidden">
+                Commits a {unit} in the {expanded ? "" : "six busiest "}folders{yoursToo}.
+              </span>
+            </>
+          }
+          className="min-w-0 flex-1"
+        />
+        {yourPart && (
+          <div className="flex h-6.5 shrink-0 items-center gap-4 max-xl:hidden">
+            <Key tone="amount">Everybody</Key>
+            <Key tone="you">You</Key>
+          </div>
+        )}
+      </div>
+      <div className="max-sm:hidden">
+        <Hills
+          {...drawn}
+          rows={rows}
+          releases={releases.length ? releases : undefined}
+          label={`${title}. Commits a ${unit} in each folder.`}
+          labelWidth={labelWidth}
+          onWindow={range}
+        />
+      </div>
+      <div className="sm:hidden">
+        <Hills
+          {...drawn}
+          rows={six}
+          label={`${title}. Commits a ${unit} in the busiest folders.`}
+          amp={64}
+          rowMin={26}
+          labelWidth={64}
+          valueWidth={36}
+          width={358}
+        />
+      </div>
+      {history && onRange && <Strip history={history} landscape={landscape} onRange={onRange} />}
+      <div className="flex items-center justify-between gap-3 sm:hidden">
+        <span className="[&_button]:min-h-11">{windowControl}</span>
+        {rows.length > 6 && (
+          <Button
+            variant="tertiary"
+            size="lg"
+            trailing={ChevronRight}
+            onClick={() => onExpand(!expanded)}
+          >
+            {expanded ? "Six busiest" : `All ${word(rows.length)}`}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Strip({
+  history,
+  landscape,
+  onRange,
+}: {
+  history: History;
+  landscape: Landscape;
+  onRange: (from: number, to: number) => void;
+}) {
+  const weeks = historyWeeks(history);
+  const [from, until] = weekSpan(weeks, landscape.first_day, dayNumber(landscape.to));
+  const pick = (a: number, b: number) => {
+    const [x, y] = daysOfWeeks(weeks, history, a, b);
+    onRange(x * DAY, y * DAY);
+  };
+  const shared = {
+    weeks: weeks.weeks,
+    start: isoDay(weeks.startDay),
+    from,
+    to: until,
+    onWindow: pick,
+  };
+  return (
+    <div className="max-sm:hidden">
+      <div className="max-xl:hidden">
+        <HistoryStrip {...shared} inset={[84, 44]} width={810} />
+      </div>
+      <div className="xl:hidden">
+        <HistoryStrip {...shared} inset={[0, 0]} width={676} />
+      </div>
+    </div>
+  );
+}
+
+export function DaysDrawing({
+  landscape,
+  days,
+  lines,
+}: {
+  landscape: Landscape;
+  days: Later<Days>;
+  lines: boolean;
+}) {
+  const now = landscape.now;
+  const d = days.data;
+  const counted = !lines || (now.lines_added !== null && d?.added !== null);
+  const title = lines
+    ? now.lines_added === null
+      ? "The lines are still being counted"
+      : `${short(now.lines_added)} lines added, ${short(now.lines_removed ?? 0)} removed`
+    : `${plural(now.people, "person", "people")} committed`;
+  const note = lines
+    ? "Lines each day, added above the line and removed below it."
+    : "People with a commit on each day.";
+  return (
+    <div className="flex flex-col gap-5 p-6 max-sm:p-4">
+      <PaneHeader lead id="hills-title" title={title} note={note} />
+      {days.missing ? (
+        <p className="type-body-14 text-secondary">{NOT_COUNTED}</p>
+      ) : !d || !counted ? (
+        <div role="status" className="h-60 type-body-14 text-tertiary">
+          {days.loading ? "Loading" : (days.error ?? "Not counted yet.")}
+        </div>
+      ) : (
+        <ActivityDays
+          label={`${title}. ${note}`}
+          start={isoDay(d.first_day)}
+          added={lines ? (d.added ?? []) : d.people}
+          removed={lines ? (d.removed ?? undefined) : undefined}
+          noun={lines ? "line" : "person"}
+          plural={lines ? "lines" : "people"}
+          combine={lines ? "sum" : "max"}
+          releases={d.releases.map((r) => ({
+            day: dayNumber(r.time) - d.first_day,
+            name: r.name,
+          }))}
+          width={810}
+        />
+      )}
+    </div>
+  );
+}
+
+export function MergedDrawing({
+  stats,
+  merged,
+  loading,
+  span,
+}: {
+  stats: PullStats | null;
+  merged: number | null;
+  loading: boolean;
+  span: Span;
+}) {
+  const months = stats?.months ?? null;
+  const unit = months?.unit ?? "week";
+  const startOf = (i: number) => {
+    const d = new Date((months?.from ?? 0) * 1000);
+    return unit === "week"
+      ? (months?.from ?? 0) + i * 7 * DAY
+      : Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + i, 1) / 1000;
+  };
+  const titleOf = (i: number) => {
+    const d = new Date(startOf(i) * 1000);
+    return unit === "week"
+      ? `Week of ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`
+      : `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  };
+  const title =
+    merged === null
+      ? "Pull requests merged"
+      : `${plural(merged, "pull request")} merged ${inSpan[span]}`;
+  return (
+    <div className="flex flex-col gap-5 p-6 max-sm:p-4">
+      <PaneHeader lead id="hills-title" title={title} note={`A column a ${unit}.`} />
+      {!months ? (
+        <div role="status" className="h-60 type-body-14 text-tertiary">
+          {loading ? "Loading" : "The pull requests of this repository are not read yet."}
+        </div>
+      ) : (
+        <Columns
+          label={`${title}, a ${unit} at a time`}
+          weeks={months.merged}
+          start={isoDay(dayNumber(months.from))}
+          titleOf={titleOf}
+          noun="pull request"
+          height={240}
+          width={810}
+        />
+      )}
+    </div>
+  );
+}

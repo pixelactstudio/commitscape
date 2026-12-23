@@ -21,7 +21,7 @@ jobs:
       - uses: pixelactstudio/commitscape/actions/card@v1
 ```
 
-With no inputs it keeps the repository owner's `totals` Card in
+With no inputs it keeps the repository owner's numbers Card in
 `.github/commitscape-card.svg`. Show it in the README:
 
 ```markdown
@@ -46,20 +46,20 @@ and with its query if it has one. The extension of the path picks the
 format: `.svg` or `.png`. Blank lines and lines starting with `#` are
 skipped.
 
-## Several Cards, dressed
+## Several Cards, with choices
 
 ```yaml
       - uses: pixelactstudio/commitscape/actions/card@v1
         with:
           message: "chore: refresh my cards"
           cards: |
-            u/octocat/totals?theme=dark .github/cards/totals.svg
-            u/octocat/survival?theme=dark&preset=midnight .github/cards/survival.svg
-            u/octocat/calendar .github/cards/calendar.svg
+            u/octocat/years?theme=dark .github/cards/years.svg
+            u/octocat/still?theme=dark&colour=sea .github/cards/still.svg
+            u/octocat/days?narrow .github/cards/days-narrow.svg
             u/octocat/preview .github/cards/preview.png
-            gh/octocat/hello-world/hall-of-fame .github/cards/hall-of-fame.svg
-            gh/octocat/hello-world/repo-activity .github/cards/activity.svg
-            u/octocat/octocat/hello-world/standing .github/cards/standing.svg
+            gh/octocat/hello-world/people .github/cards/people.svg
+            gh/octocat/hello-world/repository .github/cards/year.svg
+            u/octocat/octocat/hello-world/place .github/cards/place.svg
 ```
 
 Use `.svg` for a README: it stays sharp and is small. Use `.png` where SVG
@@ -75,29 +75,31 @@ and the step summary lists what it kept. The commit is made by
 ## The Cards
 
 Each Card is `<kind>.svg` or `<kind>.png` under its subject's address. The
-Site's Cards studio, at `https://app.commitscape.com/u/<login>/cards`,
-shows every Card of a person, lets you dress one, and gives the address.
+Cards page, at `https://app.commitscape.com/u/<login>/cards`, shows them,
+lets you choose a colour, and gives the address.
 
 | Subject | Address | Kinds |
 |---|---|---|
-| A person | `u/<login>/<kind>` | `totals`, `survival`, `repositories`, `calendar`, `languages`, `preview`, `archetype`, `achievement-<id>` |
-| A person in a repository | `u/<login>/<owner>/<repo>/standing` | `standing` |
-| A repository | `gh/<owner>/<repo>/<kind>` | `hall-of-fame`, `repo-compact`, `repo-stats`, `repo-faces`, `repo-activity` |
-| A repository's badges (SVG only) | `gh/<owner>/<repo>/<kind>` | `badge-status`, `badge-bus-factor`, `badge-maintainers`, `badge-last-release` |
+| A person | `u/<login>/<kind>` | `years`, `year`, `days`, `numbers`, `where`, `languages`, `still`, `works`, `milestone`, `strip`, `preview` |
+| A person in a repository | `u/<login>/<owner>/<repo>/place` | `place` |
 | Two people | `vs/<a>/<b>/versus` | `versus` |
+| A repository | `gh/<owner>/<repo>/<kind>` | `repository`, `people`, `land`, `age`, `release`, `numbers`, `strip` |
+| A repository's badges (SVG only) | `gh/<owner>/<repo>/<kind>` | `badge-status`, `badge-bus-factor`, `badge-maintainers`, `badge-last-release` |
+| An organisation | `org/<owner>/projects` | `projects` |
 
-These are every Card the Site makes. Races and Crews were removed, and their
-Cards with them.
-
-Dress a Card with a query:
+`milestone` is the latest one reached; `milestone-<id>` keeps one. `release`
+takes `?tag=<tag>` and draws the newest release without it.
 
 | Query | Values |
 |---|---|
 | `theme` | `light` (the default) or `dark` |
-| `preset` | `classic`, `midnight`, `sunset`, `forest`, `grape`, `ocean`, `mono`, `paper`, `neon`, `rose`, `arctic`, `gold` |
-| `accent` | a six digit hex colour without the `#`, such as `7c5cff` |
-| `bg` | `plain`, `glow`, `gradient`, `aurora`, `mesh`, `holo`, `grain`, `topo`, `rings`, `horizon`, `grid`, `dots` |
-| `corner` | `square`, `soft` or `round` |
+| `colour` | `land` (the default), `sea` or `ink` |
+| `photo` | `off` leaves your photo out |
+| `narrow` | the smaller form of `years`, `year`, `languages`, `milestone` and `repository` |
+
+Addresses of earlier Cards, such as `totals`, `calendar` or `hall-of-fame`,
+and their `preset` and `accent` queries, still answer with today's Card
+nearest to them.
 
 ## Badges
 
@@ -128,7 +130,7 @@ The Site serves every Card at a public address with cache headers, so a
 README can show one without keeping a file:
 
 ```markdown
-![My work, drawn by commitscape](https://app.commitscape.com/api/cards/u/octocat/totals.svg?theme=dark)
+![My work, drawn by commitscape](https://app.commitscape.com/api/cards/u/octocat/years.svg?theme=dark)
 ```
 
 GitHub's image proxy caches it for a while, so it follows the Profile

@@ -1,7 +1,9 @@
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Logo } from "../../components/Logo";
 import { Button } from "../Button";
 import { cx } from "../cx";
+import { KEYS, REPORT_KEYS, useFrameKeys } from "../keyboard";
+import { KeysDialog } from "../KeysDialog";
 import { Notice } from "../Notice";
 import { SkeletonRow } from "../SkeletonRow";
 import type { FrameNav } from "./model";
@@ -25,6 +27,9 @@ export function Frame({ nav, children }: { nav: FrameNav; children: ReactNode })
     () => navigator.onLine,
     () => true,
   );
+  const [keys, setKeys] = useState(false);
+  const showKeys = useCallback(() => setKeys(true), []);
+  useFrameKeys({ onSearch: nav.onSearch, onKeys: showKeys });
   return (
     <div className="flex min-h-dvh w-full min-w-0 bg-surface-canvas">
       <Sidebar nav={nav} className="sticky top-0 hidden h-dvh min-[68.75rem]:flex" />
@@ -51,6 +56,11 @@ export function Frame({ nav, children }: { nav: FrameNav; children: ReactNode })
         </main>
       </div>
       <PhoneNav nav={nav} className="fixed inset-x-0 bottom-0 sm:hidden" />
+      <KeysDialog
+        open={keys}
+        onOpenChange={setKeys}
+        keys={nav.switcher?.kind === "repository" ? [...KEYS, ...REPORT_KEYS] : KEYS}
+      />
     </div>
   );
 }

@@ -79,6 +79,8 @@ export type FrameNav = {
   visitor?: Visitor | null;
   place: string;
   page: string;
+  /** What stands for the place on a phone, when it is not the signed-in person or a repository. */
+  lead?: ReactNode;
   homeEntry?: { href: string; current?: boolean; waiting?: number | null } | null;
   others?: readonly NavGroup[];
 };
@@ -88,3 +90,9 @@ export type Note = {
   text: string;
   action?: { label: string; onClick: () => void };
 };
+
+/** The places above the pages: on the pages of a repository or an organisation only Home, since those have a list of their own. */
+export const topOf = (nav: FrameNav): readonly NavEntry[] =>
+  (nav.top ?? []).filter(
+    (entry) => entry.id === "home" || !nav.switcher || nav.switcher.kind === "you",
+  );

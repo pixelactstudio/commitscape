@@ -1,16 +1,6 @@
-import { createContext, useContext } from "react";
 import type { PersonRef } from "@commitscape/data";
 import { useLogin } from "./login";
 import { Face, type FaceSize } from "./Face";
-
-/** Where a GitHub login's Standing in this repository lives, when the page knows one. */
-export const StandingContext = createContext<((login: string) => string) | null>(null);
-
-/** The address of a person's Standing in this repository, or null. */
-export function useStanding(login: string | null | undefined): string | null {
-  const href = useContext(StandingContext);
-  return href && login ? href(login) : null;
-}
 
 /** A person's face and name; a button that opens what they did here when it can be opened. */
 export function Name({

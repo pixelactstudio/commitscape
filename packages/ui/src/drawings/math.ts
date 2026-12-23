@@ -185,3 +185,21 @@ export function random(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** The first and last day of the calendar month or Monday week a day falls in, as days after `start`, cut to `from` and `to`. */
+export function periodOf(
+  start: string,
+  day: number,
+  unit: "week" | "month",
+  from: number,
+  to: number,
+): readonly [number, number] {
+  const origin = Date.parse(start);
+  const date = new Date(origin + day * 864e5);
+  const [y, m, d] = [date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()];
+  const lo =
+    unit === "month" ? Date.UTC(y, m, 1) : Date.UTC(y, m, d - ((date.getUTCDay() + 6) % 7));
+  const hi = unit === "month" ? Date.UTC(y, m + 1, 1) : lo + 7 * 864e5;
+  const at = (t: number) => Math.round((t - origin) / 864e5);
+  return [Math.max(from, at(lo)), Math.min(to, at(hi))];
+}

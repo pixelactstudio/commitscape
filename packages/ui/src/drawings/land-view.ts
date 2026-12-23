@@ -220,7 +220,7 @@ export function hitLand(
   return -1;
 }
 
-export type NameItem = { island: number; width: number; brief?: number };
+export type NameItem = { island: number; width: number; brief?: number; first?: boolean };
 
 export type NamePlace = { x: number; y: number; clear: boolean; brief: boolean };
 
@@ -233,7 +233,8 @@ const apart = (a: Box, b: Box): number =>
 
 /**
  * Where the name of each island goes: in the water by its own coast, never on land, never on
- * another name and never nearer another island than its own. Larger islands choose first; an
+ * another name and never nearer another island than its own. Names asked `first`, then larger
+ * islands, choose first; an
  * island whose name has no such place tries again at its `brief` width (`brief: true`), and if that
  * fails too gets `clear: false` and says its name only when pointed at.
  */
@@ -273,8 +274,10 @@ export function placeNames(
     .map((_, i) => i)
     .sort(
       (a, b) =>
+        Number(items[b]!.first ?? false) - Number(items[a]!.first ?? false) ||
         land.islands[items[b]!.island]!.columns.length -
-          land.islands[items[a]!.island]!.columns.length || a - b,
+          land.islands[items[a]!.island]!.columns.length ||
+        a - b,
     );
   for (const at of order) {
     const { island, width, brief } = items[at]!;

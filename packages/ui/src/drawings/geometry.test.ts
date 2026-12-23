@@ -1,5 +1,14 @@
 import { describe, expect, test } from "vite-plus/test";
-import { gridStep, layoutActivity } from "./activityLayout";
+import { layoutSpine } from "./spineLayout";
+import {
+  barStep,
+  besideLines,
+  binned,
+  cutBar,
+  gridStep,
+  layoutActivity,
+  onLines,
+} from "./activityLayout";
 import { sortRows } from "./apartLayout";
 import { tableRows } from "./arrivalsLayout";
 import { fewEnoughForColumns, weeksOf } from "./columnsLayout";
@@ -14,7 +23,7 @@ import { marksOf } from "./marksLayout";
 import { crest, hill, lift, mono, samples, spread } from "./math";
 import { layoutPosts } from "./postsLayout";
 import { bands } from "./riverLayout";
-import { busiestWeek, layers } from "./shorelineLayout";
+import { busiestWeek, layers, layoutShoreline } from "./shorelineLayout";
 import { density, FEW, layoutSteps } from "./stepsLayout";
 import { bandTone, columns, mergeYears, yearLabels } from "./strataLayout";
 import { namedReleases, tideSegments } from "./tideLayout";
@@ -337,6 +346,20 @@ test("four layers at most, the largest at the bottom", () => {
   expect(busiestWeek([1, 1, 1, 1, 1, 1, 1, 1]).total).toBe(7);
 });
 
+test("a year names its repositories where no name covers another", () => {
+  const year = (id: string, at: number, made: number) => ({
+    id,
+    name: id,
+    made: days(364, { [at]: made, [at + 1]: made }),
+  });
+  const out = layoutShoreline(
+    [year("big", 300, 60), year("atlas", 40, 40), year("lumen", 180, 30)],
+    { width: 1000, amp: 230, maxScale: 6, head: 30 },
+  );
+  expect(out.names.map((n) => n.id)).toEqual(["atlas", "lumen"]);
+  expect(out.pin.day).toBe(301);
+});
+
 test("under ten pull requests each one is a dot", () => {
   const step = (n: number) => ({
     id: "a",
@@ -362,6 +385,37 @@ test("a day that removed far more than any other added is cut", () => {
   expect(gridStep(2400)).toBe(1000);
 });
 
+test("a long Window is drawn a week or a month a bar, and a phone sooner", () => {
+  expect([barStep(365, false), barStep(365, true), barStep(3650, false)]).toEqual([1, 7, 30]);
+  expect(binned([1, 2, 3, 4, 5], 1, 5, 2)).toEqual([5, 9]);
+  expect(cutBar([10, 20], [5, 31_000])).toBe(1);
+  expect(cutBar([10, 20], [5, 8])).toBeNull();
+});
+
+test("an upright year has today at the top and is pressed by the day", () => {
+  const out = layoutSpine(Array<number>(364).fill(3), 928);
+  expect(out.y(363)).toBe(16);
+  expect(out.y(0)).toBe(912);
+  expect(out.day(out.y(200))).toBe(200);
+  expect(out.area.endsWith("Z")).toBe(true);
+  expect(layoutSpine([], 400).area).toBe("");
+});
+
+test("names on a drawing of days never touch", () => {
+  const marks = [
+    { x: 100, width: 80, text: "a" },
+    { x: 190, width: 60, text: "b" },
+    { x: 196, width: 60, text: "c" },
+  ];
+  const placed = besideLines(marks, 0, 400, 3);
+  expect(placed.map((m) => [m.text, m.anchor])).toEqual([
+    ["c", "start"],
+    ["b", "end"],
+    ["a", "end"],
+  ]);
+  expect(onLines(marks, 0, 400).map((m) => m.text)).toEqual(["c", "a"]);
+});
+
 test("dates and numbers are written as they are read", () => {
   expect(dateMarks("2025-12-11", 0, 364, 280, 30).map((m) => m.text)).toEqual([
     "Jan",
@@ -370,6 +424,8 @@ test("dates and numbers are written as they are read", () => {
     "Oct",
   ]);
   expect(dateMarks("2019-03-14", 0, 2800, 600, 44)[0]!.text).toBe("2020");
+  expect(dateMarks("2019-03-14", 0, 730, 620, 30).map((m) => m.text)).toContain("2020");
+  expect(dateMarks("2019-03-14", 0, 730, 620, 30).map((m) => m.text)).not.toContain("Jan");
   expect(dateMarks("2025-01-01", 0, 0, 100)).toEqual([]);
   expect(short(2184)).toBe("2,184");
   expect(short(212_000)).toBe("212k");

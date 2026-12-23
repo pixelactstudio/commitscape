@@ -16,6 +16,8 @@ export type WeekProps = {
   gap?: number;
   /** Hours between the hour marks. */
   every?: number;
+  /** The phone's sizes. Under 560 wide by itself. */
+  narrow?: boolean;
   active?: WeekTarget | null;
   onHover?: (target: WeekTarget | null) => void;
   onSelect?: (target: WeekTarget) => void;
@@ -30,9 +32,10 @@ const SIDE = 44;
 export function Week({
   hours,
   label,
-  peak = 84,
-  gap = 40,
-  every = 3,
+  peak: peakProp,
+  gap: gapProp,
+  every: everyProp,
+  narrow: narrowProp,
   active,
   onHover,
   onSelect,
@@ -42,6 +45,10 @@ export function Week({
   const uid = useId();
   const [box, width] = useWidth(fallback);
   useArrival(box, still);
+  const narrow = narrowProp ?? width < 560;
+  const peak = peakProp ?? (narrow ? 58 : 84);
+  const gap = gapProp ?? (narrow ? 38 : 40);
+  const every = everyProp ?? (narrow ? 6 : 3);
   const plot = Math.max(1, width - SIDE * 2);
   const layout = useMemo(
     () => layoutWeek(hours, { width: plot, peak, gap }),

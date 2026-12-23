@@ -1,9 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { branchInsight, folderLast, gitStatus, pathHistory } from "#/server/git";
+import { branchesOf, branchInsight, folderLast, gitStatus, pathHistory } from "#/server/git";
 import { branchConflicts } from "#/server/branch-conflicts";
-import { commitDetail } from "#/server/commit";
+import { commitDetail, commitPatch } from "#/server/commit";
 import { deps, viewerOf } from "#/server/viewer";
 
 const repo = z.object({ owner: z.string().min(1).max(100), repo: z.string().min(1).max(100) });
@@ -12,6 +12,11 @@ const repo = z.object({ owner: z.string().min(1).max(100), repo: z.string().min(
 export const getGitStatus = createServerFn({ method: "GET" })
   .validator(repo)
   .handler(({ data }) => gitStatus(deps(), viewerOf(getRequest()), data.owner, data.repo));
+
+/** A repository's branches as its last Build stored them, for the page drawn on the server. */
+export const getBranches = createServerFn({ method: "GET" })
+  .validator(repo)
+  .handler(({ data }) => branchesOf(deps(), viewerOf(getRequest()), data.owner, data.repo));
 
 /** How a file or folder has changed: how many commits, and the newest with who made them. */
 export const getPathHistory = createServerFn({ method: "GET" })
@@ -44,4 +49,11 @@ export const getCommit = createServerFn({ method: "GET" })
   .validator(repo.extend({ sha: z.string().regex(/^[0-9a-f]{7,64}$/) }))
   .handler(({ data }) =>
     commitDetail(deps(), viewerOf(getRequest()), data.owner, data.repo, data.sha),
+  );
+
+/** A commit's whole message and its changed lines, read from GitHub with the signed-in person's own token. */
+export const getCommitPatch = createServerFn({ method: "GET" })
+  .validator(repo.extend({ sha: z.string().regex(/^[0-9a-f]{40,64}$/) }))
+  .handler(({ data }) =>
+    commitPatch(deps(), viewerOf(getRequest()), data.owner, data.repo, data.sha),
   );

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Params } from "@commitscape/data";
 import type { Meta } from "@commitscape/data";
 import { NO_DRILL, type Drill, type Go, type Route } from "../route";
@@ -8,6 +9,25 @@ export type ScreenProps = {
   route: Route;
   go: Go;
   params: Params;
+  viewer?: string | null;
+  licence?: string | null;
+  about?: string | null;
+  /** The page's Window control, for a screen that shows it beside its drawing on a phone. */
+  windowControl?: ReactNode;
+};
+
+/** What a screen needs to say what its page bar shows. */
+export type NamedProps = ScreenProps & {
+  hrefOf: (target: to.Target) => string;
+  share?: ReactNode;
+};
+
+export type ScreenBar = {
+  title?: ReactNode;
+  crumb?: { page: string; href: string };
+  actions?: ReactNode;
+  /** What stands in place of the actions every page of the repository has. */
+  instead?: ReactNode;
 };
 
 export function folderOf(path: string): string {

@@ -62,6 +62,16 @@ export function recentPages(): PageVisit[] {
   }
 }
 
+/** Puts a page inside a repository first among those opened last. */
+export function rememberPage({ kind, href, title, repo }: PageVisit) {
+  try {
+    const next = [{ kind, href, title, repo }, ...recentPages().filter((v) => v.href !== href)];
+    localStorage.setItem(PAGES, JSON.stringify(next.slice(0, PAGES_KEPT)));
+  } catch {
+    return;
+  }
+}
+
 /** Forgets every visit this browser remembers, for whoever signs in next. */
 export function forgetRecent(): void {
   try {
@@ -76,12 +86,6 @@ export function forgetRecent(): void {
 export function useRememberPage(visit: PageVisit | null) {
   const { kind, href, title, repo } = visit ?? {};
   useEffect(() => {
-    if (!kind || !href || !title || !repo) return;
-    try {
-      const next = [{ kind, href, title, repo }, ...recentPages().filter((v) => v.href !== href)];
-      localStorage.setItem(PAGES, JSON.stringify(next.slice(0, PAGES_KEPT)));
-    } catch {
-      return;
-    }
+    if (kind && href && title && repo) rememberPage({ kind, href, title, repo });
   }, [kind, href, title, repo]);
 }
