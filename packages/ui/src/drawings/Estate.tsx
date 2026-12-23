@@ -1,0 +1,68 @@
+import { useMemo } from "react";
+import { grouped } from "../format";
+import { estateFiles, type Project } from "./estate";
+import { FilesLand } from "./FilesLand";
+
+export type EstateProps = {
+  projects: readonly Project[];
+  label: string;
+  width?: number;
+  height: number;
+  onSelect?: (project: string) => void;
+};
+
+const NAMED_AT_MOST = 40;
+
+/**
+ * Everything an organisation has: an island a project, a column a thousand lines, taller where the
+ * code changed more often. Nobody looking after it is flat and rust, one person amber, two or more
+ * green, and the names say the same.
+ */
+export function Estate(props: EstateProps) {
+  const { projects, label, height, onSelect } = props;
+  const { files, tallest } = useMemo(() => estateFiles(projects), [projects]);
+  const by = (name: string) => projects.find((p) => p.name === name)!;
+  const crowded = projects.length > NAMED_AT_MOST;
+  return (
+    <FilesLand
+      files={files}
+      width={props.width}
+      height={height}
+      label={label}
+      layout={{ turn: 0.6, gap: 3, tallest }}
+      top={30}
+      bottom={24}
+      rise={40}
+      maxCell={10}
+      flat={(i, l) => by(l.islands[l.columns[i]!.island]!.name).owners.length === 0}
+      tone={(i, l) => {
+        const owners = by(l.islands[l.columns[i]!.island]!.name).owners.length;
+        return owners === 0 ? "status-act" : owners === 1 ? "data-quiet" : "data-amount-5";
+      }}
+      names={(island, l) => {
+        const project = by(l.islands[island]!.name);
+        const n = project.owners.length;
+        if (crowded) return null;
+        return {
+          name: project.name,
+          quiet: n > 1,
+          detail: n > 1 ? undefined : n ? `only ${project.owners[0]!.split(" ")[0]}` : "nobody",
+          detailTone: n ? "text-secondary" : "text-act",
+        };
+      }}
+      describe={(i, l) => {
+        const project = by(l.islands[l.columns[i]!.island]!.name);
+        const owners = project.owners.length ? project.owners.join(", ") : "Nobody looks after it";
+        return { title: project.name, detail: `${owners}. ${grouped(project.lines)} lines` };
+      }}
+      onSelect={onSelect && ((column) => onSelect(files[column[0]!]!.folder))}
+      text={
+        <ul>
+          {projects.map((p) => (
+            <li key={p.name}>{`${p.name}: ${p.owners.join(", ") || "nobody looks after it"}`}</li>
+          ))}
+        </ul>
+      }
+    />
+  );
+}
