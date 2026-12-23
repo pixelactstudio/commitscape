@@ -9,7 +9,7 @@ export const SCREEN_LIST = [
   { screen: "people", title: "People", group: "Story" },
   { screen: "activity", title: "Activity", group: "Story" },
   { screen: "pulls", title: "Pull requests", group: "Work", git: true },
-  { screen: "commits", title: "Commits", group: "Work" },
+  { screen: "commits", title: "Commits", group: "Work", unwindowed: true },
   { screen: "branches", title: "Branches", group: "Work", git: true, unwindowed: true },
   { screen: "releases", title: "Releases", group: "Work", unwindowed: true },
   { screen: "issues", title: "Issues", group: "Work", git: true, hidden: true },
@@ -152,6 +152,8 @@ export type Route = {
   rline?: string;
   held?: string;
   sha?: string;
+  /** The commit picked beside the Commit List, or "none" once it was closed. */
+  peek?: string;
   reviewer?: string;
 };
 
@@ -279,6 +281,7 @@ const TEXTS = [
   "rline",
   "held",
   "sha",
+  "peek",
   "reviewer",
   "lang",
 ] as const;
@@ -297,7 +300,10 @@ export function toRoute(search: Record<string, unknown>): Route {
     if (typeof v === "string" && v !== "") route[k] = v;
     else if (typeof v === "number") route[k] = String(v);
   }
-  if (route.screen === "code" || route.code !== undefined) {
+  if (route.sha !== undefined) {
+    route.screen = "commits";
+    delete route.code;
+  } else if (route.screen === "code" || route.code !== undefined) {
     route.screen = "code";
     route.code ??= route.path ?? "/";
     delete route.path;
@@ -332,6 +338,7 @@ export function screenRoute(route: Route, screen: Screen): Route {
     rline: undefined,
     held: undefined,
     sha: undefined,
+    peek: undefined,
     status: undefined,
     eco: undefined,
     ...fromRisk,
@@ -427,7 +434,9 @@ export function primaryRequest(route: Route, params: Params): [string, Params] |
     case "overview":
       return ["/api/overview", { ...params, top: OVERVIEW_TOP }];
     case "activity":
-      return ["/api/activity", activityAsked(route, params)];
+      return route.person === undefined
+        ? ["/api/days", params]
+        : ["/api/activity", activityAsked(route, params)];
     case "people":
       return route.id !== undefined
         ? ["/api/person", { ...params, id: route.id }]

@@ -51,11 +51,12 @@ import {
   type Screen,
 } from "./route";
 import { TERRAIN } from "./words";
+import { ViewerContext } from "./you";
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
 import { codePath, isFolderPath, nameOf } from "./code/address";
 import { FileBar } from "./files/FileBar";
 import { LinkContext } from "./kit/link";
-import { CommitSheet } from "./commits/CommitSheet";
+import { CommitId, CommitSteps } from "./screens/Commits";
 import { FocusBar } from "./components/FocusBar";
 import { SCREEN_VIEWS } from "./screens/registry";
 import { RepoContext } from "./story/context";
@@ -132,25 +133,27 @@ export default function App({
   const source = useSource();
   return (
     <LoginsContext value={logins}>
-      <StandingContext value={standing ?? null}>
-        <CountingContext value={counting}>
-          <TipLayer>
-            <GitContext value={git ?? null}>
-              <ReportHrefContext value={reportHref ?? null}>
-                <Shell
-                  meta={source.meta}
-                  route={route}
-                  go={go}
-                  slots={slots}
-                  extras={extras}
-                  notice={notice}
-                  git={git ?? null}
-                />
-              </ReportHrefContext>
-            </GitContext>
-          </TipLayer>
-        </CountingContext>
-      </StandingContext>
+      <ViewerContext value={slots.viewer ?? null}>
+        <StandingContext value={standing ?? null}>
+          <CountingContext value={counting}>
+            <TipLayer>
+              <GitContext value={git ?? null}>
+                <ReportHrefContext value={reportHref ?? null}>
+                  <Shell
+                    meta={source.meta}
+                    route={route}
+                    go={go}
+                    slots={slots}
+                    extras={extras}
+                    notice={notice}
+                    git={git ?? null}
+                  />
+                </ReportHrefContext>
+              </GitContext>
+            </TipLayer>
+          </CountingContext>
+        </StandingContext>
+      </ViewerContext>
     </LoginsContext>
   );
 }
@@ -222,9 +225,10 @@ function Shell({
     shortcuts[String(i + 1)] = () => choose(s);
   });
   useShortcuts(shortcuts);
+  const commit = route.screen === "commits" ? route.sha : undefined;
   const file =
     git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
-  useFocusHeading(file ? `code:${file}` : route.screen);
+  useFocusHeading(commit ?? (file ? `code:${file}` : route.screen));
   const { Skeleton, View, Bar } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen) && !file;
@@ -263,6 +267,15 @@ function Shell({
       slots.viewer,
     ],
   );
+  const bar = commit ? (
+    <PageBar
+      title={commit.slice(0, 7)}
+      crumb={{ page: TITLES.commits, href: slots.link(screenRoute(route, "commits")) }}
+      beside={<CommitId sha={commit} />}
+      actions={<CommitSteps sha={commit} go={go} />}
+      backOnly
+    />
+  ) : undefined;
   return (
     <LinkContext value={links}>
       <HelpContext value={help}>
@@ -275,7 +288,9 @@ function Shell({
             weeks={history ? weeksOf(history, meta.anchor) : undefined}
             onSearch={() => setPalette(true)}
             help={help}
-            {...(file
+            {...(bar
+              ? { bar }
+              : file
               ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
               : Bar && drawn
                 ? {
@@ -332,7 +347,6 @@ function Shell({
             </StaleContext>
           </Workspace>
         </RepoContext>
-        <CommitSheet sha={route.sha} go={go} />
         <Palette
           isOpen={palette}
           onOpenChange={setPalette}
@@ -582,8 +596,8 @@ function Help({
           </>
         ) : (
           <>
-            Code, branches and pull requests are read from git at the last Build, over the whole
-            history, not over a Window.
+            Commits, code, branches and pull requests are read from git at the last Build, over the
+            whole history, not over a Window.
           </>
         )}{" "}
         What each one means is now shown beneath it, and every key is ringed on screen.

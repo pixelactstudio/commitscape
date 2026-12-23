@@ -882,5 +882,20 @@ export type CommitDetail = {
   checks?: { state: PullChecks; pull: number; head: boolean } | null;
 };
 
+export type CommitPatchFile = {
+  path: string;
+  old: string | null;
+  added: number;
+  removed: number;
+  patch: string | null;
+};
+
+export type CommitPatch = {
+  message: string;
+  files: CommitPatchFile[];
+  added: number;
+  removed: number;
+};
+
 /** Whether a text is a commit hash or the start of one: 7 to 64 hex characters. */
 export const isShaPrefix = (text: string): boolean => /^[0-9a-f]{7,64}$/i.test(text.trim());

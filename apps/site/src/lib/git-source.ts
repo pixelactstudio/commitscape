@@ -15,6 +15,7 @@ import {
   getBranchConflicts,
   getBranchInsight,
   getCommit,
+  getCommitPatch,
   getFolderLast,
   getPathHistory,
 } from "#/functions/git";
@@ -77,6 +78,7 @@ export function siteGit(
     story: (path) => getCodeStory({ data: { owner, repo, path } }),
     log: (path, page) => getCodeLog({ data: { owner, repo, path, page } }),
     commit: (sha) => getCommit({ data: { owner, repo, sha: sha.toLowerCase() } }),
+    patch: (sha) => getCommitPatch({ data: { owner, repo, sha } }),
     blame: (path) => getCodeBlame({ data: { owner, repo, path } }),
     branches: () => json<GitBranches>("branches.json"),
     branch: (index) => json<GitBranchDetail>(`branch-${index}.json`),

@@ -19,6 +19,7 @@ export {
 } from "./data";
 export { searcher } from "./searcher";
 export * as to from "./to";
+export { warmCommits } from "./commits/queries";
 export { EntityLink, LinkContext, useTo } from "./kit/link";
 export {
   GROUPS,

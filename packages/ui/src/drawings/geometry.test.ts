@@ -1,5 +1,14 @@
 import { describe, expect, test } from "vite-plus/test";
-import { gridStep, layoutActivity } from "./activityLayout";
+import { layoutSpine } from "./spineLayout";
+import {
+  barStep,
+  besideLines,
+  binned,
+  cutBar,
+  gridStep,
+  layoutActivity,
+  onLines,
+} from "./activityLayout";
 import { sortRows } from "./apartLayout";
 import { tableRows } from "./arrivalsLayout";
 import { fewEnoughForColumns, weeksOf } from "./columnsLayout";
@@ -360,6 +369,37 @@ test("a day that removed far more than any other added is cut", () => {
   expect(out.cut?.value).toBe(31_000);
   expect(out.down).toBeCloseTo(170 * 1.2);
   expect(gridStep(2400)).toBe(1000);
+});
+
+test("a long Window is drawn a week or a month a bar, and a phone sooner", () => {
+  expect([barStep(365, false), barStep(365, true), barStep(3650, false)]).toEqual([1, 7, 30]);
+  expect(binned([1, 2, 3, 4, 5], 1, 5, 2)).toEqual([5, 9]);
+  expect(cutBar([10, 20], [5, 31_000])).toBe(1);
+  expect(cutBar([10, 20], [5, 8])).toBeNull();
+});
+
+test("an upright year has today at the top and is pressed by the day", () => {
+  const out = layoutSpine(Array<number>(364).fill(3), 928);
+  expect(out.y(363)).toBe(16);
+  expect(out.y(0)).toBe(912);
+  expect(out.day(out.y(200))).toBe(200);
+  expect(out.area.endsWith("Z")).toBe(true);
+  expect(layoutSpine([], 400).area).toBe("");
+});
+
+test("names on a drawing of days never touch", () => {
+  const marks = [
+    { x: 100, width: 80, text: "a" },
+    { x: 190, width: 60, text: "b" },
+    { x: 196, width: 60, text: "c" },
+  ];
+  const placed = besideLines(marks, 0, 400, 3);
+  expect(placed.map((m) => [m.text, m.anchor])).toEqual([
+    ["c", "start"],
+    ["b", "end"],
+    ["a", "end"],
+  ]);
+  expect(onLines(marks, 0, 400).map((m) => m.text)).toEqual(["c", "a"]);
 });
 
 test("dates and numbers are written as they are read", () => {

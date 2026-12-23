@@ -28,6 +28,7 @@ import {
   Waits,
   Week,
   WhatStillRuns,
+  YearSpine,
   YearsOfCode,
 } from "./index";
 
@@ -114,6 +115,7 @@ function drawings(series: number[]): Record<string, ReactElement> {
         )}
       />
     ),
+    spine: <YearSpine label="Spine" start={start} days={series} shown={[0, 0]} />,
     tide: (
       <Tide
         label="Tide"
