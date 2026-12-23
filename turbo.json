@@ -20,10 +20,10 @@
       "outputs": ["gallery/dist/**"]
     },
     "gallery:shoot": {
-      "description": "Photograph every gallery story in light and dark. GALLERY_FILTER narrows it by title, name or file.",
+      "description": "Photograph every gallery story in light and dark. GALLERY_FILTER narrows it by title, name or file, GALLERY_PART (2/3) shoots one part of it.",
       "dependsOn": ["gallery:build"],
       "cache": false,
-      "passThroughEnv": ["GALLERY_FILTER", "PLAYWRIGHT_*"]
+      "passThroughEnv": ["GALLERY_FILTER", "GALLERY_PART", "PLAYWRIGHT_*"]
     },
     "shoot": {
       "description": "Photograph the built landing page in light and dark at phone, tablet, desktop and very wide, and check its field and its questions in a browser.",
