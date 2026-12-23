@@ -323,32 +323,39 @@ const Frame = ({ children }: { children: ReactNode }) => (
 );
 
 function Shown(change: Partial<OverviewViewProps>) {
+  return (
+    <Frame>
+      <OverviewSample {...change} />
+    </Frame>
+  );
+}
+
+/** The Overview of the sample repository without a frame of its own. */
+export function OverviewSample(change: Partial<OverviewViewProps>) {
   const [tab, setTab] = useState<Tab>("commits");
   const [expanded, setExpanded] = useState(false);
   return (
-    <Frame>
-      <OverviewView
-        repo={repo}
-        anchor={anchor}
-        span="1y"
-        you={maya.id}
-        landscape={landscapeOf(1)}
-        outline={outline}
-        history={{ firstDay: last - DAYS_ALL.length + 1, days: DAYS_ALL }}
-        yours={yours}
-        ages={{ data: ages, loading: false }}
-        days={{ data: null, loading: false }}
-        merged={{ stats: null, merged: 412, before: 350, loading: false, why: "Not read" }}
-        look={{ findings: found, loading: false, failed: false }}
-        tab={tab}
-        onTab={setTab}
-        expanded={expanded}
-        onExpand={setExpanded}
-        onRange={() => undefined}
-        windowControl={<WindowButton label="12 months" />}
-        {...change}
-      />
-    </Frame>
+    <OverviewView
+      repo={repo}
+      anchor={anchor}
+      span="1y"
+      you={maya.id}
+      landscape={landscapeOf(1)}
+      outline={outline}
+      history={{ firstDay: last - DAYS_ALL.length + 1, days: DAYS_ALL }}
+      yours={yours}
+      ages={{ data: ages, loading: false }}
+      days={{ data: null, loading: false }}
+      merged={{ stats: null, merged: 412, before: 350, loading: false, why: "Not read" }}
+      look={{ findings: found, loading: false, failed: false }}
+      tab={tab}
+      onTab={setTab}
+      expanded={expanded}
+      onExpand={setExpanded}
+      onRange={() => undefined}
+      windowControl={<WindowButton label="12 months" />}
+      {...change}
+    />
   );
 }
 

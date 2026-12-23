@@ -220,7 +220,13 @@ export function hitLand(
   return -1;
 }
 
-export type NameItem = { island: number; width: number; brief?: number; first?: boolean };
+export type NameItem = {
+  island: number;
+  width: number;
+  brief?: number;
+  first?: boolean;
+  must?: boolean;
+};
 
 export type NamePlace = { x: number; y: number; clear: boolean; brief: boolean };
 
@@ -236,7 +242,8 @@ const apart = (a: Box, b: Box): number =>
  * another name and never nearer another island than its own. Names asked `first`, then larger
  * islands, choose first; an
  * island whose name has no such place tries again at its `brief` width (`brief: true`), and if that
- * fails too gets `clear: false` and says its name only when pointed at.
+ * fails too gets `clear: false` and says its name only when pointed at. A name that `must` be read
+ * looks further out, and in the end takes the best place that is on no other name.
  */
 export function placeNames(
   land: Land,
@@ -289,9 +296,9 @@ export function placeNames(
     const right = Math.max(...xs);
     const cx = (left + right) / 2;
     const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-    type Found = { v: number; box: Box; clear: boolean };
+    type Found = { v: number; box: Box; clear: boolean; free: boolean };
     let best: Found | undefined;
-    const weigh = (w: number, x: number, y: number, cost: number) => {
+    const weigh = (w: number, x: number, y: number, cost: number, far = false) => {
       const box: Box = [x - w / 2, y, x + w / 2, y + NAME_HEIGHT - 1];
       if (box[0] < 0 || box[2] > view.width || box[1] < 0 || box[3] > view.height) return;
       let hit = 0;
@@ -318,27 +325,29 @@ export function placeNames(
       }
       const doubt = other === Infinity ? 0 : Math.max(0, Math.min(own, AROUND) + 8 - other);
       const v = hit * 20 + met * 500 + close * 30 + doubt * 6 + cost;
-      const clear = hit === 0 && met === 0 && own <= AROUND && other >= own;
-      if (!best || (clear === best.clear ? v < best.v : clear)) best = { v, box, clear };
+      const free = met === 0;
+      const clear = hit === 0 && free && (far || (own <= AROUND && other >= own));
+      if (!best || (clear === best.clear ? v < best.v : clear)) best = { v, box, clear, free };
     };
-    const search = (w: number): Found | undefined => {
+    const search = (w: number, far = false): Found | undefined => {
       best = undefined;
-      for (let dx = -96; dx <= 96; dx += 6) {
+      const reach = far ? 192 : 96;
+      for (let dx = -reach; dx <= reach; dx += 6) {
         const x = Math.max(w / 2, Math.min(view.width - w / 2, cx + dx));
         const near = mine.filter((c) => Math.abs(c.x - x) < w / 2 + s);
         if (!near.length) continue;
         const top = Math.min(...near.map((c) => c.y - c.h - s * SQUASH));
         const foot = Math.max(...near.map((c) => c.y + s * SQUASH));
-        for (const gap of [1, 6, 12, 22]) {
+        for (const gap of far ? [1, 6, 12, 22, 34, 48] : [1, 6, 12, 22]) {
           const cost = Math.abs(dx) * 0.4 + gap;
-          weigh(w, x, foot + gap, cost);
-          weigh(w, x, top - NAME_HEIGHT - gap, cost + 8);
+          weigh(w, x, foot + gap, cost, far);
+          weigh(w, x, top - NAME_HEIGHT - gap, cost + 8, far);
         }
       }
       for (const gap of [4, 10]) {
         for (const dy of [-8, -22, 6]) {
-          weigh(w, left - s - gap - w / 2, cy + dy, 24 + gap);
-          weigh(w, right + s + gap + w / 2, cy + dy, 24 + gap);
+          weigh(w, left - s - gap - w / 2, cy + dy, 24 + gap, far);
+          weigh(w, right + s + gap + w / 2, cy + dy, 24 + gap, far);
         }
       }
       return best;
@@ -352,14 +361,17 @@ export function placeNames(
         short = true;
       }
     }
+    const must = items[at]!.must ?? false;
+    if (must && !found?.clear) found = search(short ? brief! : width, true) ?? found;
     if (!found) continue;
+    const shown = found.clear || (must && found.free);
     out[at] = {
       x: (found.box[0] + found.box[2]) / 2,
       y: found.box[1],
-      clear: found.clear,
+      clear: shown,
       brief: short,
     };
-    if (found.clear) taken.push(found.box);
+    if (shown) taken.push(found.box);
   }
   return out;
 }

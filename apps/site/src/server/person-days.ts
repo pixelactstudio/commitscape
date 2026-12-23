@@ -106,6 +106,7 @@ export async function readDays(
       private: r.isPrivate,
       made: zeros(),
       reviewed: zeros(),
+      opened: zeros(),
     };
     repos.set(id, seen);
     return seen;
@@ -139,7 +140,12 @@ export async function readDays(
       for (const n of c.contributions.nodes)
         if (n) add(at(c.repository).made, n.occurredAt, n.commitCount);
     for (const c of shown(pulls))
-      for (const n of c.contributions.nodes) if (n) add(at(c.repository).made, n.occurredAt, 1);
+      for (const n of c.contributions.nodes)
+        if (n) {
+          const repo = at(c.repository);
+          add(repo.made, n.occurredAt, 1);
+          add(repo.opened!, n.occurredAt, 1);
+        }
     for (const c of shown(reviews))
       for (const n of c.contributions.nodes) if (n) add(at(c.repository).reviewed, n.occurredAt, 1);
   };
@@ -212,10 +218,11 @@ export async function storedDays(
         private: r.private,
         made: [...(commits.get(r.id)?.yours ?? zeros())],
         reviewed: zeros(),
+        opened: zeros(),
       },
     ]),
   );
-  const put = (result: unknown, to: "made" | "reviewed") => {
+  const put = (result: unknown, to: "made" | "reviewed" | "opened") => {
     for (const r of rowsOf<{ id: string; day: number; n: number }>(result)) {
       const days = by.get(r.id)?.[to];
       const i = r.day - firstDay;
@@ -223,6 +230,7 @@ export async function storedDays(
     }
   };
   put(pulls, "made");
+  put(pulls, "opened");
   put(reviews, "reviewed");
   return [...by.values()].filter((r) => sum(r.made) + sum(r.reviewed) > 0);
 }
@@ -308,7 +316,12 @@ export function movedTo(read: PersonDaysRead, firstDay: number): PersonDaysRead 
     ...read,
     firstDay,
     repositories: read.repositories
-      .map((r) => ({ ...r, made: move(r.made), reviewed: move(r.reviewed) }))
+      .map((r) => ({
+        ...r,
+        made: move(r.made),
+        reviewed: move(r.reviewed),
+        ...(r.opened ? { opened: move(r.opened) } : {}),
+      }))
       .filter((r) => sum(r.made) + sum(r.reviewed) > 0),
   };
 }

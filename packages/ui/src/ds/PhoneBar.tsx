@@ -37,7 +37,7 @@ function Cell({
 
 export type PhoneBarProps = {
   place: string;
-  page: string;
+  page: ReactNode;
   lead?: ReactNode;
   open?: boolean;
   onOpen: () => void;

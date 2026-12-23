@@ -135,7 +135,7 @@ function Lead({
           <h2 id="risk-lead" className="type-title-28 text-primary">
             {title}
           </h2>
-          <p className="type-body-14 text-secondary max-sm:type-body-16">
+          <p className="type-body-14 text-secondary">
             {falls.missing ? (
               WRITTEN_BEFORE
             ) : (
@@ -431,14 +431,14 @@ function HotspotPanes(props: RiskViewProps) {
                   <Stretch
                     href={href(to.file(r.path))}
                     title={r.path}
-                    className="truncate type-body-14-medium text-primary max-sm:type-body-16-medium"
+                    className="truncate type-body-14-medium text-primary"
                   >
                     {r.name}
                   </Stretch>
                   <Whose row={r} mine={mine(r)} className="type-body-14 text-secondary" />
                 </span>
                 <span className="flex shrink-0 flex-col items-end">
-                  <span className="type-body-14 text-primary max-sm:type-body-16">
+                  <span className="type-body-14 text-primary">
                     {many(r.commits, "commit", "commits")}
                   </span>
                   <span className="type-body-14 text-secondary">

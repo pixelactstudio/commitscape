@@ -8,6 +8,8 @@ export type PersonRepositoryDays = {
   private: boolean;
   made: number[];
   reviewed: number[];
+  /** Pull requests opened, each day, already counted in `made`; missing where the days were kept before they were counted apart. */
+  opened?: number[];
   total: number;
   place: { place: number; of: number } | null;
 };
@@ -29,7 +31,10 @@ export type PersonDays = {
 export type PersonDaysRead = {
   firstDay: number;
   before: PersonDays["before"];
-  repositories: Pick<PersonRepositoryDays, "owner" | "name" | "private" | "made" | "reviewed">[];
+  repositories: Pick<
+    PersonRepositoryDays,
+    "owner" | "name" | "private" | "made" | "reviewed" | "opened"
+  >[];
 };
 
 export type Ring = {
