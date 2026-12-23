@@ -8,7 +8,6 @@ import { useTerrain } from "../terrain/client";
 import type { Ground } from "../terrain/engine";
 import { TerrainPage, type TerrainView } from "../terrain/Page";
 import { COLOURINGS, type Colouring } from "../terrain/rows";
-import type { TerrainSource } from "../terrain/source";
 import * as to from "../to";
 import { TERRAIN } from "../words";
 import { openers, type ScreenProps } from "./props";

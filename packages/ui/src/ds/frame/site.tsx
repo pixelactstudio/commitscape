@@ -1,5 +1,12 @@
 import { createContext, useContext, type ReactNode } from "react";
-import type { AccountModel, FrameNav, NavEntry, NavGroup, SwitcherChoice } from "./model";
+import type {
+  AccountModel,
+  FrameNav,
+  NavEntry,
+  NavGroup,
+  SwitcherChoice,
+  SwitcherOrganisation,
+} from "./model";
 
 export type SiteParts = {
   home: string;
