@@ -8,6 +8,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { useKeepInside } from "./hooks";
 
 export type Tip = { x: number; y: number; title: string; detail?: string };
 
@@ -197,6 +198,7 @@ export function Drawing(props: DrawingProps) {
     }
   };
 
+  const kept = useKeepInside();
   const left = tip && tip.x > width / 2;
   const below = tip && tip.y < 72;
   return (
@@ -232,8 +234,10 @@ export function Drawing(props: DrawingProps) {
       </svg>
       {tip ? (
         <div
+          ref={kept}
+          data-drawing-tip=""
           aria-hidden="true"
-          className="border-line-strong bg-surface-raised pointer-events-none absolute z-10 max-w-64 rounded-md border px-3 py-2 whitespace-nowrap shadow-md"
+          className="border-line-strong bg-surface-raised pointer-events-none absolute z-10 max-w-[min(20rem,calc(100vw-1rem))] rounded-md border px-3 py-2 shadow-md"
           style={{
             left: `${(tip.x / width) * 100}%`,
             top: `${(tip.y / height) * 100}%`,
@@ -242,7 +246,7 @@ export function Drawing(props: DrawingProps) {
             })`,
           }}
         >
-          <div className="type-body-14-medium text-primary">{tip.title}</div>
+          <div className="type-body-14-medium break-words text-primary">{tip.title}</div>
           {tip.detail ? <div className="type-small-13 text-secondary">{tip.detail}</div> : null}
         </div>
       ) : null}

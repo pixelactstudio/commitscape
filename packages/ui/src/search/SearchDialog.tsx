@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { SearchMd, XCircle } from "@untitledui/icons";
 import { copyText } from "../clipboard";
@@ -30,10 +30,13 @@ export type SearchDialogProps = {
 
 /** The one Search: a box near the top, the whole screen on a phone, with the field under the answers. The arrows move, Enter opens the first line, Tab keeps one kind, Escape closes. */
 export function SearchDialog({ open, onOpenChange, preview = false, ...rest }: SearchDialogProps) {
+  const box = useRef<HTMLDivElement>(null);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogBackdrop className="fixed inset-0 z-50 bg-surface-canvas/75" />
       <DialogContent
+        ref={box}
+        initialFocus={() => box.current?.querySelector("input") ?? box.current}
         aria-label="Search"
         className={cx(
           "fixed z-50 flex flex-col overflow-hidden bg-surface-raised outline-none",
@@ -126,7 +129,6 @@ export function Answers({
             </button>
           )}
           <input
-            autoFocus
             role="combobox"
             aria-label="Search"
             aria-expanded={hits.length > 0}

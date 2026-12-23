@@ -20,7 +20,6 @@ import {
 } from "@untitledui/icons";
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
 import { WEEK_SECONDS } from "@commitscape/data/universe";
-import type { Params } from "@commitscape/data";
 import { FilesLand } from "../drawings/FilesLand";
 import { HistoryStrip } from "../drawings/HistoryStrip";
 import type { LandFile } from "../drawings/land";
@@ -69,8 +68,6 @@ export type TerrainPageProps = {
   name: string;
   view: TerrainView;
   you: number;
-  readerId: number | null;
-  asked: Params;
   onView: (next: Partial<TerrainView>) => void;
   onWindow: (from: number, to: number) => void;
   onOpenFile: (path: string) => void;
@@ -777,8 +774,6 @@ export function TerrainPage(props: TerrainPageProps) {
         you={you}
         span={span}
         sentence={sentenceOf(facts, scene)}
-        asked={props.asked}
-        readerId={props.readerId}
         onClose={() => props.onView({ path: null })}
         onOpen={props.onOpenFile}
         onHistory={props.onHistory}
@@ -798,8 +793,6 @@ export function TerrainPage(props: TerrainPageProps) {
         people={ground.people}
         you={you}
         span={span}
-        asked={props.asked}
-        readerId={props.readerId}
         onClose={() => props.onView({ folder: place.parent })}
         onOpenFolder={props.onOpenFolder}
         onHistory={props.onHistory}

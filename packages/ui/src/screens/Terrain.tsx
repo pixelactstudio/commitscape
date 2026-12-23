@@ -172,18 +172,12 @@ function Ready({ route, go, meta, params, source }: ScreenProps & { source: Terr
     },
     [go, ground, meta.windows, data.ranges],
   );
-  const asked: Params =
-    typeof params.from === "number"
-      ? { from: params.from, to: params.to }
-      : { window: params.window };
   return (
     <TerrainPage
       source={source}
       name={meta.name.split("/").pop() ?? meta.name}
       view={view}
       you={you}
-      readerId={you >= 0 ? (ground.people.id[you] ?? null) : null}
-      asked={asked}
       onView={onView}
       onWindow={onWindow}
       onOpenFile={open.file}

@@ -321,6 +321,7 @@ function PartsLand({
       label={`The files of ${subject.you ? "your" : "their"} parts`}
       files={files}
       height={height}
+      maxCell={small ? 24 : 32}
       nameSize={small ? "small" : "body"}
       tone={(column, land) => {
         const commits = land.columns[column]!.files.reduce(

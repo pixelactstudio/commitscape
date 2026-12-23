@@ -39,12 +39,13 @@ export function PullLand(props: PullLandProps) {
       layout={{ turn: 3.14, gap: 3 }}
       top={48}
       bottom={28}
-      rise={Math.min(40, height * 0.1)}
+      maxCell={28}
       pins={pins}
       tone={(i, l) => {
         const members = l.columns[i]!.files.map((f) => files[f]!);
         if (!members.some((f) => f.changed)) return "data-ground";
-        return members.some((f) => f.changed && f.mine) ? "data-you" : "data-amount-6";
+        const fill = members.some((f) => f.changed && f.mine) ? "data-you" : "data-amount-6";
+        return { fill, keep: true };
       }}
       names={(island, l) => {
         const name = l.islands[island]!.name;

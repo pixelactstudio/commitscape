@@ -688,7 +688,7 @@ const countsOf = (row: Row): number[] =>
 
 function Narrow({ choice, onPick }: { choice: FilterChoice; onPick: (v: string | null) => void }) {
   return (
-    <Menu>
+    <Menu modal>
       <MenuTrigger
         render={
           <Filter

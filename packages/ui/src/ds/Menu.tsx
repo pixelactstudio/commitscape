@@ -52,7 +52,7 @@ export function Menu({
     choose(choice);
   };
   return (
-    <Root open={open} onOpenChange={onOpenChange}>
+    <Root open={open} onOpenChange={onOpenChange} modal>
       <MenuTrigger render={trigger} />
       <MenuContent
         aria-label={label}

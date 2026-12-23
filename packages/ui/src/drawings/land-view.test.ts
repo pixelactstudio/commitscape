@@ -8,6 +8,7 @@ import {
   placeNames,
   solidsOf,
   stepLand,
+  veiledBy,
   type Box,
 } from "./land-view";
 
@@ -130,9 +131,54 @@ test("a name stands nearer its own island than any other", () => {
 
 test("the land fills its frame one way or the other", () => {
   const xs = solids.map((s) => s.x);
-  const wide = Math.max(...xs) - Math.min(...xs) > 800 - view.cell * 4 - 12;
+  const wide = Math.max(...xs) - Math.min(...xs) > 800 - view.cell * 6 - 12;
   const tall =
     Math.max(...solids.map((s) => s.y)) - Math.min(...solids.map((s) => s.y - s.h)) >
-    600 - view.cell * 4;
+    600 - view.cell * 6;
   expect(wide || tall || view.cell === 16).toBe(true);
+});
+
+test("a tall column in front of one to keep in sight is drawn see-through", () => {
+  const behind = land.columns.findIndex(
+    (c, i) =>
+      !c.deleted &&
+      land.columns.some(
+        (d, j) =>
+          !d.deleted && d.row === c.row + 1 && Math.abs(solids[j]!.x - solids[i]!.x) < view.cell,
+      ),
+  );
+  const raised = solids.map((s, i) =>
+    land.columns[i]!.row === land.columns[behind]!.row + 1 &&
+    Math.abs(s.x - solids[behind]!.x) < view.cell
+      ? { ...s, h: s.h + view.cell * 3 }
+      : { ...s, h: i === behind ? 0 : s.h },
+  );
+  const veiled = veiledBy(land, raised, view, (i) => i === behind);
+  expect(veiled.size).toBeGreaterThan(0);
+  for (const j of veiled) expect(land.columns[j]!.row).toBeGreaterThan(land.columns[behind]!.row);
+  expect([...veiled].some((j) => land.columns[j]!.row === land.columns[behind]!.row + 1)).toBe(
+    true,
+  );
+  expect(veiledBy(land, raised, view, () => false).size).toBe(0);
+  const layers = paintLand(land, raised, view, (i) => ({
+    fill: "data-ground",
+    keep: i === behind,
+  }));
+  expect(layers.some((l) => l.opacity !== undefined && l.opacity < 1)).toBe(true);
+});
+
+test("a column cut at the top of the scale has two gaps under its top", () => {
+  const giant: LandFile[] = [
+    ...files.slice(0, 200),
+    { id: "giant", folder: "render", lines: 500_000, born: 5000 },
+  ];
+  const cutLand = layoutLand(giant, { aspect: 1.45 });
+  const cutView = fitLand(cutLand, { width: 800, height: 600 });
+  const layers = paintLand(cutLand, solidsOf(cutLand, cutView), cutView, () => ({
+    fill: "data-ground",
+  }));
+  const gaps = layers.filter((l) => !l.fill && l.stroke === "surface-sheet");
+  expect(cutLand.columns.filter((c) => c.cut)).toHaveLength(1);
+  expect(gaps).toHaveLength(1);
+  expect(gaps[0]!.d.match(/M/g)).toHaveLength(2);
 });

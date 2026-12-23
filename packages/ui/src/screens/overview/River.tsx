@@ -75,11 +75,15 @@ export function RiverPane({
   you,
   span,
   anchor,
+  active,
+  onActive,
 }: {
   landscape: Landscape;
   you: number | null;
   span: Span;
   anchor: number;
+  active: string | null;
+  onActive: (person: string | null) => void;
 }) {
   const { go } = useTo();
   const kept = useKept();
@@ -104,6 +108,8 @@ export function RiverPane({
     label: `${words.title}. ${note}`,
     period: unit,
     onSelect: open,
+    active: active === null ? null : { person: active },
+    onHover: (target: { person: string } | null) => onActive(target?.person ?? null),
   } as const;
   return (
     <section
@@ -140,11 +146,15 @@ export function WhoList({
   you,
   span,
   anchor,
+  active,
+  onActive,
 }: {
   landscape: Landscape;
   you: number | null;
   span: Span;
   anchor: number;
+  active: string | null;
+  onActive: (person: string | null) => void;
 }) {
   const { href } = useTo();
   const logins = useContext(LoginsContext);
@@ -165,8 +175,13 @@ export function WhoList({
           return (
             <li
               key={id}
+              data-active={active === String(id) || undefined}
+              onPointerEnter={() => onActive(String(id))}
+              onPointerLeave={() => onActive(null)}
+              onFocus={() => onActive(String(id))}
+              onBlur={() => onActive(null)}
               className={cx(
-                "relative flex min-h-11.5 items-center gap-2 hov:bg-surface-hover",
+                "relative flex min-h-11.5 items-center gap-2 hov:bg-surface-hover data-[active]:bg-surface-hover",
                 rowRing,
               )}
             >

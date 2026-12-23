@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode, Ref } from "react";
-import type { usePointer } from "./hooks";
+import { useKeepInside, type usePointer } from "./hooks";
 import { paint } from "./math";
 
 const RAMPS = {
@@ -132,15 +132,18 @@ export function Tip({
         ...(x > TIP_WIDTH + 14 || x > width / 2 ? { right: width - x + 14 } : { left: x + 14 }),
         top: Math.max(0, y - 12),
       };
+  const kept = useKeepInside();
   return (
     <div
-      className="pointer-events-none absolute z-10 flex flex-col gap-2 rounded-lg border border-line-strong bg-surface-raised px-3 py-2.5 whitespace-nowrap shadow-pop"
+      ref={kept}
+      data-drawing-tip=""
+      className="pointer-events-none absolute z-10 flex max-w-[calc(100vw-1rem)] flex-col gap-2 rounded-lg border border-line-strong bg-surface-raised px-3 py-2.5 whitespace-nowrap shadow-pop"
       style={{
         ...style,
         minWidth: rows?.some((r) => r.value) ? TIP_WIDTH : undefined,
       }}
     >
-      <div className="type-small-13 text-tertiary">{title}</div>
+      <div className="truncate type-small-13 text-tertiary">{title}</div>
       {rows?.map((row) => (
         <div key={row.name} className="flex items-center gap-1.5">
           {row.swatch ? (

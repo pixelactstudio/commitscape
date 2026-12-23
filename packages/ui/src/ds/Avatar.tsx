@@ -39,7 +39,10 @@ export function Avatar({ login, name, size = 24, className }: AvatarProps) {
         className,
       )}
     >
-      <span className="col-start-1 row-start-1">{letters(name)}</span>
+      <span
+        data-letters={letters(name)}
+        className="col-start-1 row-start-1 before:content-[attr(data-letters)]"
+      />
       {login && broken !== login && (
         <img
           ref={image}

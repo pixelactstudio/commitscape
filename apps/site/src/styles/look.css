@@ -29,6 +29,15 @@
     transform: scaleX(0.9);
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress {
+    transform: none;
+    transition-property: opacity;
+  }
+  .nav-progress-on {
+    animation: none;
+  }
+}
 .wordmark {
   font-size: clamp(3.4rem, 15vw, 13rem);
   font-weight: 800;

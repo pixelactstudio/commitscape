@@ -18,7 +18,7 @@ export function RepositorySwitcher({ model }: { model: SwitcherModel }) {
   );
   if (model.choices.length === 0 && !model.add) return face;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen} modal>
       <PopoverTrigger render={face} />
       <PopoverContent
         side="bottom"

@@ -41,8 +41,6 @@ export function spanWords(from: number, to: number, origin: number): string {
   return `in ${Math.round(days / 365.25)} years`;
 }
 
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
 /** The finding over the land, worked out from what it shows, with a plain fallback. */
 export function findingOf(
   by: Colouring,
@@ -52,8 +50,8 @@ export function findingOf(
 ): string {
   if (by === "changes") {
     const [a, b] = busiest;
-    if (a && b) return `${capital(a)} and ${b} change the most`;
-    if (a) return `${capital(a)} changes the most`;
+    if (a && b) return `${a} and ${b} change the most`;
+    if (a) return `${a} changes the most`;
     return `Nothing changed ${span}`;
   }
   const rows = key?.rows ?? [];

@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Ages, Days, Landscape, Outline, PullStats, Yours } from "@commitscape/data";
 import { useShortcuts } from "../../keys";
 import { AgePane } from "./Age";
@@ -122,6 +122,7 @@ export function OverviewView({
 }: OverviewViewProps) {
   const root = useRows();
   const numbers = numbersOf(landscape, merged);
+  const [person, setPerson] = useState<string | null>(null);
   return (
     <div ref={root}>
       <Head repo={repo} outline={outline} anchor={anchor} />
@@ -159,8 +160,22 @@ export function OverviewView({
         </div>
       </div>
       <div className="flex flex-col border-b border-line-default xl:flex-row">
-        <RiverPane landscape={landscape} you={you} span={span} anchor={anchor} />
-        <WhoList landscape={landscape} you={you} span={span} anchor={anchor} />
+        <RiverPane
+          landscape={landscape}
+          you={you}
+          span={span}
+          anchor={anchor}
+          active={person}
+          onActive={setPerson}
+        />
+        <WhoList
+          landscape={landscape}
+          you={you}
+          span={span}
+          anchor={anchor}
+          active={person}
+          onActive={setPerson}
+        />
       </div>
       <AgePane ages={ages} expanded={expanded} onExpand={onExpand} />
     </div>

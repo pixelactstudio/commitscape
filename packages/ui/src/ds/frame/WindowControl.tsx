@@ -25,7 +25,7 @@ export function WindowControl({ label, since, ...menu }: WindowControlProps) {
   return (
     <>
       <span className="max-sm:hidden">
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover open={open} onOpenChange={setOpen} modal>
           <PopoverTrigger render={<WindowButton label={label} since={since} />} />
           <PopoverContent
             align="end"
@@ -39,7 +39,7 @@ export function WindowControl({ label, since, ...menu }: WindowControlProps) {
       <span className="sm:hidden">
         <WindowButton label={label} data-open={sheet || undefined} onClick={() => setSheet(true)} />
       </span>
-      <Drawer open={sheet} onOpenChange={setSheet}>
+      <Drawer open={sheet} onOpenChange={setSheet} driver="pointer">
         <DrawerBackdrop className={VEIL} />
         <DrawerContent className={SHEET}>
           <DrawerTitle className="sr-only">Which time?</DrawerTitle>
