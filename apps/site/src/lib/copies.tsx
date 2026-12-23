@@ -86,6 +86,7 @@ export function copyPulls(id: string, report: CopiedReport) {
 }
 
 const NO_TEXT = "The text of files is not kept with a link. Open the file on GitHub to read it.";
+const NOT_LIVE = "Checks and whether it merges are not kept with a link.";
 
 /** The git data of a Report in a Copy, or null when it had none: files, branches, commits, pull requests and issues as they were kept when it was made. Only for the browser. */
 export function copyGit(
@@ -117,23 +118,30 @@ export function copyGit(
     branch: (index) => ask("branch", index),
     branchInsight: (index) => ask("branchInsight", index),
     branchConflicts: () => ask("branchConflicts"),
-    pulls: (about) => ask("pulls", about),
+    pulls: ({ per: _, ...about }) => ask("pulls", about),
     pull: (number) => ask("pull", number),
     pullStats: (about) => ask("pullStats", about),
     pullAuthors: (q) => ask("pullAuthors", q),
     pullLabels: () => ask("pullLabels"),
     pullInsight: (number) => ask("pullInsight", number),
+    pullBoard: () => ask("pullBoard"),
+    pullWaits: (about) => ask("pullWaits", about),
+    pullLive: () => Promise.reject(new Error(NOT_LIVE)),
+    reviewPairs: (about) => ask("reviewPairs", about),
     pullGit: (number) => ask("pullGit", number),
     issues: (about) => ask("issues", about),
     issueStats: (about) => ask("issueStats", about),
     issue: (number) => ask("issue", number),
-    pullCycle: (about) => ask("pullCycle", about),
-    conversation: (number) => (
-      <p>
-        The conversation is not kept with a link.{" "}
-        <a href={`${github}/pull/${number}`}>Read it on GitHub</a>.
-      </p>
-    ),
+    conversation: (number, part) =>
+      part === "talk" ? (
+        <p className="type-body-14 text-secondary">
+          The conversation is not kept with a link.{" "}
+          <a href={`${github}/pull/${number}`} className="underline">
+            Read it on GitHub
+          </a>
+          .
+        </p>
+      ) : null,
     rawUrl: () => github,
     href: (change) => {
       const search = new URLSearchParams();

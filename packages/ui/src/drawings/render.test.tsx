@@ -21,6 +21,7 @@ import {
   Shoreline,
   SmallHill,
   SmallYear,
+  Stems,
   Steps,
   Tide,
   VitalSigns,
@@ -245,6 +246,19 @@ function drawings(series: number[]): Record<string, ReactElement> {
             step: true,
           },
         ]}
+      />
+    ),
+    stems: (
+      <Stems
+        label="Stems"
+        width={PHONE}
+        line={day(0)}
+        marks={series.slice(0, 12).map((v, i) => ({
+          label: "Jan",
+          name: `January ${i}`,
+          value: v,
+          words: String(v),
+        }))}
       />
     ),
     notThere: <NotThere shape="river" width={PHONE} />,

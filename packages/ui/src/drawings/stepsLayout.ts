@@ -9,6 +9,8 @@ export type Step = {
   was?: number;
   /** Every wait, in hours. */
   waits: number[];
+  /** How many there are in all, when `waits` is a sample of them. */
+  total?: number;
   before?: number[];
 };
 
@@ -62,7 +64,7 @@ export function density(waits: readonly number[]): number[] {
 
 export function layoutSteps(
   steps: readonly Step[],
-  o: { width: number; labelWidth: number; rowHeight: number },
+  o: { width: number; labelWidth: number; rowHeight: number; head?: number },
 ) {
   const lw = o.labelWidth;
   const plot = Math.max(1, o.width - lw - 8);
@@ -72,7 +74,7 @@ export function layoutSteps(
     lw + ((Math.log(Math.max(CLOCK_FROM, Math.min(CLOCK_TO, h))) - lo) / span) * plot;
   const top = 14;
   const rowHeight = o.rowHeight;
-  const amp = rowHeight * 0.76;
+  const amp = o.head ? rowHeight - o.head - 6 : rowHeight * 0.76;
   const height = top + rowHeight * steps.length;
   const shapes = steps.map((s) =>
     s.waits.length < FEW

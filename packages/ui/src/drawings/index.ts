@@ -57,6 +57,7 @@ export type { YearRepository } from "./shorelineLayout";
 export { SmallHill, type SmallHillProps } from "./SmallHill";
 export { smallScale } from "./smallHillLayout";
 export { SmallYear, type SmallYearProps } from "./SmallYear";
+export { Stems, type StemMark, type StemsProps } from "./Stems";
 export { Steps, type StepsProps, type StepTarget } from "./Steps";
 export type { Step } from "./stepsLayout";
 export type { CodeFolder } from "./strataLayout";

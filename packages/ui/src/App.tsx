@@ -95,6 +95,7 @@ export type WorkspaceSlots = {
   build?: BuildState | null;
   head?: string | null;
   actions?: ReactNode;
+  share?: ReactNode;
   hero?: ReactNode;
   about?: string | null;
   viewer?: string | null;
@@ -224,7 +225,7 @@ function Shell({
   const file =
     git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
   useFocusHeading(file ? `code:${file}` : route.screen);
-  const { Skeleton, View } = SCREEN_VIEWS[route.screen];
+  const { Skeleton, View, Bar } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen) && !file;
   const overview = useQuery(
@@ -276,7 +277,21 @@ function Shell({
             help={help}
             {...(file
               ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
-              : {})}
+              : Bar && drawn
+                ? {
+                    bar: (
+                      <Bar
+                        {...props}
+                        window={windowControl}
+                        actions={slots.actions}
+                        share={slots.share}
+                      />
+                    ),
+                    ...(route.screen === "pulls" && route.pr !== undefined
+                      ? { page: `Pull request ${route.pr}` }
+                      : {}),
+                  }
+                : {})}
           >
             {route.screen === "overview" && slots.hero}
             {notice}

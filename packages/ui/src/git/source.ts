@@ -22,7 +22,6 @@ import type {
   PullList,
   PullStats,
   PullStatsAsk,
-  PullWaiting,
   GitConflictsAcross,
   IssueAsk,
   IssueDetail,
@@ -30,7 +29,10 @@ import type {
   IssueStats,
   FileReviewers,
   ReviewedFiles,
-  PullCycle,
+  PullBoard,
+  PullLive,
+  PullWaits,
+  ReviewPairs,
   ReviewTrend,
 } from "@commitscape/data";
 
@@ -57,16 +59,18 @@ export interface GitSource {
   pullAuthors(q: string): Promise<PullAuthor[]>;
   pullLabels(): Promise<(PullLabel & { pulls: number })[]>;
   pullInsight(number: number): Promise<PullInsight>;
-  pullWaiting?(): Promise<PullWaiting>;
+  pullBoard(): Promise<PullBoard>;
+  pullWaits(ask: PullStatsAsk): Promise<PullWaits>;
+  pullLive(number: number): Promise<PullLive>;
+  reviewPairs(ask: PullStatsAsk): Promise<ReviewPairs>;
   pullGit(number: number): Promise<GitPull>;
   issues?(ask: IssueAsk): Promise<IssueList>;
   issueStats?(ask: IssueAsk): Promise<IssueStats>;
   issue?(number: number): Promise<IssueDetail>;
   fileReviewers?(path: string): Promise<FileReviewers>;
   reviewedFiles?(login: string): Promise<ReviewedFiles>;
-  pullCycle?(ask: PullStatsAsk): Promise<PullCycle>;
   reviewTrend?(): Promise<ReviewTrend>;
-  conversation(number: number): ReactNode;
+  conversation(number: number, part: "description" | "talk"): ReactNode;
   rawUrl(sha: string): string;
   href(change: Partial<Route>): string;
 }
