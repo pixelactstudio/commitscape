@@ -7,10 +7,6 @@ import {
   type CopiedReport,
   type Copy,
   type DataSource,
-  type PullBoard,
-  type PullWaits,
-  type ReviewPairs,
-  type ReviewTrend,
 } from "@commitscape/data";
 import { toSearch, type GitSource } from "@commitscape/ui";
 import { getCopy, getMyCopies } from "#/functions/copies";
@@ -70,21 +66,6 @@ export function copySource(id: string, report: CopiedReport): DataSource {
   };
 }
 
-/** What the Site knew of a copied Report's pull requests when the Copy was made, in the four Windows: who acted next on the open ones, how long each step took and who reviewed whom. Only for the browser. */
-export function copyPulls(id: string, report: CopiedReport) {
-  const ask = <T,>(name: string, about?: { window: string }) => {
-    const search = new URLSearchParams({ name });
-    if (about) search.set("ask", JSON.stringify(about));
-    return read<T>(`${base(id, report.part)}/git?${search}`);
-  };
-  return {
-    board: () => ask<PullBoard>("pullBoard"),
-    waits: (window: "30d" | "90d" | "1y" | "all") => ask<PullWaits>("pullWaits", { window }),
-    pairs: (window: "30d" | "90d" | "1y" | "all") => ask<ReviewPairs>("reviewPairs", { window }),
-    trend: () => ask<ReviewTrend>("reviewTrend"),
-  };
-}
-
 const NO_TEXT = "The text of files is not kept with a link. Open the file on GitHub to read it.";
 const NOT_LIVE = "Checks and whether it merges are not kept with a link.";
 
@@ -109,7 +90,6 @@ export function copyGit(
     coupling: () => ask("coupling"),
     text: () => Promise.reject(new Error(NO_TEXT)),
     history: (path) => ask("history", path),
-    lastIn: (path) => ask("last", path),
     story: (path) => ask("story", path),
     log: (path, page) => ask("log", { path, page }),
     commit: (sha) => ask("commit", sha.toLowerCase()),
@@ -117,15 +97,14 @@ export function copyGit(
     branches: () => ask("branches"),
     branch: (index) => ask("branch", index),
     branchInsight: (index) => ask("branchInsight", index),
-    branchConflicts: () => ask("branchConflicts"),
     pulls: ({ per: _, ...about }) => ask("pulls", about),
     pull: (number) => ask("pull", number),
     pullStats: (about) => ask("pullStats", about),
-    pullWaits: (about) => ask("pullWaits", about),
     pullAuthors: (q) => ask("pullAuthors", q),
     pullLabels: () => ask("pullLabels"),
     pullInsight: (number) => ask("pullInsight", number),
     pullBoard: () => ask("pullBoard"),
+    pullWaits: (about) => ask("pullWaits", about),
     pullLive: () => Promise.reject(new Error(NOT_LIVE)),
     reviewPairs: (about) => ask("reviewPairs", about),
     pullGit: (number) => ask("pullGit", number),

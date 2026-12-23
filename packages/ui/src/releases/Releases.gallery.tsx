@@ -5,7 +5,7 @@ import { RELEASE_340, RELEASE_NOTES } from "../../gallery/atlas/repository";
 import { DAY, END, sum } from "../../gallery/atlas/random";
 import type { Gallery } from "../../gallery/story";
 import { Button } from "../ds/Button";
-import { LinkContext } from "../kit/link";
+import { LinkContext } from "../entityLink";
 import { ReleasesSkeleton } from "../screens/Releases";
 import { ReleaseView, type ReleaseViewProps } from "./ReleaseView";
 import { ReleasesView, type ReleasesViewProps } from "./ReleasesView";

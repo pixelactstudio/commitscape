@@ -9,7 +9,7 @@ import { Pressable } from "../ds/Pressable";
 import { ReleaseRow } from "../ds/ReleaseRow";
 import { Stretch } from "../ds/Stretch";
 import { date, grouped, many } from "../format";
-import { EntityLink, useTo } from "../kit/link";
+import { EntityLink, useTo } from "../entityLink";
 import * as to from "../to";
 import { Majors } from "./Majors";
 import {

@@ -673,13 +673,6 @@ export const PULL_WAIT_BUCKETS: readonly { under: number | null; label: string }
   { under: null, label: "4w+" },
 ];
 
-export type PullWaiting = {
-  read: boolean;
-  open: number;
-  reviewers: { login: string; pulls: number }[];
-  teams: number;
-};
-
 export type PullFileOwner = {
   path: string;
   person: PersonRef;

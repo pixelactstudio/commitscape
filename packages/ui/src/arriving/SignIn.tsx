@@ -1,5 +1,5 @@
 import { ArrowUpRight } from "@untitledui/icons";
-import { Logo } from "../components/Logo";
+import { Logo } from "../ds/Logo";
 import { Button } from "../ds/Button";
 import { cx, ringInside } from "../ds/cx";
 import { Pressable } from "../ds/Pressable";

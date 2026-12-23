@@ -12,6 +12,7 @@ export const getCardPage = createServerFn({ method: "GET" })
       login: z.string().min(1).max(39),
       repo: z.string().max(140).optional(),
       org: z.string().max(39).optional(),
+      vs: z.string().max(39).optional(),
     }),
   )
   .handler(async ({ data }) => {
