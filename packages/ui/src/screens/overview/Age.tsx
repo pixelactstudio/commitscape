@@ -86,7 +86,9 @@ export function AgePane({
         ages.loading ? (
           <NotThere shape="strata" height={272} label="Loading the age of the code" />
         ) : (
-          <p className="type-body-14 text-secondary">{ages.error ?? "Not read yet."}</p>
+          <p className="type-body-14 text-secondary">
+            {ages.error ? `The age of the code could not be read. ${ages.error}` : "Not read yet."}
+          </p>
         )
       ) : !dated ? (
         <p className="type-body-14 text-secondary">No code is left to date.</p>
