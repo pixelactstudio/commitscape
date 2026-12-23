@@ -26,8 +26,16 @@ export type BoardPull = PullRow & {
   folders: string[];
 };
 
+/** How far reading a repository's pull requests has come: what is kept, how many GitHub has when it said, and whether a read is going on. */
+export type PullsReading = {
+  have: number;
+  of: number | null;
+  going: boolean;
+};
+
 export type PullBoard = {
   read: boolean;
+  reading?: PullsReading | null;
   readAt: number | null;
   at: number;
   you: string | null;
@@ -57,6 +65,7 @@ export type LatePull = {
 export type PullWaits = {
   span: PullSpan;
   read: boolean;
+  reading?: PullsReading | null;
   merged: number;
   mergedBefore: number | null;
   sampled: boolean;

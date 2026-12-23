@@ -1,4 +1,5 @@
 import type { PullChecks, PullCloses } from "./issues";
+import type { PullsReading } from "./pull-board";
 import type { Companion, PersonRef, Presence } from "./types";
 
 export const GIT_FORMAT = 1;
@@ -606,6 +607,7 @@ export type PullList = {
   pages: number;
   rows: PullRow[];
   read: boolean;
+  reading?: PullsReading | null;
 };
 
 export type PullStatsAsk = { window?: PullWindow; from?: number; to?: number };
@@ -619,6 +621,7 @@ export type PullReviewerLoad = {
 
 export type PullStats = {
   span: PullSpan;
+  reading?: PullsReading | null;
   total: number;
   unread: number;
   opened: number;
@@ -742,6 +745,36 @@ export type PullHeader = PullRow & {
   closes?: PullCloses[];
   checks?: PullChecks | null;
   headSha?: string | null;
+};
+
+export type PullFile = {
+  path: string;
+  old: string | null;
+  status: "added" | "removed" | "modified" | "renamed";
+  added: number;
+  removed: number;
+  patch: string | null;
+};
+
+export type PullFileNote = {
+  id: number;
+  replyTo: number | null;
+  path: string;
+  line: number | null;
+  side: "old" | "new";
+  login: string | null;
+  at: string;
+  body: string;
+  url: string;
+};
+
+export type PullFiles = {
+  read: boolean;
+  files: PullFile[];
+  total: number | null;
+  page: number;
+  more: boolean;
+  notes: PullFileNote[];
 };
 
 export type PullComment = {

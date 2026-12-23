@@ -10,6 +10,7 @@ import {
   type PullChecks,
   type PullConversation,
   type PullDecision,
+  type PullFiles,
   type PullHeader,
   type PullLabel,
   type PullList,
@@ -23,6 +24,8 @@ import {
 } from "@commitscape/data";
 import { cachedGet, gitFileKey, now, readGitJson, schema } from "@commitscape/server";
 import { apiOf, GITHUB_TTL } from "./github";
+import { pullFiles, unreadPull } from "./pull-github";
+import { pullsHave, pullsStateOf } from "./pull-reading";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
 import { readable, type Deps, type Viewer } from "./repos";
@@ -207,7 +210,7 @@ export async function listPulls(
       .limit(per)
       .offset((n - 1) * per);
   const asked = Math.max(1, Math.floor(ask.page ?? 1));
-  const [[tally], [shown], first] = await Promise.all([
+  const [[tally], [shown], first, have] = await Promise.all([
     deps.db
       .select({
         open: sql<number>`(count(*) filter (where ${stated.open}))::int`,
@@ -220,6 +223,7 @@ export async function listPulls(
       ? deps.db.select({ n: count() }).from(pullRequests).where(filter)
       : Promise.resolve([{ n: 0 }]),
     page(asked),
+    pullsHave(deps.db, row.id),
   ]);
   const counts: PullList["counts"] = {
     open: tally?.open ?? 0,
@@ -247,13 +251,15 @@ export async function listPulls(
           );
   const by = new Map<number, ReviewDb[]>();
   for (const r of reviews) by.set(r.number, [...(by.get(r.number) ?? []), r]);
+  const state = await pullsStateOf(deps, viewer, row, have);
   return {
     total,
     counts,
     span,
     page: place,
     pages,
-    read: row.pullsReadAt !== null,
+    read: state.read,
+    reading: state.reading,
     rows: found.map((p) => pullRowOf(p, by.get(p.number) ?? [])),
   };
 }
@@ -333,7 +339,7 @@ export async function pullHeader(
       .where(and(eq(pullCloses.repoId, row.id), eq(pullCloses.number, number)))
       .orderBy(pullCloses.issue),
   ]);
-  if (!pull) throw new SiteError(404, "No such pull request.");
+  if (!pull) return unreadPull(deps, viewer, row, number);
   const index = git
     ? await readGitJson<GitPullIndex>(deps.storage, gitFileKey(git.prefix, "pulls")).catch(
         () => null,
@@ -351,6 +357,33 @@ export async function pullHeader(
     checks: (pull.checks as PullChecks | null) ?? null,
     headSha: pull.headSha ?? null,
   };
+}
+
+/** The files one pull request changes with their patches and the review comments on its lines, a page at a time, from GitHub with the signed-in person's own token. */
+export async function pullChanges(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+  number: number,
+  page = 1,
+): Promise<PullFiles> {
+  if (!Number.isInteger(number) || number < 1)
+    throw new SiteError(400, "That is not a pull request's number.");
+  const row = await readable(deps, viewer, owner, name);
+  const [pull] = await deps.db
+    .select({ state: pullRequests.state, files: pullRequests.changedFiles })
+    .from(pullRequests)
+    .where(and(eq(pullRequests.repoId, row.id), eq(pullRequests.number, number)));
+  return pullFiles(
+    deps,
+    viewer,
+    row,
+    number,
+    Math.max(1, Math.floor(page)),
+    pull?.state ?? null,
+    pull?.files ?? null,
+  );
 }
 
 type Gh = Record<string, unknown>;

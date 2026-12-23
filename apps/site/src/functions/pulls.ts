@@ -6,7 +6,14 @@ import { pullLive } from "#/server/pull-live";
 import { pullWaits, reviewPairs, reviewTrend } from "#/server/pull-waits";
 import { pullInsight } from "#/server/pull-insight";
 import { pullStats } from "#/server/pull-stats";
-import { listPulls, pullAuthors, pullConversation, pullHeader, pullLabels } from "#/server/pulls";
+import {
+  listPulls,
+  pullAuthors,
+  pullChanges,
+  pullConversation,
+  pullHeader,
+  pullLabels,
+} from "#/server/pulls";
 import { deps, profileViewer, viewerOf } from "#/server/viewer";
 
 const repo = z.object({ owner: z.string().min(1).max(100), repo: z.string().min(1).max(100) });
@@ -77,6 +84,18 @@ export const getPullConversation = createServerFn({ method: "GET" })
   .validator(repo.extend({ number: z.number().int().min(1) }))
   .handler(({ data }) =>
     pullConversation(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number),
+  );
+
+/** The files one pull request changes with their patches and the review comments on their lines, a page at a time, read with the signed-in person's own token. */
+export const getPullChanges = createServerFn({ method: "GET" })
+  .validator(
+    repo.extend({
+      number: z.number().int().min(1).max(2_000_000_000),
+      page: z.number().int().min(1).max(100).optional(),
+    }),
+  )
+  .handler(({ data }) =>
+    pullChanges(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number, data.page),
   );
 
 /** Every open pull request by who acts next, from what is stored. */

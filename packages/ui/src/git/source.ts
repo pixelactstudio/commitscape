@@ -16,6 +16,7 @@ import type {
   PathHistory,
   PullAsk,
   PullAuthor,
+  PullFiles,
   PullHeader,
   PullInsight,
   PullLabel,
@@ -60,6 +61,7 @@ export interface GitSource {
   pullBoard(): Promise<PullBoard>;
   pullWaits(ask: PullStatsAsk): Promise<PullWaits>;
   pullLive(number: number): Promise<PullLive>;
+  pullChanges?(number: number, page: number): Promise<PullFiles>;
   reviewPairs(ask: PullStatsAsk): Promise<ReviewPairs>;
   pullGit(number: number): Promise<GitPull>;
   issues?(ask: IssueAsk): Promise<IssueList>;

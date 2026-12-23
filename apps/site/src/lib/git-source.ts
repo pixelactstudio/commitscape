@@ -18,6 +18,7 @@ import { getFileReviewers } from "#/functions/reviews";
 import {
   getPull,
   getPullAuthors,
+  getPullChanges,
   getReviewTrend,
   getPullBoard,
   getPullInsight,
@@ -86,6 +87,7 @@ export function siteGit(
     pullBoard: () => getPullBoard({ data: { owner, repo } }),
     pullWaits: (ask) => getPullWaits({ data: { owner, repo, ...ask } }),
     pullLive: (number) => getPullLive({ data: { owner, repo, number } }),
+    pullChanges: (number, page) => getPullChanges({ data: { owner, repo, number, page } }),
     reviewPairs: (ask) => getReviewPairs({ data: { owner, repo, ...ask } }),
     pullGit: (number) => json<GitPull>(`pull-${number}.json`),
     issues: (ask) => getIssues({ data: { owner, repo, ...ask } }),

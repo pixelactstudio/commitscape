@@ -31,7 +31,6 @@ export async function pullInsight(
       .where(and(eq(pullRequests.repoId, row.id), eq(pullRequests.number, number))),
     readGitJson<GitPull>(deps.storage, gitPullKey(git.prefix, number)).catch(() => null),
   ]);
-  if (!pull) throw new SiteError(404, "No such pull request.");
   const empty: PullInsight = {
     number,
     source: "none",
@@ -48,18 +47,18 @@ export async function pullInsight(
   const found = rowsOf<{ sha: string; at: number | string; subject: string }>(
     await deps.db.execute(sql`
       select encode(sha, 'hex') as sha, at, subject from ${indexCommits}
-      where si = ${si} and (subject like ${`%#${number}%`} or sha = decode(${pull.mergeCommit ?? ""}, 'hex'))
+      where si = ${si} and (subject like ${`%#${number}%`} or sha = decode(${pull?.mergeCommit ?? ""}, 'hex'))
         and ((${indexCommits.flags} & ${MAINLINE}) = ${MAINLINE} or not exists (select 1 from ${indexCommits} m where m.si = ${si} and (m.flags & ${MAINLINE}) <> 0))
       order by at desc limit 40`),
   );
   const named = found
-    .filter((c) => pullOf(c.subject) === number || c.sha === pull.mergeCommit)
+    .filter((c) => pullOf(c.subject) === number || c.sha === pull?.mergeCommit)
     .map((c) => ({ sha: c.sha, at: Number(c.at), subject: c.subject }));
   const own = pulled ? pulled.files.map((f) => f.path) : [];
   const made = await withPack(
     deps.db,
     si,
-    (pack) => deps.engine.insight(pack, number, own, pull.author, named),
+    (pack) => deps.engine.insight(pack, number, own, pull?.author ?? null, named),
     row.reportAt,
   );
   return made?.value ?? empty;

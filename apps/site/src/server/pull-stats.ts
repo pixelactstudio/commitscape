@@ -10,6 +10,7 @@ import {
   type PullStatsAsk,
 } from "@commitscape/data";
 import { now, schema } from "@commitscape/server";
+import { pullsStateOf } from "./pull-reading";
 import { closedOn, DAY, rowsOf, spanOf } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 
@@ -201,8 +202,10 @@ export async function pullStats(
     }>(sizes).map((x) => [x.size, x]),
   );
   const everyone = rowsOf<Record<string, unknown>>(reviewersAll)[0] ?? {};
+  const state = await pullsStateOf(deps, viewer, row, num(t.total));
   return {
     span,
+    reading: state.reading,
     total: num(t.total),
     unread: num(t.unread),
     opened: num(c.opened),

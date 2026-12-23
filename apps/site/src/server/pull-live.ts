@@ -14,7 +14,6 @@ import {
 } from "@commitscape/server";
 import { apiOf, GITHUB_TTL } from "./github";
 import { graphql } from "./graphql";
-import { SiteError } from "./http";
 import { readable, type Deps, type Viewer } from "./repos";
 
 const { pullRequests } = schema;
@@ -130,7 +129,6 @@ export async function pullLive(
     .select({ base: pullRequests.baseRef, head: pullRequests.headSha, state: pullRequests.state })
     .from(pullRequests)
     .where(and(eq(pullRequests.repoId, row.id), eq(pullRequests.number, number)));
-  if (!pull) throw new SiteError(404, "No such pull request.");
   const none: PullLive = {
     read: false,
     at: now(),
@@ -150,7 +148,7 @@ export async function pullLive(
       name: row.name,
       number,
     }),
-    pull.state === "OPEN" && pull.base && pull.head
+    pull?.state === "OPEN" && pull.base && pull.head
       ? cachedGet<{ behind_by?: number }>(deps.db, {
           url: `${apiOf(deps.github)}/repos/${row.owner}/${row.name}/compare/${encodeURIComponent(pull.base)}...${pull.head}?per_page=1&page=2`,
           token,

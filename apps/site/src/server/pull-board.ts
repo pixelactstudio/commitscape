@@ -11,6 +11,7 @@ import {
   type PullChecks,
 } from "@commitscape/data";
 import { now, schema } from "@commitscape/server";
+import { pullsStateOf } from "./pull-reading";
 import { DAY, pullRowOf, rowsOf, type PullDb, type ReviewDb } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 
@@ -131,8 +132,10 @@ export async function pullBoard(
     );
   const t = rowsOf<Record<string, number | string>>(tally)[0] ?? {};
   const n = (k: string) => Number(t[k] ?? 0);
+  const state = await pullsStateOf(deps, viewer, row, n("open") + n("merged") + n("closed"));
   return {
-    read: row.pullsReadAt !== null,
+    read: state.read,
+    reading: state.reading,
     readAt: row.pullsReadAt,
     at,
     you,

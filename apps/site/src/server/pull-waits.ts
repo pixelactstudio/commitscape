@@ -13,6 +13,7 @@ import {
 } from "@commitscape/data";
 import { now, schema, type Db } from "@commitscape/server";
 import { SiteError } from "./http";
+import { pullsStateOf } from "./pull-reading";
 import { rowsOf, spanOf } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 import { stopped } from "./search-yours";
@@ -269,9 +270,11 @@ export async function pullWaits(
       ...(merged.steps.get(id) ?? NO_WAITS),
       before: then && (then.steps.get(id) ?? NO_WAITS),
     }));
+    const state = await pullsStateOf(deps, viewer, row);
     return {
       span,
-      read: row.pullsReadAt !== null,
+      read: state.read,
+      reading: state.reading,
       merged: total(merged),
       mergedBefore: then && total(then),
       sampled: steps.some((s) => s.n > WAITS_KEPT || (s.before?.n ?? 0) > WAITS_KEPT),
@@ -332,7 +335,7 @@ export async function reviewPairs(
     const found = rowsOf<{ reviewer: string; author: string; pulls: number; total: number }>(pairs);
     return {
       span,
-      read: row.pullsReadAt !== null,
+      read: row.pullsReadAt !== null || found.length > 0 || ranked.length > 0,
       people: ranked.slice(0, PEOPLE_SHOWN),
       peopleTotal: ranked.length,
       pairs: found.map((p) => ({ reviewer: p.reviewer, author: p.author, pulls: num(p.pulls) })),
@@ -370,7 +373,7 @@ export async function reviewTrend(
         group by e.until order by e.until`),
     );
     return {
-      read: row.pullsReadAt !== null,
+      read: row.pullsReadAt !== null || found.some((m) => num(m.pulls) > 0),
       months: found.map((m) => ({
         until: Number(m.until),
         pulls: num(m.pulls),
