@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp } from "@untitledui/icons";
 import {
@@ -34,7 +34,7 @@ import { clock, DAY } from "../commits/stream";
 import { useCommit, useReleases } from "../commits/useCommit";
 import { dataQuery, useLazyData, useSource } from "../data";
 import { WEEKDAYS } from "../drawings/format";
-import { Filter, FilterMenu, IconButton, SkeletonRow } from "../ds";
+import { Filter, FilterMenu, IconButton, Refreshing, SkeletonRow, WaitingPane } from "../ds";
 import { PageBar } from "../ds/frame/PageBar";
 import { day, grouped, many, short } from "../format";
 import { useShortcuts } from "../keys";
@@ -44,8 +44,6 @@ import * as to from "../to";
 import type { BarProps, OwnBar } from "./bar";
 import type { ScreenProps } from "./props";
 
-const SPINE_DAYS = 364;
-
 /** The Commits screen: the list by day, or one commit's page when the address names one. */
 export function Commits({ meta, route, go }: ScreenProps) {
   return route.sha ? (
@@ -53,6 +51,31 @@ export function Commits({ meta, route, go }: ScreenProps) {
   ) : (
     <CommitList meta={meta} route={route} go={go} />
   );
+}
+
+const listed = new WeakMap<CommitRow, ListCommit>();
+
+function itemOf(r: CommitRow, page: CommitPage): ListCommit {
+  const held = listed.get(r);
+  if (held) return held;
+  const { title, pull } = titleOf(r.subject);
+  const person = page.people[String(r.personId)];
+  const item: ListCommit = {
+    sha: r.sha,
+    title,
+    pull,
+    person: {
+      name: person && person.id !== UNKNOWN_PERSON ? person.name : "Someone unknown",
+      login: person?.login ?? null,
+    },
+    kind: kindLine(page.kinds[r.kind], r.scope),
+    added: r.added,
+    removed: r.removed,
+    time: clock(r.landed, r.offset),
+    hour: (((r.at + r.offset * 60) % DAY) + DAY) % DAY / 3600,
+  };
+  listed.set(r, item);
+  return item;
 }
 
 function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "go">) {
@@ -69,77 +92,46 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
   const people = useLazyData<People>("/api/people", { window: "all" });
   const folders = useLazyData<Folders>(source.folders ? "/api/folders" : null, { window: "all" });
 
-  const first = list.data?.pages[0];
-  const rows = list.data?.pages.flatMap((p) => p.rows) ?? [];
-  const names = Object.assign(
-    {},
-    ...(list.data?.pages.map((p) => p.people) ?? []),
-  ) as CommitPage["people"];
+  const pages = list.data?.pages;
+  const first = pages?.[0];
   const filtered = filteredOf(route);
-  const tags = stableTags(releases);
+  const tags = useMemo(() => stableTags(releases), [releases]);
   const all = days.data?.data ?? null;
-  const groups = dayGroups(rows);
-  const today = Math.max(Math.floor(meta.anchor / DAY), filtered ? 0 : (groups[0]?.day ?? 0));
   const commitsOn = (d: number) => all?.commits[d - all.first_day] ?? 0;
 
-  const item = (r: CommitRow): ListCommit => {
-    const { title, pull } = titleOf(r.subject);
-    const person = names[String(r.personId)];
-    return {
-      sha: r.sha,
-      href: link.href(to.commit(r.sha)) ?? "#",
-      title,
-      pull,
-      person: {
-        name: person && person.id !== UNKNOWN_PERSON ? person.name : "Someone unknown",
-        login: person?.login ?? null,
-      },
-      kind: kindLine(first?.kinds[r.kind], r.scope),
-      added: r.added,
-      removed: r.removed,
-      time: clock(r.landed, r.offset),
-    };
-  };
+  const built = useMemo(() => {
+    if (!pages) return null;
+    const rows = pages.flatMap((p) => p.rows);
+    const items = new Map<string, ListCommit>();
+    for (const p of pages) for (const r of p.rows) items.set(r.sha, itemOf(r, p));
+    const groups = dayGroups(rows);
+    const order = groups.flatMap((g) => g.rows.map((r) => r.sha));
+    return { rows: rows.length, groups, items, order, at: new Map(order.map((s, i) => [s, i])) };
+  }, [pages]);
+  const today = Math.max(
+    Math.floor(meta.anchor / DAY),
+    filtered ? 0 : (built?.groups[0]?.day ?? 0),
+  );
+  const hasMore = !!list.hasNextPage;
+  const shown = useMemo<ListDay[] | null>(() => {
+    if (!built) return null;
+    const { groups, items } = built;
+    return groups.map((g, i) => {
+      const cut = hasMore && i === groups.length - 1;
+      const held = all ? (all.commits[g.day - all.first_day] ?? 0) : 0;
+      return {
+        day: g.day,
+        title: dayTitle(g.day, today),
+        count: cut && !filtered ? Math.max(g.rows.length, held) : g.rows.length,
+        release: dayRelease(g.rows, tags),
+        rows: g.rows.map((r) => items.get(r.sha)!),
+        cut,
+      };
+    });
+  }, [built, tags, filtered, hasMore, all, today]);
+  const rows = built?.order.length ?? 0;
 
-  const shown: ListDay[] | null = first
-    ? groups.map((g, i) => {
-        const cut = !!list.hasNextPage && i === groups.length - 1;
-        const release = dayRelease(g.rows, tags);
-        return {
-          day: g.day,
-          title: dayTitle(g.day, today),
-          count: cut && !filtered ? Math.max(g.rows.length, commitsOn(g.day)) : g.rows.length,
-          release: release && {
-            ...release,
-            href: release.tag ? link.href(to.release(release.tag)) : undefined,
-          },
-          hours: cut
-            ? null
-            : g.rows.map((r) => ((((r.at + r.offset * 60) % DAY) + DAY) % DAY) / 3600),
-          rows: g.rows.map(item),
-          cut,
-        };
-      })
-    : null;
-
-  const spine = (() => {
-    if (!all || all.commits.length === 0) return null;
-    let busy = all.commits.length - 1;
-    while (busy > 0 && !all.commits[busy]) busy--;
-    const newest = all.first_day + busy;
-    const end =
-      route.until !== undefined && route.until <= newest - SPINE_DAYS ? route.until : newest;
-    const from = end - SPINE_DAYS + 1;
-    return {
-      first: from,
-      days: Array.from(
-        { length: SPINE_DAYS },
-        (_, i) => all.commits[from + i - all.first_day] ?? 0,
-      ),
-    };
-  })();
-
-  const total = first?.total ?? rows.length;
+  const total = first?.total ?? rows;
   const outlined = outline.data?.data ?? null;
   const title = outlined
     ? listTitle(outlined.commits, outlined.people)
@@ -178,10 +170,15 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
     );
   const onQuery = useCallback((q: string) => go({ q: q.trim() || undefined }, true), [go]);
   const picked = route.peek === "none" ? null : (route.peek ?? shown?.[0]?.rows[0]?.sha ?? null);
-  const loaded = shown?.flatMap((d) => d.rows.map((r) => r.sha)) ?? [];
-  const at = picked === null ? -1 : loaded.indexOf(picked);
+  const at = picked === null ? -1 : (built?.at.get(picked) ?? -1);
+  const order = built?.order ?? [];
   const pick = (sha: string | undefined) => sha && go({ peek: sha }, true);
-  const moreRows = list.hasNextPage;
+  const known = useMemo(() => {
+    if (!pages || picked === null) return undefined;
+    const page = pages.find((p) => p.rows.some((r) => r.sha === picked));
+    const row = page?.rows.find((r) => r.sha === picked);
+    return page && row ? { ...page, rows: [row], next: null, total: 1 } : undefined;
+  }, [pages, picked]);
 
   const under = route.under;
   const inner = (folders.data?.folders ?? []).flatMap((f) => [f, ...f.inside]);
@@ -243,7 +240,7 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
       filters={filters}
       query={route.q ?? ""}
       onQuery={onQuery}
-      spine={spine}
+      history={all ? { first: all.first_day, counts: all.commits } : null}
       onJump={(d) =>
         go({ until: d, since: undefined, from: undefined, to: undefined, peek: undefined }, true)
       }
@@ -256,9 +253,11 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
           : null
       }
       days={shown}
+      hrefOf={(sha) => link.href(to.commit(sha)) ?? "#"}
+      releaseHref={(tag) => link.href(to.release(tag))}
       error={list.error?.message ?? null}
       nothing={
-        first && rows.length === 0
+        first && rows === 0
           ? filtered
             ? {
                 title: "No commit matches",
@@ -277,17 +276,32 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
       onPick={(sha) => pick(sha)}
       onClose={picked ? () => go({ peek: "none" }, true) : undefined}
       more={
-        moreRows ? { onMore: () => void list.fetchNextPage(), busy: list.isFetchingNextPage } : null
+        hasMore
+          ? {
+              onMore: () => void list.fetchNextPage({ cancelRefetch: false }),
+              busy: list.isFetchingNextPage,
+              failed: list.isFetchNextPageError,
+              loaded: rows,
+            }
+          : null
+      }
+      finish={
+        route.tag
+          ? "That is every commit of the release."
+          : filtered
+            ? `That is all ${grouped(total)} that ${total === 1 ? "matches" : "match"}.`
+            : "That is the first commit."
       }
       stale={list.isPlaceholderData}
+      resetKey={JSON.stringify([commitQueryOf(route), route.tag, route.base])}
       peek={
         picked ? (
           <PickedPeek
-            key={picked}
             sha={picked}
             meta={meta}
-            onPrevious={at > 0 ? () => pick(loaded[at - 1]) : undefined}
-            onNext={at >= 0 && at < loaded.length - 1 ? () => pick(loaded[at + 1]) : undefined}
+            known={known}
+            onPrevious={at > 0 ? () => pick(order[at - 1]) : undefined}
+            onNext={at >= 0 && at < order.length - 1 ? () => pick(order[at + 1]) : undefined}
             onClose={() => go({ peek: "none" }, true)}
           />
         ) : undefined
@@ -344,88 +358,101 @@ function Narrowed({ route, go }: { route: Route; go: Go }) {
 function PickedPeek({
   sha,
   meta,
+  known,
   onPrevious,
   onNext,
   onClose,
 }: {
   sha: string;
   meta: Meta;
+  known?: CommitPage;
   onPrevious?: () => void;
   onNext?: () => void;
   onClose: () => void;
 }) {
   const link = useTo();
-  const c = useCommit(sha, meta);
+  const c = useCommit(sha, meta, known);
+  const held = useRef<ReactNode>(null);
   if (c.missing) return null;
-  if (c.loading || !c.title)
-    return (
-      <div aria-busy className="flex flex-col pt-13">
-        {Array.from({ length: 5 }, (_, i) => (
-          <SkeletonRow key={i} />
-        ))}
-      </div>
+  let view: ReactNode = null;
+  if (c.ready && c.title) {
+    const facts: CommitFact[] = [];
+    if (c.kind)
+      facts.push({
+        name: "Kind",
+        value: c.kind,
+        detail: toldByMessage(c.subject) ? "Told from its message" : undefined,
+      });
+    if (c.pullNumber !== null) {
+      const approvals = (c.pull?.reviews ?? []).filter((r) => r.approvedAt !== null);
+      const who = approvals[0]?.login;
+      facts.push({
+        name: "Pull request",
+        value: (
+          <a href={link.href(to.pull(c.pullNumber))} className="hover:underline">
+            #{c.pullNumber}
+          </a>
+        ),
+        detail: who
+          ? approvals.length === 1
+            ? `${c.nameOf(who) === "you" ? "You" : c.nameOf(who)} approved it`
+            : `${inWords(approvals.length)} approvals`
+          : undefined,
+      });
+    }
+    const closes = c.pull?.closes?.[0];
+    if (closes) facts.push({ name: "Closes", value: `#${closes.issue}`, detail: closes.title });
+    if (c.released !== null || c.waiting !== null)
+      facts.push({
+        name: "Release",
+        value: c.released ? (
+          <a href={link.href(to.release(c.released))} className="hover:underline">
+            {c.released}
+          </a>
+        ) : (
+          "Not released yet"
+        ),
+        detail:
+          !c.released && c.waiting
+            ? `${many(c.waiting, "commit waits", "commits wait")}`
+            : undefined,
+      });
+    const lines = c.totals ? c.totals.added + c.totals.removed : null;
+    const moment = dayTitle(Math.floor((c.at + c.offset * 60) / DAY), c.today);
+    view = (
+      <Peek
+        sha={c.sha}
+        href={link.href(to.commit(c.sha)) ?? "#"}
+        github={c.github}
+        title={c.title}
+        author={{
+          ...c.author,
+          href: c.author.id === null ? undefined : link.href(to.person(c.author.id)),
+        }}
+        coauthors={c.coauthors}
+        when={`${moment === "Today" || moment === "Yesterday" ? moment.toLowerCase() : moment} ${clock(c.at, c.offset)}`}
+        message={c.body}
+        files={c.files}
+        lines={lines}
+        facts={facts}
+        onPrevious={onPrevious}
+        onNext={onNext}
+        onClose={onClose}
+      />
     );
-  const facts: CommitFact[] = [];
-  if (c.kind)
-    facts.push({
-      name: "Kind",
-      value: c.kind,
-      detail: toldByMessage(c.subject) ? "Told from its message" : undefined,
-    });
-  if (c.pullNumber !== null) {
-    const approvals = (c.pull?.reviews ?? []).filter((r) => r.approvedAt !== null);
-    const who = approvals[0]?.login;
-    facts.push({
-      name: "Pull request",
-      value: (
-        <a href={link.href(to.pull(c.pullNumber))} className="hover:underline">
-          #{c.pullNumber}
-        </a>
-      ),
-      detail: who
-        ? approvals.length === 1
-          ? `${c.nameOf(who) === "you" ? "You" : c.nameOf(who)} approved it`
-          : `${inWords(approvals.length)} approvals`
-        : undefined,
-    });
+    held.current = view;
   }
-  const closes = c.pull?.closes?.[0];
-  if (closes) facts.push({ name: "Closes", value: `#${closes.issue}`, detail: closes.title });
-  if (c.released !== null || c.waiting !== null)
-    facts.push({
-      name: "Release",
-      value: c.released ? (
-        <a href={link.href(to.release(c.released))} className="hover:underline">
-          {c.released}
-        </a>
-      ) : (
-        "Not released yet"
-      ),
-      detail:
-        !c.released && c.waiting ? `${many(c.waiting, "commit waits", "commits wait")}` : undefined,
-    });
-  const lines = c.totals ? c.totals.added + c.totals.removed : null;
-  const moment = dayTitle(Math.floor((c.at + c.offset * 60) / DAY), c.today);
   return (
-    <Peek
-      sha={c.sha}
-      href={link.href(to.commit(c.sha)) ?? "#"}
-      github={c.github}
-      title={c.title}
-      author={{
-        ...c.author,
-        href: c.author.id === null ? undefined : link.href(to.person(c.author.id)),
-      }}
-      coauthors={c.coauthors}
-      when={`${moment === "Today" || moment === "Yesterday" ? moment.toLowerCase() : moment} ${clock(c.at, c.offset)}`}
-      message={c.body}
-      files={c.files}
-      lines={lines}
-      facts={facts}
-      onPrevious={onPrevious}
-      onNext={onNext}
-      onClose={onClose}
-    />
+    <Refreshing busy={view === null && held.current !== null} markPlace="top-4 right-28">
+      {view ??
+        held.current ?? (
+          <div aria-busy className="flex flex-col pt-13">
+            {Array.from({ length: 5 }, (_, i) => (
+              <SkeletonRow key={i} />
+            ))}
+          </div>
+        )}
+    </Refreshing>
   );
 }
 
@@ -581,19 +608,23 @@ export function commitBar({ route, go, link }: BarProps): OwnBar | null {
   };
 }
 
-/** The Commits screen while it is read: its heading, the search and rows of commits in their shape. */
+/** The Commits screen while it is read: its heading, the search and rows of commits in their shape, down to the foot of the window. */
 export function CommitsLoading() {
   return (
     <div aria-busy className="flex w-full flex-col">
       <div className="flex flex-col gap-4 px-6 pt-7 pb-5 max-sm:px-4">
-        <span aria-hidden className="h-6.5 w-80 max-w-full rounded-[3px] bg-data-track" />
-        <span aria-hidden className="h-3 w-96 max-w-full rounded-[3px] bg-data-track" />
+        <span aria-hidden className="my-1 h-6.5 w-80 max-w-full rounded-[3px] bg-data-track" />
+        <span aria-hidden className="my-1 h-3 w-96 max-w-full rounded-[3px] bg-data-track" />
         <span aria-hidden className="h-10 w-full rounded-md bg-data-track" />
       </div>
       <div className="border-t border-line-default">
-        {Array.from({ length: 10 }, (_, i) => (
-          <SkeletonRow key={i} />
-        ))}
+        <WaitingPane
+          height="calc(100dvh - 13rem)"
+          rows={24}
+          shape="one"
+          rowClassName="h-11"
+          words="Reading commits"
+        />
       </div>
     </div>
   );

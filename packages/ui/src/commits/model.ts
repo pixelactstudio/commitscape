@@ -14,6 +14,7 @@ import type { Route } from "../route";
 import { clock, DAY, KIND_WORDS } from "./stream";
 
 export const LIST_PAGE = 100;
+export const LIST_MORE = 200;
 
 /** What the Commit List is asked for: the whole history, narrowed by the address. Merge Commits stay out unless words are searched, and only the Mainline unless every branch is asked for. */
 export function commitQueryOf(route: Route): CommitQuery {

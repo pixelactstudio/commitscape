@@ -12,7 +12,7 @@ import { reasonOf } from "../arriving/failureWords";
 import { dataQuery, type Answer } from "../data";
 import { gitKeyOf, type GitSource } from "../git/source";
 import type { Route } from "../route";
-import { commitQueryOf, windowQueryOf } from "./model";
+import { commitQueryOf, LIST_MORE, windowQueryOf } from "./model";
 
 export type CommitGit = Pick<GitSource, "id" | "commit" | "patch" | "pull">;
 
@@ -34,7 +34,9 @@ export function commitListOptions(source: DataSource, route: Route) {
   return {
     queryKey: ["commits", source.id, release ?? query] as const,
     queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
-      release ? releasePage(source, release, pageParam) : source.commits(query, pageParam),
+      release
+        ? releasePage(source, release, pageParam)
+        : source.commits(pageParam ? { ...query, limit: LIST_MORE } : query, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: CommitPage) => last.next ?? undefined,
     staleTime: Infinity,

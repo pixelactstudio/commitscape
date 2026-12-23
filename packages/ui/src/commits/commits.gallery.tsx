@@ -1,6 +1,6 @@
 import { GitCommit, HomeLine } from "@untitledui/icons";
 import type { Gallery } from "../../gallery/story";
-import { DAYS_ALL, DAY, END, times, TOTAL } from "../../gallery/atlas";
+import { DAYS_ALL, DAY, END, TOTAL } from "../../gallery/atlas";
 import { Filter, Frame, PageBar, type FrameNav } from "../ds";
 import { CommitsView, type CommitsViewProps, type ListCommit, type ListDay } from "./CommitsView";
 import { CommitView, type CommitViewProps } from "./CommitView";
@@ -26,7 +26,6 @@ const commit = (
   pull: number | null = null,
 ): ListCommit => ({
   sha: `${i}c0de41`.padEnd(40, "0"),
-  href: "#",
   title,
   pull,
   person: who,
@@ -34,6 +33,7 @@ const commit = (
   added,
   removed,
   time,
+  hour: Number(time.slice(0, 2)) + Number(time.slice(3)) / 60,
 });
 
 const day = (
@@ -41,13 +41,12 @@ const day = (
   title: string,
   rows: ListCommit[],
   count = rows.length,
-  release: ListDay["release"] = { words: "Released in ", tag: "v3.4.0", href: "#" },
+  release: ListDay["release"] = { words: "Released in ", tag: "v3.4.0" },
 ): ListDay => ({
   day: today - back,
   title,
   count,
   release,
-  hours: times(count, (i) => 9 + ((i * 7) % 9) + (i % 4) / 4),
   rows,
   cut: false,
 });
@@ -130,7 +129,7 @@ const DAYS: ListDay[] = [
   ]),
 ];
 
-const spine = { first: today - 363, days: DAYS_ALL.slice(-364) };
+const history = { first: today - DAYS_ALL.length + 1, counts: DAYS_ALL };
 
 const noop = () => {};
 
@@ -205,15 +204,18 @@ const list: CommitsViewProps = {
   filters,
   query: "",
   onQuery: noop,
-  spine,
+  history,
   onJump: noop,
   days: DAYS,
+  hrefOf: () => "#",
+  releaseHref: () => "#",
   error: null,
   nothing: null,
   selected: DAYS[0]!.rows[0]!.sha,
   onPick: noop,
   onClose: noop,
-  more: { onMore: noop, busy: false },
+  more: { onMore: noop, busy: true, loaded: 100 },
+  finish: "That is the first commit.",
   peek: <Peek {...peek} />,
 };
 
@@ -320,7 +322,7 @@ const gallery: Gallery = {
       name: "Loading",
       width: 1440,
       node: (
-        <CommitsView {...list} title={null} sub={null} days={null} spine={null} peek={undefined} />
+        <CommitsView {...list} title={null} sub={null} days={null} history={null} peek={undefined} />
       ),
     },
     {
@@ -356,6 +358,22 @@ const gallery: Gallery = {
       ),
     },
     {
+      name: "The end of the list",
+      width: 1440,
+      node: <CommitsView {...list} more={null} peek={undefined} />,
+    },
+    {
+      name: "Older commits could not be read",
+      width: 1440,
+      node: (
+        <CommitsView
+          {...list}
+          more={{ onMore: noop, busy: false, failed: true, loaded: 100 }}
+          peek={undefined}
+        />
+      ),
+    },
+    {
       name: "Failed",
       width: 390,
       node: (
@@ -365,7 +383,7 @@ const gallery: Gallery = {
           sub={null}
           days={null}
           error="The Site did not answer."
-          spine={null}
+          history={null}
           peek={undefined}
         />
       ),

@@ -1,11 +1,15 @@
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
   type ReactNode,
-  type RefObject,
 } from "react";
+import { defaultRangeExtractor, useWindowVirtualizer, type Range } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight } from "@untitledui/icons";
 import { DayStrip } from "../drawings/DayStrip";
 import { YearSpine } from "../drawings/YearSpine";
@@ -18,16 +22,19 @@ import {
   PhoneField,
   PhoneRow,
   Pressable,
+  Refreshing,
   ringInside,
   SearchField,
-  SkeletonRow,
+  Spinner,
+  WaitingPane,
+  WaitMark,
 } from "../ds";
 import { grouped, short } from "../format";
 import { useShortcuts } from "../keys";
+import { flatten, moreWords, SIZES, SPINE_DAYS, spineEnd, spineShown, type Flat } from "./list";
 
 export type ListCommit = {
   sha: string;
-  href: string;
   title: string;
   pull: number | null;
   person: { name: string; login: string | null };
@@ -35,16 +42,17 @@ export type ListCommit = {
   added: number | null;
   removed: number | null;
   time: string;
+  /** When it was made, in hours on its author's clock. */
+  hour: number;
 };
 
 export type ListDay = {
   day: number;
   title: string;
   count: number;
-  release: { words: string; tag: string | null; href?: string } | null;
-  /** When each commit of the day was made, in hours on its author's clock; nothing for a day still coming in. */
-  hours: number[] | null;
+  release: { words: string; tag: string | null } | null;
   rows: ListCommit[];
+  /** The day is the last loaded and more of it is still to be read. */
   cut: boolean;
 };
 
@@ -54,68 +62,178 @@ export type CommitsViewProps = {
   filters?: ReactNode;
   query: string;
   onQuery: (query: string) => void;
-  spine: { first: number; days: number[] } | null;
+  history: { first: number; counts: readonly number[] } | null;
   onJump: (day: number) => void;
   days: ListDay[] | null;
+  hrefOf: (sha: string) => string;
+  releaseHref: (tag: string) => string | undefined;
   error: string | null;
   nothing: { title: string; reason: string; onClear?: () => void } | null;
   selected: string | null;
   onPick: (sha: string) => void;
   onClose?: () => void;
-  more: { onMore: () => void; busy: boolean } | null;
+  more: { onMore: () => void; busy: boolean; failed?: boolean; loaded: number } | null;
+  finish: string;
   back?: { label: string; onBack: () => void } | null;
   stale?: boolean;
   peek?: ReactNode;
+  resetKey?: string;
 };
 
-const DAY_SHOWN = 4;
 const WIDE = "(min-width: 80rem)";
+const STICKY_TOP = 52;
+const LOAD_AHEAD = 24;
 
 const sizes = (c: ListCommit) =>
   c.added === null || c.removed === null ? "" : `, +${short(c.added)} −${short(c.removed)}`;
 
-/** The Commit List: the commits a day at a time under their heading, the year standing beside them, and the one picked. */
+const hidden: CSSProperties = { position: "absolute", top: 0, left: 0, width: "100%" };
+
+/** The Commit List: the commits a day at a time under their heading, read on as the page scrolls, the year standing beside them, and the one picked. Only what is near the screen stands in the document. */
 export function CommitsView({
   title,
   sub,
   filters,
   query,
   onQuery,
-  spine,
+  history,
   onJump,
   days,
+  hrefOf,
+  releaseHref,
   error,
   nothing,
   selected,
   onPick,
   onClose,
   more,
+  finish,
   back,
   stale = false,
   peek,
+  resetKey,
 }: CommitsViewProps) {
   const [shut, setShut] = useState<ReadonlySet<number>>(new Set());
-  const [whole, setWhole] = useState<ReadonlySet<number>>(new Set());
-  const list = useRef<HTMLDivElement>(null);
-  const top = useTopDay(list, days);
-  const rowsOf = (d: ListDay) =>
-    whole.has(d.day) ||
-    d.rows.length <= DAY_SHOWN + 1 ||
-    d.rows.some((r, i) => i >= DAY_SHOWN && r.sha === selected)
-      ? d.rows
-      : d.rows.slice(0, DAY_SHOWN);
+  const [opened, setOpened] = useState<ReadonlyMap<number, number>>(new Map());
+  const area = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const [margin, setMargin] = useState(0);
+
+  const byDay = useMemo(() => new Map((days ?? []).map((d) => [d.day, d])), [days]);
+  const flat = useMemo(
+    () => (days ? flatten(days, { shut, opened, selected }) : []),
+    [days, shut, opened, selected],
+  );
+  const tail = days !== null && !nothing && (days.length > 0 || more !== null);
+  const count = flat.length + (tail ? 1 : 0);
+  const stickies = useMemo(() => flat.flatMap((f, i) => (f.kind === "day" ? [i] : [])), [flat]);
+  const active = useRef(0);
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const current = [...stickies].reverse().find((i) => range.startIndex >= i) ?? stickies[0];
+      if (current === undefined) return defaultRangeExtractor(range);
+      active.current = current;
+      return [...new Set([current, ...defaultRangeExtractor(range)])].sort((a, b) => a - b);
+    },
+    [stickies],
+  );
+
+  const virtualizer = useWindowVirtualizer({
+    count,
+    estimateSize: (i) => SIZES[flat[i]?.kind ?? "end"],
+    getItemKey: (i) => flat[i]?.key ?? "tail",
+    overscan: 10,
+    scrollMargin: margin,
+    scrollPaddingStart: STICKY_TOP + SIZES.day + 8,
+    scrollPaddingEnd: 16,
+    initialRect: { width: 1280, height: 900 },
+    rangeExtractor,
+  });
+  const items = virtualizer.getVirtualItems();
+  const range = virtualizer.range;
+  const toTop = () => {
+    const top = area.current ? area.current.getBoundingClientRect().top + window.scrollY : 0;
+    if (window.scrollY > top - STICKY_TOP) window.scrollTo({ top: Math.max(0, top - STICKY_TOP) });
+  };
+
+  useLayoutEffect(() => {
+    const read = () => {
+      const el = area.current;
+      if (el) setMargin(Math.round(el.getBoundingClientRect().top + window.scrollY) + 1);
+    };
+    read();
+    window.addEventListener("resize", read);
+    const watch = new ResizeObserver(read);
+    if (head.current) watch.observe(head.current);
+    return () => {
+      window.removeEventListener("resize", read);
+      watch.disconnect();
+    };
+  }, []);
+
+  const last = items.at(-1)?.index ?? -1;
+  const onMore = useRef(more?.onMore);
+  onMore.current = more?.onMore;
+  const reading = more !== null && !more.busy && !more.failed && !nothing && !stale;
+  const loaded = more?.loaded;
+  useEffect(() => {
+    if (reading && last >= count - LOAD_AHEAD) onMore.current?.();
+  }, [reading, last, count, loaded]);
+
+  const lastReset = useRef(resetKey);
+  useEffect(() => {
+    if (lastReset.current === resetKey) return;
+    lastReset.current = resetKey;
+    toTop();
+  }, [resetKey]);
+
+  const dayAt = (index: number | undefined): number | null => {
+    const f = index === undefined ? undefined : flat[index];
+    return f && "day" in f ? f.day : null;
+  };
+  const topDay = dayAt(range?.startIndex);
+  const bottomDay = dayAt(range?.endIndex) ?? dayAt(Math.min(flat.length - 1, range?.endIndex ?? 0));
+
+  const newest = useMemo(() => {
+    if (!history || history.counts.length === 0) return null;
+    let busy = history.counts.length - 1;
+    while (busy > 0 && !history.counts[busy]) busy--;
+    return history.first + busy;
+  }, [history]);
+  const [spineAt, setSpineAt] = useState<number | null>(null);
+  const spineLast =
+    history && newest !== null
+      ? spineEnd({ newest, first: history.first, top: topDay, end: spineAt })
+      : null;
+  if (spineLast !== spineAt) setSpineAt(spineLast);
+  const spine = useMemo(() => {
+    if (!history || spineLast === null) return null;
+    const from = spineLast - SPINE_DAYS + 1;
+    return {
+      first: from,
+      days: Array.from(
+        { length: SPINE_DAYS },
+        (_, i) => history.counts[from + i - history.first] ?? 0,
+      ),
+    };
+  }, [history, spineLast]);
+  const spineWindow =
+    spine && topDay !== null
+      ? spineShown([topDay, bottomDay ?? topDay], spine.first, spine.days.length)
+      : null;
 
   const move = (by: 1 | -1) => {
-    const all = (days ?? []).flatMap((d) => (shut.has(d.day) ? [] : rowsOf(d).map((r) => r.sha)));
-    const at = selected === null ? -1 : all.indexOf(selected);
-    const next = all[Math.max(0, Math.min(all.length - 1, at + by))];
+    const rows = flat.flatMap((f, index) => (f.kind === "row" ? [{ sha: f.row.sha, index }] : []));
+    const at = selected === null ? -1 : rows.findIndex((r) => r.sha === selected);
+    const next = rows[Math.max(0, Math.min(rows.length - 1, at + by))];
     if (!next) return;
-    onPick(next);
-    requestAnimationFrame(() => {
-      const row = list.current?.querySelector<HTMLElement>(`[data-sha="${next}"] [data-stretch]`);
-      row?.focus();
-      row?.scrollIntoView({ block: "nearest" });
-    });
+    onPick(next.sha);
+    virtualizer.scrollToIndex(next.index, { align: "auto" });
+    const focus = () =>
+      area.current
+        ?.querySelector<HTMLElement>(`[data-sha="${next.sha}"] [data-stretch]`)
+        ?.focus({ preventScroll: true });
+    requestAnimationFrame(() => requestAnimationFrame(focus));
   };
   useShortcuts({ j: () => move(1), k: () => move(-1) });
 
@@ -126,11 +244,109 @@ export function CommitsView({
     onPick(sha);
   };
 
-  const spineShown = ((): [number, number] | null => {
-    if (!spine || top === null) return null;
-    const last = Math.max(0, Math.min(spine.days.length - 1, top - spine.first));
-    return [Math.max(0, last - 3), last];
-  })();
+  const jump = (day: number) => {
+    toTop();
+    onJump(day);
+  };
+
+  const render = (f: Flat<ListCommit> | undefined, index: number) => {
+    if (!f)
+      return tail && index === flat.length ? (
+        <Tail more={more} finish={finish} />
+      ) : null;
+    if (f.kind === "day") {
+      const d = byDay.get(f.day);
+      if (!d) return null;
+      const open = !shut.has(d.day);
+      return (
+        <div role="heading" aria-level={3}>
+          <GroupHeader
+            title={d.title}
+            count={d.count}
+            open={open}
+            onClick={() => setShut(toggled(shut, d.day))}
+            className="top-13! max-sm:top-0! max-sm:h-11 max-sm:px-4 max-sm:[&_svg]:hidden"
+            note={
+              d.release && (
+                <span className="max-sm:hidden">
+                  {d.release.words}
+                  {d.release.tag && (
+                    <Pressable href={releaseHref(d.release.tag)} className="hov:underline">
+                      {d.release.tag}
+                    </Pressable>
+                  )}
+                </span>
+              )
+            }
+            aside={
+              <>
+                {!d.cut && (
+                  <span className="block max-md:hidden">
+                    <DayStrip hours={d.rows.map((r) => r.hour)} />
+                  </span>
+                )}
+                {d.release && (
+                  <span className="type-small-13 text-tertiary sm:hidden">
+                    {d.release.tag ? `In ${d.release.tag}` : d.release.words}
+                  </span>
+                )}
+              </>
+            }
+          />
+        </div>
+      );
+    }
+    if (f.kind === "row") {
+      const c = f.row;
+      return (
+        <div
+          data-sha={c.sha}
+          data-commit
+          className="max-sm:border-b max-sm:border-line-subtle"
+        >
+          <div className="max-sm:hidden">
+            <CommitRow
+              title={c.title}
+              author={c.person}
+              folder={c.kind}
+              pull={c.pull}
+              added={c.added}
+              removed={c.removed}
+              time={c.time}
+              selected={c.sha === selected}
+              href={hrefOf(c.sha)}
+              onOpen={press(c.sha)}
+            />
+          </div>
+          <div className="sm:hidden">
+            <PhoneRow
+              person={c.person}
+              title={c.title}
+              reason={`${c.kind}${sizes(c)}`}
+              age={c.time}
+              href={hrefOf(c.sha)}
+            />
+          </div>
+        </div>
+      );
+    }
+    if (f.kind === "more")
+      return (
+        <Pressable
+          onClick={() => setOpened(new Map(opened).set(f.day, (opened.get(f.day) ?? 0) + f.step))}
+          className={cx(
+            "flex h-10 w-full cursor-pointer items-center gap-1 pl-13 type-small-13 text-primary hov:bg-surface-hover max-sm:h-13 max-sm:pl-14 max-sm:type-body-16",
+            ringInside,
+          )}
+        >
+          <span className="max-sm:hidden">{moreWords(f.left, f.step)}</span>
+          <span className="sm:hidden">{grouped(f.step)} more</span>
+          <ChevronDown size={14} className="text-tertiary max-sm:hidden" aria-hidden />
+          <ChevronRight size={16} className="text-tertiary sm:hidden" aria-hidden />
+        </Pressable>
+      );
+    return null;
+  };
 
   return (
     <div
@@ -139,17 +355,23 @@ export function CommitsView({
         if (e.key === "Escape" && !e.defaultPrevented) onClose?.();
       }}
     >
-      <div className="flex flex-col gap-4 px-6 pt-7 pb-5 max-sm:gap-2.5 max-sm:px-4 max-sm:pt-4 max-sm:pb-4.5">
+      <div
+        ref={head}
+        className="flex flex-col gap-4 px-6 pt-7 pb-5 max-sm:gap-2.5 max-sm:px-4 max-sm:pt-4 max-sm:pb-4.5"
+      >
         <div className="flex items-end gap-6 max-lg:flex-col max-lg:items-stretch max-lg:gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            {title === null ? (
-              <span
-                aria-hidden
-                className="my-1 h-6.5 w-80 max-w-full rounded-[3px] bg-data-track"
-              />
-            ) : (
-              <h2 className="type-title-28 text-primary">{title}</h2>
-            )}
+            <div className="flex items-center gap-3">
+              {title === null ? (
+                <span
+                  aria-hidden
+                  className="my-1 h-6.5 w-80 max-w-full rounded-[3px] bg-data-track"
+                />
+              ) : (
+                <h2 className="type-title-28 text-primary">{title}</h2>
+              )}
+              <WaitMark waiting={stale} label="Reading commits" />
+            </div>
             {sub === null ? (
               <span aria-hidden className="my-1 h-3 w-96 max-w-full rounded-[3px] bg-data-track" />
             ) : (
@@ -190,29 +412,34 @@ export function CommitsView({
           </Pressable>
         )}
       </div>
-      <div className="flex min-w-0 border-t border-line-default">
-        {spine && (
-          <div className="hidden w-28 shrink-0 lg:block">
+      <div
+        ref={area}
+        className="flex min-h-[calc(100dvh-13rem)] min-w-0 border-t border-line-default"
+      >
+        <div className="hidden w-28 shrink-0 lg:block">
+          {spine && (
             <div className="sticky top-13 h-[min(58rem,calc(100dvh-4.5rem))]">
               <YearSpine
                 label="Commits a day over a year, the newest at the top. Press a day to jump to it."
                 days={spine.days}
                 start={new Date(spine.first * 86_400_000).toISOString().slice(0, 10)}
-                shown={spineShown}
-                onSelect={(i) => onJump(spine.first + i)}
+                shown={spineWindow}
+                onSelect={(i) => jump(spine.first + i)}
               />
             </div>
-          </div>
-        )}
-        <div
-          ref={list}
-          aria-busy={stale || days === null || undefined}
-          className={cx("flex min-w-0 flex-1 flex-col", stale && "opacity-60")}
-        >
+          )}
+        </div>
+        <Refreshing busy={stale} mark={false} className="flex min-w-0 flex-1 flex-col">
           {error !== null && days === null ? (
             <Notice kind="failed">The commits could not be read. {error}</Notice>
           ) : days === null ? (
-            Array.from({ length: 9 }, (_, i) => <SkeletonRow key={i} />)
+            <WaitingPane
+              height="calc(100dvh - 13rem)"
+              rows={24}
+              shape="one"
+              rowClassName="h-11"
+              words="Reading commits"
+            />
           ) : nothing ? (
             nothing.onClear ? (
               <NoMatch title={nothing.title} reason={nothing.reason} onClear={nothing.onClear} />
@@ -223,114 +450,30 @@ export function CommitsView({
               </div>
             )
           ) : (
-            days.map((d) => {
-              const open = !shut.has(d.day);
-              const rows = rowsOf(d);
-              return (
-                <section key={d.day} data-day={d.day} aria-label={d.title}>
-                  <GroupHeader
-                    title={d.title}
-                    count={d.count}
-                    open={open}
-                    onClick={() => setShut(toggled(shut, d.day))}
-                    className="top-13! max-sm:top-0! max-sm:h-11 max-sm:px-4 max-sm:[&_svg]:hidden"
-                    note={
-                      d.release && (
-                        <span className="max-sm:hidden">
-                          {d.release.words}
-                          {d.release.tag && (
-                            <Pressable href={d.release.href} className="hov:underline">
-                              {d.release.tag}
-                            </Pressable>
-                          )}
-                        </span>
-                      )
-                    }
-                    aside={
-                      <>
-                        {d.hours && (
-                          <span className="block max-md:hidden">
-                            <DayStrip hours={d.hours} />
-                          </span>
-                        )}
-                        {d.release && (
-                          <span className="type-small-13 text-tertiary sm:hidden">
-                            {d.release.tag ? `In ${d.release.tag}` : d.release.words}
-                          </span>
-                        )}
-                      </>
-                    }
-                  />
-                  {open && (
-                    <ul>
-                      {rows.map((c) => (
-                        <li
-                          key={c.sha}
-                          data-sha={c.sha}
-                          data-commit
-                          className="max-sm:border-b max-sm:border-line-subtle"
-                        >
-                          <div className="max-sm:hidden">
-                            <CommitRow
-                              title={c.title}
-                              author={c.person}
-                              folder={c.kind}
-                              pull={c.pull}
-                              added={c.added}
-                              removed={c.removed}
-                              time={c.time}
-                              selected={c.sha === selected}
-                              href={c.href}
-                              onOpen={press(c.sha)}
-                            />
-                          </div>
-                          <div className="sm:hidden">
-                            <PhoneRow
-                              person={c.person}
-                              title={c.title}
-                              reason={`${c.kind}${sizes(c)}`}
-                              age={c.time}
-                              href={c.href}
-                            />
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {open && rows.length < d.rows.length && (
-                    <Pressable
-                      onClick={() => setWhole(new Set(whole).add(d.day))}
-                      className={cx(
-                        "flex h-10 w-full cursor-pointer items-center gap-1 pl-13 type-small-13 text-primary hov:bg-surface-hover max-sm:h-13 max-sm:pl-14 max-sm:type-body-16",
-                        ringInside,
-                      )}
-                    >
-                      <span className="max-sm:hidden">
-                        Show {grouped(d.rows.length - rows.length)} more
-                      </span>
-                      <span className="sm:hidden">{grouped(d.rows.length - rows.length)} more</span>
-                      <ChevronDown size={14} className="text-tertiary max-sm:hidden" aria-hidden />
-                      <ChevronRight size={16} className="text-tertiary sm:hidden" aria-hidden />
-                    </Pressable>
-                  )}
-                </section>
-              );
-            })
-          )}
-          {days !== null && !nothing && more && (
-            <Pressable
-              onClick={more.onMore}
-              disabled={more.busy}
-              className={cx(
-                "flex h-13 w-full cursor-pointer items-center justify-center gap-1 border-t border-line-default type-body-14 text-primary hov:bg-surface-hover",
-                ringInside,
-              )}
+            <div
+              data-commit-list
+              className="relative w-full"
+              style={{ height: virtualizer.getTotalSize() }}
             >
-              {more.busy ? "Reading…" : "Older commits"}
-              <ChevronDown size={16} className="text-tertiary" aria-hidden />
-            </Pressable>
+              {items.map((v) => {
+                const sticky = v.index === active.current && flat[v.index]?.kind === "day";
+                return (
+                  <div
+                    key={v.key}
+                    data-index={v.index}
+                    ref={virtualizer.measureElement}
+                    className={sticky ? "sticky top-13 z-10 max-sm:top-0" : undefined}
+                    style={
+                      sticky ? undefined : { ...hidden, transform: `translateY(${v.start - margin}px)` }
+                    }
+                  >
+                    {render(flat[v.index], v.index)}
+                  </div>
+                );
+              })}
+            </div>
           )}
-        </div>
+        </Refreshing>
         {peek && (
           <div className="hidden w-91 shrink-0 border-l border-line-default xl:block">
             <div className="sticky top-13 max-h-[calc(100dvh-4.5rem)] overflow-y-auto">{peek}</div>
@@ -338,6 +481,34 @@ export function CommitsView({
         )}
       </div>
     </div>
+  );
+}
+
+function Tail({ more, finish }: { more: CommitsViewProps["more"]; finish: string }) {
+  if (more?.failed)
+    return (
+      <div className="flex h-18 items-center justify-center gap-2 type-body-14 text-secondary">
+        The older commits could not be read.
+        <Pressable
+          onClick={more.onMore}
+          className={cx("rounded-sm text-primary underline underline-offset-2", ringInside)}
+        >
+          Try again
+        </Pressable>
+      </div>
+    );
+  if (more)
+    return (
+      <div
+        role="status"
+        className="flex h-18 items-center justify-center gap-2 type-small-13 text-tertiary"
+      >
+        <Spinner size={16} />
+        Reading older commits
+      </div>
+    );
+  return (
+    <p className="flex h-18 items-center justify-center type-small-13 text-tertiary">{finish}</p>
   );
 }
 
@@ -382,30 +553,4 @@ function Search({ query, onQuery }: { query: string; onQuery: (query: string) =>
       />
     </>
   );
-}
-
-function useTopDay(
-  list: RefObject<HTMLDivElement | null>,
-  days: readonly ListDay[] | null,
-): number | null {
-  const [top, setTop] = useState<number | null>(null);
-  useEffect(() => {
-    let frame = 0;
-    const read = () => {
-      frame = 0;
-      const sections = list.current?.querySelectorAll<HTMLElement>("[data-day]");
-      const first = [...(sections ?? [])].find((s) => s.getBoundingClientRect().bottom > 100);
-      setTop(first ? Number(first.dataset.day) : null);
-    };
-    const later = () => {
-      frame ||= requestAnimationFrame(read);
-    };
-    read();
-    window.addEventListener("scroll", later, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", later);
-      cancelAnimationFrame(frame);
-    };
-  }, [list, days]);
-  return top ?? days?.[0]?.day ?? null;
 }

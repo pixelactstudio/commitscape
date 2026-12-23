@@ -4,6 +4,7 @@ import {
   pullOf,
   UNKNOWN_PERSON,
   type CommitFacts,
+  type CommitPage,
   type HostedReleases,
   type Meta,
 } from "@commitscape/data";
@@ -38,11 +39,11 @@ export function useReleases(): HostedReleases | null {
 }
 
 /** Everything the Report knows of one commit, put together for its page and for the pane beside the list. */
-export function useCommit(sha: string, meta: Meta) {
+export function useCommit(sha: string, meta: Meta, listed?: CommitPage) {
   const source = useSource();
   const git = useGitOptional();
   const isViewer = useIsReader();
-  const list = useQuery(commitRowOptions(source, sha));
+  const list = useQuery({ ...commitRowOptions(source, sha), initialData: listed });
   const detail = useQuery({ ...commitDetailOptions(git, sha), enabled: !!git });
   const found = detail.data?.data ?? null;
   const row = list.data?.rows[0] ?? null;
@@ -100,6 +101,7 @@ export function useCommit(sha: string, meta: Meta) {
 
   return {
     sha: full ?? sha,
+    ready: (!!found || !!row) && (!git || !detail.isPending),
     loading: list.isPending && detail.isPending && !row && !found,
     missing: !found && !row && !list.isPending && (!git || !detail.isPending),
     missingWords: detail.data?.error ?? list.error?.message ?? null,
