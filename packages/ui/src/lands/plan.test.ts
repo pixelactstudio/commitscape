@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { flatOf, FLAT, shownOf } from "./paint";
 import { planOf, stepTo, type SceneColumn } from "./plan";
+import { coastPath, stageOf, viewOf } from "./view";
 import { pathWords } from "./words";
 
 const VIEW = { width: 1200, height: 500 };
@@ -79,6 +80,32 @@ test("the land in two dimensions has the same columns in the same places", () =>
     ]);
   }
   expect(flat.islands.map((i) => i.files)).toEqual([60, 2]);
+});
+
+test("the coasts close, one around each island at least, and lie on the stage", () => {
+  const path = coastPath(planOf(ISLANDS, COLUMNS, VIEW), stageOf(1200, 500));
+  const coasts = path.split("z").filter(Boolean);
+  expect(coasts.length).toBeGreaterThanOrEqual(2);
+  for (const coast of coasts) {
+    const [first = "", ...steps] = coast.slice(1).split("l");
+    let [x, y] = first.split(" ").map(Number) as [number, number];
+    for (const step of ["0 0", ...steps]) {
+      const [dx, dy] = step.split(" ").map(Number) as [number, number];
+      [x, y] = [x + dx, y + dy];
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(1200);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(500);
+    }
+  }
+});
+
+test("a land turned aside is seen from farther, never from closer than its columns are on Terrain", () => {
+  const plan = planOf(ISLANDS, COLUMNS, VIEW);
+  const small = planOf([{ id: "one", letters: 0 }], [{ island: 0, lines: 1 }], VIEW);
+  const stage = stageOf(1200, 500);
+  expect(viewOf(plan, stage, 0.5).az).toBe(0.5);
+  expect(viewOf(small, stage).dist).toBeGreaterThan(50);
 });
 
 test("the arrows go to the nearest spot on their side, and stay where there is none", () => {

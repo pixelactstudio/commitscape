@@ -22,6 +22,7 @@ import { lookOf, reader, SEA } from "../terrain/look";
 import { flatOf, shownOf, type ColumnLook } from "./paint";
 import { planOf, stepTo, type Plan, type SceneColumn, type SceneIsland, type Towards } from "./plan";
 import type { SmallLand } from "./studio";
+import { coastPath, stageOf } from "./view";
 
 export type SceneName = {
   name: string;
@@ -65,8 +66,15 @@ type Pointed = Under & { x: number; y: number; keys: boolean };
 
 const NOTHING: Under = { rank: -1, island: -1 };
 const NO_FILES: LandFile[] = [];
-const STEP = 1.2;
-const PHONE = 640;
+const ROOMS: readonly (readonly [below: number, room: number])[] = [
+  [640, 390],
+  [900, 760],
+  [1800, 1300],
+  [Infinity, 2200],
+];
+const USUAL = 1300;
+const SAND =
+  "light-dark(color-mix(in srgb, color-mix(in srgb, var(--data-amount-1), var(--data-shoal)) 80%, white), color-mix(in srgb, var(--data-ground) 55%, var(--data-shoal)))";
 const TURNS = 0.7;
 const HOLD_MS = 300;
 const ARROWS: ReadonlySet<string> = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
@@ -81,8 +89,9 @@ const savesData = (): boolean =>
   (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true ||
   window.matchMedia("(prefers-reduced-data: reduce)").matches;
 
+/** The width a land is laid out for: one of a few, so that it is laid anew only on another kind of screen. */
 const roomOf = (width: number) =>
-  Math.round(STEP ** Math.round(Math.log(Math.max(1, width)) / Math.log(STEP)));
+  width > 0 ? ROOMS.find(([below]) => width < below)![1] : USUAL;
 
 const sameShown = (a: Shown, b: Shown) =>
   a.height.every((v, i) => v === b.height[i]) && a.colour.every((v, i) => v === b.colour[i]);
@@ -136,6 +145,21 @@ function useNear(el: HTMLElement | null): boolean {
     return () => watch.disconnect();
   }, [el]);
   return near;
+}
+
+/** The bare islands of a land where they will stand, from the first picture the server sends until the land covers them. */
+function Coasts({ plan, width, height }: { plan: Plan; width: number; height: number }) {
+  const wide = width || USUAL;
+  const path = useMemo(() => coastPath(plan, stageOf(wide, height)), [plan, wide, height]);
+  return (
+    <svg
+      aria-hidden
+      viewBox={`0 0 ${wide} ${height}`}
+      className={cx("absolute inset-0 size-full", !width && "max-sm:hidden")}
+    >
+      <path d={path} style={{ fill: SAND }} suppressHydrationWarning />
+    </svg>
+  );
 }
 
 /** What is drawn in two dimensions: on paper, where data is spared, and where a browser has no third one. */
@@ -210,9 +234,9 @@ export function LandScene(props: LandSceneProps) {
     [measure],
   );
   const near = useNear(box);
-  const room = size.width > 0 ? roomOf(size.width) : 0;
+  const room = roomOf(size.width);
   const plan = useMemo(
-    () => (land && room > 0 ? planOf(land.islands, land.columns, { width: room, height }) : null),
+    () => (land ? planOf(land.islands, land.columns, { width: room, height }) : null),
     [land, room, height],
   );
 
@@ -236,6 +260,7 @@ export function LandScene(props: LandSceneProps) {
   const over = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<SmallLand | null>(null);
   const [ready, setReady] = useState(false);
+  const [covered, setCovered] = useState(false);
   const [pointed, setPointed] = useState<Pointed | null>(null);
   const press = useRef<{
     x: number;
@@ -255,7 +280,7 @@ export function LandScene(props: LandSceneProps) {
     latest.current = { pick };
   });
 
-  const wanted = !flat && near && plan !== null && colours !== null;
+  const wanted = !flat && near && size.width > 0 && plan !== null && colours !== null;
   useEffect(() => {
     if (!wanted) return;
     let made: SmallLand | null = null;
@@ -294,10 +319,7 @@ export function LandScene(props: LandSceneProps) {
   useEffect(() => {
     if (view && colours) view.look(colours.look);
   }, [view, colours]);
-  useEffect(() => {
-    const side = size.width < PHONE ? 10 : 28;
-    view?.size(size.width, height, { top: 34, right: side, bottom: 14, left: side });
-  }, [view, size.width, height]);
+  useEffect(() => view?.size(size.width, height), [view, size.width, height]);
   useEffect(() => {
     if (view && marks) view.mark(marks);
   }, [view, marks]);
@@ -449,8 +471,9 @@ export function LandScene(props: LandSceneProps) {
       style={{ height, background: SEA }}
       {...(flat ? {} : hands)}
     >
+      {!flat && !covered && plan && <Coasts plan={plan} width={size.width} height={height} />}
       {flat ? (
-        plan && <StillLand plan={plan} props={props} width={size.width} />
+        plan && size.width > 0 && <StillLand plan={plan} props={props} width={size.width} />
       ) : (
         <div
           role="group"
@@ -468,7 +491,11 @@ export function LandScene(props: LandSceneProps) {
           <canvas
             ref={canvas}
             aria-hidden
-            className={cx("absolute inset-0 block size-full", !ready && "invisible")}
+            onTransitionEnd={() => setCovered(true)}
+            className={cx(
+              "absolute inset-0 block size-full transition-opacity duration-200",
+              !ready && "opacity-0",
+            )}
           />
           {pointed && said && <Tip at={pointed} said={said} does={does} width={size.width} />}
           <div className="sr-only">{props.text}</div>

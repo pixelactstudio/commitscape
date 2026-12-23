@@ -18,6 +18,9 @@ export type Plan = {
 
 export type View = { width: number; height: number };
 
+/** How high the beach of an island lies over the water. */
+export const BEACH_HEIGHT = 0.32;
+
 const LETTER = 7.6;
 const NAME_PAD = 22;
 const PARTS_AT_MOST = 22;

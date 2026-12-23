@@ -1,9 +1,10 @@
 import { WebGLRenderer } from "three";
-import { fitted, type Insets } from "../terrain/camera";
+import { EMPTY } from "../terrain/grid";
 import { Land, type Drawn, type Shown, type Under } from "../terrain/land";
 import { Lettering, type Mark } from "../terrain/lettering";
 import type { Look } from "../terrain/look";
 import type { Plan } from "./plan";
+import { stageOf, viewOf } from "./view";
 
 const SHARPEST = 2;
 const WIDEST = 4096;
@@ -12,7 +13,7 @@ const SIDEWAYS = 0.5;
 const LOWEST = 0.42;
 const HIGHEST = 1.0;
 const STIRS = 1600;
-const TALL = 2;
+const GROWS = 0.9;
 const NOTHING: Under = { rank: -1, island: -1 };
 
 const bySoftware = (gl: WebGLRenderer): boolean => {
@@ -139,8 +140,8 @@ export class SmallLand {
   private gone = false;
   private last: Drawn | null = null;
   private stirred = 0;
-  private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  private laid: { points: number[]; tall: number[]; home: number } | null = null;
+  private plan: Plan | null = null;
+  private home = 0;
 
   constructor(o: {
     canvas: HTMLCanvasElement;
@@ -199,35 +200,36 @@ export class SmallLand {
     this.hooks.drawn();
   }
 
-  size(width: number, height: number, insets: Insets): void {
+  size(width: number, height: number): void {
     if (width < 1 || height < 1) return;
-    const first = this.width === 1;
     this.width = width;
     this.height = height;
-    this.insets = insets;
-    this.land.setSize(width, height, insets, 0);
-    if (this.laid) this.laid.home = this.land.travel.aim.dist;
-    if (!first) this.frame(0);
+    this.land.setSize(width, height, stageOf(width, height).insets, 0);
+    if (!this.plan) return;
+    this.aim();
+    this.frame(0);
+  }
+
+  private aim(): void {
+    if (!this.plan) return;
+    const cam = viewOf(this.plan, stageOf(this.width, this.height));
+    this.home = cam.dist;
+    this.land.travel.put(cam);
+    this.land.wake();
   }
 
   look(look: Look): void {
     this.land.setLook(look);
   }
 
-  /** Puts a land on the water: rising from it once, or standing at once. */
-  lay(plan: Plan, shown: Shown, rises: boolean): void {
-    this.stir();
-    if (!rises) this.land.travel.calm = true;
-    this.land.lay(plan.place, shown);
-    const { x, z, count } = plan.place;
-    const points = plan.islands.flatMap((i) => i.hull.flat());
-    const tall = points.map(() => 1).slice(points.length / 2);
-    for (let r = 0; r < count; r++) {
-      if (plan.height[r]! < TALL) continue;
-      points.push(x[r]!, z[r]!);
-      tall.push(plan.height[r]!);
-    }
-    this.laid = { points, tall, home: this.land.travel.aim.dist };
+  /** Puts a land on the water. The first time its columns grow out of the bare islands; after that it stands at once. */
+  lay(plan: Plan, shown: Shown, grows: boolean): void {
+    this.plan = plan;
+    this.land.travel.calm = true;
+    const bare = { ...shown, height: new Float32Array(shown.height.length).fill(EMPTY) };
+    this.land.lay(plan.place, grows && !this.calm ? bare : shown);
+    this.aim();
+    if (grows) this.show(shown, GROWS);
   }
 
   show(shown: Shown, seconds: number): void {
@@ -260,26 +262,18 @@ export class SmallLand {
 
   /** Turns the land by a hand that moved some pixels, never far from how it lay, with all of it staying in the picture. */
   turn(dx: number, dy: number): void {
-    if (!this.laid || this.land.travelling) return;
+    if (!this.plan) return;
     this.stir();
     const { az, el } = this.land.travel.cam;
     const to = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
-    const { points, tall } = this.laid;
-    const cam = fitted(
-      points,
-      tall,
-      this.width,
-      this.height,
-      this.insets,
+    const cam = viewOf(
+      this.plan,
+      stageOf(this.width, this.height),
       to(az - dx * 0.003, -SIDEWAYS, SIDEWAYS),
       to(el + dy * 0.003, LOWEST, HIGHEST),
     );
-    this.land.travel.put({ ...cam, dist: Math.max(cam.dist, this.laid.home) });
+    this.land.travel.put({ ...cam, dist: Math.max(cam.dist, this.home) });
     this.land.touch();
-  }
-
-  get stats() {
-    return { ...this.land.stats, lands: this.studio.views.size };
   }
 
   lost(): void {
