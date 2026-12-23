@@ -31,7 +31,7 @@ import { PullsScreen, PullsSkeleton } from "./Pulls";
 import { ReleasesActions, ReleasesScreen, ReleasesSkeleton } from "./Releases";
 import { UNRELEASED } from "../releases/picker";
 import { RiskScreen, RiskSkeleton } from "./Risk";
-import { UniverseScreen, UniverseSkeleton } from "./Universe";
+import { TerrainScreen, TerrainSkeleton } from "./Terrain";
 import { VitalsScreen, VitalsSkeleton } from "./Vitals";
 
 export type ScreenView = {
@@ -40,6 +40,7 @@ export type ScreenView = {
   View: ComponentType<ScreenProps & { extra?: ReactNode }> | null;
   Actions?: ComponentType<ScreenProps & { share?: ReactNode }>;
   subject?: (route: Route) => string | undefined;
+  tabs?: boolean;
 };
 
 /** How each screen in `SCREEN_LIST` is drawn: its sidebar icon, its loading skeleton, its view, what its page bar holds, and the name of the one thing it shows. */
@@ -59,7 +60,7 @@ export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
   digest: { icon: CalendarDays, Skeleton: DigestSkeleton, View: DigestScreen },
   deps: { icon: Package, Skeleton: DepsSkeleton, View: DepsScreen },
   vitals: { icon: HeartPulse, Skeleton: VitalsSkeleton, View: VitalsScreen },
-  universe: { icon: Orbit, Skeleton: UniverseSkeleton, View: UniverseScreen },
+  universe: { icon: Orbit, Skeleton: TerrainSkeleton, View: TerrainScreen, tabs: true },
   code: { icon: FileCode, Skeleton: CodeSkeleton, View: CodeScreen },
   branches: {
     icon: GitBranch,
