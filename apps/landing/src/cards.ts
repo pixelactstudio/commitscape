@@ -1,5 +1,13 @@
 import type { CardData, PersonCardData, RepoCardData } from "@commitscape/data";
-import { DAY, END, FILES, FOLDERS, KILO_LINES_BY_YEAR, PUBLIC, RELEASE_340 } from "@commitscape/ui/atlas";
+import {
+  DAY,
+  END,
+  FILES,
+  FOLDERS,
+  KILO_LINES_BY_YEAR,
+  PUBLIC,
+  RELEASE_340,
+} from "@commitscape/ui/atlas";
 import { renderCard } from "@commitscape/ui/cards/render";
 import type { DrawnKind } from "@commitscape/ui/cards/kinds";
 import { APP_URL } from "./env";

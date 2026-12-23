@@ -124,8 +124,7 @@ export function Take({ shelf }: { shelf: ShelfCard[] }) {
               Take it with you
             </h2>
             <p className="max-w-160 type-body-16 text-secondary sm:type-body-18">
-              {HOW_MANY} Cards for a README, a post or a talk. Each is drawn from
-              the newest Report
+              {HOW_MANY} Cards for a README, a post or a talk. Each is drawn from the newest Report
               <span className="max-sm:hidden">, light or dark as the reader likes it</span>.
             </p>
           </div>
