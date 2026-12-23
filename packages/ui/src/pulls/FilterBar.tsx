@@ -191,7 +191,7 @@ export function FilterBar({
         value={filter.q ?? ""}
         onChange={(q) => onFilter({ q: q || undefined })}
         label={placeholder}
-        className="min-w-56 flex-1"
+        className="min-w-40 flex-1"
       />
       <Pick
         name="Author"

@@ -51,7 +51,7 @@ export function BoardSkeletonView() {
             value=""
             onChange={() => {}}
             label="Filter by title, person, label or folder"
-            className="min-w-56 flex-1"
+            className="min-w-40 flex-1"
           />
           <Filter name="Author" />
           <Filter name="Reviewer" />
