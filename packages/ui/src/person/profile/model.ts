@@ -12,7 +12,7 @@ import {
   type ProfileYear,
   type Ring,
 } from "@commitscape/data";
-import type { RingYear } from "../../drawings/rings";
+import type { RingYear } from "../../drawings/rings-geometry";
 import { capital, lower, monthWords, ordinal, SECONDS_A_DAY, times, word } from "../words";
 
 export type Calendar = Profile["calendar"];

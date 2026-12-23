@@ -3,7 +3,7 @@ import type { Identity } from "@commitscape/data";
 import { Avatar, Button } from "../ds";
 import { num } from "../drawings/format";
 import { Rings } from "../drawings/Rings";
-import type { RingYear } from "../drawings/rings";
+import type { RingYear } from "../drawings/rings-geometry";
 import { qrModules, qrPath } from "./qr";
 
 const QUIET = 4;
