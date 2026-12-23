@@ -209,7 +209,9 @@ describe("one file", () => {
   test("says in one sentence how long a file is and how much it changed", () => {
     expect(
       fileSentence({ lines: 1840, language: "TypeScript", window: "1y", commits: 61, rank: 1 }),
-    ).toBe("1,840 lines of TypeScript. It changed 61 times in 12 months, more than any other file.");
+    ).toBe(
+      "1,840 lines of TypeScript. It changed 61 times in 12 months, more than any other file.",
+    );
     expect(
       fileSentence({
         lines: null,

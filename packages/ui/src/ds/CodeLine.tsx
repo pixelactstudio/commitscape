@@ -53,7 +53,9 @@ export function CodeLine({
       >
         {children}
       </code>
-      {blame && <span className="sticky right-4 shrink-0 pl-4 type-label-12 text-tertiary">{blame}</span>}
+      {blame && (
+        <span className="sticky right-4 shrink-0 pl-4 type-label-12 text-tertiary">{blame}</span>
+      )}
     </div>
   );
 }

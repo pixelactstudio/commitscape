@@ -446,7 +446,11 @@ const gallery: Gallery = {
       width: 1440,
       height: 900,
       node: filePage(
-        <Plain icon={Scales02} title="Too large to show here: 4.2 MB" actions={<Button>Raw</Button>}>
+        <Plain
+          icon={Scales02}
+          title="Too large to show here: 4.2 MB"
+          actions={<Button>Raw</Button>}
+        >
           Files up to 1 MB are read here.
         </Plain>,
       ),

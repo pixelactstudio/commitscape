@@ -115,10 +115,16 @@ function Who({
   isYou: FilesViewProps["isYou"];
   href: FilesViewProps["personHref"];
 }) {
-  if (!main) return <span className="w-40 type-small-13 text-tertiary @5xl:w-53 @max-4xl:w-32 @max-2xl:hidden" />;
+  if (!main)
+    return (
+      <span className="w-40 type-small-13 text-tertiary @5xl:w-53 @max-4xl:w-32 @max-2xl:hidden" />
+    );
   const you = isYou(main.person);
   return (
-    <span role="gridcell" className="flex w-40 items-center gap-2 @5xl:w-53 @max-4xl:w-32 @max-2xl:hidden">
+    <span
+      role="gridcell"
+      className="flex w-40 items-center gap-2 @5xl:w-53 @max-4xl:w-32 @max-2xl:hidden"
+    >
       <Person
         name={main.person.name}
         login={main.person.login}
@@ -285,10 +291,16 @@ function FindRow({
           hot={row.hot}
         />
       </span>
-      <span role="gridcell" className="w-19 type-body-14 text-primary @5xl:w-49 @max-4xl:w-14 @max-2xl:hidden">
+      <span
+        role="gridcell"
+        className="w-19 type-body-14 text-primary @5xl:w-49 @max-4xl:w-14 @max-2xl:hidden"
+      >
         {row.lines === null ? "–" : shownLines(row.lines)}
       </span>
-      <span role="gridcell" className="w-18 text-right type-body-14 text-primary @max-4xl:w-14 @max-2xl:w-12">
+      <span
+        role="gridcell"
+        className="w-18 text-right type-body-14 text-primary @max-4xl:w-14 @max-2xl:w-12"
+      >
         {row.commits === null ? "–" : num(row.commits)}
       </span>
       <Hill counts={row.counts} yours={null} max={p.max} per={p.per} name={name} />
@@ -660,7 +672,8 @@ export function FilesView(p: FilesViewProps) {
 
 const indent = (depth: number) => depth * 24;
 
-const INDENT = "pl-[calc(var(--depth)*24px)] @max-4xl:pl-[calc(var(--depth)*14px)] @max-2xl:pl-[calc(var(--depth)*12px)]";
+const INDENT =
+  "pl-[calc(var(--depth)*24px)] @max-4xl:pl-[calc(var(--depth)*14px)] @max-2xl:pl-[calc(var(--depth)*12px)]";
 
 const countsOf = (row: Row): number[] =>
   row.kind === "folder" || row.kind === "file" ? (row.counts ?? []) : [];
