@@ -60,6 +60,14 @@
   --data-new-3: light-dark(#98c0b4, #235855);
   --data-new-4: light-dark(#73a89a, #30706a);
   --data-new-5: light-dark(#4f9184, #43877b);
+  --data-kind-1: light-dark(#2d6f66, #40a0ad);
+  --data-kind-2: light-dark(#e39e40, #f9d7b7);
+  --data-kind-3: light-dark(#004179, #446789);
+  --data-kind-4: light-dark(#51ba9b, #94d385);
+  --data-kind-5: light-dark(#d99cf2, #e0a9d4);
+  --data-kind-6: light-dark(#8c8802, #99a983);
+  --data-kind-7: light-dark(#602934, #ba6e72);
+  --data-kind-8: light-dark(#8384b7, #7a76cd);
   --data-old-1: light-dark(#969e66, #c8cc94);
   --data-old-2: light-dark(#b3b886, #9fa36f);
   --data-old-3: light-dark(#cbcda2, #777a50);
