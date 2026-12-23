@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as Sentry from "@sentry/tanstackstart-react";
-import { useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
+import { useParams, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import { ArrowUpRight, SearchMd } from "@untitledui/icons";
 import { DeadEnd, failureOf } from "@commitscape/ui/arriving";
 import { Button, Command, PageLoading } from "@commitscape/ui/ds";
@@ -8,11 +8,19 @@ import { InFrame, useFrameKind, useOpenSearch } from "#/components/Frame";
 import { signIn } from "#/lib/auth-client";
 import { isTokenLost, TOKEN_LOST } from "#/lib/token-lost";
 
-/** What a page shows when its data takes longer than 400 ms: the frame's final shape, with a spinner. */
+function readingOf(params: Record<string, string | undefined>): string {
+  if (params.a && params.b) return `Reading ${params.a} and ${params.b} from GitHub`;
+  if (params.login) return `Reading ${params.login} from GitHub`;
+  if (params.owner) return `Reading ${params.owner} from GitHub`;
+  return "Still reading";
+}
+
+/** What a page shows when its data takes longer than 400 ms: the frame's final shape, with a spinner, and after two seconds what is being read. */
 export function PageSkeleton() {
+  const params = useParams({ strict: false }) as Record<string, string | undefined>;
   return (
     <InFrame>
-      <PageLoading now />
+      <PageLoading now words={readingOf(params)} />
     </InFrame>
   );
 }
