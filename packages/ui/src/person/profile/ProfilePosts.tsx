@@ -128,7 +128,9 @@ function List({ items, now, phone }: { items: readonly WorkItem[]; now: number; 
           );
         return (
           <li key={i.url} className="flex h-11 items-center gap-4 border-t border-line-subtle">
-            <span className="min-w-13 shrink-0 type-small-13 whitespace-nowrap text-tertiary">{shown}</span>
+            <span className="min-w-13 shrink-0 type-small-13 whitespace-nowrap text-tertiary">
+              {shown}
+            </span>
             <a
               href={i.url}
               title={i.title}

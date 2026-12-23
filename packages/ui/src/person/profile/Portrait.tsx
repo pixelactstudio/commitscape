@@ -130,7 +130,15 @@ export function worksLike(checks: Loaded<ArchetypeCheck[]>): { value: string; de
 }
 
 /** One name and its number on a phone, under a hairline. */
-export function PhoneRowFact({ name, value, detail }: { name: string; value: string; detail?: string }) {
+export function PhoneRowFact({
+  name,
+  value,
+  detail,
+}: {
+  name: string;
+  value: string;
+  detail?: string;
+}) {
   return (
     <div className="flex gap-4 border-t border-line-subtle py-3">
       <dt className="w-31 shrink-0 type-body-16 text-secondary">{name}</dt>

@@ -34,7 +34,9 @@ export function Option({
       />
       <span className="flex min-w-0 flex-col">
         <span className="type-body-14-medium text-primary">{title}</span>
-        {reason !== undefined && <span className="type-small-13 text-secondary max-sm:type-body-14">{reason}</span>}
+        {reason !== undefined && (
+          <span className="type-small-13 text-secondary max-sm:type-body-14">{reason}</span>
+        )}
       </span>
     </label>
   );

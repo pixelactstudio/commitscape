@@ -98,10 +98,7 @@ function Pair({ row }: { row: BetweenRow }) {
         <span style={{ width: share(row.a, row) }} className="h-2 rounded-xs bg-data-you" />
       </span>
       <span className="flex h-2 flex-1">
-        <span
-          style={{ width: share(row.b, row) }}
-          className="h-2 rounded-xs bg-data-amount-4"
-        />
+        <span style={{ width: share(row.b, row) }} className="h-2 rounded-xs bg-data-amount-4" />
       </span>
     </span>
   );
@@ -184,10 +181,7 @@ function Between({
               </span>
               <span aria-hidden className="flex gap-1">
                 <span className="flex h-2 flex-1 justify-end">
-                  <span
-                    style={{ width: share(r.a, r) }}
-                    className="h-2 rounded-xs bg-data-you"
-                  />
+                  <span style={{ width: share(r.a, r) }} className="h-2 rounded-xs bg-data-you" />
                 </span>
                 <span className="flex h-2 flex-1">
                   <span

@@ -464,7 +464,10 @@ export function VersusView({
       </div>
       <div className="p-6 pb-2 max-sm:p-4">
         {reading && (
-          <p role="status" className="pb-3 text-center type-small-13 text-tertiary max-sm:type-body-14">
+          <p
+            role="status"
+            className="pb-3 text-center type-small-13 text-tertiary max-sm:type-body-14"
+          >
             Reading their pull requests from GitHub, so some views are not known yet.
           </p>
         )}
