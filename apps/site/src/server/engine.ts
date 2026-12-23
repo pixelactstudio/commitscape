@@ -79,7 +79,8 @@ export async function engineOf(
         visible.push(r);
     }
   }
-  if (visible.length === 0) return { repos: [], surviving: null, added: null, years: null, counting: 0 };
+  if (visible.length === 0)
+    return { repos: [], surviving: null, added: null, years: null, counting: 0 };
   const newestOf = new Map<string, (typeof rows)[number]["repo"]>();
   const keyOf = (repo: (typeof rows)[number]["repo"]) => {
     const { owner, name } = currentName(repo);
