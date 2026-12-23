@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   isLogin,
   PERSON_DAYS,
@@ -7,7 +7,7 @@ import {
   type PersonDaysRead,
   type PersonRepositoryDays,
 } from "@commitscape/data";
-import { now, schema, type Db } from "@commitscape/server";
+import { closedAmong, now, schema, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
 import { choicesOf } from "./people";
@@ -291,15 +291,15 @@ async function workedIn(db: Db, login: string, isPrivate: boolean) {
 async function stillPublic(
   db: Db,
   repos: PersonDaysRead["repositories"],
+  since: number,
 ): Promise<PersonDaysRead["repositories"]> {
   const id = (r: { owner: string; name: string }) => `${r.owner}/${r.name}`.toLowerCase();
-  if (repos.length === 0) return repos;
-  const closed = await db
-    .select({ id: repositories.id })
-    .from(repositories)
-    .where(and(inArray(repositories.id, repos.map(id)), eq(repositories.isPrivate, true)));
-  const gone = new Set(closed.map((r) => r.id));
-  return repos.filter((r) => !gone.has(id(r)));
+  const closed = await closedAmong(
+    db,
+    repos.map((r) => ({ name: id(r), githubId: null })),
+    since,
+  );
+  return repos.filter((r) => !closed.has(id(r)));
 }
 
 const inflight = new Map<string, Promise<PersonDaysRead>>();
@@ -382,7 +382,8 @@ export async function personDaysOf(
   const sees = async (r: { owner: string; name: string }) =>
     (await viewer.sees?.(r.owner, r.name).catch(() => false)) ?? false;
   const unnamed = { repositories: 0, made: 0, reviewed: 0 };
-  let listed = scope === "self" ? read.repositories : await stillPublic(db, read.repositories);
+  let listed =
+    scope === "self" ? read.repositories : await stillPublic(db, read.repositories, readAt);
   if (scope === "self") {
     const known = new Set(listed.map((r) => `${r.owner}/${r.name}`.toLowerCase()));
     const others = (await workedIn(db, login, true)).filter((r) => !known.has(r.id));

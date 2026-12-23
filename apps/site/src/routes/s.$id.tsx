@@ -27,7 +27,6 @@ import { LinkClosed } from "@commitscape/ui/arriving";
 import { Button, Command, Notice } from "@commitscape/ui/ds";
 import { SharedBundle } from "#/components/shared/SharedBundle";
 import { shareKey } from "#/share-key";
-import { track } from "#/lib/analytics";
 
 export const Route = createFileRoute("/s/$id")({
   staticData: { frame: "workspace" },
@@ -117,7 +116,6 @@ function SharedReport() {
       try {
         plain = await unlock(key, new Uint8Array(await answer.arrayBuffer()));
       } catch {
-        track("shared report unlocked", { ok: false });
         return set({
           kind: "error",
           words:
@@ -125,7 +123,6 @@ function SharedReport() {
         });
       }
       const shared = await readShared(plain);
-      track("shared report unlocked", { ok: true, bytes: plain.byteLength, kind: shared.kind });
       set({ kind: "open", shared, madeAt, expiresAt });
     })().catch((e: Error) => set({ kind: "error", words: e.message }));
     return () => {

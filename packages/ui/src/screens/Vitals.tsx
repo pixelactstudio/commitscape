@@ -41,7 +41,7 @@ export function VitalsScreen({ meta, route, licence, about }: ScreenProps) {
   return (
     <VitalsView
       name={meta.name.split("/").at(-1) ?? meta.name}
-      vitals={vitals.data}
+      vitals={responses.data?.archived ? { ...vitals.data, status: "archived" } : vitals.data}
       signs={signs}
       signals={signals}
       responses={responses}

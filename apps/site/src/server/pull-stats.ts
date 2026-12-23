@@ -151,7 +151,7 @@ export async function pullStats(
     before === null
       ? Promise.resolve(null)
       : deps.db.execute(sql`
-      select percentile_cont(0.5) within group (order by merged_at - created_at) as median
+      select count(*)::int as n, percentile_cont(0.5) within group (order by merged_at - created_at) as median
       from ${pullRequests} where ${repo} and ${pullRequests.state} = 'MERGED' and ${inSpan(sql`${pullRequests.mergedAt}`, before)}`),
     deps.db.execute(sql`
       select count(distinct r.reviewer)::int as people, coalesce(sum(r.reviews), 0)::int as reviews
@@ -163,6 +163,7 @@ export async function pullStats(
   const m = rowsOf<Record<string, unknown>>(merging)[0] ?? {};
   const f = rowsOf<Record<string, unknown>>(reviewing)[0] ?? {};
   const u = rowsOf<Record<string, unknown>>(unreviewed)[0] ?? {};
+  const b = earlier === null ? null : (rowsOf<Record<string, unknown>>(earlier)[0] ?? {});
 
   const found = [opens, merges, closes].map((r) =>
     rowsOf<{ m: number | string; n: number }>(r).map((x) => ({ m: Number(x.m), n: num(x.n) })),
@@ -206,6 +207,7 @@ export async function pullStats(
     unread: num(t.unread),
     opened: num(c.opened),
     merged: num(c.merged),
+    mergedBefore: b === null ? null : num(b.n),
     closed: num(c.closed),
     open: num(t.open),
     idle: num(t.idle),
@@ -215,7 +217,7 @@ export async function pullStats(
       p90: maybe(m.p90),
       bands: [num(m.b0), num(m.b1), num(m.b2), num(m.b3), num(m.b4)],
       buckets: bucketsOf(rowsOf(mergeBuckets)),
-      before: earlier === null ? null : maybe(rowsOf<Record<string, unknown>>(earlier)[0]?.median),
+      before: maybe(b?.median),
     },
     firstReview: {
       n: num(f.n),

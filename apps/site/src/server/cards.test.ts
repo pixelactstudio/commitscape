@@ -10,7 +10,7 @@ import { CARD_DESIGN, CARDS, DEFAULT_OPTIONS, type DrawnKind } from "@commitscap
 import { renderCard } from "@commitscape/ui/cards/render";
 import { CARD_FIXTURE } from "../../../../packages/ui/src/cards/fixture";
 import { testDeps } from "#/test/deps";
-import { organisationCardData, peopleCardData, personCardData } from "./card-data";
+import { organisationCardData, peopleCardData, personCardData, storedProfile } from "./card-data";
 import { CARD_FOR, cardImage, type CardDeps } from "./cards";
 import { saveChoices } from "./people";
 
@@ -110,6 +110,62 @@ describe("a Card as an image", () => {
     expect(png.ms).toBeNull();
     expect((await cardImage(deps, "numbers", alice, "dark", "svg")).ms).toBeNull();
     expect(deps.faces).toEqual(["alice"]);
+  });
+
+  test("is drawn again without a repository that closed since, though the stored image is not six hours old", async () => {
+    const deps = await cardDeps();
+    await store(deps);
+    const worked = (name: string): Profile["repositories"][number] => ({
+      owner: "acme",
+      name,
+      private: false,
+      stars: 0,
+      language: null,
+      colour: null,
+      commits: 3,
+      prsOpened: 0,
+      prsMerged: 0,
+      reviews: 0,
+      linesAdded: 0,
+      linesRemoved: 0,
+      first: null,
+      last: null,
+    });
+    const at = now() - 60;
+    await deps.db.update(profiles).set({
+      data: JSON.stringify({
+        ...profile,
+        fetchedAt: at,
+        repositories: [worked("rocket"), worked("engine")],
+      }),
+      fetchedAt: at,
+    });
+    const card = () => cardImage(deps, "where", alice, "light", "svg");
+    await card();
+    const later = (key: string) => deps.db.insert(schema.closings).values({ key, at: now() + 5 });
+    await later("name:else/where");
+    expect((await card()).ms).toBeNull();
+    await later("name:acme/rocket");
+    expect((await card()).ms).not.toBeNull();
+    expect((await storedProfile(deps, "alice"))?.repositories.map((r) => r.name)).toEqual([
+      "engine",
+    ]);
+    const project = (owner: string) => ({
+      id: `${owner}/engine`,
+      owner,
+      name: "engine",
+      status: "ok",
+      codeLines: 10,
+      commits30d: 1,
+      maintainers: 1,
+    });
+    await deps.db.insert(schema.repositories).values([project("acme"), project("umbrella")]);
+    const organisation = (owner: string) =>
+      cardImage(deps, "organisation", { owner }, "light", "svg");
+    await organisation("acme");
+    await organisation("umbrella");
+    expect((await organisation("acme")).ms).not.toBeNull();
+    expect((await organisation("umbrella")).ms).toBeNull();
   });
 
   test("each choice is stored apart, a narrow one only for a Card that has a narrow form", async () => {

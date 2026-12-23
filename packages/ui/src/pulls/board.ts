@@ -1,6 +1,5 @@
 import {
   BOARD_GROUPS,
-  BOARD_IDLE_DAYS,
   PULL_STALE_DAYS,
   pullSizeOf,
   type BoardGroup,
@@ -44,8 +43,8 @@ export const GROUP_WORDS: Record<BoardGroup, { title: string; note: string; shor
   },
   idle: {
     title: "Idle",
-    note: `No update for ${BOARD_IDLE_DAYS} days or more`,
-    short: `No update for ${BOARD_IDLE_DAYS} days or more`,
+    note: `No update for ${PULL_STALE_DAYS} days or more`,
+    short: `No update for ${PULL_STALE_DAYS} days or more`,
   },
 };
 

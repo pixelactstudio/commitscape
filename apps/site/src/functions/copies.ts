@@ -53,18 +53,10 @@ export const shareCopy = createServerFn({ method: "POST" })
 export const getCopy = createServerFn({ method: "GET" })
   .validator(z.object({ id: z.string().min(1).max(40) }))
   .handler(async ({ data }): Promise<Copy | null> => {
-    const copy = await readCopy(deps(), data.id).catch((e: unknown) => {
+    return readCopy(deps(), data.id).catch((e: unknown) => {
       if (e instanceof SiteError && e.status === 404) return null;
       throw e;
     });
-    if (copy)
-      siteAnalytics().capture(
-        "share opened",
-        { userId: null, headers: getRequest().headers },
-        { kind: copy.kind },
-        copy.id,
-      );
-    return copy;
   });
 
 async function me(): Promise<string> {

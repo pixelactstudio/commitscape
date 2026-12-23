@@ -179,7 +179,7 @@ fn a_spent_rate_limit_is_told_apart_from_other_refusals() {
     ));
     assert!(matches!(
         read_answer(502, None, None, b""),
-        Err(ForgeError::Failed(_))
+        Err(ForgeError::Busy(502))
     ));
 }
 
