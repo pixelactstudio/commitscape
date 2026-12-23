@@ -79,6 +79,7 @@ const narrow = [
   maya!,
   {
     ...others!,
+    tone: riley!.tone,
     lines: others!.lines + riley!.lines,
     share: Math.round(((others!.lines + riley!.lines) * 100) / LINES),
   },
