@@ -379,6 +379,13 @@
       "when": 1798013847910,
       "tag": "0053_swift_absorbing_man",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798020550581,
+      "tag": "0054_complete_mister_sinister",
+      "breakpoints": true
     }
   ]
 }
