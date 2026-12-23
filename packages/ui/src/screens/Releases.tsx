@@ -7,6 +7,7 @@ import {
   type HostedRelease,
   type HostedReleaseRow,
   type HostedReleases,
+  type Params,
   type ReleaseCommits,
   type WaitingDays,
   type Yours,
@@ -252,7 +253,7 @@ function Release({
   go,
 }: {
   row: HostedReleaseRow;
-  params: Record<string, string | number>;
+  params: Params;
   anchor: number;
   trunk: string;
   url: string | null;

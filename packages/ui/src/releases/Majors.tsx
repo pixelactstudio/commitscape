@@ -1,7 +1,6 @@
 import { cx, ringInside } from "../ds/cx";
 import type { Major } from "./model";
 
-const YEAR = 365.25 * 86_400;
 const ROWS = 8;
 
 /** Every stable release as a dot on the line of its major version; a row picks that version. */
