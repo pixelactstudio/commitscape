@@ -393,10 +393,14 @@ export function FilesView(p: FilesViewProps) {
             </h2>
             <p className="type-body-14 text-secondary">
               {p.note}{" "}
-              <span className="@max-2xl:hidden">
-                A wider part has more lines, a stronger colour has more commits a file.
-              </span>
-              <span className="@2xl:hidden">Touch a folder to open it.</span>
+              {p.strip?.length !== 0 && (
+                <>
+                  <span className="@max-2xl:hidden">
+                    A wider part has more lines, a stronger colour has more commits a file.
+                  </span>
+                  <span className="@2xl:hidden">Touch a folder to open it.</span>
+                </>
+              )}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2.5 type-small-13 text-tertiary @max-4xl:hidden">

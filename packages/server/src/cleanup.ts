@@ -68,6 +68,10 @@ export async function cleanup(db: Db, storage: Storage): Promise<Record<string, 
   const at = now();
   const shared = await expireShares(db, storage);
   const retained = await retainConnected(db, storage);
+  await db
+    .update(repositories)
+    .set({ isPrivate: true })
+    .where(and(eq(repositories.status, "not_found"), eq(repositories.isPrivate, false)));
   const copies = await sweepCopies(db, storage);
   const limits = await db
     .delete(rateLimits)

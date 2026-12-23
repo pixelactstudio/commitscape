@@ -162,6 +162,22 @@ test("one answer holds every number, word and drawing of each repository, and no
   ).rejects.toMatchObject({ status: 400 });
 });
 
+test("one that turned private a moment ago shows a stranger none of its commits, reviews or releases", async () => {
+  const { deps } = await setUp();
+  await deps.db.update(repositories).set({ isPrivate: true });
+  const { sides } = await comparisonOf(
+    deps,
+    { ...signedIn(), login: async () => null },
+    ["acme/rocket", "acme/secret"],
+    AT,
+  );
+  for (const side of sides) {
+    expect(side.lookup.status).toBe("not_found");
+    expect(side).toMatchObject({ weeks: null, reviews: null, tide: null, people: [] });
+    expect(side.numbers.stars).toBeNull();
+  }
+});
+
 test("the tide rises with each commit that lands and falls with each stable release", async () => {
   const { deps, si } = await setUp();
   const tide = await releaseTide(deps.db, si, AT);
