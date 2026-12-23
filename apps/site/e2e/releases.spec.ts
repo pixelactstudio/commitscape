@@ -35,7 +35,9 @@ test("the drawing of releases takes keys and a click, and a phone reads the list
 }) => {
   test.setTimeout(180_000);
   await page.goto("/gh/acme/engines?screen=releases");
-  const tide = page.getByRole("img", { name: /Commits not released yet/ }).filter({ visible: true });
+  const tide = page
+    .getByRole("img", { name: /Commits not released yet/ })
+    .filter({ visible: true });
   await expect(tide).toBeVisible({ timeout: 120_000 });
   await page.waitForLoadState("networkidle");
   await tide.focus();
