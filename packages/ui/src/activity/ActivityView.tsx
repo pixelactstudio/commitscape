@@ -2,7 +2,7 @@ import { useId } from "react";
 import { ActivityDays, type ActivityDaysProps } from "../drawings/ActivityDays";
 import { Week, type WeekTarget } from "../drawings/Week";
 import { Choice, cx, PaneHeader, PhoneChoice, Pressable, ringInside } from "../ds";
-import { grouped } from "../format";
+import { short } from "../format";
 import type { KindRow, Kinds, Lead, Show } from "./model";
 
 export type ActivityViewProps = {
@@ -129,23 +129,27 @@ export function ActivityView({
                   note="Commits by hour, on the clock of whoever wrote them. All seven share one scale."
                 />
               </div>
-              <div className="max-sm:hidden">
-                <Week
-                  hours={week}
-                  narrow={false}
-                  onSelect={onWeek}
-                  label="Commits by weekday and hour. Press an hour to see its commits."
-                />
-              </div>
-              <div className="sm:hidden">
-                <Week
-                  hours={week}
-                  narrow
-                  width={358}
-                  onSelect={onWeek}
-                  label="Commits by weekday and hour. Press an hour to see its commits."
-                />
-              </div>
+              {week.some((d) => d.some(Boolean)) && (
+                <>
+                  <div className="max-sm:hidden">
+                    <Week
+                      hours={week}
+                      narrow={false}
+                      onSelect={onWeek}
+                      label="Commits by weekday and hour. Press an hour to see its commits."
+                    />
+                  </div>
+                  <div className="sm:hidden">
+                    <Week
+                      hours={week}
+                      narrow
+                      width={358}
+                      onSelect={onWeek}
+                      label="Commits by weekday and hour. Press an hour to see its commits."
+                    />
+                  </div>
+                </>
+              )}
             </>
           ) : (
             <p id={weekId} className="type-body-14 text-secondary">
@@ -181,11 +185,13 @@ function KindLine({ row, most, href }: { row: KindRow; most: number; href: strin
     <>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate type-body-14-medium text-primary">{row.name}</span>
-        <span className="type-small-13 text-tertiary">{row.share}% of the commits</span>
+        <span className="type-small-13 whitespace-nowrap text-tertiary">
+          {row.share}% of the commits
+        </span>
       </span>
       <span
         aria-hidden
-        className="flex h-11 w-57 shrink-0 items-end gap-[3px] max-sm:w-28 max-sm:gap-0.5"
+        className="flex h-11 w-54 shrink-0 items-end gap-[3px] max-sm:w-28 max-sm:gap-0.5"
       >
         {row.months.map((n, i) => (
           <span
@@ -196,11 +202,11 @@ function KindLine({ row, most, href }: { row: KindRow; most: number; href: strin
         ))}
       </span>
       <span className="w-10 shrink-0 text-right type-body-14 text-primary">
-        {grouped(row.commits)}
+        {short(row.commits)}
       </span>
     </>
   );
-  const line = "flex h-17 items-center gap-4 max-sm:h-15";
+  const line = "flex h-17 items-center gap-3 max-sm:h-15";
   return href ? (
     <Pressable
       href={href}

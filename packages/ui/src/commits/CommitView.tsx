@@ -188,7 +188,7 @@ export function CommitView({
                 <FileSection
                   key={f.path}
                   file={f}
-                  open={f.path === open}
+                  open={noLines === null && f.path === open}
                   loading={loadingLines}
                   noLines={noLines !== null}
                   href={fileHref(f.path)}
