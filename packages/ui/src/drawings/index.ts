@@ -43,6 +43,7 @@ export { ActivityDays, type ActivityDaysProps } from "./ActivityDays";
 export { Arrivals, type ArrivalsProps, type ArrivalTarget } from "./Arrivals";
 export type { ArrivalYear } from "./arrivalsLayout";
 export type { ApartRow } from "./apartLayout";
+export { ApartMark, ApartTracks } from "./ApartTracks";
 export { BackToBack, type BackToBackProps, type Side } from "./BackToBack";
 export { Columns, type ColumnsProps } from "./Columns";
 export { COLUMNS_UNDER, fewEnoughForColumns, weeksOf } from "./columnsLayout";
@@ -82,3 +83,13 @@ export type { Waiting } from "./waitsLayout";
 export { Week, type WeekProps, type WeekTarget } from "./Week";
 export { WhatStillRuns, type WhatStillRunsProps } from "./WhatStillRuns";
 export { AgeRows, YearsOfCode, type StrataTarget, type YearsOfCodeProps } from "./YearsOfCode";
+export {
+  AgeLayers,
+  CodeIsle,
+  PeopleCircles,
+  ReleasePile,
+  WaitSpread,
+  WeekHill,
+  type CirclePerson,
+} from "./Duo";
+export { pilePeak, waitDensity, weekPeak, type PileRelease } from "./duoLayout";
