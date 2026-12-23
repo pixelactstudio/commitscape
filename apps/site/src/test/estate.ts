@@ -1,5 +1,6 @@
 export type Hub = {
   name: string;
+  id?: number;
   private?: boolean;
   archived?: boolean;
   pushed?: string;
@@ -25,7 +26,7 @@ export function graphqlOf(repos: Hub[]) {
               pageInfo: { hasNextPage: false, endCursor: null },
               nodes: repos.map((r) => ({
                 id: `R_${r.name}`,
-                databaseId: r.name.length,
+                databaseId: r.id ?? r.name.length,
                 nameWithOwner: `acme/${r.name}`,
                 isPrivate: r.private ?? false,
                 isArchived: r.archived ?? false,
@@ -45,7 +46,7 @@ export function graphqlOf(repos: Hub[]) {
           const commits = r.commits ?? [];
           return {
             id,
-            databaseId: r.name.length,
+            databaseId: r.id ?? r.name.length,
             nameWithOwner: `acme/${r.name}`,
             isPrivate: r.private ?? false,
             isArchived: r.archived ?? false,
@@ -62,13 +63,17 @@ export function graphqlOf(repos: Hub[]) {
             defaultBranchRef: {
               target: {
                 last: { nodes: [{ committedDate: "2026-12-19T00:00:00Z", ...author("Ada") }] },
-                recent: { totalCount: commits.length, nodes: commits.map(author) },
-                ...Object.fromEntries(
-                  (r.months ?? new Array<number>(12).fill(0)).map((n, i) => [
-                    `m${i}`,
-                    { totalCount: n },
-                  ]),
-                ),
+                ...(/recent: history/.test(body.query)
+                  ? { recent: { totalCount: commits.length, nodes: commits.map(author) } }
+                  : {}),
+                ...(/m0: history/.test(body.query)
+                  ? Object.fromEntries(
+                      (r.months ?? new Array<number>(12).fill(0)).map((n, i) => [
+                        `m${i}`,
+                        { totalCount: n },
+                      ]),
+                    )
+                  : {}),
               },
             },
           };

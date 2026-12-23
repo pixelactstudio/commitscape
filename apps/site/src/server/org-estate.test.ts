@@ -35,8 +35,10 @@ const author = (name: string, login: string | null = name.toLowerCase()) => ({
   author: { name, user: login ? { login } : null },
 });
 
-function node(r: Fake, i: number) {
+function node(r: Fake, i: number, query?: string) {
   const target = r.history === false ? null : r.commits ? r.commits : [];
+  const asksRecent = query === undefined || /recent: history/.test(query);
+  const asksMonths = query === undefined || /m0: history/.test(query);
   const months = r.months ?? new Array<number>(12).fill(0);
   return {
     id: `R_${r.name}`,
@@ -58,11 +60,17 @@ function node(r: Fake, i: number) {
       target: target
         ? {
             last: { nodes: [{ committedDate: "2026-12-20T00:00:00Z", ...author("Ada") }] },
-            recent: {
-              totalCount: target.length,
-              nodes: target.map((n) => author(n, n === "Bo" ? null : n.toLowerCase())),
-            },
-            ...Object.fromEntries(months.map((n, k) => [`m${k}`, { totalCount: n }])),
+            ...(asksRecent
+              ? {
+                  recent: {
+                    totalCount: target.length,
+                    nodes: target.map((n) => author(n, n === "Bo" ? null : n.toLowerCase())),
+                  },
+                }
+              : {}),
+            ...(asksMonths
+              ? Object.fromEntries(months.map((n, k) => [`m${k}`, { totalCount: n }]))
+              : {}),
           }
         : null,
     },
@@ -86,7 +94,7 @@ function github(
     limit: 5_000,
     resetAt: new Date((AT + 3_000) * 1000).toISOString(),
   });
-  const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+  const fetcher = (async (_input: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body)) as { query: string; variables: any };
     const name = /query (\w+)/.exec(body.query)?.[1] ?? "";
     const auth = new Headers(init?.headers).get("authorization");
@@ -126,7 +134,7 @@ function github(
       data: {
         nodes: ids.map((id) => {
           const i = repos.findIndex((r) => `R_${r.name}` === id);
-          return i < 0 ? null : node(repos[i]!, i);
+          return i < 0 ? null : node(repos[i]!, i, body.query);
         }),
         rateLimit: rate(),
       },
