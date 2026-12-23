@@ -84,7 +84,7 @@ export type Stats = { commits: number, people: number, bus_factor: number | null
 
 export type Surviving = { head: string, people: Array<SurvivingPerson>, };
 
-export type SurvivingPerson = { id: number, name: string | null, status: SurvivingStatus, surviving: number | null, added: number | null, files: number, oldest: number | null, seconds: number, };
+export type SurvivingPerson = { id: number, name: string | null, status: SurvivingStatus, surviving: number | null, added: number | null, files: number, oldest: number | null, years: Array<[number, number]> | null, seconds: number, };
 
 export type SurvivingStatus = "counted" | "over_budget" | "unknown_person";
 

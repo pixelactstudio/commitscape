@@ -441,7 +441,10 @@ impl<'i> Survival<'i> {
                 }
             }
             for ((author, year), (n, oldest)) in by {
-                owned.entry(author).or_default().push((file, year, n, oldest));
+                owned
+                    .entry(author)
+                    .or_default()
+                    .push((file, year, n, oldest));
             }
         }
         let mut by_author: Vec<(AuthorId, u32)> = index
