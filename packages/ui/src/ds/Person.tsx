@@ -2,6 +2,7 @@ import { Code02 } from "@untitledui/icons";
 import { Avatar } from "./Avatar";
 import { cx, ringInside } from "./cx";
 import { Pressable } from "./Pressable";
+import { Stretch } from "./Stretch";
 
 export type PersonProps = {
   name: string;
@@ -13,6 +14,7 @@ export type PersonProps = {
   hideName?: boolean;
   /** A long name runs onto more lines instead of being cut. */
   wrap?: boolean;
+  stretch?: boolean;
   className?: string;
 };
 
@@ -26,6 +28,7 @@ export function Person({
   href,
   hideName = false,
   wrap = false,
+  stretch = false,
   className,
 }: PersonProps) {
   const shown = who === "you" ? "You" : name;
@@ -78,13 +81,14 @@ export function Person({
         {body}
       </span>
     );
+  const Link = stretch ? Stretch : Pressable;
   return (
-    <Pressable
+    <Link
       href={href}
       title={shown}
-      className={cx(box, "rounded-md no-underline hov:underline", ringInside)}
+      className={cx(box, "rounded-md no-underline hov:underline", !stretch && ringInside)}
     >
       {body}
-    </Pressable>
+    </Link>
   );
 }

@@ -114,10 +114,16 @@ test("the engine's numbers stream into the Profile once the repository is read, 
   });
 });
 
-test("you in this repository, and a repository never read says so", async ({ page }) => {
+test("a person in this repository, and a repository never read says so", async ({ page }) => {
   await page.goto("/u/alice/acme/ownership");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Standing");
-  await expect(page.getByText("Alice Example", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Alice Example");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Alice Example", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Profile", exact: true })).toHaveAttribute(
+    "href",
+    "/u/alice",
+  );
   await page.goto("/u/alice/acme/never-read");
   await expect(page.getByText("GitHub shows no repository called acme/never-read")).toBeVisible();
   await expect(page.getByRole("link", { name: "Alice Example’s Profile" })).toHaveAttribute(

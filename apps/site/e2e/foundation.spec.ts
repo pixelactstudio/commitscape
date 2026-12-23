@@ -10,7 +10,7 @@ const PAGES: [string, string][] = [
   ["privacy", "/privacy"],
   ["settings", "/me"],
   ["profile", "/u/alice"],
-  ["standing", "/u/alice/acme/ownership"],
+  ["person", "/u/alice/acme/ownership"],
   ["cards", "/u/alice/cards"],
   ["work", "/u/alice/work?from=2026-08-01&to=2026-08-31"],
   ["versus", "/vs/alice/bob"],

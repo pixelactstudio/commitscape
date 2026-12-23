@@ -633,7 +633,6 @@ function Report({
     [owner, repo, head.at, head.meta, head.ranges],
   );
   const logins = useMemo(() => new Map(head.logins), [head.logins]);
-  const standing = useMemo(() => (login: string) => `/u/${login}/${owner}/${repo}`, [owner, repo]);
   const go = (change: Partial<Where>, replace = false) =>
     void navigate({
       search: (prev) => toSearch({ ...prev, ...change }),
@@ -677,7 +676,6 @@ function Report({
           go={go}
           slots={slots}
           logins={logins}
-          standing={standing}
           notice={notice}
           counting={counting}
           reportHref={useReportedHref}

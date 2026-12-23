@@ -30,7 +30,6 @@ import { TipLayer } from "./charts/Tip";
 import { useFocusHeading } from "./components/focus";
 import { Key } from "./components/Key";
 import { AnimatePresence, DURATION, EASE, motion } from "./motion";
-import { StandingContext } from "./components/Name";
 import { CountingContext, dataQuery, StaleContext, useSource } from "./data";
 import { day, WINDOW_WORDS } from "./format";
 import { HelpContext, LoginsContext } from "./help";
@@ -59,7 +58,9 @@ import { FileBar } from "./files/FileBar";
 import { LinkContext } from "./kit/link";
 import { CommitId, CommitSteps } from "./screens/Commits";
 import { FocusBar } from "./components/FocusBar";
+import type { ScreenBar } from "./screens/props";
 import { SCREEN_VIEWS } from "./screens/registry";
+import { routeTo } from "./to";
 import { RepoContext } from "./story/context";
 
 const WINDOW_BUTTONS: Record<string, string> = {
@@ -114,7 +115,6 @@ export default function App({
   go,
   slots,
   logins = NO_LOGINS,
-  standing,
   extras,
   notice,
   counting = false,
@@ -125,7 +125,6 @@ export default function App({
   go: Go;
   slots: WorkspaceSlots;
   logins?: ReadonlyMap<number, string>;
-  standing?: (login: string) => string;
   extras?: Extras;
   notice?: ReactNode;
   counting?: boolean;
@@ -136,7 +135,6 @@ export default function App({
   return (
     <LoginsContext value={logins}>
       <ViewerContext value={slots.viewer ?? null}>
-        <StandingContext value={standing ?? null}>
           <CountingContext value={counting}>
             <TipLayer>
               <GitContext value={git ?? null}>
@@ -154,7 +152,6 @@ export default function App({
               </GitContext>
             </TipLayer>
           </CountingContext>
-        </StandingContext>
       </ViewerContext>
     </LoginsContext>
   );
@@ -231,7 +228,7 @@ function Shell({
   const file =
     git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
   useFocusHeading(commit ?? (file ? `code:${file}` : route.screen));
-  const { Skeleton, View, Bar } = SCREEN_VIEWS[route.screen];
+  const { Skeleton, View, Bar, named } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
   const windowed = !UNWINDOWED.has(route.screen) && !file;
   const overview = useQuery(
@@ -293,6 +290,7 @@ function Shell({
             slots={slots}
             route={route}
             screens={screens}
+            named={named?.({ ...props, hrefOf: (target) => slots.link(routeTo(route, target)) })}
             windowControl={
               route.screen === "overview" && windowControl && !young ? (
                 <span className="contents max-sm:hidden">{windowControl}</span>
@@ -346,18 +344,10 @@ function Shell({
             <StaleContext value={deferredParams !== params}>
               <ScreenMotion screen={route.screen}>
                 <Suspense fallback={<Skeleton route={route} />}>
-                  {drawn && (
-                    <View
-                      {...props}
-                      windowControl={windowControl}
-                      extra={route.screen === "people" ? extras?.people : undefined}
-                    />
-                  )}
+                  {drawn && <View {...props} windowControl={windowControl} />}
                 </Suspense>
-                {route.screen !== "people" && extras?.[route.screen] && (
-                  <div className="flex w-full flex-col pb-8">
-                    {extras[route.screen]}
-                  </div>
+                {extras?.[route.screen] && (
+                  <div className="flex w-full flex-col pb-8">{extras[route.screen]}</div>
                 )}
               </ScreenMotion>
             </StaleContext>
@@ -480,6 +470,7 @@ export function Workspace({
   weeks,
   onSearch,
   help = false,
+  named,
   bar,
   page,
   children,
@@ -491,6 +482,8 @@ export function Workspace({
   weeks?: readonly number[] | null;
   onSearch?: () => void;
   help?: boolean;
+  /** What the screen itself puts in the page bar. */
+  named?: ScreenBar;
   /** A page bar of the screen's own, in place of the screen's name and actions. */
   bar?: ReactNode;
   /** What the phone's bar names the page. */
@@ -548,7 +541,8 @@ export function Workspace({
     <Frame nav={nav}>
       {bar ?? (
         <PageBar
-          title={TITLES[route.screen]}
+          title={named?.title ?? TITLES[route.screen]}
+          crumb={named?.crumb}
           tabs={
             SCREEN_VIEWS[route.screen].tabs ? (
               <div ref={setTabsSlot} className="contents" />
@@ -556,6 +550,7 @@ export function Workspace({
           }
           actions={
             <>
+              {named?.actions}
               <span ref={setActionsSlot} className="contents" />
               {windowControl}
               {slots.actions}

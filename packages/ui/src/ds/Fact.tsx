@@ -7,14 +7,16 @@ export function Fact({
   value,
   detail,
   large = false,
+  className,
 }: {
   name: string;
   value: ReactNode;
   detail?: ReactNode;
   large?: boolean;
+  className?: string;
 }) {
   return (
-    <div className="flex items-start gap-3">
+    <div className={cx("flex items-start gap-3", className)}>
       <dt className={cx("w-24 shrink-0 text-secondary", large ? "type-body-16" : "type-body-14")}>
         {name}
       </dt>

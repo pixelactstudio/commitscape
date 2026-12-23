@@ -16,6 +16,15 @@ export type ScreenProps = {
   windowControl?: ReactNode;
 };
 
+/** What a screen needs to say what its page bar shows. */
+export type NamedProps = ScreenProps & { hrefOf: (target: to.Target) => string };
+
+export type ScreenBar = {
+  title?: ReactNode;
+  crumb?: { page: string; href: string };
+  actions?: ReactNode;
+};
+
 export function folderOf(path: string): string {
   const i = path.lastIndexOf("/");
   return i === -1 ? "" : path.slice(0, i + 1);
