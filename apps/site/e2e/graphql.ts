@@ -426,6 +426,24 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       },
     };
   }
+  const cloned = query.includes("pullRequests(first: $first")
+    ? remoteDirOf(String(variables.owner ?? ""), String(variables.name ?? ""))
+    : null;
+  if (cloned) {
+    const from = Number(variables.after ?? 0);
+    const to = from + Number(variables.first ?? 25);
+    const all = clonedPulls(cloned);
+    return {
+      data: {
+        repository: {
+          pullRequests: {
+            pageInfo: { hasNextPage: to < all.length, endCursor: String(to) },
+            nodes: all.slice(from, to),
+          },
+        },
+      },
+    };
+  }
   if (query.includes("repositoryOwner")) {
     if (login === "alice") return { data: { repositoryOwner: alice } };
     if (login === "bob") return { data: { repositoryOwner: bob } };
@@ -578,12 +596,115 @@ export function commitSearch(q: string): unknown {
   return { total_count: items.length, items };
 }
 
-function gitDirOf(owner: string, name: string): string {
+function remoteDirOf(owner: string, name: string): string | null {
   const id = `${owner}/${name}`.toLowerCase();
   const pair = (process.env.E2E_REMOTES ?? "")
     .split(",")
     .find((p) => p.slice(0, p.indexOf("=")).toLowerCase() === id);
-  return pair ? pair.slice(pair.indexOf("=") + 1) : resolve(fixtures, name);
+  return pair ? pair.slice(pair.indexOf("=") + 1) : null;
+}
+
+const gitDirOf = (owner: string, name: string) =>
+  remoteDirOf(owner, name) ?? resolve(fixtures, name);
+
+/** A real clone's pull requests, read from the commits its first parent line names them in; the newest eight are left open. */
+function clonedPulls(dir: string) {
+  const log = execFileSync(
+    "git",
+    [
+      "-C",
+      dir,
+      "log",
+      "--first-parent",
+      "--diff-merges=first-parent",
+      "--numstat",
+      "-n",
+      "3000",
+      "--format=%x01%H%x02%an%x02%aI%x02%cI%x02%s%x02%b%x02",
+    ],
+    { encoding: "utf8", maxBuffer: 256 << 20 },
+  );
+  const found = log.split("\x01").flatMap((entry) => {
+    const [oid = "", name = "", made = "", merged = "", subject = "", body = "", stat = ""] =
+      entry.split("\x02");
+    const squashed = /^(.*?)\s*\(#(\d+)\)$/.exec(subject);
+    const joined = /^Merge pull request #(\d+) from (\S+)/.exec(subject);
+    const number = Number(squashed?.[2] ?? joined?.[1]);
+    if (!number) return [];
+    const files = stat
+      .trim()
+      .split("\n")
+      .map((line) => line.split("\t"))
+      .filter((f) => f.length === 3);
+    const login =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 39) || "someone";
+    return [
+      {
+        number,
+        oid,
+        login,
+        made,
+        merged,
+        title: squashed?.[1] || body.trim().split("\n")[0] || subject,
+        head: joined?.[2] ?? `${login}/pr-${number}`,
+        additions: files.reduce((n, f) => n + (Number(f[0]) || 0), 0),
+        deletions: files.reduce((n, f) => n + (Number(f[1]) || 0), 0),
+        files: files.map((f) => f[2] ?? ""),
+      },
+    ];
+  });
+  const picked = found.slice(0, 200);
+  const user = (login: string) => ({ __typename: "User", login });
+  return picked.map((p, i) => {
+    const open = i < 8;
+    const other = picked.slice(i + 1).find((o) => o.login !== p.login)?.login;
+    return {
+      number: p.number,
+      title: p.title,
+      state: open ? "OPEN" : "MERGED",
+      createdAt: p.made,
+      mergedAt: open ? null : p.merged,
+      closedAt: open ? null : p.merged,
+      updatedAt: p.merged,
+      additions: p.additions,
+      deletions: p.deletions,
+      changedFiles: p.files.length,
+      isDraft: open && i % 4 === 3,
+      headRefName: p.head,
+      baseRefName: "main",
+      isCrossRepository: false,
+      headRepositoryOwner: { login: p.login },
+      author: user(p.login),
+      mergedBy: open ? null : user(other ?? p.login),
+      mergeCommit: open ? null : { oid: p.oid },
+      labels: { nodes: i % 3 === 0 ? [{ name: "CLA Signed", color: "e7e7e7" }] : [] },
+      comments: { totalCount: i % 7 },
+      commits: { totalCount: 1 + (i % 5) },
+      reviews: {
+        nodes:
+          other && i % 5 !== 0
+            ? [{ author: user(other), submittedAt: p.merged, state: "APPROVED" }]
+            : [],
+      },
+      closingIssuesReferences: { nodes: [] },
+      head: {
+        nodes: [
+          {
+            commit: {
+              oid: p.oid,
+              statusCheckRollup: { state: i % 6 === 2 ? "FAILURE" : "SUCCESS" },
+            },
+          },
+        ],
+      },
+      start: { nodes: [{ commit: { authoredDate: p.made } }] },
+      files: { nodes: p.files.slice(0, 30).map((path) => ({ path })) },
+    };
+  });
 }
 
 /** A file's blame at a commit as GitHub's GraphQL API gives it, read from the repository with `git blame`. */

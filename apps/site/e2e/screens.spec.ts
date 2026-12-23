@@ -1,95 +1,158 @@
+import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { sql } from "./accounts";
+import { signInAs, sql } from "./accounts";
 
+const root = resolve(import.meta.dirname, "../../..");
 const shots = resolve(import.meta.dirname, "../screens");
 
-type Repo = { id: string; name: string; file: string; pr?: number };
+type Repo = { id: string; name: string; file: string; folder: string };
 
-const REPOS: Repo[] = (process.env.SCREENS_REPOS ?? "acme/ownership|alpha/f.txt|4")
+const REPOS: Repo[] = (process.env.SCREENS_REPOS ?? "acme/ownership|alpha/f.txt|alpha")
   .split(",")
   .map((entry) => {
-    const [id = "", file = "README.md", pr] = entry.split("|");
-    return {
-      id: id.toLowerCase(),
-      name: id.split("/")[1] ?? id,
-      file,
-      pr: pr ? Number(pr) : undefined,
-    };
+    const [id = "", file = "README.md", folder = ""] = entry.split("|");
+    return { id: id.toLowerCase(), name: id.split("/")[1] ?? id, file, folder };
   });
 
-const SCREENS: [string, string][] = [
-  ["overview", ""],
-  ["people", "screen=people"],
-  ["people-all", "screen=people&view=all"],
-  ["person", "screen=people&id=1"],
-  ["activity", "screen=activity"],
-  ["map", "screen=map"],
-  ["commits", "screen=commits"],
-  ["files", "screen=code"],
-  ["files-hotspots", "screen=code&view=hotspots"],
-  ["risk", "screen=risk"],
-  ["risk-coupling-same-folder", "screen=risk&tab=same"],
-  ["risk-coupling-groups", "screen=risk&tab=groups"],
-  ["risk-coupling-files", "screen=risk&tab=files"],
-  ["risk-owner-lens", "screen=risk&lens=owner"],
-  ["risk-all-time", "screen=risk&window=all"],
-  ["releases", "screen=releases"],
-  ["deps", "screen=deps"],
-  ["deps-act", "screen=deps&prio=act"],
-  ["deps-dev", "screen=deps&use=dev"],
-  ["vitals", "screen=vitals"],
-  ["universe", "screen=universe"],
-  ["branches", "screen=branches"],
-  ["pulls", "screen=pulls"],
-  ["pulls-merged", "screen=pulls&state=merged&window=all"],
-  ["pulls-time", "screen=pulls&tab=time"],
-  ["issues", "screen=issues&window=all"],
+const ACCOUNTS = process.env.SCREENS_ACCOUNTS !== "0";
+const SHARE = process.env.SCREENS_SHARE;
+
+type Variant = { suffix: string; width: number; height: number; scheme: "light" | "dark" };
+
+const WIDE: Variant = { suffix: "", width: 1440, height: 900, scheme: "light" };
+const PHONE: Variant = { suffix: "-390", width: 390, height: 844, scheme: "light" };
+const ALL: Variant[] = [
+  WIDE,
+  { suffix: "-dark", width: 1440, height: 900, scheme: "dark" },
+  { suffix: "-820", width: 820, height: 1180, scheme: "light" },
+  PHONE,
 ];
 
-const PAGES: [string, string][] = [
-  ["dashboard", "/dashboard"],
-  ["person-alice", "/u/alice"],
-  ["person-alice-in-ownership", "/u/alice/acme/ownership"],
-  ["person-alice-work", "/u/alice/work?from=2026-08-01&to=2026-08-31"],
-  ["person-alice-cards", "/u/alice/cards"],
-  ["versus-alice-bob", "/vs/alice/bob"],
+const SCREENS: [name: string, query: string, variants: Variant[]][] = [
+  ["overview", "", ALL],
+  ["terrain", "screen=universe", ALL],
+  ["people", "screen=people", ALL],
+  ["people-all", "screen=people&view=all", [WIDE, PHONE]],
+  ["activity", "screen=activity", ALL],
+  ["pulls", "screen=pulls", ALL],
+  ["pulls-merged", "screen=pulls&state=merged", [WIDE, PHONE]],
+  ["pulls-closed", "screen=pulls&state=closed", [WIDE]],
+  ["pulls-time", "screen=pulls&tab=time", ALL],
+  ["commits", "screen=commits", ALL],
+  ["branches", "screen=branches", ALL],
+  ["releases", "screen=releases", ALL],
+  ["files", "screen=code", ALL],
+  ["risk", "screen=risk", ALL],
+  ["risk-all-time", "screen=risk&window=all", [WIDE]],
+  ["deps", "screen=deps", ALL],
+  ["vitals", "screen=vitals", ALL],
+  ["overview-all-time", "window=all", [WIDE, PHONE]],
+  ["digest", "screen=digest", [WIDE, PHONE]],
+  ["issues", "screen=issues&window=all", [WIDE, PHONE]],
+];
+
+const ONES: [name: string, list: string, pattern: string][] = [
+  ["person", "screen=people", "id="],
+  ["pull", "screen=pulls&state=merged", "pr="],
+  ["commit", "screen=commits", "sha="],
+  ["release", "screen=releases", "tag="],
+];
+
+const PAGES: [name: string, path: string][] = [
+  ["home", "/dashboard"],
+  ["repositories", "/repositories"],
+  ["settings", "/me"],
+  ["profile", "/u/alice"],
+  ["profile-in-repository", "/u/alice/acme/ownership"],
+  ["versus", "/vs/alice/bob"],
+  ["versus-start", "/vs"],
+  ["proof-of-work", "/u/alice/work?from=2026-08-01&to=2026-08-31"],
+  ["cards", "/u/alice/cards"],
+  ["org-acme", "/org/acme"],
   ["welcome", "/welcome"],
   ["monday", "/monday"],
+  ["privacy", "/privacy"],
   ["no-repository", "/gh/nobody/nothing"],
   ["no-page", "/nothing/at/this/address"],
-  ["privacy", "/privacy"],
 ];
 
-const VISITS: [string, string][] = [
+const VISITS: [name: string, path: string][] = [
   ["sign-in", "/sign-in"],
   ["sign-in-repository", "/sign-in?next=%2Fgh%2Facme%2Fownership"],
   ["link-closed", "/s/nothing-here#key"],
+  ["visitor-profile", "/u/alice"],
+  ["visitor-versus", "/vs/alice/bob"],
 ];
-
-const PHONE = { width: 390, height: 844 };
 
 const LOADING = '[class*="-skeleton"], [aria-busy="true"]';
 
 async function settled(page: Page, name: string): Promise<void> {
-  await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
+  await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => undefined);
   const done = await expect
-    .poll(() => page.locator(LOADING).count(), { timeout: 120_000, intervals: [1_000] })
+    .poll(() => page.locator(LOADING).count(), { timeout: 45_000, intervals: [1_000] })
     .toBe(0)
     .then(
       () => true,
       () => false,
     );
   await page.waitForTimeout(1_500);
-  console.log(`${name}: ${done ? "loaded" : "still loading after 2 minutes"}`);
+  if (!done) console.log(`${name}: STILL LOADING`);
 }
 
-async function shoot(page: Page, name: string, path: string): Promise<void> {
-  await page.emulateMedia({ colorScheme: "light" });
-  await page.goto(path);
-  await settled(page, name);
-  await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true });
+async function faults(page: Page, name: string): Promise<void> {
+  const found = await page.evaluate(() => {
+    const wide = document.documentElement.clientWidth;
+    const cut = (e: Element) => {
+      const { right } = e.getBoundingClientRect();
+      for (let p = e as Element | null; p && p !== document.body; p = p.parentElement) {
+        const s = getComputedStyle(p);
+        if (s.overflowX === "auto" || s.overflowX === "scroll") return false;
+        if (s.textOverflow === "ellipsis" || p.clientWidth === 1) return false;
+        if (s.overflowX !== "visible" && right > p.getBoundingClientRect().right + 1) return true;
+      }
+      return right > wide + 1;
+    };
+    return [...document.querySelectorAll("body *")]
+      .filter(
+        (e) =>
+          [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()) &&
+          e.checkVisibility() &&
+          cut(e),
+      )
+      .slice(0, 6)
+      .map((e) => `${e.tagName} "${(e.textContent ?? "").trim().slice(0, 80)}"`);
+  });
+  if (found.length) console.log(`${name}: CUT ${found.join(" | ")}`);
+}
+
+async function shoot(
+  page: Page,
+  name: string,
+  path: string,
+  variants: Variant[] = ALL,
+): Promise<void> {
+  for (const v of variants) {
+    await page.setViewportSize({ width: v.width, height: v.height });
+    await page.emulateMedia({ colorScheme: v.scheme });
+    await page.goto(path);
+    await settled(page, `${name}${v.suffix}`);
+    await faults(page, `${name}${v.suffix}`);
+    await page.screenshot({ path: join(shots, `${name}${v.suffix}.png`), fullPage: true });
+  }
+}
+
+async function linkOn(page: Page, list: string, pattern: string): Promise<string | null> {
+  await page.goto(list);
+  await settled(page, list);
+  const href = await page
+    .locator(`main a[href*="${pattern}"]`)
+    .first()
+    .getAttribute("href", { timeout: 5_000 })
+    .catch(() => null);
+  if (!href) console.log(`${list}: NO LINK with ${pattern}`);
+  return href;
 }
 
 const QUEUES = [
@@ -112,16 +175,19 @@ async function idle(): Promise<void> {
       )[0]?.n ?? 0,
     );
   await expect
-    .poll(busy, { timeout: 15 * 60_000, intervals: [10_000] })
+    .poll(busy, { timeout: 8 * 60_000, intervals: [10_000] })
     .toBe(0)
-    .catch(() => console.log("the Builder still had work queued after 15 minutes"));
+    .catch(() => console.log("the Builder still had work queued after 8 minutes"));
 }
 
 test.skip(process.env.SCREENS !== "1", "screens are shot only with SCREENS=1");
-test.use({ viewport: { width: 1440, height: 900 } });
+test.use({
+  viewport: { width: 1440, height: 900 },
+  permissions: ["clipboard-read", "clipboard-write"],
+});
 
 test("every repository is built", async ({ page }) => {
-  test.setTimeout(90 * 60_000);
+  test.setTimeout(30 * 60_000);
   mkdirSync(shots, { recursive: true });
   await sql("DELETE FROM rate_limits WHERE key LIKE 'build:%' OR key LIKE 'org:%'");
   for (const repo of REPOS) await page.goto(`/gh/${repo.id}`);
@@ -131,7 +197,7 @@ test("every repository is built", async ({ page }) => {
         async () =>
           (await sql("SELECT report_at FROM repositories WHERE id = $1", [repo.id]))[0]
             ?.report_at ?? null,
-        { timeout: 80 * 60_000, intervals: [10_000] },
+        { timeout: 25 * 60_000, intervals: [10_000] },
       )
       .not.toBeNull();
     console.log(`${repo.id}: built`);
@@ -140,69 +206,121 @@ test("every repository is built", async ({ page }) => {
 });
 
 for (const repo of REPOS) {
-  for (const [screen, query] of SCREENS) {
-    test(`${repo.name} ${screen}`, async ({ page }) => {
+  const at = `/gh/${repo.id}`;
+  const named = (screen: string) => `${repo.name}-${screen}`;
+  for (const [screen, query, variants] of SCREENS) {
+    test(named(screen), async ({ page }) => {
       test.setTimeout(5 * 60_000);
-      await shoot(page, `${repo.name}-${screen}`, `/gh/${repo.id}${query ? `?${query}` : ""}`);
+      await shoot(page, named(screen), query ? `${at}?${query}` : at, variants);
     });
   }
-  test(`${repo.name} commit`, async ({ page }) => {
-    test.setTimeout(5 * 60_000);
-    const list = (await (
-      await page.request.get(`/api/reports/${repo.id}/commits?limit=1&mainline=1&merges=0`)
-    ).json()) as { rows?: { sha: string }[] };
-    await shoot(page, `${repo.name}-commit`, `/gh/${repo.id}?sha=${list.rows?.[0]?.sha}`);
-  });
-  test(`${repo.name} code`, async ({ page }) => {
-    test.setTimeout(5 * 60_000);
-    await shoot(page, `${repo.name}-code`, `/gh/${repo.id}?code=${encodeURIComponent(repo.file)}`);
-  });
-  if (repo.pr !== undefined) {
-    test(`${repo.name} pull insight`, async ({ page }) => {
+  for (const [one, list, pattern] of ONES) {
+    test(named(one), async ({ page }) => {
       test.setTimeout(5 * 60_000);
-      await shoot(
-        page,
-        `${repo.name}-pull-${repo.pr}`,
-        `/gh/${repo.id}?screen=pulls&pr=${repo.pr}`,
-      );
+      const href = await linkOn(page, `${at}?${list}`, pattern);
+      if (href) await shoot(page, named(one), href);
     });
   }
+  test(named("branch"), async ({ page }) => {
+    test.setTimeout(5 * 60_000);
+    const href = await linkOn(page, `${at}?screen=branches`, "/tree/");
+    const branch = href?.split("/tree/")[1];
+    if (branch)
+      await shoot(page, named("branch"), `${at}?screen=branches&branch=${branch}`, [WIDE, PHONE]);
+  });
+  test(named("file"), async ({ page }) => {
+    test.setTimeout(5 * 60_000);
+    await shoot(page, named("file"), `${at}?code=${encodeURIComponent(repo.file)}`);
+  });
+  if (repo.folder)
+    test(named("folder"), async ({ page }) => {
+      test.setTimeout(5 * 60_000);
+      await shoot(page, named("folder"), `${at}?code=${encodeURIComponent(repo.folder)}`, [
+        WIDE,
+        PHONE,
+      ]);
+    });
+  test(named("search"), async ({ page }) => {
+    test.setTimeout(5 * 60_000);
+    for (const v of [WIDE, PHONE]) {
+      await page.setViewportSize({ width: v.width, height: v.height });
+      await page.goto(at);
+      await settled(page, named(`search${v.suffix}`));
+      await page.keyboard.press("Control+k");
+      const box = page.getByRole("dialog").getByRole("combobox");
+      await box.waitFor();
+      await page.screenshot({ path: join(shots, `${named("search")}${v.suffix}.png`) });
+      await box.fill("re");
+      await page.waitForTimeout(2_000);
+      await page.screenshot({ path: join(shots, `${named("search-typed")}${v.suffix}.png`) });
+    }
+  });
+  test(named("copy"), async ({ page }) => {
+    test.setTimeout(5 * 60_000);
+    await page.goto(at);
+    await settled(page, named("copy"));
+    await page.getByRole("button", { name: "Share", exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Share this page" });
+    await dialog.getByRole("button", { name: "Copy link" }).first().waitFor();
+    await page.waitForTimeout(2_000);
+    await page.screenshot({ path: join(shots, `${named("share-dialog")}.png`) });
+    await dialog.getByRole("button", { name: "Copy link" }).first().click();
+    await expect(
+      page.getByRole("region", { name: "Notifications" }).getByText("Link copied"),
+    ).toBeVisible({ timeout: 60_000 });
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    await shoot(page, named("copy"), link, [WIDE, PHONE]);
+  });
+  test(named("compare"), async ({ page }) => {
+    test.setTimeout(5 * 60_000);
+    const repos = [...new Set(["acme/ownership", repo.id])].join(",");
+    await shoot(page, named("compare"), `/compare?repos=${repos}`);
+  });
+  const owner = repo.id.split("/")[0] ?? "";
+  if (owner !== "acme")
+    test(named("org"), async ({ page }) => {
+      test.setTimeout(5 * 60_000);
+      await shoot(page, `org-${owner}`, `/org/${owner}`);
+    });
 }
 
-test("compare", async ({ page }) => {
-  test.setTimeout(5 * 60_000);
-  await shoot(page, "compare", `/compare?repos=${REPOS.map((r) => r.id).join(",")}`);
+if (SHARE)
+  test("a Shared Report", async ({ page, baseURL }) => {
+    test.setTimeout(5 * 60_000);
+    const done = spawnSync(
+      join(root, "target/release/commitscape"),
+      ["share", "--yes", "--cache-dir", join(root, "target/site-e2e-share-cache"), SHARE],
+      {
+        encoding: "utf8",
+        env: { ...process.env, COMMITSCAPE_SITE: baseURL, COMMITSCAPE_TELEMETRY: "0" },
+      },
+    );
+    const link = done.stdout.split("\n").find((l) => l.startsWith("http"));
+    expect(link, done.stderr).toBeTruthy();
+    await shoot(page, "shared-report", link ?? "", [WIDE, PHONE]);
+  });
+
+test.describe("alice", () => {
+  test.skip(!ACCOUNTS, "the account pages are shot by one job");
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test.beforeEach(async ({ context }) => {
+    await signInAs(context, "alice");
+  });
+  for (const [name, path] of PAGES) {
+    test(name, async ({ page }) => {
+      test.setTimeout(5 * 60_000);
+      await shoot(page, name, path);
+    });
+  }
 });
 
-for (const owner of [...new Set(REPOS.map((r) => r.id.split("/")[0] ?? ""))]) {
-  test(`org ${owner}`, async ({ page }) => {
-    test.setTimeout(5 * 60_000);
-    await shoot(page, `org-${owner}`, `/org/${owner}`);
-  });
-}
-
-for (const [name, path] of PAGES) {
-  test(name, async ({ page }) => {
-    test.setTimeout(5 * 60_000);
-    await shoot(page, name, path);
-  });
-}
-
-for (const [name, path] of PAGES.slice(-5)) {
-  test(`${name} phone`, async ({ page }) => {
-    test.setTimeout(5 * 60_000);
-    await page.setViewportSize(PHONE);
-    await shoot(page, `${name}-phone`, path);
-  });
-}
-
 test.describe("signed out", () => {
+  test.skip(!ACCOUNTS, "the account pages are shot by one job");
   test.use({ storageState: { cookies: [], origins: [] } });
   for (const [name, path] of VISITS) {
     test(name, async ({ page }) => {
-      await shoot(page, name, path);
-      await page.setViewportSize(PHONE);
-      await shoot(page, `${name}-phone`, path);
+      test.setTimeout(5 * 60_000);
+      await shoot(page, name, path, [WIDE, PHONE]);
     });
   }
 });

@@ -79,11 +79,11 @@ export function BranchesScreen({ route, go }: ScreenProps) {
             )
           : null
       }
-      find={route.q ?? ""}
+      find={route.q ?? route.branch ?? ""}
       filter={FILTERS.includes(route.state ?? "") ? (route.state as BranchFilter) : "all"}
       more={Math.max(0, (route.page ?? 1) - 1)}
       open={OPENED.includes(route.view ?? "") ? (route.view as "all" | "merged" | "silent") : null}
-      onFind={(find) => go({ q: find || undefined, page: undefined }, true)}
+      onFind={(find) => go({ q: find || undefined, branch: undefined, page: undefined }, true)}
       onFilter={(f) => go({ state: f === "all" ? undefined : f, page: undefined }, true)}
       onMore={() => go({ page: (route.page ?? 1) + 1 }, true)}
       onOpen={(open) => go({ view: open ?? undefined }, true)}
@@ -95,11 +95,11 @@ export function BranchesScreen({ route, go }: ScreenProps) {
 function BranchesActions({ route, go }: ScreenProps) {
   const git = useGit();
   const { data } = useQuery(asked(git));
-  const [find, setFind] = useState(route.q ?? "");
+  const [find, setFind] = useState(route.q ?? route.branch ?? "");
   const [asking, setAsking] = useState(route.q);
   if (route.q !== asking) {
     setAsking(route.q);
-    if (!route.q) setFind("");
+    if (!route.q) setFind(route.branch ?? "");
   }
   const count = data ? openBranchesOf(data) : 0;
   return (
@@ -110,7 +110,7 @@ function BranchesActions({ route, go }: ScreenProps) {
           value={find}
           onChange={(value) => {
             setFind(value);
-            go({ q: value || undefined, page: undefined }, true);
+            go({ q: value || undefined, branch: undefined, page: undefined }, true);
           }}
           className="w-50! max-sm:hidden"
         />
