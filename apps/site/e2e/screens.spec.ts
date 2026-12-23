@@ -25,6 +25,8 @@ const SCREENS: [string, string][] = [
   ["activity", "screen=activity"],
   ["map", "screen=map"],
   ["commits", "screen=commits"],
+  ["files", "screen=code"],
+  ["files-hotspots", "screen=code&view=hotspots"],
   ["risk", "screen=risk"],
   ["risk-coupling-same-folder", "screen=risk&tab=same"],
   ["risk-coupling-groups", "screen=risk&tab=groups"],
@@ -39,6 +41,9 @@ const SCREENS: [string, string][] = [
   ["universe", "screen=universe"],
   ["branches", "screen=branches"],
   ["pulls", "screen=pulls"],
+  ["pulls-merged", "screen=pulls&state=merged&window=all"],
+  ["pulls-time", "screen=pulls&tab=time"],
+  ["issues", "screen=issues&window=all"],
 ];
 
 const PAGES: [string, string][] = [
@@ -48,7 +53,20 @@ const PAGES: [string, string][] = [
   ["person-alice-work", "/u/alice/work?from=2026-08-01&to=2026-08-31"],
   ["person-alice-cards", "/u/alice/cards"],
   ["versus-alice-bob", "/vs/alice/bob"],
+  ["welcome", "/welcome"],
+  ["monday", "/monday"],
+  ["no-repository", "/gh/nobody/nothing"],
+  ["no-page", "/nothing/at/this/address"],
+  ["privacy", "/privacy"],
 ];
+
+const VISITS: [string, string][] = [
+  ["sign-in", "/sign-in"],
+  ["sign-in-repository", "/sign-in?next=%2Fgh%2Facme%2Fownership"],
+  ["link-closed", "/s/nothing-here#key"],
+];
+
+const PHONE = { width: 390, height: 844 };
 
 const LOADING = '[class*="-skeleton"], [aria-busy="true"]';
 
@@ -126,6 +144,13 @@ for (const repo of REPOS) {
       await shoot(page, `${repo.name}-${screen}`, `/gh/${repo.id}${query ? `?${query}` : ""}`);
     });
   }
+  test(`${repo.name} commit`, async ({ page }) => {
+    test.setTimeout(5 * 60_000);
+    const list = (await (
+      await page.request.get(`/api/reports/${repo.id}/commits?limit=1&mainline=1&merges=0`)
+    ).json()) as { rows?: { sha: string }[] };
+    await shoot(page, `${repo.name}-commit`, `/gh/${repo.id}?sha=${list.rows?.[0]?.sha}`);
+  });
   test(`${repo.name} code`, async ({ page }) => {
     test.setTimeout(5 * 60_000);
     await shoot(page, `${repo.name}-code`, `/gh/${repo.id}?code=${encodeURIComponent(repo.file)}`);
@@ -137,11 +162,6 @@ for (const repo of REPOS) {
         page,
         `${repo.name}-pull-${repo.pr}`,
         `/gh/${repo.id}?screen=pulls&pr=${repo.pr}`,
-      );
-      await shoot(
-        page,
-        `${repo.name}-pull-${repo.pr}-insights`,
-        `/gh/${repo.id}?screen=pulls&pr=${repo.pr}&tab=insights`,
       );
     });
   }
@@ -165,3 +185,22 @@ for (const [name, path] of PAGES) {
     await shoot(page, name, path);
   });
 }
+
+for (const [name, path] of PAGES.slice(-5)) {
+  test(`${name} phone`, async ({ page }) => {
+    test.setTimeout(5 * 60_000);
+    await page.setViewportSize(PHONE);
+    await shoot(page, `${name}-phone`, path);
+  });
+}
+
+test.describe("signed out", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const [name, path] of VISITS) {
+    test(name, async ({ page }) => {
+      await shoot(page, name, path);
+      await page.setViewportSize(PHONE);
+      await shoot(page, `${name}-phone`, path);
+    });
+  }
+});

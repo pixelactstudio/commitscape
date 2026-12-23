@@ -71,6 +71,7 @@ export type VersusPerson = {
   repositories: number;
   read: { prs: number; prsTotal: number; complete: boolean };
   windows?: Record<VersusSpan, WindowTotals>;
+  counted?: Record<VersusSpan, { commits: number; reviews: number }>;
   merged?: VersusMerged[] | null;
 };
 

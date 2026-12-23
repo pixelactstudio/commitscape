@@ -35,6 +35,6 @@ test("the fixture repository and its owner are read for someone signed in", asyn
     return Number(row?.rows) > 0 && Number(row?.waiting) === 0;
   };
   await expect.poll(counted, { timeout: 60_000 }).toBe(true);
-  await expect(page.getByText("Surviving Lines").first()).toBeVisible();
+  await expect(page.getByText(/lines? of yours still run/).first()).toBeVisible();
   await context.close();
 });

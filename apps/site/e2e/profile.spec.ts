@@ -61,7 +61,7 @@ test("a link preview gets the whole Profile in the page, with its title", async 
   expect(html).toContain(
     '<meta property="og:title" content="Alice Example (@alice) on commitscape"/>',
   );
-  expect(html).toContain("pull requests merged");
+  expect(html).toContain("On GitHub since May 2019");
 });
 
 test("an unknown name, an organization, and a name that cannot be a login each say so", async ({
@@ -109,7 +109,7 @@ test("the engine's numbers stream into the Profile once the repository is read, 
   await page.goto("/u/alice");
   const standing = page.locator("#standings").getByRole("link", { name: "acme / ownership" });
   await expect(standing).toBeVisible();
-  await expect(page.locator('dt:has-text("Surviving Lines") + dd')).toHaveText(/^\d/, {
+  await expect(page.getByText(/\d lines? of yours still run/).first()).toBeVisible({
     timeout: 30_000,
   });
 });
@@ -132,4 +132,27 @@ test("a Profile's Archetype Card is served, and an Achievement not reached has n
   const card = await request.get("/api/cards/u/alice/archetype.svg");
   expect(card.status()).toBe(200);
   expect((await request.get("/api/cards/u/alice/achievement-star-10k.svg")).status()).toBe(404);
+});
+
+test("on a phone your Profile is shown to somebody with a code, and Escape or Done takes it away", async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, "alice");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/u/alice");
+  const show = page.getByRole("button", { name: "Show it to somebody" });
+  await expect(async () => {
+    await show.click();
+    await expect(page).toHaveURL(/show=1/, { timeout: 1000 });
+  }).toPass();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("img", { name: /A code for a camera that opens .*\/u\/alice/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/show=1/);
+  await show.click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
 });

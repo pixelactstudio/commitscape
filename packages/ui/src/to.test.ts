@@ -34,19 +34,28 @@ test("a person's commits, pull requests and reviews", () => {
   expect(to.reviewedBy("ada")).toMatchObject({ screen: "pulls", reviewer: "ada" });
 });
 
-test("a commit opens over the screen on view, and its address reads back", () => {
+test("a commit has its own page, and an address with only its hash still opens it", () => {
   const route = to.routeTo(risk, to.commit("abc1234"));
-  expect(route).toMatchObject({ screen: "risk", rank: "complexity", sha: "abc1234" });
-  expect(toRoute(Object.fromEntries(new URLSearchParams(queryOf(route))))).toMatchObject({
-    screen: "risk",
+  expect(route).toMatchObject({ screen: "commits", sha: "abc1234", window: "1y" });
+  expect(route.rank).toBeUndefined();
+  expect(toRoute({ screen: "risk", sha: "abc1234" })).toMatchObject({ screen: "commits" });
+  expect(toRoute({ screen: "code", code: "src/", sha: "abc1234" })).toEqual({
+    screen: "commits",
     sha: "abc1234",
-    window: "1y",
+  });
+  expect(toRoute(Object.fromEntries(new URLSearchParams(queryOf(route))))).toMatchObject({
+    screen: "commits",
+    sha: "abc1234",
   });
 });
 
-test("a commit's sheet closes on a change of screen", () => {
-  const route = to.routeTo({ screen: "commits", sha: "abc1234" }, to.release("v1.0.0"));
+test("a change of screen leaves the commit and the picked one behind", () => {
+  const route = to.routeTo(
+    { screen: "commits", sha: "abc1234", peek: "def5678" },
+    to.release("v1.0.0"),
+  );
   expect(route.sha).toBeUndefined();
+  expect(route.peek).toBeUndefined();
   expect(route.tag).toBe("v1.0.0");
 });
 

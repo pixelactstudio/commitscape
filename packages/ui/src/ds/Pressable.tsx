@@ -3,6 +3,9 @@ import { A } from "../kit/A";
 
 export type PressableProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   href?: string;
+  download?: boolean | string | undefined;
+  target?: string;
+  rel?: string;
   ref?: Ref<HTMLElement>;
 };
 

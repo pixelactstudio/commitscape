@@ -101,8 +101,11 @@ export function terraceLayout(
   const bw = 0.8;
   const foot = 104;
   const rise = 88;
+  const spare = stack ? 0 : Math.max(0, (W - 40) / U - (across + D * vx - G * 0.3)) / n;
+  const more = Math.floor(spare);
+  const pad = G + (spare - more) / 2;
   const per = stack ? Math.max(1, Math.floor((W - 16 - 6 * V[0] - 8) / U - G * 2)) : 0;
-  const cols = steps.map((_, i) => (stack ? per : gapped[i]!));
+  const cols = steps.map((_, i) => (stack ? per : gapped[i]! + more));
   const deep = steps.map((s) => (stack ? Math.max(1, Math.ceil(s.list.length / per)) : D));
   const X0 = (stack ? 16 : 24) - G * U * 0.3;
   const TOP: number[] = [];
@@ -116,7 +119,7 @@ export function terraceLayout(
   let used = 0;
   steps.forEach((_, i) => {
     off.push(stack ? 0 : used);
-    used += cols[i]! + G * 2;
+    used += cols[i]! + pad * 2;
   });
   const at = (a: number, b: number, z: number, i: number): Point => [
     X0 + a * U + b * V[0],
@@ -130,7 +133,7 @@ export function terraceLayout(
   let edges = "";
   const places: TerraceLayout["steps"] = [];
   steps.forEach((step, i) => {
-    const w = cols[i]! + G * 2;
+    const w = cols[i]! + pad * 2;
     const a0 = off[i]!;
     const a1 = a0 + w;
     const e0 = i === 0 || stack ? -(X0 + 240) / U : 0;
@@ -303,7 +306,7 @@ export function terraceLayout(
   });
 
   function boxAt(i: number, a: number, b: number, h: number) {
-    const x = off[i]! + G + a + (1 - bw) / 2;
+    const x = off[i]! + pad + a + (1 - bw) / 2;
     const x2 = x + bw;
     const y1 = b + 0.12;
     const y2 = b + 0.88;

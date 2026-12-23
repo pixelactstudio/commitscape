@@ -1,36 +1,36 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Download, FileText, Link2, LogIn } from "lucide-react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { ArrowLeft, Download01, Eye, File06, Link01, Share07 } from "@untitledui/icons";
 import {
-  groupWork,
+  cappedWords,
+  chosenWork,
+  inFilter,
   isWorkGate,
-  monthName,
   periodDates,
   PRODUCT,
   type Work,
   type WorkGate,
+  type WorkItem,
 } from "@commitscape/data";
-import { grouped, many } from "@commitscape/ui";
 import {
-  Button,
-  Section,
-  SectionState,
-  Segmented,
-  Skel,
-  SkelRows,
-  Tick,
-} from "@commitscape/ui/sheet";
-import { Section as Part } from "#/components/Boundary";
+  firstName,
+  ProofDoc,
+  ProofEditor,
+  proofOf,
+  ProofPanel,
+  ProofPosts,
+  Waiting,
+  type Period,
+} from "@commitscape/ui/person";
+import { Button } from "@commitscape/ui/ds";
+import { Section } from "#/components/Boundary";
 import { YouSpace } from "#/components/YouSpace";
-import { monthAnchor } from "#/components/you/days";
-import { WorkDoc, WorkHead } from "#/components/you/WorkDoc";
-import { shareCopy } from "#/functions/copies";
+import { deleteMyCopy, shareCopy } from "#/functions/copies";
 import { signIn } from "#/lib/auth-client";
-import { profileLookupQuery, workQuery } from "#/lib/queries";
+import { useHydrated } from "#/lib/hydrated";
+import { profileLookupQuery, workMoreQuery, workQuery } from "#/lib/queries";
 import { useToast } from "#/lib/toast";
-
-type Show = "hidden" | "counts";
 
 type Search = {
   from: string;
@@ -38,7 +38,9 @@ type Search = {
   filter?: string;
   off?: string;
   prs?: "only";
-  show?: Show;
+  show?: "counts";
+  reviews?: 0;
+  see?: 1;
 };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -55,13 +57,15 @@ export const Route = createFileRoute("/u/$login_/work")({
       ...(typeof s.filter === "string" && s.filter ? { filter: s.filter } : {}),
       ...(typeof s.off === "string" && s.off ? { off: s.off } : {}),
       ...(s.prs === "only" ? { prs: "only" as const } : {}),
-      ...(s.show === "counts" ? { show: s.show } : {}),
+      ...(s.show === "counts" ? { show: "counts" as const } : {}),
+      ...(s.reviews === 0 || s.reviews === "0" ? { reviews: 0 as const } : {}),
+      ...(s.see === 1 || s.see === "1" ? { see: 1 as const } : {}),
     };
   },
   loaderDeps: ({ search }) => ({ from: search.from, to: search.to }),
   loader: async ({ params, context, deps }) => {
-    if (typeof window !== "undefined")
-      void context.queryClient.prefetchQuery(workQuery(params.login, deps.from, deps.to, null));
+    void context.queryClient.prefetchQuery(workQuery(params.login, deps.from, deps.to, null));
+    void context.queryClient.prefetchQuery(workMoreQuery(params.login, deps.from, deps.to, null));
     return {
       lookup: await context.queryClient.ensureQueryData(profileLookupQuery(params.login)),
       origin: context.origin ?? "",
@@ -76,167 +80,351 @@ export const Route = createFileRoute("/u/$login_/work")({
   component: ProofOfWork,
 });
 
-const queryOf = (search: Search) =>
-  new URLSearchParams({
-    from: search.from,
-    to: search.to,
-    ...(search.filter ? { filter: search.filter } : {}),
-  }).toString();
-
 function ProofOfWork() {
   const { login } = Route.useParams();
-  const search = Route.useSearch();
   const { data: lookup } = useSuspenseQuery(profileLookupQuery(login));
   if (lookup.status !== "ok")
     return (
-      <YouSpace title="Proof of Work">
-        <Section last>
-          <SectionState
-            title={
-              lookup.status === "hidden"
-                ? "This Proof of Work is hidden"
-                : `No one called @${login}`
-            }
-            text={
-              lookup.status === "hidden"
-                ? "This person has chosen to stay out, so their Proof of Work shows nothing."
-                : "GitHub has no person by that name. Check its spelling, or search for them."
-            }
-            minHeight={360}
-          />
-        </Section>
+      <YouSpace title="Proof of work">
+        <Said
+          title={
+            lookup.status === "hidden" ? "This Proof of Work is hidden" : `No one called @${login}`
+          }
+          text={
+            lookup.status === "hidden"
+              ? "This person has chosen to stay out, so their Proof of Work shows nothing."
+              : "GitHub has no person by that name. Check its spelling, or search for them."
+          }
+        />
       </YouSpace>
     );
   const id = lookup.identity;
-  return <Proof login={id.login} name={id.name ?? id.login} self={lookup.self} search={search} />;
+  return <Editor login={id.login} name={id.name ?? id.login} self={lookup.self} />;
 }
 
-function useGate(login: string, search: Search): WorkGate | null {
-  const base = useQuery(workQuery(login, search.from, search.to, null)).data;
-  const gated = !!base && isWorkGate(base);
-  const narrowed = useQuery({
-    ...workQuery(login, search.from, search.to, search.filter ?? null),
-    enabled: gated && !!search.filter,
-  }).data;
-  if (!base || !isWorkGate(base)) return null;
-  if (!search.filter) return base;
-  return narrowed && isWorkGate(narrowed) ? narrowed : null;
+function Said({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-start gap-4 px-6 py-10 max-sm:px-4">
+      <div className="flex max-w-140 flex-col gap-1">
+        <h2 className="type-title-28 text-balance text-primary">{title}</h2>
+        <p className="type-body-14 text-pretty text-secondary">{text}</p>
+      </div>
+      {children}
+    </div>
+  );
 }
 
 const here = () =>
   typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`;
 
-function Proof({
-  login,
-  name,
-  self,
-  search,
-}: {
-  login: string;
-  name: string;
-  self: boolean;
-  search: Search;
-}) {
-  const gate = useGate(login, search);
-  const { user } = useRouteContext({ from: "__root__" });
-  const visitor = !user;
+const queryOf = (search: Search, self: boolean) =>
+  new URLSearchParams({
+    from: search.from,
+    to: search.to,
+    ...(search.filter ? { filter: search.filter } : {}),
+    ...(search.off ? { off: search.off } : {}),
+    ...(search.prs ? { prs: search.prs } : {}),
+    ...(self ? { show: search.show ?? "hidden" } : {}),
+  }).toString();
+
+const offOf = (search: Search) => (search.off ?? "").split(",").filter(Boolean);
+
+function presets() {
+  return {
+    month: periodDates("last-month"),
+    quarter: periodDates("last-3-months"),
+    year: periodDates("last-year"),
+  };
+}
+
+function periodOf(search: Search): Period {
+  const p = presets();
+  for (const k of ["month", "quarter", "year"] as const)
+    if (p[k].from === search.from && p[k].to === search.to) return k;
+  return "dates";
+}
+
+function useSet() {
+  const navigate = useNavigate({ from: Route.fullPath });
+  return (change: Partial<Search>) =>
+    void navigate({ search: (s) => ({ ...s, ...change }), replace: true, resetScroll: false });
+}
+
+function Editor({ login, name, self }: { login: string; name: string; self: boolean }) {
+  const search = Route.useSearch();
+  const set = useSet();
+  const { user } = Route.useRouteContext();
+  const hydrated = useHydrated();
   const base = useQuery(workQuery(login, search.from, search.to, null)).data;
-  const ready = base !== undefined && !(gate && visitor);
+  const gated = !!base && isWorkGate(base);
+  const actions = hydrated && base !== undefined && !(gated && !user);
   return (
     <YouSpace
-      title="Proof of Work"
-      actions={
-        ready ? <Actions login={login} search={search} self={self} gated={!!gate} /> : undefined
-      }
+      title="Proof of work"
+      phoneActions={false}
+      wide
+      actions={actions ? <Actions login={login} self={self} gated={gated} /> : undefined}
     >
-      <Section last className="lg:items-start lg:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-5 lg:max-w-[720px]">
-          <WorkHead
-            name={name}
-            from={search.from}
-            to={search.to}
-            filter={search.filter ?? null}
-            self={!!base && !isWorkGate(base) && base.scope === "self"}
-          />
-          <div className="border-t border-rule pt-5">
-            <Part
-              fallback={<DocSkeleton />}
-              error={(e, retry) => (
-                <SectionState
-                  kind="error"
-                  title="This Proof of Work could not be read"
-                  text={
-                    e.name === "TimeoutError" || !e.message
-                      ? "GitHub stopped answering. Nothing is lost: try again, or pick a shorter period."
-                      : e.message
-                  }
-                  action={{ label: "Try again", onClick: retry }}
-                  minHeight={320}
-                />
-              )}
-            >
-              <Results login={login} name={name} search={search} />
-            </Part>
-          </div>
+      {search.see === 1 && (
+        <div className="flex gap-2 p-4 sm:hidden">
+          <Button size="lg" icon={ArrowLeft} onClick={() => set({ see: undefined })}>
+            Back
+          </Button>
+          <Button
+            size="lg"
+            icon={Download01}
+            href={`/api/work/u/${login}/proof.pdf?${queryOf(search, self)}`}
+          >
+            PDF
+          </Button>
         </div>
-        <aside
-          aria-label="What to show"
-          className="flex w-full shrink-0 flex-col lg:sticky lg:top-[76px] lg:w-[280px]"
-        >
-          <Rail login={login} search={search} self={self} visitor={visitor} />
-        </aside>
+      )}
+      <Section
+        fallback={<Coming />}
+        error={(e, retry) => (
+          <Said
+            title="This Proof of Work could not be read"
+            text={
+              e.name === "TimeoutError" || !e.message
+                ? "GitHub stopped answering. Nothing is lost: try again, or pick a shorter period."
+                : e.message
+            }
+          >
+            <Button onClick={retry}>Try again</Button>
+          </Said>
+        )}
+      >
+        <Read login={login} name={name} self={self} />
       </Section>
     </YouSpace>
   );
 }
 
-function DocSkeleton() {
+function Coming() {
   return (
-    <div aria-busy className="flex flex-col gap-6">
-      <div className="flex flex-wrap gap-x-10 gap-y-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex flex-col gap-2">
-            <Skel w={56} h={22} />
-            <Skel w={110} h={8} />
-          </div>
-        ))}
-      </div>
-      <div className="flex flex-col gap-2.5 border-t border-rule pt-4">
-        <Skel h={8} />
-        <Skel w="45%" h={8} />
-      </div>
-      {[0, 1].map((m) => (
-        <div key={m} className="flex flex-col gap-3">
-          <div className="flex items-center justify-between border-b border-rule pb-2">
-            <Skel w={150} h={18} />
-            <Skel w={110} h={10} />
-          </div>
-          <Skel w={230} h={10} />
-          <SkelRows n={3} avatar={false} />
-        </div>
-      ))}
+    <div className="flex flex-col gap-6 p-6 max-sm:p-4">
+      <Waiting height={80} label="Reading what is on it" />
+      <Waiting height={640} label="Reading the Proof of Work" />
     </div>
   );
 }
 
-function Actions({
+function Read({ login, name, self }: { login: string; name: string; self: boolean }) {
+  const search = Route.useSearch();
+  const { data: base } = useSuspenseQuery(workQuery(login, search.from, search.to, null));
+  if (isWorkGate(base))
+    return search.filter ? (
+      <Narrowed login={login} name={name} self={self} />
+    ) : (
+      <Gated gate={base} />
+    );
+  return <Shown login={login} name={name} self={self} work={base} />;
+}
+
+function Narrowed({ login, name, self }: { login: string; name: string; self: boolean }) {
+  const search = Route.useSearch();
+  const { data: read } = useSuspenseQuery(
+    workQuery(login, search.from, search.to, search.filter ?? null),
+  );
+  if (isWorkGate(read)) return <Gated gate={read} />;
+  return <Shown login={login} name={name} self={self} work={read} />;
+}
+
+const count = (n: number, one: string) =>
+  `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
+
+function Gated({ gate }: { gate: WorkGate }) {
+  const set = useSet();
+  const about = gate.atLeast ? "at least" : "about";
+  const where = gate.filter ? ` in ${gate.filter}` : "";
+  return (
+    <Said
+      title={
+        gate.signedIn
+          ? "This period needs you to sign in again"
+          : "This period needs your own GitHub allowance"
+      }
+      text={
+        gate.signedIn
+          ? `${count(gate.prs, "merged pull request")} and ${about} ${count(gate.commits, "commit")}${where}: reading them takes ${about} ${count(gate.requests, "request")}, more than the ${gate.budget} the Site's shared GitHub allowance gives one Proof of Work. Sign in again to use your own, or pick a shorter period or one repository.`
+          : `Its ${count(gate.prs, "pull request")} and ${count(gate.commits, "commit")}${where} take ${about} ${count(gate.requests, "GitHub request")}; a visitor gets ${gate.budget}. Sign in to use your own, or pick a shorter period.`
+      }
+    >
+      <Button variant="primary" onClick={() => void signIn(here())}>
+        Sign in with GitHub
+      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => set({ ...presets().month, filter: undefined, off: undefined })}>
+          Last month only
+        </Button>
+        {gate.signedIn &&
+          gate.repositories.slice(0, 8).map((r) => (
+            <Button
+              key={r.repo}
+              variant="tertiary"
+              onClick={() => set({ filter: gate.filter === r.repo ? undefined : r.repo })}
+            >
+              {r.repo}
+            </Button>
+          ))}
+      </div>
+    </Said>
+  );
+}
+
+function chosen(work: Work, search: Search, self: boolean): Work {
+  return chosenWork(
+    { ...work, items: work.items.filter((i) => inFilter(i, search.filter ?? null)) },
+    {
+      off: offOf(search),
+      prsOnly: search.prs === "only",
+      show: self ? (search.show ?? "hidden") : undefined,
+    },
+  );
+}
+
+function repositoriesOf(items: readonly WorkItem[], off: ReadonlySet<string>, prsOnly: boolean) {
+  const by = new Map<string, { private: boolean; count: number }>();
+  for (const i of items) {
+    const r = by.get(i.repo) ?? { private: i.private, count: 0 };
+    if (!prsOnly || i.kind === "pr") r.count++;
+    by.set(i.repo, r);
+  }
+  return [...by]
+    .map(([repo, r]) => ({ repo, ...r, on: !off.has(repo) }))
+    .sort((a, b) => b.count - a.count || a.repo.localeCompare(b.repo));
+}
+
+function Shown({
   login,
-  search,
+  name,
   self,
-  gated,
+  work,
 }: {
   login: string;
-  search: Search;
+  name: string;
   self: boolean;
-  gated: boolean;
+  work: Work;
 }) {
-  const { origin } = Route.useLoaderData();
+  const search = Route.useSearch();
+  const set = useSet();
+  const { user } = Route.useRouteContext();
+  const [dates, setDates] = useState(false);
+  const more = useSuspenseQuery(workMoreQuery(login, search.from, search.to, work.filter)).data;
+  const shown = chosen(work, search, self);
+  const off = new Set(offOf(search));
+  const inPlace = work.items.filter((i) => inFilter(i, search.filter ?? null));
+  const period = dates ? "dates" : periodOf(search);
+  const proof = proofOf(shown.items, search.from, search.to, more);
+  const panel = (
+    <ProofPanel
+      period={period}
+      from={search.from}
+      to={search.to}
+      onPeriod={(p) => {
+        if (p === "dates") return setDates(true);
+        setDates(false);
+        set({ ...presets()[p], off: undefined, filter: undefined });
+      }}
+      onDates={(from, to) => set({ from, to })}
+      filter={search.filter ?? null}
+      onFilter={(filter) => set({ filter: filter ?? undefined })}
+      repositories={repositoriesOf(inPlace, off, search.prs === "only")}
+      onRepository={(repo, on) => {
+        const next = new Set(off);
+        if (on) next.delete(repo);
+        else next.add(repo);
+        set({ off: next.size > 0 ? [...next].join(",") : undefined });
+      }}
+      private={
+        self && inPlace.some((i) => i.private) ? (search.show === "counts" ? "count" : "out") : null
+      }
+      onPrivate={(v) => set({ show: v === "count" ? "counts" : undefined })}
+      reviews={user ? { on: search.reviews !== 0, count: more ? more.reviews.pulls : null } : null}
+      onReviews={(on) => set({ reviews: on ? undefined : 0 })}
+      commits={{
+        on: search.prs !== "only",
+        count: inPlace.filter((i) => i.kind === "commit").length,
+      }}
+      onCommits={(on) => set({ prs: on ? undefined : "only" })}
+    />
+  );
+  const doc = (
+    <ProofDoc
+      login={login}
+      name={name}
+      from={search.from}
+      to={search.to}
+      at={work.at}
+      items={shown.items}
+      more={more}
+      reviews={search.reviews !== 0}
+      capped={cappedWords(work.capped)}
+    />
+  );
+  return (
+    <ProofEditor
+      see={search.see === 1}
+      lead={
+        self
+          ? "The page beside this is what they get."
+          : `The page beside this is ${firstName(name)}’s public work.`
+      }
+      pieces={proof.pieces}
+      days={proof.days}
+      drawing={
+        <ProofPosts
+          items={shown.items}
+          proof={proof}
+          from={search.from}
+          label={`${name}: a post for each piece of work`}
+          height={72}
+          width={358}
+        />
+      }
+      panel={panel}
+      bar={
+        <>
+          <Button size="lg" icon={Eye} onClick={() => set({ see: 1 })} className="flex-1">
+            See the page
+          </Button>
+          <Send login={login} self={self} phone />
+        </>
+      }
+      missing={
+        more === null
+          ? "What was released and reviewed could not be read, so it is left off."
+          : null
+      }
+      doc={doc}
+    />
+  );
+}
+
+/** Makes the link and copies it: a kept copy for your own, the address itself for somebody else's. */
+function Send({
+  login,
+  self,
+  gated = false,
+  phone = false,
+}: {
+  login: string;
+  self: boolean;
+  gated?: boolean;
+  phone?: boolean;
+}) {
+  const search = Route.useSearch();
   const toast = useToast();
-  const query = queryOf(search);
+  const [made, setMade] = useState<string | null>(null);
   const work = useQuery({
     ...workQuery(login, search.from, search.to, search.filter ?? null),
     enabled: self && !gated,
   }).data;
+  const put = (url: string, said: string) =>
+    void Promise.resolve(navigator.clipboard?.writeText(url) ?? Promise.reject(new Error())).then(
+      () => toast(said),
+      () => toast(`Could not copy. The link is ${url}`, "error"),
+    );
   const share = useMutation({
     mutationFn: () =>
       shareCopy({
@@ -247,408 +435,73 @@ function Actions({
           to: search.to,
           filter: search.filter ?? null,
           counts: search.show === "counts",
+          off: offOf(search),
+          prsOnly: search.prs === "only",
+          reviews: search.reviews !== 0,
         },
       }),
-    onSuccess: ({ path }) =>
-      void navigator.clipboard
-        ?.writeText(`${origin}${path}`)
-        .then(() => toast("Link copied. It keeps this Proof of Work as it is now.")),
-    onError: (e) => toast(e instanceof Error ? e.message : "Could not make the link."),
+    onSuccess: ({ id, path }) => {
+      setMade(id);
+      put(
+        `${window.location.origin}${path}`,
+        "Link copied. It keeps this Proof of Work as it is now.",
+      );
+    },
+    onError: (e) => toast(e instanceof Error ? e.message : "Could not make the link.", "error"),
+  });
+  const takeBack = useMutation({
+    mutationFn: (id: string) => deleteMyCopy({ data: { id } }),
+    onSuccess: () => {
+      setMade(null);
+      toast("The link opens nothing now.");
+    },
+    onError: (e) => toast(e instanceof Error ? e.message : "Could not take it back.", "error"),
   });
   const copy = () => {
     if (gated) return void signIn(here());
-    const loaded = work && !isWorkGate(work) ? work : null;
-    if (self && loaded) return share.mutate();
-    void navigator.clipboard
-      ?.writeText(`${origin}/u/${login}/work?${query}`)
-      .then(() =>
-        toast(self ? "Link copied. Others who open it see your public work." : "Link copied"),
-      );
+    if (self && work && !isWorkGate(work)) return share.mutate();
+    put(
+      `${window.location.origin}/u/${login}/work?${queryOf({ ...search, see: undefined }, false)}`,
+      self ? "Link copied. Others who open it see your public work." : "Link copied",
+    );
   };
+  return (
+    <>
+      {made && !phone && (
+        <Button variant="tertiary" onClick={() => takeBack.mutate(made)}>
+          Take it back
+        </Button>
+      )}
+      <Button
+        variant="primary"
+        size={phone ? "lg" : "sm"}
+        icon={phone ? Share07 : Link01}
+        onClick={copy}
+        disabled={share.isPending}
+        className={phone ? "flex-1" : undefined}
+      >
+        {phone ? "Send the link" : "Copy link"}
+      </Button>
+    </>
+  );
+}
+
+function Actions({ login, self, gated }: { login: string; self: boolean; gated: boolean }) {
+  const search = Route.useSearch();
+  const query = queryOf(search, self);
   const download = (file: string) =>
     gated
       ? { onClick: () => void signIn(here()) }
       : { href: `/api/work/u/${login}/${file}?${query}` };
   return (
     <>
-      <Button icon={Download} {...download("proof.md")}>
+      <Button icon={File06} {...download("proof.md")}>
         Markdown
       </Button>
-      <Button icon={FileText} {...download("proof.pdf")}>
+      <Button icon={Download01} {...download("proof.pdf")}>
         PDF
       </Button>
-      <Button variant="primary" icon={Link2} onClick={copy} disabled={share.isPending}>
-        Copy link
-      </Button>
+      <Send login={login} self={self} gated={gated} />
     </>
-  );
-}
-
-type Preset = "month" | "quarter" | "year" | "custom";
-
-function presets(): Record<Exclude<Preset, "custom">, { from: string; to: string }> {
-  return {
-    month: periodDates("last-month"),
-    quarter: periodDates("last-3-months"),
-    year: periodDates("last-year"),
-  };
-}
-
-function presetOf(search: Search): Preset {
-  const p = presets();
-  for (const k of ["month", "quarter", "year"] as const)
-    if (p[k].from === search.from && p[k].to === search.to) return k;
-  return "custom";
-}
-
-const short = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-
-function RailGroup({
-  title,
-  children,
-  note,
-}: {
-  title: string;
-  children: ReactNode;
-  note?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-2.5 border-rule py-4 first:pt-0 [&+&]:border-t">
-      <span className="t-small-m text-ink-2">{title}</span>
-      {children}
-      {note && <span className="t-small text-ink-3 text-pretty">{note}</span>}
-    </div>
-  );
-}
-
-function Rail({
-  login,
-  search,
-  self,
-  visitor,
-}: {
-  login: string;
-  search: Search;
-  self: boolean;
-  visitor: boolean;
-}) {
-  const navigate = useNavigate({ from: Route.fullPath });
-  const [custom, setCustom] = useState(false);
-  const preset = custom ? "custom" : presetOf(search);
-  const set = (change: Partial<Search>) =>
-    void navigate({ search: (s) => ({ ...s, ...change }), replace: true, resetScroll: false });
-  return (
-    <div className="flex flex-col">
-      <RailGroup title="Period" note={`${short(search.from)} – ${short(search.to)}`}>
-        <Segmented<Preset>
-          className="self-start"
-          label="Period"
-          value={preset}
-          onChange={(v) => {
-            if (v === "custom") return setCustom(true);
-            setCustom(false);
-            set({ ...presets()[v], off: undefined, filter: undefined });
-          }}
-          options={[
-            { value: "month", label: "Month" },
-            { value: "quarter", label: "Quarter" },
-            { value: "year", label: "Year" },
-            { value: "custom", label: "Custom" },
-          ]}
-        />
-        {preset === "custom" && (
-          <div className="flex items-center gap-2">
-            <input
-              type="date"
-              aria-label="From"
-              value={search.from}
-              max={search.to}
-              onChange={(e) => DATE.test(e.target.value) && set({ from: e.target.value })}
-              className="h-[26px] min-w-0 flex-1 rounded-md border border-rule-strong bg-canvas px-1.5 t-small text-ink"
-            />
-            <span className="t-small text-ink-3">to</span>
-            <input
-              type="date"
-              aria-label="To"
-              value={search.to}
-              min={search.from}
-              onChange={(e) => DATE.test(e.target.value) && set({ to: e.target.value })}
-              className="h-[26px] min-w-0 flex-1 rounded-md border border-rule-strong bg-canvas px-1.5 t-small text-ink"
-            />
-          </div>
-        )}
-      </RailGroup>
-      <Part
-        fallback={
-          <RailGroup title="Repositories">
-            <SkelRows n={3} avatar={false} />
-          </RailGroup>
-        }
-      >
-        <RailRepos login={login} search={search} set={set} self={self} visitor={visitor} />
-      </Part>
-    </div>
-  );
-}
-
-function Plain({ repos }: { repos: { repo: string; note: string }[] }) {
-  return (
-    <RailGroup title="Repositories">
-      <div className="flex flex-col">
-        {repos.map((r) => {
-          const [owner = "", name = r.repo] = r.repo.split("/");
-          return (
-            <div key={r.repo} className="flex h-8 items-center justify-between gap-2">
-              <span className="min-w-0 truncate t-body">
-                <span className="text-ink-3">{owner} / </span>
-                <span className="text-ink">{name}</span>
-              </span>
-              <span className="shrink-0 t-small text-ink-3 tabular-nums">{r.note}</span>
-            </div>
-          );
-        })}
-      </div>
-    </RailGroup>
-  );
-}
-
-function RailRepos({
-  login,
-  search,
-  set,
-  self,
-  visitor,
-}: {
-  login: string;
-  search: Search;
-  set: (change: Partial<Search>) => void;
-  self: boolean;
-  visitor: boolean;
-}) {
-  const { data: base } = useSuspenseQuery(workQuery(login, search.from, search.to, null));
-  if (isWorkGate(base) && visitor)
-    return (
-      <Plain
-        repos={base.repositories.slice(0, 12).map((r) => ({
-          repo: r.repo,
-          note: many(r.commits, "commit", "commits"),
-        }))}
-      />
-    );
-  if (isWorkGate(base))
-    return (
-      <RailGroup title="Repositories" note="Pick one repository to read just its work.">
-        <div className="flex flex-col">
-          {base.repositories.slice(0, 12).map((r) => (
-            <button
-              key={r.repo}
-              type="button"
-              onClick={() => set({ filter: search.filter === r.repo ? undefined : r.repo })}
-              className="plain-button flex h-8 items-center justify-between gap-2 rounded-md px-1.5 text-start hover:bg-hover"
-              aria-pressed={search.filter === r.repo}
-            >
-              <span className="flex min-w-0 items-center gap-2 t-body">
-                <span
-                  className={
-                    search.filter === r.repo
-                      ? "truncate font-medium text-ink"
-                      : "truncate text-ink-2"
-                  }
-                >
-                  {r.repo}
-                </span>
-              </span>
-              <span className="t-small text-ink-3 tabular-nums">{grouped(r.commits)}</span>
-            </button>
-          ))}
-        </div>
-      </RailGroup>
-    );
-  const off = new Set((search.off ?? "").split(",").filter(Boolean));
-  const repos = [...new Set(base.items.map((i) => i.repo))].map((repo) => {
-    const items = base.items.filter((i) => i.repo === repo);
-    return {
-      repo,
-      private: items.some((i) => i.private),
-      prs: items.filter((i) => i.kind === "pr").length,
-      commits: items.filter((i) => i.kind === "commit").length,
-    };
-  });
-  repos.sort((a, b) => b.prs - a.prs || b.commits - a.commits);
-  const toggle = (repo: string, on: boolean) => {
-    const next = new Set(off);
-    if (on) next.delete(repo);
-    else next.add(repo);
-    set({ off: next.size > 0 ? [...next].join(",") : undefined });
-  };
-  const months = groupWork(
-    base.items.filter((i) => !off.has(i.repo) && (search.prs !== "only" || i.kind === "pr")),
-  );
-  const privates = repos.filter((r) => r.private);
-  if (visitor)
-    return repos.length > 0 ? (
-      <Plain
-        repos={repos.map((r) => ({
-          repo: r.repo,
-          note: r.prs > 0 ? `${grouped(r.prs)} merged` : "commits only",
-        }))}
-      />
-    ) : null;
-  return (
-    <>
-      {repos.length > 0 && (
-        <RailGroup title="Repositories">
-          <div className="flex flex-col gap-1">
-            {repos.map((r) => {
-              const [owner = "", name = r.repo] = r.repo.split("/");
-              return (
-                <div key={r.repo} className="flex h-8 items-center justify-between gap-2">
-                  <Tick
-                    checked={!off.has(r.repo)}
-                    onChange={(on) => toggle(r.repo, on)}
-                    label={
-                      <span className={off.has(r.repo) ? "t-body text-ink-3" : "t-body"}>
-                        <span className="text-ink-3">{owner} / </span>
-                        <span className={off.has(r.repo) ? "" : "font-medium text-ink"}>
-                          {name}
-                        </span>
-                      </span>
-                    }
-                  />
-                  <span className="shrink-0 t-small text-ink-3 tabular-nums">
-                    {r.prs > 0 ? `${grouped(r.prs)} merged` : "commits only"}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </RailGroup>
-      )}
-      <RailGroup
-        title="Include"
-        note={
-          search.prs === "only"
-            ? "Only merged pull requests."
-            : "Merged pull requests, and commits on each repository's main branch."
-        }
-      >
-        <Segmented
-          className="self-start"
-          label="Include"
-          value={search.prs === "only" ? "prs" : "both"}
-          onChange={(v) => set({ prs: v === "prs" ? "only" : undefined })}
-          options={[
-            { value: "prs", label: "Pull requests" },
-            { value: "both", label: "And commits" },
-          ]}
-        />
-      </RailGroup>
-      {self && privates.length > 0 && (
-        <RailGroup
-          title="Private work"
-          note={`${privates.map((p) => p.repo).join(", ")} ${privates.length === 1 ? "is" : "are"} private: ${search.show === "counts" ? "anyone with the link sees only how much" : "the link leaves it out"}.`}
-        >
-          <Segmented<Show>
-            className="self-start"
-            label="Private work"
-            value={search.show ?? "hidden"}
-            onChange={(v) => set({ show: v === "hidden" ? undefined : v })}
-            options={[
-              { value: "hidden", label: "Hidden" },
-              { value: "counts", label: "Counts" },
-            ]}
-          />
-        </RailGroup>
-      )}
-      {months.length > 1 && (
-        <RailGroup title="On this page">
-          <nav aria-label="Months" className="flex flex-col gap-1">
-            {months.map((m) => (
-              <a
-                key={m.month}
-                href={`#${monthAnchor(m.month)}`}
-                className="t-body text-ink-2 no-underline hover:text-ink"
-              >
-                {monthName(m.month)}
-              </a>
-            ))}
-          </nav>
-        </RailGroup>
-      )}
-    </>
-  );
-}
-
-function Results({ login, name, search }: { login: string; name: string; search: Search }) {
-  const { data: base } = useSuspenseQuery(workQuery(login, search.from, search.to, null));
-  if (isWorkGate(base))
-    return search.filter ? (
-      <Narrowed login={login} name={name} search={search} />
-    ) : (
-      <Gated gate={base} />
-    );
-  return <Shown work={base} name={name} search={search} />;
-}
-
-function Narrowed({ login, name, search }: { login: string; name: string; search: Search }) {
-  const { data: read } = useSuspenseQuery(
-    workQuery(login, search.from, search.to, search.filter ?? null),
-  );
-  if (isWorkGate(read)) return <Gated gate={read} />;
-  return <Shown work={read} name={name} search={search} />;
-}
-
-function Gated({ gate }: { gate: WorkGate }) {
-  const about = gate.atLeast ? "at least" : "about";
-  if (!gate.signedIn)
-    return (
-      <SectionState
-        icon={LogIn}
-        title="This period needs your own GitHub allowance"
-        text={`Its ${many(gate.prs, "pull request", "pull requests")} and ${many(gate.commits, "commit", "commits")}${gate.filter ? ` in ${gate.filter}` : ""} take ${about} ${many(gate.requests, "GitHub request", "GitHub requests")}; a visitor gets ${grouped(gate.budget)}. Sign in to use your own, or pick a shorter period.`}
-        action={{ label: "Sign in with GitHub", onClick: () => void signIn(here()) }}
-        minHeight={320}
-      />
-    );
-  return (
-    <SectionState
-      icon={LogIn}
-      title="This period needs you to sign in again"
-      text={`${many(gate.prs, "merged pull request", "merged pull requests")} and ${gate.atLeast ? "at least" : "about"} ${many(gate.commits, "commit", "commits")}${gate.filter ? ` in ${gate.filter}` : ""}: reading them takes ${gate.atLeast ? "at least" : "about"} ${many(gate.requests, "request", "requests")}, more than the ${gate.budget} the Site's shared GitHub allowance gives one Proof of Work. Sign in again to use your own, or pick a shorter period or one repository.`}
-      action={{ label: "Sign in with GitHub", onClick: () => void signIn(here()) }}
-      minHeight={320}
-    />
-  );
-}
-
-function Shown({ work, name, search }: { work: Work; name: string; search: Search }) {
-  const off = new Set((search.off ?? "").split(",").filter(Boolean));
-  const shown: Work = {
-    ...work,
-    items: work.items.filter((i) => !off.has(i.repo) && (search.prs !== "only" || i.kind === "pr")),
-  };
-  return (
-    <WorkDoc
-      work={shown}
-      name={name}
-      head={false}
-      empty={
-        <SectionState
-          title="Nothing in this period"
-          text={
-            work.items.length > 0
-              ? "Every repository is left out. Tick one in the list to show its work."
-              : "No merged pull request and no commit on a main branch in these days. Try a longer period."
-          }
-          minHeight={240}
-        />
-      }
-    />
   );
 }

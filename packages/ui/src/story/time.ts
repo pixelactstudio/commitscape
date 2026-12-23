@@ -51,21 +51,6 @@ export function shortDay(seconds: number): string {
   return `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]}`;
 }
 
-/** Commits a day, from `firstDay` (days since 1970), summed into calendar months. */
-export function daysToMonths(
-  firstDay: number,
-  days: readonly number[],
-): { start: number; value: number }[] {
-  const out: { start: number; value: number }[] = [];
-  days.forEach((n, i) => {
-    const start = monthStart((firstDay + i) * DAY);
-    const last = out.at(-1);
-    if (last && last.start === start) last.value += n;
-    else out.push({ start, value: n });
-  });
-  return out;
-}
-
 /** How long ago a moment was, against the Report's anchor: "today", "yesterday", "3d ago", or the date. */
 export function ago(seconds: number | null | undefined, anchor: number): string {
   if (seconds === null || seconds === undefined) return "";
@@ -103,14 +88,6 @@ export function shortSpan(days: number): string {
 export function joined(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
-/** A UTC offset in minutes as "UTC+5:30". */
-export function offsetWords(minutes: number): string {
-  if (minutes === 0) return "UTC";
-  const sign = minutes > 0 ? "+" : "−";
-  const m = Math.abs(minutes);
-  return `UTC${sign}${Math.floor(m / 60)}${m % 60 ? `:${String(m % 60).padStart(2, "0")}` : ""}`;
 }
 
 /** The median of some numbers. */

@@ -64,11 +64,12 @@ export function PhoneNav({ nav, className }: { nav: FrameNav; className?: string
         onSearch={() => nav.onSearch?.()}
         home={nav.homeEntry}
         lead={
-          here?.kind === "repository" ? (
+          nav.lead ??
+          (here?.kind === "repository" ? (
             <RepositoryTile weeks={here.weeks ?? []} size={32} />
           ) : nav.account ? (
             <Avatar login={nav.account.login} name={nav.account.name} size={32} />
-          ) : undefined
+          ) : undefined)
         }
       />
       <Drawer open={open} onOpenChange={setOpen}>
@@ -113,12 +114,14 @@ export function PhoneNav({ nav, className }: { nav: FrameNav; className?: string
             ))}
             {nav.extra}
             {nav.read && <ReadState read={nav.read} />}
-            {nav.visitor && (
-              <ReasonToSignIn
-                repository={nav.visitor.repository ?? "a repository"}
-                onSignIn={nav.visitor.onSignIn}
-              />
-            )}
+            {nav.visitor &&
+              (nav.visitor.note ?? (
+                <ReasonToSignIn
+                  repository={nav.visitor.repository ?? "a repository"}
+                  reason={nav.visitor.reason}
+                  onSignIn={nav.visitor.onSignIn}
+                />
+              ))}
           </div>
           {nav.account && <AccountRow account={nav.account} phone />}
         </DrawerContent>

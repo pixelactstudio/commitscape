@@ -21,7 +21,7 @@ import {
 import { searchContents, searchNames } from "#/functions/search";
 import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
 import { getMyChoices, getStandings } from "#/functions/standings";
-import { getCardGallery } from "#/functions/cards";
+import { getCardPage } from "#/functions/cards";
 import { getSharedWork, getWork, getWorkMore } from "#/functions/work";
 import { getVersus, getVersusFull } from "#/functions/versus";
 import { getCompare, getComparison } from "#/functions/compare";
@@ -40,6 +40,8 @@ import {
 } from "#/functions/profiles";
 
 const KEPT = 30 * 60_000;
+
+const seenAs = (asOthers: boolean) => (asOthers ? ["public"] : []);
 
 const running = (l: Lookup | undefined) =>
   !!l?.build && (l.build.state === "queued" || l.build.state === "running");
@@ -97,18 +99,18 @@ export const profileLookupQuery = (login: string) =>
     gcTime: KEPT,
   });
 
-export const profileQuery = (login: string) =>
+export const profileQuery = (login: string, asOthers = false) =>
   queryOptions({
-    queryKey: ["profile", login.toLowerCase()],
-    queryFn: () => getProfile({ data: { login } }),
+    queryKey: ["profile", login.toLowerCase(), ...seenAs(asOthers)],
+    queryFn: () => getProfile({ data: { login, public: asOthers } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
   });
 
-export const fullProfileQuery = (login: string) =>
+export const fullProfileQuery = (login: string, asOthers = false) =>
   queryOptions({
-    queryKey: ["profile-full", login.toLowerCase()],
-    queryFn: () => getFullProfile({ data: { login } }),
+    queryKey: ["profile-full", login.toLowerCase(), ...seenAs(asOthers)],
+    queryFn: () => getFullProfile({ data: { login, public: asOthers } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
   });
@@ -154,10 +156,10 @@ export const choicesQuery = () =>
 export const tokensQuery = () =>
   queryOptions({ queryKey: ["api-tokens"], queryFn: () => getMyTokens(), staleTime: 60_000 });
 
-export const cardGalleryQuery = (login: string) =>
+export const cardPageQuery = (login: string, asked: { repo?: string; org?: string } = {}) =>
   queryOptions({
-    queryKey: ["card-gallery", login.toLowerCase()],
-    queryFn: () => getCardGallery({ data: { login } }),
+    queryKey: ["card-page", login.toLowerCase(), asked.repo ?? "", asked.org ?? ""],
+    queryFn: () => getCardPage({ data: { login, ...asked } }),
     staleTime: 60_000,
   });
 
@@ -194,10 +196,10 @@ export const versusFullQuery = (a: string, b: string) =>
     gcTime: KEPT,
   });
 
-export const traitsQuery = (login: string) =>
+export const traitsQuery = (login: string, asOthers = false) =>
   queryOptions({
-    queryKey: ["traits", login.toLowerCase()],
-    queryFn: () => getTraits({ data: { login } }),
+    queryKey: ["traits", login.toLowerCase(), ...seenAs(asOthers)],
+    queryFn: () => getTraits({ data: { login, public: asOthers } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
   });
@@ -262,10 +264,14 @@ export const mySettingsQuery = () =>
 export const needsQuery = () =>
   queryOptions({ queryKey: ["needs"], queryFn: () => getNeeds(), staleTime: 60_000 });
 
-export const youWindowQuery = (login: string, span: "30d" | "90d" | "1y" | "all") =>
+export const youWindowQuery = (
+  login: string,
+  span: "30d" | "90d" | "1y" | "all",
+  asOthers = false,
+) =>
   queryOptions({
-    queryKey: ["you-window", login.toLowerCase(), span],
-    queryFn: () => getYouWindow({ data: { login, span } }),
+    queryKey: ["you-window", login.toLowerCase(), span, ...seenAs(asOthers)],
+    queryFn: () => getYouWindow({ data: { login, span, public: asOthers } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
   });
@@ -369,7 +375,7 @@ export const projectUseQuery = (owner: string) =>
 export const workMoreQuery = (login: string, from: string, to: string, filter: string | null) =>
   queryOptions({
     queryKey: ["work-more", login.toLowerCase(), from, to, filter ?? ""],
-    queryFn: () => getWorkMore({ data: { login, from, to, filter } }),
+    queryFn: () => getWorkMore({ data: { login, from, to, filter } }).catch(() => null),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
   });

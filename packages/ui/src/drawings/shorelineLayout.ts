@@ -1,5 +1,5 @@
 import { num } from "./format";
-import { band, hill, land, mono, peak, samples, sum, type Point } from "./math";
+import { band, clamp, hill, land, mono, peak, samples, sum, type Point } from "./math";
 
 export type YearRepository = {
   id: string;
@@ -11,6 +11,14 @@ export type YearRepository = {
 };
 
 export const LAYERS = 4;
+
+const CHAR = 6.4;
+const PEAK_WORDS = 210;
+
+type Box = { x: number; y: number; w: number };
+
+const clear = (a: Box, b: Box) =>
+  Math.abs(a.x - b.x) * 2 > a.w + b.w + 12 || Math.abs(a.y - b.y) > 14;
 
 const add = (series: (number[] | undefined)[], n: number): number[] =>
   Array.from({ length: n }, (_, i) => series.reduce((a, s) => a + (s?.[i] ?? 0), 0));
@@ -89,6 +97,27 @@ export function layoutShoreline(
   let k = 0;
   while (k < at.length - 1 && at[k + 1]! <= busiest.day) k++;
   const pin = acc.indexOf(top);
+  const pinX = x(at[pin] ?? 0);
+  const pinAt = clamp(pinX, PEAK_WORDS / 2, o.width - PEAK_WORDS / 2);
+  const placed: Box[] = [{ x: pinAt, y: line - top * scale - 12, w: PEAK_WORDS }];
+  const names = stack.flatMap((r, j) => {
+    const total = sum(r.made);
+    const [lo, hi] = stacked[j]!;
+    const w = (r.name.length + num(total).length + 1) * CHAR;
+    const thick = at.map((_, i) => (hi[i]! - lo[i]!) * scale);
+    for (const i of at.map((_, k) => k).sort((a, b) => thick[b]! - thick[a]!)) {
+      if (thick[i]! < 12) break;
+      const cx = x(at[i]!);
+      if (cx < w / 2 || cx > o.width - w / 2) continue;
+      const over = acc.filter((_, k) => Math.abs(x(at[k]!) - cx) <= w / 2);
+      const box = { x: cx, y: line - Math.max(...over) * scale - 12, w };
+      if (!placed.every((p) => clear(p, box))) continue;
+      placed.push(box);
+      const dot = line - ((lo[i]! + hi[i]!) / 2) * scale;
+      return [{ id: r.id, name: r.name, total, x: cx, y: box.y, dot }];
+    }
+    return [];
+  });
   return {
     layers: stack.map((r, j) => ({
       id: r.id,
@@ -104,7 +133,14 @@ export function layoutShoreline(
     deep,
     height: line + deep + 30,
     top: line - top * scale,
-    pin: { x: x(at[pin] ?? 0), y: line - top * scale, total: busiest.total },
+    pin: {
+      x: pinX,
+      at: pinAt,
+      y: line - top * scale,
+      total: busiest.total,
+      day: Math.min(n - 1, busiest.day + 3),
+    },
+    names,
     x,
     days: n,
     total: sum(all),

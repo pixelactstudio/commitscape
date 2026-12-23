@@ -1,4 +1,5 @@
-import { grouped } from "../format";
+import type { MouseEvent, ReactNode } from "react";
+import { tight } from "../format";
 import { Avatar } from "./Avatar";
 import { Checks, type ChecksState } from "./Checks";
 import { cx, rowRing } from "./cx";
@@ -13,6 +14,7 @@ export type PullRowProps = {
   title: string;
   checks: ChecksState;
   failed?: number;
+  mark?: ReactNode;
   labels?: readonly string[];
   author: Who;
   lines: number;
@@ -20,7 +22,7 @@ export type PullRowProps = {
   waiting: string;
   selected?: boolean;
   href?: string;
-  onOpen?: () => void;
+  onOpen?: (event: MouseEvent<HTMLElement>) => void;
   className?: string;
   "data-preview"?: string;
 };
@@ -31,6 +33,7 @@ export function PullRow({
   title,
   checks,
   failed,
+  mark,
   labels = [],
   author,
   lines,
@@ -55,7 +58,7 @@ export function PullRow({
           className,
         )}
       >
-        <Checks state={checks} failed={failed} word={false} />
+        {mark ?? <Checks state={checks} failed={failed} word={false} />}
         <span className="w-14 shrink-0 type-small-13 whitespace-nowrap text-tertiary">
           #{number}
         </span>
@@ -69,7 +72,7 @@ export function PullRow({
           {title}
         </Stretch>
         {first && (
-          <span className="flex shrink-0 items-center @max-3xl:hidden">
+          <span className="flex shrink-0 items-center @max-2xl:hidden">
             <Label name={first} />
             {more.length > 0 && <MoreLabels names={more} />}
           </span>
@@ -80,7 +83,7 @@ export function PullRow({
         </span>
         <Size lines={lines} className="w-11 shrink-0 @max-lg:hidden" />
         <span className="w-11 shrink-0 text-right type-small-13 whitespace-nowrap text-secondary @max-2xl:hidden">
-          {grouped(lines)}
+          {tight(lines)}
         </span>
         <span
           className="flex w-13 shrink-0 -space-x-1 @max-2xl:hidden"

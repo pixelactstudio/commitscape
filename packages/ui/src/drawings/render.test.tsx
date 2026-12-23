@@ -21,12 +21,14 @@ import {
   Shoreline,
   SmallHill,
   SmallYear,
+  Stems,
   Steps,
   Tide,
   VitalSigns,
   Waits,
   Week,
   WhatStillRuns,
+  YearSpine,
   YearsOfCode,
 } from "./index";
 
@@ -113,6 +115,7 @@ function drawings(series: number[]): Record<string, ReactElement> {
         )}
       />
     ),
+    spine: <YearSpine label="Spine" start={start} days={series} shown={[0, 0]} />,
     tide: (
       <Tide
         label="Tide"
@@ -245,6 +248,19 @@ function drawings(series: number[]): Record<string, ReactElement> {
             step: true,
           },
         ]}
+      />
+    ),
+    stems: (
+      <Stems
+        label="Stems"
+        width={PHONE}
+        line={day(0)}
+        marks={series.slice(0, 12).map((v, i) => ({
+          label: "Jan",
+          name: `January ${i}`,
+          value: v,
+          words: String(v),
+        }))}
       />
     ),
     notThere: <NotThere shape="river" width={PHONE} />,

@@ -1,5 +1,5 @@
 import { key, NOT_IN_REPORT, type CommitPage, type DataSource, type Meta } from "@commitscape/data";
-import { getReportEntry } from "#/functions/repos";
+import { getCommitPage, getReportEntry } from "#/functions/repos";
 
 async function read<T>(url: string, fallback: string): Promise<T> {
   const answer = await fetch(url);
@@ -23,6 +23,7 @@ export function siteSource(
     id: `gh:${owner}/${repo}@${at}`.toLowerCase(),
     meta,
     ranges,
+    folders: true,
     ...(ranges ? { atlas: `${base}/atlas?v=${at}` } : {}),
     async get<T>(path: string, params = {}) {
       const asked = key(path, params);
@@ -40,6 +41,11 @@ export function siteSource(
       const search = new URLSearchParams({ at: String(at) });
       for (const [k, v] of Object.entries({ ...query, cursor }))
         if (v !== undefined && v !== "") search.set(k, String(v));
+      if (typeof window === "undefined") {
+        const page = await getCommitPage({ data: { owner, repo, search: search.toString() } });
+        if (page === null) throw new Error(NOT_IN_REPORT);
+        return page;
+      }
       return read<CommitPage>(`${base}/commits?${search}`, NOT_IN_REPORT);
     },
   };

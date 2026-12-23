@@ -6,17 +6,27 @@ import { Crumb } from "../Crumb";
 export function PageBar({
   title,
   crumb,
+  beside,
   tabs,
   actions,
   headingRef,
+  phoneActions = true,
+  backOnly = false,
   className,
+  as: Heading = "h1",
 }: {
   title: ReactNode;
   crumb?: { page: string; href: string };
+  beside?: ReactNode;
   tabs?: ReactNode;
   actions?: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
+  /** False where the page draws its own actions on a phone. */
+  phoneActions?: boolean;
+  /** On a phone, only the way back: the page says its own name. */
+  backOnly?: boolean;
   className?: string;
+  as?: "h1" | "div";
 }) {
   return (
     <header
@@ -31,18 +41,28 @@ export function PageBar({
         {crumb && (
           <>
             <Crumb page={crumb.page} href={crumb.href} />
-            <span aria-hidden className="w-3.5 text-center type-body-14 text-tertiary">
+            <span
+              aria-hidden
+              className={cx(
+                "w-3.5 text-center type-body-14 text-tertiary",
+                backOnly && "max-sm:hidden",
+              )}
+            >
               /
             </span>
           </>
         )}
-        <h1
+        <Heading
           ref={headingRef}
           tabIndex={-1}
-          className="truncate type-body-14-medium text-primary outline-none"
+          className={cx(
+            "truncate type-body-14-medium text-primary outline-none",
+            backOnly && "max-sm:sr-only",
+          )}
         >
           {title}
-        </h1>
+        </Heading>
+        {beside && <span className={cx("flex", backOnly && "max-sm:hidden")}>{beside}</span>}
       </div>
       {tabs && (
         <nav aria-label="Views" className="flex min-w-0 items-center gap-4 overflow-x-auto">
@@ -50,7 +70,12 @@ export function PageBar({
         </nav>
       )}
       {actions && (
-        <div className="ml-auto flex min-h-13 flex-wrap items-center justify-end gap-2 py-1.5 max-sm:ml-0 max-sm:w-full max-sm:justify-start max-sm:pt-3 max-sm:pb-0 max-sm:[&_a]:min-h-11 max-sm:[&_button]:min-h-11">
+        <div
+          className={cx(
+            "ml-auto flex min-h-13 flex-wrap items-center justify-end gap-2 py-1.5 max-sm:ml-0 max-sm:w-full max-sm:justify-start max-sm:pt-3 max-sm:pb-0 max-sm:[&_a]:min-h-11 max-sm:[&_button]:min-h-11",
+            (!phoneActions || backOnly) && "max-sm:hidden",
+          )}
+        >
           {actions}
         </div>
       )}

@@ -16,8 +16,9 @@ import {
   CalendarDays,
   type LucideIcon,
 } from "lucide-react";
-import type { Screen } from "../route";
+import type { Route, Screen } from "../route";
 import { Activity, ActivitySkeleton } from "./Activity";
+import type { BarProps } from "./bar";
 import { BranchesScreen, BranchesSkeleton } from "./Branches";
 import { CodeScreen, CodeSkeleton } from "./Code";
 import { Commits, CommitsLoading } from "./Commits";
@@ -27,7 +28,7 @@ import { DigestScreen, DigestSkeleton } from "./Digest";
 import { Overview, OverviewSkeleton } from "./Overview";
 import { People, PeopleSkeleton } from "./People";
 import type { ScreenProps } from "./props";
-import { PullsScreen, PullsSkeleton } from "./Pulls";
+import { PullsBarFor, PullsScreen, PullsSkeleton } from "./Pulls";
 import { ReleasesScreen, ReleasesSkeleton } from "./Releases";
 import { RiskScreen, RiskSkeleton } from "./Risk";
 import { TerrainScreen, TerrainSkeleton } from "./Terrain";
@@ -35,8 +36,9 @@ import { VitalsScreen, VitalsSkeleton } from "./Vitals";
 
 export type ScreenView = {
   icon: LucideIcon;
-  Skeleton: ComponentType;
+  Skeleton: ComponentType<{ route?: Route }>;
   View: ComponentType<ScreenProps & { extra?: ReactNode }> | null;
+  Bar?: ComponentType<BarProps>;
   tabs?: boolean;
 };
 
@@ -54,10 +56,10 @@ export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
   universe: { icon: Orbit, Skeleton: TerrainSkeleton, View: TerrainScreen, tabs: true },
   code: { icon: FileCode, Skeleton: CodeSkeleton, View: CodeScreen },
   branches: { icon: GitBranch, Skeleton: BranchesSkeleton, View: BranchesScreen },
-  pulls: { icon: GitPullRequest, Skeleton: PullsSkeleton, View: PullsScreen },
+  pulls: { icon: GitPullRequest, Skeleton: PullsSkeleton, View: PullsScreen, Bar: PullsBarFor },
   issues: { icon: CircleDot, Skeleton: IssuesSkeleton, View: IssuesScreen },
 };
 
 export const SCREEN_SKELETONS = Object.fromEntries(
   Object.entries(SCREEN_VIEWS).map(([screen, v]) => [screen, v.Skeleton]),
-) as Record<Screen, ComponentType>;
+) as Record<Screen, ScreenView["Skeleton"]>;

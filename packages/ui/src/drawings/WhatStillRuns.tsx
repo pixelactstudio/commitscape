@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { layoutErosion, type Written } from "./erosionLayout";
-import { count } from "./format";
+import { count, short } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { clamp, paint } from "./math";
 import { DataTable, Label, Surface, type TipSpec, Words } from "./surface";
@@ -58,13 +58,20 @@ export function WhatStillRuns({
     },
   });
   const hot = layout.find((c) => c.year === pointer.current);
-  const added = years.find((y) => y.year === pointer.current)?.added ?? 0;
+  const written = years.find((y) => y.year === pointer.current);
   const tip: TipSpec | null = hot
     ? {
         x: hot.x + hot.width / 2,
         y: hot.top,
         title: `Written in ${hot.year}`,
-        rows: [{ name: `${percent(hot.share)} of ${count(added, "line")} still run` }],
+        rows: [
+          {
+            name:
+              written?.added === undefined
+                ? `${count(written?.left ?? 0, "line")} still run`
+                : `${percent(hot.share)} of ${count(written.added, "line")} still run`,
+          },
+        ],
       }
     : null;
   const roomy = (layout[0]?.width ?? 0) >= 30;
@@ -82,7 +89,7 @@ export function WhatStillRuns({
         <DataTable
           caption={label}
           columns={["Year", "Added", "Still running"]}
-          rows={years.map((y) => [y.year, y.added, y.left])}
+          rows={years.map((y) => [y.year, y.added ?? "not counted", y.left])}
         />
       }
     >
@@ -94,13 +101,15 @@ export function WhatStillRuns({
             transition: "opacity var(--move-quick)",
           }}
         >
-          <path
-            d={c.outline}
-            fill="none"
-            stroke={paint("line-control")}
-            strokeWidth={1.25}
-            strokeDasharray="3 3"
-          />
+          {c.outline ? (
+            <path
+              d={c.outline}
+              fill="none"
+              stroke={paint("line-control")}
+              strokeWidth={1.25}
+              strokeDasharray="3 3"
+            />
+          ) : null}
           <g data-rise={height}>
             <path d={c.solid} fill={paint(you ? "data-you" : "data-amount-5")} />
           </g>
@@ -113,7 +122,9 @@ export function WhatStillRuns({
                 kind="label-medium"
                 tone="text-primary"
               >
-                {percent(c.share)}
+                {c.outline
+                  ? percent(c.share)
+                  : short(years.find((y) => y.year === c.year)?.left ?? 0)}
               </Label>
               <Label x={c.x + c.width / 2} y={height + 6} anchor="middle" tone="text-tertiary">
                 {c.year}

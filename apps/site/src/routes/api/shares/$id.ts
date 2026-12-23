@@ -25,6 +25,7 @@ export const Route = createFileRoute("/api/shares/$id")({
               "content-type": "application/octet-stream",
               "cache-control": "private, no-store",
               "x-expires-at": String(share.expiresAt),
+              "x-made-at": String(share.createdAt),
             },
           });
         }),

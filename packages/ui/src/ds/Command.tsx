@@ -5,7 +5,15 @@ import { cx } from "./cx";
 import { IconButton } from "./IconButton";
 
 /** A command to copy and run; it wraps and is never cut. */
-export function Command({ text, className }: { text: string; className?: string }) {
+export function Command({
+  text,
+  label = "Copy the command",
+  className,
+}: {
+  text: string;
+  label?: string;
+  className?: string;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <div
@@ -14,11 +22,13 @@ export function Command({ text, className }: { text: string; className?: string 
         className,
       )}
     >
-      <code className="min-w-0 flex-1 break-all type-code-12 text-primary">{text}</code>
+      <code className="min-w-0 flex-1 break-all whitespace-pre-wrap type-code-12 text-primary">
+        {text}
+      </code>
       <IconButton
         size="xs"
         icon={copied ? Check : Copy01}
-        label={copied ? "Copied" : "Copy the command"}
+        label={copied ? "Copied" : label}
         onClick={() =>
           void copyText(text).then(() => {
             setCopied(true);

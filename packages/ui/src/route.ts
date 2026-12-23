@@ -1,4 +1,4 @@
-import { OVERVIEW_TOP, type Params } from "@commitscape/data";
+import type { Params } from "@commitscape/data";
 import type { Meta } from "@commitscape/data";
 import { TERRAIN } from "./words";
 
@@ -9,7 +9,7 @@ export const SCREEN_LIST = [
   { screen: "people", title: "People", group: "Story" },
   { screen: "activity", title: "Activity", group: "Story" },
   { screen: "pulls", title: "Pull requests", group: "Work", git: true },
-  { screen: "commits", title: "Commits", group: "Work" },
+  { screen: "commits", title: "Commits", group: "Work", unwindowed: true },
   { screen: "branches", title: "Branches", group: "Work", git: true, unwindowed: true },
   { screen: "releases", title: "Releases", group: "Work", unwindowed: true },
   { screen: "issues", title: "Issues", group: "Work", git: true, hidden: true },
@@ -21,7 +21,7 @@ export const SCREEN_LIST = [
     unwindowed: true,
     hidden: true,
   },
-  { screen: "code", title: "Files", group: "Code", git: true, unwindowed: true },
+  { screen: "code", title: "Files", group: "Code", git: true, opens: "1y" },
   { screen: "risk", title: "Risk", group: "Code", opens: "1y" },
   { screen: "deps", title: "Dependencies", group: "Code", unwindowed: true },
   { screen: "vitals", title: "Vitals", group: "Code", unwindowed: true },
@@ -113,6 +113,9 @@ export type Route = {
   at?: number;
   cam?: string;
   line?: number;
+  /** The last line of a chosen range, from `line`. */
+  end?: number;
+  lang?: string;
   pr?: number;
   issue?: number;
   page?: number;
@@ -149,6 +152,8 @@ export type Route = {
   rline?: string;
   held?: string;
   sha?: string;
+  /** The commit picked beside the Commit List, or "none" once it was closed. */
+  peek?: string;
   reviewer?: string;
 };
 
@@ -172,6 +177,7 @@ export const NO_DRILL: Drill = {
 export const NO_GIT: Pick<
   Route,
   | "line"
+  | "end"
   | "pr"
   | "issue"
   | "page"
@@ -191,6 +197,7 @@ export const NO_GIT: Pick<
   | "reviewer"
 > = {
   line: undefined,
+  end: undefined,
   pr: undefined,
   issue: undefined,
   page: undefined,
@@ -222,6 +229,7 @@ const NUMBERS = [
   "hour",
   "at",
   "line",
+  "end",
   "pr",
   "issue",
   "page",
@@ -273,7 +281,9 @@ const TEXTS = [
   "rline",
   "held",
   "sha",
+  "peek",
   "reviewer",
+  "lang",
 ] as const;
 
 export function toRoute(search: Record<string, unknown>): Route {
@@ -290,7 +300,10 @@ export function toRoute(search: Record<string, unknown>): Route {
     if (typeof v === "string" && v !== "") route[k] = v;
     else if (typeof v === "number") route[k] = String(v);
   }
-  if (route.screen === "code" || route.code !== undefined) {
+  if (route.sha !== undefined) {
+    route.screen = "commits";
+    delete route.code;
+  } else if (route.screen === "code" || route.code !== undefined) {
     route.screen = "code";
     route.code ??= route.path ?? "/";
     delete route.path;
@@ -311,6 +324,8 @@ export function screenRoute(route: Route, screen: Screen): Route {
     route.screen === "deps"
       ? { prio: undefined, level: undefined, use: undefined, find: undefined }
       : {};
+  const fromCode =
+    route.screen === "code" ? { find: undefined, roles: undefined, lang: undefined } : {};
   return {
     ...route,
     screen,
@@ -323,10 +338,12 @@ export function screenRoute(route: Route, screen: Screen): Route {
     rline: undefined,
     held: undefined,
     sha: undefined,
+    peek: undefined,
     status: undefined,
     eco: undefined,
     ...fromRisk,
     ...fromDeps,
+    ...fromCode,
     ...NO_DRILL,
     ...NO_GIT,
     ...(fromGit ? { q: undefined } : {}),
@@ -334,6 +351,7 @@ export function screenRoute(route: Route, screen: Screen): Route {
     view: undefined,
     code: screen === "code" ? (route.screen === "code" ? (route.code ?? "/") : "/") : undefined,
     line: screen === "code" && route.screen === "code" ? route.line : undefined,
+    end: screen === "code" && route.screen === "code" ? route.end : undefined,
   };
 }
 
@@ -414,15 +432,23 @@ export function riskAsked(route: Pick<Route, "rank">, params: Params): Params {
 export function primaryRequest(route: Route, params: Params): [string, Params] | null {
   switch (route.screen) {
     case "overview":
-      return ["/api/overview", { ...params, top: OVERVIEW_TOP }];
+      return ["/api/landscape", params];
     case "activity":
-      return ["/api/activity", activityAsked(route, params)];
+      return route.person === undefined
+        ? ["/api/days", params]
+        : ["/api/activity", activityAsked(route, params)];
     case "people":
       return route.id !== undefined
         ? ["/api/person", { ...params, id: route.id }]
         : ["/api/people", params];
     case "risk":
       return ["/api/risk", riskAsked({}, params)];
+    case "code": {
+      const path = route.code === undefined || route.code === "/" ? "" : route.code;
+      return path === "" || path.endsWith("/")
+        ? ["/api/folders", params]
+        : ["/api/file", { ...params, path }];
+    }
     default:
       return null;
   }

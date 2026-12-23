@@ -11,6 +11,8 @@ export type PersonProps = {
   detail?: string;
   href?: string;
   hideName?: boolean;
+  /** A long name runs onto more lines instead of being cut. */
+  wrap?: boolean;
   className?: string;
 };
 
@@ -23,6 +25,7 @@ export function Person({
   detail,
   href,
   hideName = false,
+  wrap = false,
   className,
 }: PersonProps) {
   const shown = who === "you" ? "You" : name;
@@ -52,7 +55,7 @@ export function Person({
       <span className={cx("flex min-w-0 flex-col", hideName && "sr-only")}>
         <span
           className={cx(
-            "truncate text-primary",
+            wrap ? "break-words text-primary" : "truncate text-primary",
             size === 32 ? "type-body-14-medium" : "type-body-14",
           )}
         >

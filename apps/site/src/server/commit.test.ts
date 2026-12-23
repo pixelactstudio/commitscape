@@ -1,7 +1,15 @@
 import { describe, expect, test } from "vite-plus/test";
 import { now, schema, seedIndex, shaRange } from "@commitscape/server";
-import { fakeEngine, packed, testDeps, viewer, type Asked } from "#/test/deps";
-import { commitDetail } from "./commit";
+import {
+  fakeEngine,
+  fakeGitHub,
+  packed,
+  signedIn,
+  testDeps,
+  viewer,
+  type Asked,
+} from "#/test/deps";
+import { commitDetail, commitPatch } from "./commit";
 import type { SiteError } from "./http";
 
 const one = "ab".repeat(20);
@@ -133,5 +141,41 @@ describe("one commit", () => {
   test("a hash prefix covers every stored sha it starts", () => {
     expect(shaRange("abc1234")).toEqual([`abc1234${"0".repeat(33)}`, `abc1234${"f".repeat(57)}`]);
     expect(shaRange("ABC12345")[0]).toHaveLength(40);
+  });
+});
+
+describe("one commit's change", () => {
+  const answer = {
+    commit: { message: "Fix the build\n\nIt broke.\n\nCo-authored-by: Bo <bo@example.com>" },
+    stats: { additions: 3, deletions: 1 },
+    files: [{ filename: "src/a.ts", additions: 3, deletions: 1, patch: "@@ -1 +1,3 @@\n-a\n+b" }],
+  };
+
+  test("is read with the signed-in person's own token, kept, and carries no addresses", async () => {
+    const deps = await stored();
+    const github = fakeGitHub({ [`/repos/acme/rocket/commits/${one}`]: answer });
+    deps.github.fetcher = github.fetcher;
+    const mine = signedIn({ token: async () => "their-token" });
+    const read = await commitPatch(deps, mine, "acme", "rocket", one);
+    expect(read).toEqual({
+      message: "Fix the build\n\nIt broke.\n\nCo-authored-by: Bo",
+      files: [
+        { path: "src/a.ts", old: null, added: 3, removed: 1, patch: "@@ -1 +1,3 @@\n-a\n+b" },
+      ],
+      added: 3,
+      removed: 1,
+    });
+    await commitPatch(deps, mine, "acme", "rocket", one);
+    expect(github.asked).toHaveLength(1);
+  });
+
+  test("asks nothing for someone signed out, and says when GitHub refuses", async () => {
+    const deps = await stored();
+    const github = fakeGitHub({});
+    deps.github.fetcher = github.fetcher;
+    expect((await failure(commitPatch(deps, viewer(), "acme", "rocket", one)))?.[0]).toBe(401);
+    expect(github.asked).toHaveLength(0);
+    const mine = signedIn({ token: async () => "their-token" });
+    expect((await failure(commitPatch(deps, mine, "acme", "rocket", one)))?.[0]).toBe(502);
   });
 });

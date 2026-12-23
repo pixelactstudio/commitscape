@@ -5,10 +5,10 @@ import { cx, ringInside } from "./cx";
 
 export type CodeLineProps = {
   kind: "context" | "added" | "removed" | "file";
-  oldNumber?: number | null;
-  newNumber?: number | null;
+  oldNumber?: ReactNode;
+  newNumber?: ReactNode;
   children: ReactNode;
-  blame?: string;
+  blame?: ReactNode;
   className?: string;
 };
 
@@ -21,7 +21,7 @@ export function CodeLine({
   blame,
   className,
 }: CodeLineProps) {
-  const number = "shrink-0 text-right type-code-12 text-tertiary select-none";
+  const number = "shrink-0 text-right type-code-12 max-sm:type-code-14 text-tertiary select-none";
   return (
     <div
       className={cx(
@@ -47,30 +47,46 @@ export function CodeLine({
       )}
       <code
         className={cx(
-          "flex-1 type-code-12 whitespace-pre",
+          "flex-1 type-code-12 max-sm:type-code-14 whitespace-pre",
           kind === "removed" ? "text-secondary" : "text-primary",
         )}
       >
         {children}
       </code>
-      {blame && <span className="shrink-0 pl-4 type-label-12 text-tertiary">{blame}</span>}
+      {blame && (
+        <span className="sticky right-4 shrink-0 pl-4 type-label-12 text-tertiary">{blame}</span>
+      )}
     </div>
   );
 }
 
-/** Lines without a change, folded away; pressing shows them. */
-export function CodeFold({ lines, onOpen }: { lines: number; onOpen: () => void }) {
+/** Lines folded away, said in words; pressing shows them when they are there to show. */
+export function CodeFold({
+  lines,
+  onOpen,
+  label,
+}: {
+  lines?: number;
+  onOpen?: () => void;
+  label?: string;
+}) {
+  const words = label ?? `${many(lines ?? 0, "line", "lines")} without a change`;
+  const look =
+    "flex min-h-7 w-full items-center gap-1.5 bg-surface-sunken py-1 pr-4 pl-4 text-left type-small-13 text-secondary";
+  const body = (
+    <>
+      <ChevronSelectorVertical size={14} className="shrink-0" aria-hidden />
+      {words}
+    </>
+  );
+  if (!onOpen) return <div className={look}>{body}</div>;
   return (
     <button
       type="button"
       onClick={onOpen}
-      className={cx(
-        "flex h-7 w-full cursor-pointer items-center gap-1.5 bg-surface-sunken pl-4 text-left type-small-13 text-secondary hov:text-primary",
-        ringInside,
-      )}
+      className={cx(look, "cursor-pointer hov:text-primary", ringInside)}
     >
-      <ChevronSelectorVertical size={14} aria-hidden />
-      {many(lines, "line", "lines")} without a change
+      {body}
     </button>
   );
 }

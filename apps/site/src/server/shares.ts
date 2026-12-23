@@ -82,7 +82,7 @@ export async function getShare(db: Db, storage: Storage, id: string) {
   if (row.expiresAt <= now()) throw new SiteError(410, "This Shared Report has expired.");
   const object = await storage.get(shareKey(id));
   if (!object) throw new SiteError(404, GONE);
-  return { body: object.body, expiresAt: row.expiresAt };
+  return { body: object.body, createdAt: row.createdAt, expiresAt: row.expiresAt };
 }
 
 /** Deletes a Shared Report given its Delete Token. */

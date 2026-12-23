@@ -11,6 +11,23 @@ export const listQuery = (git: GitSource, ask: PullAsk) =>
     retry: 1,
   });
 
+export const boardQuery = (git: GitSource) =>
+  queryOptions({
+    queryKey: gitKey(git, "pull-board"),
+    queryFn: () => git.pullBoard(),
+    staleTime: 60_000,
+    retry: 1,
+  });
+
+export const waitsQuery = (git: GitSource, ask: PullStatsAsk) =>
+  queryOptions({
+    queryKey: gitKey(git, "pull-waits", JSON.stringify(ask)),
+    queryFn: () => git.pullWaits(ask),
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+    retry: 1,
+  });
+
 export const statsQuery = (git: GitSource, ask: PullStatsAsk) =>
   queryOptions({
     queryKey: gitKey(git, "pull-stats", JSON.stringify(ask)),
@@ -20,10 +37,26 @@ export const statsQuery = (git: GitSource, ask: PullStatsAsk) =>
     retry: 1,
   });
 
+export const pairsQuery = (git: GitSource, ask: PullStatsAsk) =>
+  queryOptions({
+    queryKey: gitKey(git, "review-pairs", JSON.stringify(ask)),
+    queryFn: () => git.reviewPairs(ask),
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
 export const labelsQuery = (git: GitSource) =>
   queryOptions({
     queryKey: gitKey(git, "pull-labels"),
     queryFn: () => git.pullLabels(),
+    staleTime: 10 * 60_000,
+    retry: 1,
+  });
+
+export const authorsQuery = (git: GitSource) =>
+  queryOptions({
+    queryKey: gitKey(git, "pull-authors", ""),
+    queryFn: () => git.pullAuthors(""),
     staleTime: 10 * 60_000,
     retry: 1,
   });
@@ -51,4 +84,12 @@ export const insightQuery = (git: GitSource, number: number) =>
     queryFn: () => git.pullInsight(number),
     staleTime: 5 * 60_000,
     retry: 1,
+  });
+
+export const liveQuery = (git: GitSource, number: number) =>
+  queryOptions({
+    queryKey: gitKey(git, "pull-live", number),
+    queryFn: () => git.pullLive(number),
+    staleTime: 60_000,
+    retry: false,
   });

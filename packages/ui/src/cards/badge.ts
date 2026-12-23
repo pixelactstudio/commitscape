@@ -1,5 +1,5 @@
 import type { Vitals } from "@commitscape/data";
-import type { CardTheme } from "./tokens";
+import type { CardTheme } from "./palette";
 
 export const REPO_BADGES = [
   "badge-status",

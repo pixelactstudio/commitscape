@@ -18,7 +18,9 @@ export {
   type Section,
 } from "./data";
 export { searcher } from "./searcher";
+export { HomeView, type HomeViewProps } from "./screens/home/View";
 export * as to from "./to";
+export { warmCommits } from "./commits/queries";
 export { EntityLink, LinkContext, useTo } from "./kit/link";
 export {
   GROUPS,
@@ -59,13 +61,19 @@ export { useZoom } from "./charts/zoom";
 export { compact, date, day, duration, grouped, many, share } from "./format";
 export { placesFor, topLine } from "./standings/places";
 export {
-  ACHIEVEMENT_CARD_SIZE,
-  ARCHETYPE_CARD_SIZE,
+  addressOf,
+  CARD_DESIGN,
+  CARD_SIZE,
+  cardAt,
   CARDS,
-  PERSON_CARDS,
-  REPO_CARDS,
-  STANDING_CARD_SIZE,
-  type CardSpec,
+  isDrawn,
+  NARROW_SIZE,
+  PREVIEW_SIZE,
+  sizeOf,
+  STRIP_SIZE,
+  type CardShape,
+  type CardSubject,
+  type DrawnKind,
 } from "./cards/kinds";
 export {
   BADGE_HEIGHT,
@@ -78,18 +86,22 @@ export {
   REPO_BADGES,
   type BadgeKind,
 } from "./cards/badge";
-export { STILL, type Paint } from "./cards/paint";
 export {
-  ACTIVITY_FACES,
-  FACES_SHOWN,
-  HALL_SHOWN,
-  hallOfFameCardSize,
-  REPO_ACTIVITY_SIZE,
-  REPO_COMPACT_SIZE,
-  REPO_STATS_SIZE,
-  repoFacesCardSize,
-} from "./cards/sizes";
-export { CARD_DESIGN, TOKENS, type CardTheme } from "./cards/tokens";
+  DEFAULT_OPTIONS,
+  optionsKey,
+  optionsQuery,
+  parseOptions,
+  type CardOptions,
+} from "./cards/options";
+export { CARD_COLOURS, paletteOf, type CardColour, type CardTheme } from "./cards/palette";
+export {
+  CardsLoading,
+  CardsMessage,
+  CardsView,
+  type CardChoices,
+  type CardEntry,
+  type CardForm,
+} from "./cards/CardsView";
 export {
   AddedRemoved,
   Eyebrow,
@@ -134,39 +146,9 @@ export { FaceStack, Person } from "./kit/people";
 export { ScrollRow } from "./kit/scroll";
 export { YearGrid } from "./charts/Year";
 export { AreaTrend, SeriesLegend, StackedColumns, type Point, type Series } from "./charts/Trend";
-export {
-  BACKGROUNDS,
-  CORNERS,
-  DEFAULT_STYLE,
-  hexOf,
-  isOffered,
-  lookOf,
-  parseStyle,
-  PRESETS,
-  randomStyle,
-  styleKey,
-  styleQuery,
-  SWATCHES,
-  type Background,
-  type CardStyle,
-  type Corner,
-  type PresetId,
-} from "./cards/style";
 export { Leaderboard, viewsOf } from "./standings/view";
-export { SIDE, winnerOf, type Side } from "./versus/tone";
-export {
-  BothWork,
-  Facing,
-  VersusHead,
-  VersusPeople,
-  VersusSkeleton,
-  YearSideBySide,
-  type VersusSpan,
-  type VersusWho,
-} from "./versus/sheet";
-export { MonthByMonth, ViewByView } from "./versus/views";
 export { GitContext, gitKeyOf, type GitSource } from "./git/source";
-export { pullAskOf, pullOpenAskOf, pullStatsAskOf, pullTableAskOf } from "./git/ask";
+export { pullAskOf, PULLS_A_PAGE, pullStatsAskOf, pullTableAskOf } from "./git/ask";
 export { GIT_SCREENS } from "./route";
 export { PullChip } from "./git/PullChip";
 export { codeLink, codePath } from "./code/address";
@@ -196,3 +178,4 @@ export {
   type OrgSort,
 } from "./org/model";
 export { whoWorksWhere, type Matrix } from "./org/matrix";
+export { copyText } from "./clipboard";

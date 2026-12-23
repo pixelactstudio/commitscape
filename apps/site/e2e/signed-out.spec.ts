@@ -27,7 +27,8 @@ test("a page sends someone signed out to sign in, keeping where they were going,
   await page.goto("/");
   await expect(page).toHaveURL(`${site}/sign-in`);
   await page.goto("/sign-in?error=access_denied");
-  await expect(page.getByText("You cancelled signing in on GitHub")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("You are not signed in");
+  await expect(page.getByText("You stopped on GitHub, and nothing was handed over.")).toBeVisible();
   await signInAs(context, "dana");
   await page.goto("/sign-in?next=%2Fu%2Falice%3Fday%3D2026-08-01");
   await expect(page).toHaveURL(`${site}/u/alice?day=2026-08-01`);
@@ -102,9 +103,7 @@ test("a Shared Report opens for someone signed out", async ({ page }) => {
       .find((l) => l.startsWith("http")) ?? "";
   await page.goto(link);
   await expect(page).toHaveURL(/\/s\/[A-Za-z0-9_-]{22}$/);
-  await expect(page.locator('dt:has-text("On the Mainline") + dd').first()).toHaveText(
-    "21 commits",
-  );
+  await expect(page.getByText(/^21 commits by \d+ (person|people)$/)).toBeVisible();
 });
 
 test("a shared Proof of Work opens for someone signed out, its files too", async ({
@@ -128,7 +127,9 @@ test("a shared Proof of Work opens for someone signed out, its files too", async
   expect(link).toMatch(/\/u\/alice\/work\/[A-Za-z0-9_-]+$/);
   await page.goto(link);
   await expect(page).toHaveURL(link);
-  await expect(page.getByRole("heading", { name: "What Alice Example shipped" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: /pieces? of work in 31 days/ }),
+  ).toBeVisible();
   const id = link.split("/").at(-1) ?? "";
   const md = await request.get(`/api/work/s/${id}/proof.md`);
   expect(md.status()).toBe(200);
@@ -144,9 +145,11 @@ test("a shared Report opens for someone signed out until its repository turns pr
   await signInAs(dana, "dana");
   const hers = await dana.newPage();
   await hers.goto("/gh/acme/ownership");
-  await hers.getByRole("button", { name: "Copy link" }).first().click();
+  await hers.getByRole("button", { name: "Share", exact: true }).first().click();
+  const dialog = hers.getByRole("dialog", { name: "Share this page" });
+  await dialog.getByRole("button", { name: "Copy link" }).first().click();
   await expect(
-    hers.getByRole("region", { name: "Notifications" }).getByText("Link copied."),
+    hers.getByRole("region", { name: "Notifications" }).getByText("Link copied"),
   ).toBeVisible();
   const link = await hers.evaluate(() => navigator.clipboard.readText());
   expect(link).toMatch(/\/gh\/acme\/ownership\/copy\/[A-Za-z0-9_-]{22}(\?.*)?$/);
@@ -157,7 +160,7 @@ test("a shared Report opens for someone signed out until its repository turns pr
   expect(opened?.headers()["cache-control"]).toBe("private, no-store");
   expect(opened?.headers()["x-robots-tag"]).toBe("noindex");
   await expect(page).toHaveURL(link);
-  await expect(page.getByText(/^Made .* UTC$/).first()).toBeVisible();
+  await expect(page.getByText(/^Made (today, |\d)/).first()).toBeVisible();
 
   const people = `/api/copies/${id}/0/answer?path=/api/people&window=all`;
   const kept = await request.get(people);

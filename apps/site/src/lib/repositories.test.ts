@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vite-plus/test";
-import { groupRepositories, pushAgo, reportWords, type RepoRow } from "./repositories";
+import {
+  closeRepositories,
+  groupRepositories,
+  pushAgo,
+  reportWords,
+  type RepoRow,
+} from "./repositories";
 
 const NOW = 2_000_000_000;
 const DAY = 86_400;
@@ -120,4 +126,24 @@ test("a last push is always relative", () => {
   expect(pushAgo(NOW - 14 * DAY, NOW)).toBe("2w ago");
   expect(pushAgo(NOW - 210 * DAY, NOW)).toBe("7mo ago");
   expect(pushAgo(NOW - 400 * DAY, NOW)).toBe("1y ago");
+});
+
+describe("closeRepositories", () => {
+  test("offers near names, the same owner first, and never the address asked for", () => {
+    const repos = [
+      repo({ account: "northwind", name: "atlas" }),
+      repo({ account: "northwind", name: "atlas-cli" }),
+      repo({ account: "other", name: "atlas-cli" }),
+      repo({ account: "northwind", name: "ledger" }),
+      repo({ account: "northwind", name: "atlas-old", gone: true }),
+      repo({ account: "northwind", name: "atlas-client" }),
+    ];
+    const close = closeRepositories(repos, "northwind", "atlas-client");
+    expect(close.map((r) => r.id)).toEqual([
+      "northwind/atlas-cli",
+      "northwind/atlas",
+      "other/atlas-cli",
+    ]);
+    expect(closeRepositories(repos, "northwind", "zebra")).toEqual([]);
+  });
 });

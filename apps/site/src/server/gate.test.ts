@@ -26,6 +26,7 @@ const OPEN = [
   ["GET", "/api/cards/u/alice/acme/ownership/standing.png?theme=dark"],
   ["GET", "/api/cards/gh/acme/ownership/hall-of-fame.svg"],
   ["GET", "/api/cards/vs/alice/bob/versus.png"],
+  ["GET", "/api/cards/org/acme/projects.svg"],
   ["GET", "/api/cards/site/preview.png"],
   ["POST", "/api/shares"],
   ["GET", "/api/shares/AbCdEfGhIjKlMnOpQrStUv"],
@@ -200,6 +201,8 @@ describe("the gate", () => {
       expect(sent(path).headers.get("x-robots-tag"), path).toBe("noindex");
     }
     expect(sent(OPEN_FN).headers.get("cache-control")).toBe("private, no-store");
+    for (const path of ["/api/reports/acme/ownership", "/api/work/u/alice/proof.md"])
+      expect(sent(path).headers.get("cache-control"), path).toBe("private, max-age=60");
     for (const path of ["/api/cards/u/alice/totals.svg", "/gh/acme/ownership"])
       expect(sent(path).headers.get("cache-control"), path).toBe("public, max-age=60");
   });

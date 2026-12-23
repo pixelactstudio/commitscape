@@ -11,6 +11,7 @@ export type TakenAwayProps = Pick<
   files: readonly (LandFile & { name?: string })[];
   standing: (file: number) => Standing;
   named?: number;
+  note?: (files: readonly number[]) => string | undefined;
   onSelect?: (files: readonly number[]) => void;
 };
 
@@ -46,7 +47,7 @@ const WORDS: Record<Standing, string> = {
  * and raises the columns where they are.
  */
 export function TakenAway(props: TakenAwayProps) {
-  const { files, standing, named = 10_000, onSelect, ...land } = props;
+  const { files, standing, named = 10_000, note, onSelect, ...land } = props;
   const lost = (l: Land, island: number) =>
     l.islands[island]!.columns.reduce(
       (sum, i) =>
@@ -85,7 +86,13 @@ export function TakenAway(props: TakenAwayProps) {
             c.files.length === 1
               ? (first.name ?? first.id)
               : `${grouped(c.files.length)} files of ${l.islands[c.island]!.name}`,
-          detail: `${WORDS[columnStanding(l, i, standing)]}. ${grouped(c.lines * c.files.length)} lines`,
+          detail: [
+            WORDS[columnStanding(l, i, standing)],
+            `${grouped(c.lines * c.files.length)} lines`,
+            note?.(c.files),
+          ]
+            .filter(Boolean)
+            .join(". "),
         };
       }}
       onSelect={onSelect}

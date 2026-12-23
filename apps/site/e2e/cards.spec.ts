@@ -70,47 +70,71 @@ test("a repository's badges are small SVGs saying its Vitals once built, and gre
   expect((await request.get("/api/cards/gh/acme/ownership/repo-activity.svg")).status()).toBe(200);
 });
 
-test("the Card studio picks a Card, dresses it, and gives its README Markdown with the style in every address", async ({
+test("the Cards page picks a Card and its colour, and gives its README lines with them in every address", async ({
   page,
   request,
 }) => {
   await page.goto("/u/alice/cards");
   await page.waitForLoadState("networkidle");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cards");
-  await page.getByRole("button", { name: "Grape", exact: true }).click();
-  await expect(page).toHaveURL(/preset=grape/);
+  await page.getByRole("button", { name: "Sea", exact: true }).click();
+  await expect(page).toHaveURL(/colour=sea/);
   await page
-    .getByRole("button", { name: /^Calendar/ })
-    .first()
+    .getByRole("navigation", { name: "Cards" })
+    .getByRole("button", { name: /^Every day(?! of it)/ })
     .click();
-  await expect(page).toHaveURL(/card=calendar/);
+  await expect(page).toHaveURL(/card=days/);
   await expect(
-    page.getByText(/\/api\/cards\/u\/alice\/calendar\.svg\?[^)\s]*preset=grape/).first(),
+    page.getByText(/\/api\/cards\/u\/alice\/days\.svg\?colour=sea/).first(),
   ).toBeVisible();
-  const styled = await request.get("/api/cards/u/alice/totals.svg?preset=grape");
-  expect(styled.status()).toBe(200);
+  expect((await request.get("/api/cards/u/alice/days.svg?colour=sea&narrow")).status()).toBe(200);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Grape", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Sea", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
 });
 
-test("Share opens the Card with the ways to take it out", async ({ page }) => {
+test("the addresses of earlier Cards open the page and draw with the nearest colour", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/u/alice/cards?preset=grape&card=calendar");
+  await page.waitForLoadState("networkidle");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Every day", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sea", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  for (const address of [
+    "u/alice/totals.svg?preset=grape&accent=6e40c9&bg=dots&corner=square",
+    "u/alice/calendar.png",
+    "u/alice/acme/ownership/standing.svg?theme=dark",
+    "gh/acme/ownership/repo-compact.svg",
+    "gh/acme/ownership/repo-stats.svg",
+    "gh/acme/ownership/repo-faces.png",
+  ])
+    expect((await request.get(`/api/cards/${address}`)).status(), address).toBe(200);
+});
+
+test("Share opens what the link shows, with the ways to take it out", async ({ page }) => {
   await page.goto("/gh/acme/ownership");
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Share", exact: true }).first().click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: "Share this page" });
   await expect(
-    dialog.getByRole("img", { name: /acme\/ownership: hall of fame Card/ }),
+    dialog.getByRole("img", { name: /acme\/ownership: who made it Card/ }),
   ).toBeVisible();
-  await expect(
-    dialog.getByText(/\/api\/cards\/gh\/acme\/ownership\/hall-of-fame\.svg/).first(),
-  ).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "PNG" })).toHaveAttribute(
+  await expect(dialog.getByRole("link", { name: "Image" })).toHaveAttribute(
     "href",
-    /\/api\/cards\/gh\/acme\/ownership\/hall-of-fame\.png/,
+    /\/api\/cards\/gh\/acme\/ownership\/people\.png/,
   );
+  await dialog.getByRole("button", { name: "For a README" }).click();
+  await expect(
+    dialog.getByText(/\/api\/cards\/gh\/acme\/ownership\/people\.svg/).first(),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 });

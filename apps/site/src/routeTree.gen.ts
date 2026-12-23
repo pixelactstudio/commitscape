@@ -18,6 +18,8 @@ import { Route as MeRouteImport } from './routes/me'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RepositoriesRouteImport } from './routes/repositories'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as MondayRouteImport } from './routes/monday'
+import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as YouRouteImport } from './routes/you'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -37,6 +39,7 @@ import { Route as ULoginCardsRouteImport } from './routes/u.$login_.cards'
 import { Route as ULoginWorkRouteImport } from './routes/u.$login_.work'
 import { Route as VsABRouteImport } from './routes/vs.$a.$b'
 import { Route as ApiCardsSiteFileRouteImport } from './routes/api/cards/site/$file'
+import { Route as ApiCardsOrgOwnerFileRouteImport } from './routes/api/cards/org/$owner/$file'
 import { Route as ApiFeedsOwnerRepoRouteImport } from './routes/api/feeds/$owner/$repo'
 import { Route as ULoginOwnerRepoRouteImport } from './routes/u.$login_.$owner.$repo'
 import { Route as ULoginWorkIdRouteImport } from './routes/u.$login_.work_.$id'
@@ -101,6 +104,16 @@ const RepositoriesRoute = RepositoriesRouteImport.update({
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MondayRoute = MondayRouteImport.update({
+  id: '/monday',
+  path: '/monday',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
 const YouRoute = YouRouteImport.update({
@@ -196,6 +209,11 @@ const VsABRoute = VsABRouteImport.update({
 const ApiCardsSiteFileRoute = ApiCardsSiteFileRouteImport.update({
   id: '/api/cards/site/$file',
   path: '/api/cards/site/$file',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCardsOrgOwnerFileRoute = ApiCardsOrgOwnerFileRouteImport.update({
+  id: '/api/cards/org/$owner/$file',
+  path: '/api/cards/org/$owner/$file',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiFeedsOwnerRepoRoute = ApiFeedsOwnerRepoRouteImport.update({
@@ -315,6 +333,8 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/repositories': typeof RepositoriesRoute
   '/sign-in': typeof SignInRoute
+  '/monday': typeof MondayRoute
+  '/welcome': typeof WelcomeRoute
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
@@ -334,6 +354,7 @@ export interface FileRoutesByFullPath {
   '/vs/$a/$b': typeof VsABRoute
   '/api/shares/': typeof ApiSharesIndexRoute
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
+  '/api/cards/org/$owner/$file': typeof ApiCardsOrgOwnerFileRoute
   '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
   '/u/$login/$owner/$repo': typeof ULoginOwnerRepoRoute
   '/u/$login/work/$id': typeof ULoginWorkIdRoute
@@ -365,6 +386,8 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/repositories': typeof RepositoriesRoute
   '/sign-in': typeof SignInRoute
+  '/monday': typeof MondayRoute
+  '/welcome': typeof WelcomeRoute
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
@@ -384,6 +407,7 @@ export interface FileRoutesByTo {
   '/vs/$a/$b': typeof VsABRoute
   '/api/shares': typeof ApiSharesIndexRoute
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
+  '/api/cards/org/$owner/$file': typeof ApiCardsOrgOwnerFileRoute
   '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
   '/u/$login/$owner/$repo': typeof ULoginOwnerRepoRoute
   '/u/$login/work/$id': typeof ULoginWorkIdRoute
@@ -416,6 +440,8 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/repositories': typeof RepositoriesRoute
   '/sign-in': typeof SignInRoute
+  '/monday': typeof MondayRoute
+  '/welcome': typeof WelcomeRoute
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
@@ -435,6 +461,7 @@ export interface FileRoutesById {
   '/vs/$a/$b': typeof VsABRoute
   '/api/shares/': typeof ApiSharesIndexRoute
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
+  '/api/cards/org/$owner/$file': typeof ApiCardsOrgOwnerFileRoute
   '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
   '/u/$login_/$owner/$repo': typeof ULoginOwnerRepoRoute
   '/u/$login_/work_/$id': typeof ULoginWorkIdRoute
@@ -468,6 +495,8 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/repositories'
     | '/sign-in'
+    | '/monday'
+    | '/welcome'
     | '/you'
     | '/api/$'
     | '/api/health'
@@ -487,6 +516,7 @@ export interface FileRouteTypes {
     | '/vs/$a/$b'
     | '/api/shares/'
     | '/api/cards/site/$file'
+    | '/api/cards/org/$owner/$file'
     | '/api/feeds/$owner/$repo'
     | '/u/$login/$owner/$repo'
     | '/u/$login/work/$id'
@@ -518,6 +548,8 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/repositories'
     | '/sign-in'
+    | '/monday'
+    | '/welcome'
     | '/you'
     | '/api/$'
     | '/api/health'
@@ -537,6 +569,7 @@ export interface FileRouteTypes {
     | '/vs/$a/$b'
     | '/api/shares'
     | '/api/cards/site/$file'
+    | '/api/cards/org/$owner/$file'
     | '/api/feeds/$owner/$repo'
     | '/u/$login/$owner/$repo'
     | '/u/$login/work/$id'
@@ -568,6 +601,8 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/repositories'
     | '/sign-in'
+    | '/monday'
+    | '/welcome'
     | '/you'
     | '/api/$'
     | '/api/health'
@@ -587,6 +622,7 @@ export interface FileRouteTypes {
     | '/vs/$a/$b'
     | '/api/shares/'
     | '/api/cards/site/$file'
+    | '/api/cards/org/$owner/$file'
     | '/api/feeds/$owner/$repo'
     | '/u/$login_/$owner/$repo'
     | '/u/$login_/work_/$id'
@@ -619,6 +655,8 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   RepositoriesRoute: typeof RepositoriesRoute
   SignInRoute: typeof SignInRoute
+  MondayRoute: typeof MondayRoute
+  WelcomeRoute: typeof WelcomeRoute
   YouRoute: typeof YouRoute
   ApiSplatRoute: typeof ApiSplatRoute
   ApiHealthRoute: typeof ApiHealthRoute
@@ -638,6 +676,7 @@ export interface RootRouteChildren {
   VsABRoute: typeof VsABRoute
   ApiSharesIndexRoute: typeof ApiSharesIndexRoute
   ApiCardsSiteFileRoute: typeof ApiCardsSiteFileRoute
+  ApiCardsOrgOwnerFileRoute: typeof ApiCardsOrgOwnerFileRoute
   ApiFeedsOwnerRepoRoute: typeof ApiFeedsOwnerRepoRoute
   ULoginOwnerRepoRoute: typeof ULoginOwnerRepoRoute
   ULoginWorkIdRoute: typeof ULoginWorkIdRoute
@@ -723,6 +762,20 @@ declare module '@tanstack/react-router' {
       path: '/sign-in'
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/monday': {
+      id: '/monday'
+      path: '/monday'
+      fullPath: '/monday'
+      preLoaderRoute: typeof MondayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/you': {
@@ -856,6 +909,13 @@ declare module '@tanstack/react-router' {
       path: '/api/cards/site/$file'
       fullPath: '/api/cards/site/$file'
       preLoaderRoute: typeof ApiCardsSiteFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cards/org/$owner/$file': {
+      id: '/api/cards/org/$owner/$file'
+      path: '/api/cards/org/$owner/$file'
+      fullPath: '/api/cards/org/$owner/$file'
+      preLoaderRoute: typeof ApiCardsOrgOwnerFileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/feeds/$owner/$repo': {
@@ -1011,6 +1071,8 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   RepositoriesRoute: RepositoriesRoute,
   SignInRoute: SignInRoute,
+  MondayRoute: MondayRoute,
+  WelcomeRoute: WelcomeRoute,
   YouRoute: YouRoute,
   ApiSplatRoute: ApiSplatRoute,
   ApiHealthRoute: ApiHealthRoute,
@@ -1030,6 +1092,7 @@ const rootRouteChildren: RootRouteChildren = {
   VsABRoute: VsABRoute,
   ApiSharesIndexRoute: ApiSharesIndexRoute,
   ApiCardsSiteFileRoute: ApiCardsSiteFileRoute,
+  ApiCardsOrgOwnerFileRoute: ApiCardsOrgOwnerFileRoute,
   ApiFeedsOwnerRepoRoute: ApiFeedsOwnerRepoRoute,
   ULoginOwnerRepoRoute: ULoginOwnerRepoRoute,
   ULoginWorkIdRoute: ULoginWorkIdRoute,

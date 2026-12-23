@@ -19,11 +19,12 @@ import { useQuery } from "@tanstack/react-query";
 import { OVERVIEW_TOP, type Overview } from "@commitscape/data";
 import type { Icon } from "./ds/Button";
 import { Frame } from "./ds/frame/Frame";
-import type { FrameNav, ReadModel } from "./ds/frame/model";
+import type { FrameNav, ReadModel, Visitor } from "./ds/frame/model";
 import { PageBar } from "./ds/frame/PageBar";
 import { PageBarContext } from "./pageBar";
 import { useSiteParts } from "./ds/frame/site";
 import { WindowControl } from "./ds/frame/WindowControl";
+import { WindowButton } from "./ds/WindowButton";
 import type { Meta } from "@commitscape/data";
 import { TipLayer } from "./charts/Tip";
 import { useFocusHeading } from "./components/focus";
@@ -51,9 +52,12 @@ import {
   type Screen,
 } from "./route";
 import { TERRAIN } from "./words";
+import { ViewerContext } from "./you";
 import { ReportHrefContext, type UseReportHref } from "./deps/links";
+import { codePath, isFolderPath, nameOf } from "./code/address";
+import { FileBar } from "./files/FileBar";
 import { LinkContext } from "./kit/link";
-import { CommitSheet } from "./commits/CommitSheet";
+import { CommitId, CommitSteps } from "./screens/Commits";
 import { FocusBar } from "./components/FocusBar";
 import { SCREEN_VIEWS } from "./screens/registry";
 import { RepoContext } from "./story/context";
@@ -90,12 +94,16 @@ export type WorkspaceSlots = {
   visibility?: string | null;
   language?: string | null;
   stars?: number | null;
+  license?: string | null;
+  archived?: boolean;
   build?: BuildState | null;
   head?: string | null;
   actions?: ReactNode;
+  share?: ReactNode;
   hero?: ReactNode;
   about?: string | null;
   viewer?: string | null;
+  visitor?: Partial<Visitor>;
   link: (route: Route) => string;
   counts?: Partial<Record<Screen, { n: number; noun: string }>>;
 };
@@ -127,25 +135,27 @@ export default function App({
   const source = useSource();
   return (
     <LoginsContext value={logins}>
-      <StandingContext value={standing ?? null}>
-        <CountingContext value={counting}>
-          <TipLayer>
-            <GitContext value={git ?? null}>
-              <ReportHrefContext value={reportHref ?? null}>
-                <Shell
-                  meta={source.meta}
-                  route={route}
-                  go={go}
-                  slots={slots}
-                  extras={extras}
-                  notice={notice}
-                  git={git ?? null}
-                />
-              </ReportHrefContext>
-            </GitContext>
-          </TipLayer>
-        </CountingContext>
-      </StandingContext>
+      <ViewerContext value={slots.viewer ?? null}>
+        <StandingContext value={standing ?? null}>
+          <CountingContext value={counting}>
+            <TipLayer>
+              <GitContext value={git ?? null}>
+                <ReportHrefContext value={reportHref ?? null}>
+                  <Shell
+                    meta={source.meta}
+                    route={route}
+                    go={go}
+                    slots={slots}
+                    extras={extras}
+                    notice={notice}
+                    git={git ?? null}
+                  />
+                </ReportHrefContext>
+              </GitContext>
+            </TipLayer>
+          </CountingContext>
+        </StandingContext>
+      </ViewerContext>
     </LoginsContext>
   );
 }
@@ -179,7 +189,15 @@ function Shell({
   );
   const deferredParams = useDeferredValue(params);
   const ranged = route.from !== undefined || route.to !== undefined;
-  const props = { meta, route, go, params: deferredParams };
+  const props = {
+    meta,
+    route,
+    go,
+    params: deferredParams,
+    viewer: slots.viewer ?? null,
+    licence: slots.license ?? null,
+    ...(slots.about === undefined ? {} : { about: slots.about }),
+  };
   const setWindow = (w: string) => go({ window: w, from: undefined, to: undefined });
   const step = (by: number) => {
     const i = meta.windows.indexOf(span);
@@ -209,23 +227,29 @@ function Shell({
     shortcuts[String(i + 1)] = () => choose(s);
   });
   useShortcuts(shortcuts);
-  useFocusHeading(route.screen);
-  const { Skeleton, View } = SCREEN_VIEWS[route.screen];
+  const commit = route.screen === "commits" ? route.sha : undefined;
+  const file =
+    git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
+  useFocusHeading(commit ?? (file ? `code:${file}` : route.screen));
+  const { Skeleton, View, Bar } = SCREEN_VIEWS[route.screen];
   const drawn = View && (git || !GIT_SCREENS.includes(route.screen));
-  const windowed = !UNWINDOWED.has(route.screen);
+  const windowed = !UNWINDOWED.has(route.screen) && !file;
   const overview = useQuery(
     dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
   );
   const history = historyOf(overview.data?.data ?? undefined);
   const wide = route.screen === "universe" || route.screen === "code";
-  const windowControl = windowed ? (
+  const young = history !== null && Math.floor(meta.anchor / DAY) - history.firstDay < 14;
+  const windowControl = !windowed ? undefined : young && route.screen === "overview" ? (
+    <WindowButton label="All of it" since={`since ${day(history.firstDay)}`} fixed />
+  ) : (
     <WindowControl
       {...windowOfPage({ history, anchor: meta.anchor, windows: meta.windows, span, route })}
       value={ranged ? null : span}
       onSpan={setWindow}
       onRange={ranges ? (from, to) => go({ from, to, window: undefined }) : undefined}
     />
-  ) : undefined;
+  );
 
   const links = useMemo(() => ({ route, go, link: slots.link }), [route, go, slots.link]);
   const repo = useMemo(
@@ -236,6 +260,8 @@ function Shell({
       about: slots.about,
       language: slots.language,
       stars: slots.stars,
+      license: slots.license,
+      archived: slots.archived,
       viewer: slots.viewer,
     }),
     [
@@ -245,9 +271,20 @@ function Shell({
       slots.about,
       slots.language,
       slots.stars,
+      slots.license,
+      slots.archived,
       slots.viewer,
     ],
   );
+  const bar = commit ? (
+    <PageBar
+      title={commit.slice(0, 7)}
+      crumb={{ page: TITLES.commits, href: slots.link(screenRoute(route, "commits")) }}
+      beside={<CommitId sha={commit} />}
+      actions={<CommitSteps sha={commit} go={go} />}
+      backOnly
+    />
+  ) : undefined;
   return (
     <LinkContext value={links}>
       <HelpContext value={help}>
@@ -256,13 +293,38 @@ function Shell({
             slots={slots}
             route={route}
             screens={screens}
-            windowControl={windowControl}
+            windowControl={
+              route.screen === "overview" && windowControl && !young ? (
+                <span className="contents max-sm:hidden">{windowControl}</span>
+              ) : (
+                windowControl
+              )
+            }
             weeks={history ? weeksOf(history, meta.anchor) : undefined}
             onSearch={() => setPalette(true)}
             help={help}
-            wide={wide}
+            {...(bar
+              ? { bar }
+              : file
+              ? { bar: <FileBar path={file} route={route} go={go} />, page: nameOf(file) }
+              : Bar && drawn
+                ? {
+                    bar: (
+                      <Bar
+                        {...props}
+                        window={windowControl}
+                        actions={slots.actions}
+                        share={slots.share}
+                      />
+                    ),
+                    ...(route.screen === "pulls" && route.pr !== undefined
+                      ? { page: `Pull request ${route.pr}` }
+                      : {}),
+                  }
+                : {})}
           >
             {route.screen === "overview" && slots.hero}
+            {notice}
             <div
               className={
                 wide
@@ -270,7 +332,6 @@ function Shell({
                   : "px-4 empty:hidden sm:px-sheet-pad"
               }
             >
-              {notice}
               {route.screen !== "universe" && <FocusBar route={route} go={go} />}
               {help && (
                 <Help
@@ -284,16 +345,17 @@ function Shell({
             </div>
             <StaleContext value={deferredParams !== params}>
               <ScreenMotion screen={route.screen}>
-                <Suspense fallback={<Skeleton />}>
+                <Suspense fallback={<Skeleton route={route} />}>
                   {drawn && (
                     <View
                       {...props}
+                      windowControl={windowControl}
                       extra={route.screen === "people" ? extras?.people : undefined}
                     />
                   )}
                 </Suspense>
                 {route.screen !== "people" && extras?.[route.screen] && (
-                  <div className="mx-auto flex w-full max-w-sheet flex-col pb-8">
+                  <div className="flex w-full flex-col pb-8">
                     {extras[route.screen]}
                   </div>
                 )}
@@ -301,7 +363,6 @@ function Shell({
             </StaleContext>
           </Workspace>
         </RepoContext>
-        <CommitSheet sha={route.sha} go={go} />
         <Palette
           isOpen={palette}
           onOpenChange={setPalette}
@@ -419,17 +480,21 @@ export function Workspace({
   weeks,
   onSearch,
   help = false,
-  wide = false,
+  bar,
+  page,
   children,
 }: {
   slots: WorkspaceSlots;
   route: Pick<Route, "screen"> & Partial<Route>;
   screens: readonly Screen[];
   windowControl?: ReactNode;
-  weeks?: readonly number[];
+  weeks?: readonly number[] | null;
   onSearch?: () => void;
   help?: boolean;
-  wide?: boolean;
+  /** A page bar of the screen's own, in place of the screen's name and actions. */
+  bar?: ReactNode;
+  /** What the phone's bar names the page. */
+  page?: string;
   children: ReactNode;
 }) {
   const site = useSiteParts();
@@ -464,43 +529,41 @@ export function Workspace({
       kind: "repository",
       owner: slots.owner,
       name: slots.name,
-      weeks: weeks ?? [],
+      weeks: weeks === undefined ? [] : weeks,
       choices: site.choices.map((c) => ({ ...c, current: c.id === full.toLowerCase() })),
       add: site.add,
       all: site.all,
       onUnpin: site.onUnpin,
     },
     account: site.account,
-    visitor: site.visitor && { ...site.visitor, repository: slots.name },
+    visitor: site.visitor && { ...site.visitor, repository: slots.name, ...slots.visitor },
     read: readOf(slots.build, slots.head),
     extra: site.extra,
     place: full,
-    page: TITLES[route.screen],
+    page: page ?? TITLES[route.screen],
     homeEntry: site.homeEntry,
     others: site.others,
   };
   return (
     <Frame nav={nav}>
-      <PageBar
-        title={TITLES[route.screen]}
-        tabs={
-          SCREEN_VIEWS[route.screen].tabs ? (
-            <div ref={setTabsSlot} className="contents" />
-          ) : undefined
-        }
-        actions={
-          <>
-            <span ref={setActionsSlot} className="contents" />
-            {windowControl}
-            {slots.actions}
-          </>
-        }
-      />
-      <div
-        className={
-          wide ? "flex w-full flex-1 flex-col" : "mx-auto flex w-full max-w-sheet flex-1 flex-col"
-        }
-      >
+      {bar ?? (
+        <PageBar
+          title={TITLES[route.screen]}
+          tabs={
+            SCREEN_VIEWS[route.screen].tabs ? (
+              <div ref={setTabsSlot} className="contents" />
+            ) : undefined
+          }
+          actions={
+            <>
+              <span ref={setActionsSlot} className="contents" />
+              {windowControl}
+              {slots.actions}
+            </>
+          }
+        />
+      )}
+      <div className="flex w-full flex-1 flex-col">
         <PageBarContext value={slotsOfBar}>{children}</PageBarContext>
       </div>
     </Frame>
@@ -549,8 +612,8 @@ function Help({
           </>
         ) : (
           <>
-            Code, branches and pull requests are read from git at the last Build, over the whole
-            history, not over a Window.
+            Commits, code, branches and pull requests are read from git at the last Build, over the
+            whole history, not over a Window.
           </>
         )}{" "}
         What each one means is now shown beneath it, and every key is ringed on screen.

@@ -57,6 +57,16 @@ export type ReadModel = {
   again?: { label: string; onClick: () => void; busy?: boolean };
 };
 
+/** Somebody without an account: what this is, and the one place that offers an account. `reason` says why here; `note` stands in its place; `bar` is the phone's line on top. */
+export type Visitor = {
+  whatIsThis: string;
+  repository?: string;
+  reason?: string;
+  note?: ReactNode;
+  bar?: boolean;
+  onSignIn: () => void;
+};
+
 export type FrameNav = {
   home: string;
   onSearch?: () => void;
@@ -66,9 +76,11 @@ export type FrameNav = {
   account?: AccountModel | null;
   read?: ReadModel | null;
   extra?: ReactNode;
-  visitor?: { whatIsThis: string; repository?: string; onSignIn: () => void } | null;
+  visitor?: Visitor | null;
   place: string;
   page: string;
+  /** What stands for the place on a phone, when it is not the signed-in person or a repository. */
+  lead?: ReactNode;
   homeEntry?: { href: string; current?: boolean; waiting?: number | null } | null;
   others?: readonly NavGroup[];
 };
@@ -78,3 +90,9 @@ export type Note = {
   text: string;
   action?: { label: string; onClick: () => void };
 };
+
+/** The places above the pages: on the pages of a repository or an organisation only Home, since those have a list of their own. */
+export const topOf = (nav: FrameNav): readonly NavEntry[] =>
+  (nav.top ?? []).filter(
+    (entry) => entry.id === "home" || !nav.switcher || nav.switcher.kind === "you",
+  );

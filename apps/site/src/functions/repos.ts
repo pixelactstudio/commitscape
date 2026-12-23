@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db, siteAnalytics } from "#/server/context";
 import { sawRepository } from "#/server/dashboard";
 import { buildProgress } from "#/server/build-progress";
+import { commitAskOf, reportCommitPage } from "#/server/commits";
 import { lookup, reportEntry, reportHead, requestBuild } from "#/server/repos";
 import { deps, viewerOf } from "#/server/viewer";
 
@@ -81,3 +82,17 @@ export const getReportEntry = createServerFn({ method: "GET" })
     async ({ data }) =>
       (await reportEntry(deps(), viewerOf(getRequest()), data.owner, data.repo, data.key)) ?? null,
   );
+
+/** One page of a Report's Commit List, asked with the commits API's own query, for the pages the server draws. */
+export const getCommitPage = createServerFn({ method: "GET" })
+  .validator(repo.extend({ search: z.string().max(3000) }))
+  .handler(async ({ data }) => {
+    const found = await reportCommitPage(
+      deps(),
+      viewerOf(getRequest()),
+      data.owner,
+      data.repo,
+      commitAskOf(new URLSearchParams(data.search)),
+    );
+    return found.page;
+  });

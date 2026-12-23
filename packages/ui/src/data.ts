@@ -80,6 +80,19 @@ export function useSection<T>(path: string, params: Params): Section<T> {
   return { ...sectionOf(q.data), stale };
 }
 
+/** `useSection` without holding up the page: asked in the browser, not at all while `path` is null. */
+export function useLazySection<T>(path: string | null, params: Params) {
+  const source = useSource();
+  const q = useQuery({
+    ...dataQuery<T>(source, path ?? "", params),
+    enabled: path !== null,
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => (isGathering(query.state.data?.data) ? GATHERING_POLL_MS : false),
+  });
+  const section = sectionOf(q.data);
+  return { ...section, loading: path !== null && (q.isPending || section.gathering) };
+}
+
 /** Whether the Report on screen is waiting for a newer one that counts every line, so line numbers are on their way rather than missing. */
 export const CountingContext = createContext(false);
 

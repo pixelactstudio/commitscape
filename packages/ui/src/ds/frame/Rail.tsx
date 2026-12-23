@@ -5,7 +5,7 @@ import { cx, ringInside } from "../cx";
 import { Pressable } from "../Pressable";
 import { RailPlace } from "../RailPlace";
 import { RepositoryTile } from "../RepositoryTile";
-import type { FrameNav, NavEntry } from "./model";
+import { topOf, type FrameNav, type NavEntry } from "./model";
 
 const place = (entry: NavEntry) => (
   <RailPlace
@@ -36,7 +36,7 @@ export function Rail({ nav, className }: { nav: FrameNav; className?: string }) 
         <Logo size={26} />
       </Pressable>
       {nav.onSearch && <RailPlace icon={SearchMd} label="Search" onClick={nav.onSearch} />}
-      {nav.top?.map(place)}
+      {topOf(nav).map(place)}
       {nav.switcher?.kind === "repository" && (
         <span className="grid w-19 shrink-0 place-items-center py-2.5">
           <RepositoryTile

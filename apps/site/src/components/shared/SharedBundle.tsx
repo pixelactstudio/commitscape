@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { Button } from "@astryxdesign/core/Button";
 import type { Report, Shared } from "@commitscape/data";
-import { Notice } from "#/components/Notice";
+import { DeadEnd } from "@commitscape/ui/arriving";
+import { Button } from "@commitscape/ui/ds";
 import { SharedCompare } from "./SharedCompare";
 import { SharedOrg } from "./SharedOrg";
 
@@ -28,13 +28,14 @@ export function SharedBundle({
       return <SharedOrg org={shared.org} actions={actions} />;
     default:
       return (
-        <Notice
-          eyebrow="A Shared Report"
+        <DeadEnd
           title={NEWER_SITE}
           words={`It holds a kind of share this Site does not know yet (“${shared.named}”). Open it on a Site that runs a newer commitscape.`}
           actions={
             <>
-              <Button label="Go home" variant="primary" href="/" />
+              <Button variant="primary" size="lg" href="/">
+                Go home
+              </Button>
               {actions}
             </>
           }
