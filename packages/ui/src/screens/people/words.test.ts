@@ -28,11 +28,11 @@ test("the lead says who still commits, singular and plural", () => {
 });
 
 test("the note under it leaves out the states nobody has", () => {
-  expect(presenceNote({ quiet: 5, gone: 24 })).toBe(
-    "5 are Quiet, with a last commit 6 to 12 months ago. 24 have been Gone for longer.",
+  expect(presenceNote({ active: 19, quiet: 5, gone: 24 })).toBe(
+    "5 more are Quiet, with a last commit 6 to 12 months ago. 24 have been Gone for longer.",
   );
-  expect(presenceNote({ quiet: 0, gone: 1 })).toBe("1 has been Gone for longer than a year.");
-  expect(presenceNote({ quiet: 0, gone: 0 })).toBe("");
+  expect(presenceNote({ active: 0, quiet: 0, gone: 1 })).toBe("1 has been Gone for longer than a year.");
+  expect(presenceNote({ active: 0, quiet: 0, gone: 0 })).toBe("");
 });
 
 test("shares read as people say them", () => {

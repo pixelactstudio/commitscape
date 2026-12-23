@@ -63,11 +63,11 @@ export function peopleTitle(c: { people: number; active: number }, repo: string)
   return `${grouped(active)} of the ${grouped(people)} people who built ${repo} still ${active === 1 ? "commits" : "commit"}`;
 }
 
-export function presenceNote(c: { quiet: number; gone: number }): string {
+export function presenceNote(c: { active: number; quiet: number; gone: number }): string {
   const parts: string[] = [];
   if (c.quiet > 0)
     parts.push(
-      `${grouped(c.quiet)} ${c.quiet === 1 ? "is" : "are"} Quiet, with a last commit 6 to 12 months ago.`,
+      `${grouped(c.quiet)}${c.active > 0 ? " more" : ""} ${c.quiet === 1 ? "is" : "are"} Quiet, with a last commit 6 to 12 months ago.`,
     );
   if (c.gone > 0)
     parts.push(
