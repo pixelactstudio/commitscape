@@ -187,7 +187,11 @@ async function claimedJob(
           HEAD_CHECK_MS,
         ).catch(() => null)
       : null;
-  if (remote && (await keptUnchanged(ctx, repo, remote))) {
+  if (
+    remote &&
+    !(await agesBeforeMonths(db, repo.id)) &&
+    (await keptUnchanged(ctx, repo, remote))
+  ) {
     const seconds = (Date.now() - started) / 1000;
     await end("done", { seconds, partial: false });
     ctx.telemetry?.capture("build unchanged", who, { ...about, seconds });
