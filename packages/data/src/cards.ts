@@ -124,6 +124,13 @@ export type AgeCardData = {
   counts: number[];
   total: number;
   before: { year: number; count: number };
+  periods?: {
+    step: "month" | "quarter";
+    labels: string[];
+    counts: number[];
+    at: number;
+    middle: number | null;
+  };
 };
 
 export type ReleaseCardData = {

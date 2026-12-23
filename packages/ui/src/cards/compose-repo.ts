@@ -9,6 +9,7 @@ import type {
   RepoStripCardData,
   RepositoryCardData,
 } from "@commitscape/data";
+import { halfWords } from "../drawings/codeAgeLayout";
 import { num, short } from "../drawings/format";
 import { sum } from "../drawings/math";
 import { codeArt, projectsArt } from "./art-land";
@@ -129,7 +130,15 @@ export function land(data: LandCardData, ctx: DrawContext): Draft {
 
 export function age(data: AgeCardData, ctx: DrawContext): Draft {
   const s = sheet(ctx, false);
-  const drawn = strataArt(s.p, strataOf(data.years, data.counts), {
+  const periods = data.periods;
+  const strata = periods
+    ? strataOf(
+        periods.labels.map((_, i) => i),
+        periods.counts,
+        periods.labels,
+      )
+    : strataOf(data.years, data.counts);
+  const drawn = strataArt(s.p, strata, {
     x: 264,
     y: 0,
     width: 216,
@@ -137,17 +146,27 @@ export function age(data: AgeCardData, ctx: DrawContext): Draft {
   });
   draw(s, { x: 264, y: 0, width: 216, height: 240 }, drawn.art);
   const what = data.by === "lines" ? "Lines" : "Files";
-  who(s, { repo: data.repo }, full(data.repo), `${what} by year`, 140);
+  who(s, { repo: data.repo }, full(data.repo), `${what} by ${periods?.step ?? "year"}`, 140);
+  const made = data.by === "lines" ? "written" : "added";
+  const last = periods?.labels.at(-1) ?? String(data.years.at(-1) ?? data.before.year);
   const share = data.total ? Math.round((data.before.count * 100) / data.total) : 0;
-  const unit = `${data.by === "lines" ? "written" : "added"} before ${data.before.year}`;
-  if (data.total) figure(s, `${share}%`, unit, "left");
+  const single = periods ? periods.labels.length < 2 : share === 0;
+  const middle = periods?.middle ?? null;
+  const half = periods && middle !== null && !single ? halfWords(periods.at, middle) : null;
+  const value = half ? "Half" : single ? "All" : `${share}%`;
+  const unit = half
+    ? `${made} ${half}`
+    : single
+      ? `${made} in ${last}`
+      : `${made} before ${data.before.year}`;
+  if (data.total) figure(s, value, unit, "left");
   else nothing(s, "There is no code to date yet.");
   tags(s, drawn.tags);
   mark(s, repoPath(data.repo), 206, 210);
   return done(s, CARD_SIZE, {
-    alt: `${full(data.repo)}, ${share}% of its ${what.toLowerCase()} ${unit}`,
+    alt: `${full(data.repo)}, ${value.toLowerCase()} of its ${what.toLowerCase()} ${unit}`,
     title: `How old ${data.repo.name} is`,
-    line: `${share}% from before ${data.before.year}`,
+    line: half || single ? `${value} ${unit}` : `${share}% from before ${data.before.year}`,
     path: repoPath(data.repo),
   });
 }

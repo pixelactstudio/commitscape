@@ -158,3 +158,39 @@ describe("the colours of a Card", () => {
       expect(css).toContain(`--${token}: light-dark(${light}, ${dark});`);
   });
 });
+
+describe("the age Card of a young repository", () => {
+  const young = {
+    ...CARD_FIXTURE.age,
+    years: [2026],
+    counts: [400],
+    total: 400,
+    before: { year: 2026, count: 0 },
+  };
+
+  test("tells half of the code by the month it dates from", async () => {
+    const out = await renderCard(
+      "age",
+      {
+        ...young,
+        periods: {
+          step: "month",
+          labels: ["October 2026", "November 2026", "December 2026"],
+          counts: [100, 100, 200],
+          at: Date.UTC(2026, 11, 24) / 1000,
+          middle: 70,
+        },
+      },
+      context("light"),
+    );
+    expect(out.alt).toContain("half of its lines written since October");
+    expect(out.still).toContain("Lines by month");
+    expect(out.still).toContain("December 2026");
+  });
+
+  test("says all of it was written this year when nothing tells it by the month", async () => {
+    const out = await renderCard("age", young, context("light"));
+    expect(out.alt).toContain("all of its lines written in 2026");
+    expect(out.still).not.toContain("before 2026");
+  });
+});

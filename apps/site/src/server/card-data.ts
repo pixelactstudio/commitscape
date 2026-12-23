@@ -1,6 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import {
+  agePeriods,
   achievementsOf,
   archetypesOf,
   isFix,
@@ -405,6 +406,7 @@ export async function ageCardData(
   const now = new Date(ages.at * 1000).getUTCFullYear();
   const older = (year: number) => sum(ages.lines.filter((_, i) => ages.years[i]! < year));
   const year = older(now - 3) > 0 ? now - 3 : now;
+  const periods = agePeriods(ages);
   return {
     repo: head.data,
     by: ages.by,
@@ -412,6 +414,17 @@ export async function ageCardData(
     counts: ages.lines,
     total: ages.total,
     before: { year, count: older(year) },
+    ...(periods.step === "year"
+      ? {}
+      : {
+          periods: {
+            step: periods.step,
+            labels: periods.labels,
+            counts: periods.lines(ages),
+            at: ages.at,
+            middle: ages.median_days ?? null,
+          },
+        }),
   };
 }
 

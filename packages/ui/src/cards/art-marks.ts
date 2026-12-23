@@ -186,19 +186,23 @@ const STRATA: readonly Token[] = [
   "data-old-3",
 ];
 
-export type Stratum = { year: number; count: number; before: boolean };
+export type Stratum = { year: number; label: string; count: number; before: boolean };
 
 /** The newest years on top, the oldest ones together at the bottom, seven layers at most. */
-export function strataOf(years: readonly number[], counts: readonly number[]): Stratum[] {
+export function strataOf(
+  years: readonly number[],
+  counts: readonly number[],
+  labels?: readonly string[],
+): Stratum[] {
   const all = years
-    .map((year, i) => ({ year, count: counts[i] ?? 0, before: false }))
+    .map((year, i) => ({ year, label: labels?.[i] ?? String(year), count: counts[i] ?? 0, before: false }))
     .filter((y) => y.count > 0)
     .sort((a, b) => b.year - a.year);
   if (all.length <= STRATA.length) return all;
   const rest = all.slice(STRATA.length - 1);
   return [
     ...all.slice(0, STRATA.length - 1),
-    { year: rest[0]!.year, count: sum(rest.map((r) => r.count)), before: true },
+    { year: rest[0]!.year, label: rest[0]!.label, count: sum(rest.map((r) => r.count)), before: true },
   ];
 }
 
@@ -232,7 +236,7 @@ export function strataArt(
     i % 2 === 0 && !s.before && cut[i + 1]! - cut[i]! >= 18
       ? [
           {
-            text: String(s.year),
+            text: s.label,
             x: o.x + 16,
             y: o.y + (i === 0 ? 14 : (cut[i]! + cut[i + 1]!) / 2),
             on: i < 3 ? ("text-inverse" as const) : ("text-on-mid" as const),
