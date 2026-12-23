@@ -29,6 +29,7 @@ import { Section } from "#/components/Boundary";
 import { ShareCopy, useShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
 import { useHydrated } from "#/lib/hydrated";
+import { mergedLastQuery } from "#/lib/merged-last";
 import {
   choicesQuery,
   engineQuery,
@@ -46,7 +47,7 @@ import { youSearch, type YouSpan } from "#/lib/you-span";
 
 const DAY = 24 * 3600;
 const YEAR_BACK = 364;
-const MERGED_BACK = 90;
+const SETTLE = 700;
 
 type Part = "traits" | "engine" | "days" | "window" | "choices";
 
@@ -69,9 +70,8 @@ export const Route = createFileRoute("/u/$login")({
     const client = context.queryClient;
     const now = Math.floor(Date.now() / 1000);
     const origin = context.origin ?? "";
-    const drawn: Part[] = [];
     const lookup = await client.ensureQueryData(profileLookupQuery(params.login));
-    if (lookup.status !== "ok") return { lookup, origin, now, drawn };
+    if (lookup.status !== "ok") return { lookup, origin, now, drawn: [] as Part[] };
 
     const login = params.login;
     const asOthers = lookup.self && deps.as === "others";
@@ -81,10 +81,7 @@ export const Route = createFileRoute("/u/$login")({
       if (!p.read.complete) void client.prefetchQuery(fullProfileQuery(login, asOthers));
       const few = isFew(p.calendar);
       if (few) void client.prefetchQuery(workBack(login, now, YEAR_BACK));
-      else if (other) {
-        void client.prefetchQuery(workBack(login, now, MERGED_BACK));
-        void client.prefetchQuery(togetherQuery(other, login));
-      }
+      else if (other) void client.prefetchQuery(togetherQuery(other, login));
     };
     const parts: [Part, Promise<unknown>][] = [
       ["traits", client.ensureQueryData(traitsQuery(login, asOthers))],
@@ -95,25 +92,29 @@ export const Route = createFileRoute("/u/$login")({
         ? [["choices", client.ensureQueryData(choicesQuery())] as [Part, Promise<unknown>]]
         : []),
     ];
+    if (other) void client.prefetchQuery(mergedLastQuery(login));
+    const done = new Set<Part>();
+    const settled = parts.map(([part, answer]) =>
+      answer.then(
+        () => void done.add(part),
+        () => undefined,
+      ),
+    );
     const kept = lookup.fetchedAt !== null && lookup.fetchedAt > now - DAY;
     if (kept) {
       const read = await client.ensureQueryData(profile).catch(() => undefined);
       if (read) rest(read);
-      await Promise.all(
-        parts.map(([part, answer]) =>
-          answer.then(
-            () => drawn.push(part),
-            () => undefined,
-          ),
-        ),
-      );
+      await Promise.race([
+        Promise.all(settled),
+        new Promise<void>((go) => setTimeout(go, SETTLE)),
+      ]);
     } else {
       void client
         .fetchQuery(profile)
         .then(rest)
         .catch(() => undefined);
-      for (const [, answer] of parts) void answer.catch(() => undefined);
     }
+    const drawn: Part[] = [...done];
     return { lookup, origin, now, drawn };
   },
   head: ({ loaderData, params }) => {
@@ -215,7 +216,6 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
       title={self ? "Profile" : (identity.name ?? login)}
       looking={self ? undefined : { login, name: identity.name ?? login }}
       phoneActions={false}
-      wide
       actions={
         <>
           {own && (
@@ -239,7 +239,7 @@ function Person({ identity, self }: { identity: Identity; self: boolean }) {
         </>
       }
     >
-      <div className="mx-auto flex w-full max-w-300 flex-1 flex-col">
+      <div className="flex w-full min-w-0 flex-1 flex-col">
         <Section
           fallback={<ProfileWaiting identity={identity} note="Reading them from GitHub." />}
           title="This Profile could not be read"
@@ -319,13 +319,6 @@ function read<T, U>(
 const items = (work: Work | WorkGate): WorkItem[] | "failed" =>
   isWorkGate(work) ? "failed" : work.items;
 
-const merged = (work: Work | WorkGate): WorkItem[] | "failed" => {
-  const all = items(work);
-  return all === "failed"
-    ? all
-    : all.filter((i) => i.kind === "pr").sort((a, b) => b.at.localeCompare(a.at));
-};
-
 function Body({ identity, self, copy }: { identity: Identity; self: boolean; copy: () => void }) {
   const { as, show } = Route.useSearch();
   const { now, drawn } = Route.useLoaderData();
@@ -355,9 +348,10 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
     enabled: hydrated && !few,
   });
   const choices = useQuery({ ...choicesQuery(), enabled: hydrated && own && !few });
-  const work = useQuery({
-    ...workBack(address, now, few ? YEAR_BACK : MERGED_BACK),
-    enabled: hydrated && (few || other !== null),
+  const work = useQuery({ ...workBack(address, now, YEAR_BACK), enabled: hydrated && few });
+  const merged = useQuery({
+    ...mergedLastQuery(address),
+    enabled: hydrated && !few && other !== null,
   });
   const together = useQuery({
     ...togetherQuery(other ?? "", address),
@@ -393,7 +387,7 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
     );
   const retry = () =>
     void Promise.all(
-      [traits, engine, days, figures, work, together]
+      [traits, engine, days, figures, work, merged, together]
         .filter((q) => q.isError)
         .map((q) => q.refetch()),
     );
@@ -416,7 +410,7 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
         days={inDays}
         viewer={other}
         together={other === null ? null : read(together, hydrated, (t) => t)}
-        mergedLast={other === null ? null : read(work, hydrated, merged)}
+        mergedLast={other === null ? null : read(merged, hydrated, (m) => m)}
         built={built}
         onShare={copy}
         onRetry={retry}

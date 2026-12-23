@@ -1,0 +1,86 @@
+import "@tanstack/react-start/server-only";
+import { and, inArray, isNotNull } from "drizzle-orm";
+import { isLogin } from "@commitscape/data";
+import { repoId, schema } from "@commitscape/server";
+import { graphql, type GraphQL } from "./graphql";
+import { SiteError } from "./http";
+import { isHidden } from "./people";
+import type { ProfileDeps, ProfileViewer } from "./profiles";
+
+const { repositories } = schema;
+
+const ASKED = 20;
+export const SHOWN = 5;
+
+export type MergedPull = {
+  repo: string;
+  number: number;
+  title: string;
+  at: string;
+  url: string;
+  ours: boolean;
+};
+
+export type MergedLast = { items: MergedPull[]; total: number };
+
+type Node = {
+  number: number;
+  title: string;
+  url: string;
+  mergedAt: string;
+  repository: { nameWithOwner: string; isPrivate: boolean };
+};
+
+const QUERY = `query($q: String!) { search(query: $q, type: ISSUE, first: ${ASKED}) { issueCount nodes { ... on PullRequest { number title url mergedAt repository { nameWithOwner isPrivate } } } } }`;
+
+/** The pull requests of a person merged last, in public repositories only, from one request to GitHub however busy they are; each says whether the Site holds a Report of its repository, so the page can open it here. */
+export async function mergedLastOf(
+  deps: ProfileDeps,
+  viewer: ProfileViewer,
+  login: string,
+): Promise<MergedLast> {
+  if (!isLogin(login)) throw new SiteError(404, "That is not a GitHub username.");
+  if (await isHidden(deps, login))
+    throw new SiteError(404, "This person has chosen to stay out, so their work is hidden.");
+  const own = await viewer.token().catch(() => null);
+  const gh: GraphQL = {
+    api: deps.github.api,
+    token: own ?? deps.github.token ?? null,
+    fetcher: deps.github.fetcher,
+    cache: own ? undefined : { db: deps.db, scope: "public" },
+  };
+  const { search } = await graphql<{
+    search: { issueCount: number; nodes: (Node | Record<string, never>)[] };
+  }>(gh, QUERY, { q: `author:${login} is:pr is:merged is:public sort:updated-desc` });
+  const found = search.nodes
+    .filter((n): n is Node => "number" in n && !n.repository.isPrivate)
+    .sort((a, b) => b.mergedAt.localeCompare(a.mergedAt))
+    .slice(0, SHOWN);
+  const ids = found.flatMap((n) => idOf(n.repository.nameWithOwner) ?? []);
+  const held = new Set(
+    ids.length === 0
+      ? []
+      : (
+          await deps.db
+            .select({ id: repositories.id })
+            .from(repositories)
+            .where(and(inArray(repositories.id, ids), isNotNull(repositories.reportAt)))
+        ).map((r) => r.id),
+  );
+  return {
+    total: search.issueCount,
+    items: found.map((n) => ({
+      repo: n.repository.nameWithOwner,
+      number: n.number,
+      title: n.title,
+      at: n.mergedAt,
+      url: n.url,
+      ours: held.has(idOf(n.repository.nameWithOwner) ?? ""),
+    })),
+  };
+}
+
+const idOf = (nameWithOwner: string): string | null => {
+  const [owner = "", name = ""] = nameWithOwner.split("/");
+  return repoId(owner, name);
+};

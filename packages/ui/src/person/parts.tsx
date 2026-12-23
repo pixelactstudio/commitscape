@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
 import { ChevronRight } from "@untitledui/icons";
-import { Button, cx, Pressable, ringInside } from "../ds";
+import { Button, cx, Pressable, ringInside, WaitingPane } from "../ds";
 
-/** A part that is still coming: the room it will take, so nothing moves when it does. */
+/** A part that is still coming: the room it will take, so nothing moves when it does, a spinner after a moment and, after two seconds, words on what is being read. */
 export function Waiting({ height, label }: { height: number; label: string }) {
   return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label={label}
-      style={{ height }}
-      className="w-full rounded-md bg-data-track"
+    <WaitingPane
+      height={height}
+      words={label}
+      chart={height >= 260}
+      rows={Math.max(2, Math.min(5, Math.floor(height / 72)))}
+      className="w-full"
     />
   );
 }

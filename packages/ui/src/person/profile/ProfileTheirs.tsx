@@ -4,15 +4,21 @@ import type {
   PersonDays,
   Profile,
   Together,
-  WorkItem,
 } from "@commitscape/data";
 import { Scales01, Share07 } from "@untitledui/icons";
-import { Button, IconButton } from "../../ds";
+import { A, Button, IconButton } from "../../ds";
 import { num } from "../../drawings/format";
 import { YearIslands } from "../../drawings/YearIslands";
 import { Failed, Head, More, Waiting } from "../parts";
 import { dayWords, firstName, ready, times, type Loaded } from "../words";
-import { repositoriesOf, yearsOf, type Calendar, type Twelve } from "./model";
+import {
+  pullHref,
+  repositoriesOf,
+  yearsOf,
+  type Calendar,
+  type MergedRead,
+  type Twelve,
+} from "./model";
 import { Elsewhere, Line, Portrait, PublicOnly, RingsSummary, TwelveFacts } from "./Portrait";
 import { LanguagesPane } from "./panes";
 import { Repositories } from "./Repositories";
@@ -29,7 +35,7 @@ export type ProfileTheirsProps = {
   /** The signed-in person's login, or null for a visitor. */
   viewer: string | null;
   together: Loaded<Together> | null;
-  mergedLast: Loaded<WorkItem[]> | null;
+  mergedLast: Loaded<MergedRead> | null;
   built: (owner: string, name: string) => boolean;
   onShare: () => void;
   /** Said under their name in place of the line every profile carries. */
@@ -230,37 +236,44 @@ function Between({
 }
 
 function MergedLast({
-  items,
+  merged,
   login,
   now,
   all,
+  onRetry,
 }: {
-  items: Loaded<WorkItem[]>;
+  merged: Loaded<MergedRead>;
   login: string;
   now: number;
   all: number | null;
+  onRetry?: () => void;
 }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-3.5 border-line-default p-6 max-lg:border-t lg:border-l">
+    <div className="flex min-w-0 flex-1 flex-col gap-3.5 border-line-default p-6 max-xl:border-t xl:border-l">
       <h2 className="type-heading-16 text-primary">Merged last</h2>
-      {items === "loading" ? (
-        <Waiting height={240} label="Reading what was merged last" />
-      ) : items === "failed" ? (
-        <Failed words="Their merged pull requests could not be read." height={240} />
-      ) : items.length === 0 ? (
-        <p className="type-body-14 text-secondary">Nothing merged in three months.</p>
+      {merged === "loading" ? (
+        <Waiting height={240} label="Reading what was merged last from GitHub" />
+      ) : merged === "failed" ? (
+        <Failed
+          words="Their merged pull requests could not be read."
+          onRetry={onRetry}
+          height={240}
+        />
+      ) : merged.items.length === 0 ? (
+        <p className="type-body-14 text-secondary">Nothing merged in a public repository yet.</p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3.5 p-0">
-          {items.slice(0, 5).map((i) => (
-            <li key={i.url} className="flex min-w-0 flex-col">
-              <a
-                href={i.url}
+          {merged.items.map((i) => (
+            <li key={`${i.repo}#${i.number}`} className="flex min-w-0 flex-col">
+              <A
+                href={pullHref(i)}
+                {...(i.ours ? {} : { target: "_blank", rel: "noopener noreferrer" })}
                 className="truncate rounded-sm type-body-14 text-primary no-underline hover:underline focus-visible:outline-2 focus-visible:outline-primary"
               >
                 {i.title}
-              </a>
+              </A>
               <span className="truncate type-small-13 text-tertiary">
-                {`${i.repo.split("/")[1] ?? i.repo} #${i.number}, ${dayWords(Date.parse(i.at) / 1000, now)}`}
+                {`${i.repo} #${i.number}, ${dayWords(Date.parse(i.at) / 1000, now)}`}
               </span>
             </li>
           ))}
@@ -384,10 +397,14 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
         </div>
       </div>
       {days !== null && (
-        <div className="flex flex-col max-sm:hidden lg:flex-row">
-          <div
-            className={mergedLast && viewer ? "p-6 pb-3 lg:w-187 lg:shrink-0" : "w-full p-6 pb-3"}
-          >
+        <div
+          className={
+            mergedLast && viewer
+              ? "grid grid-cols-1 max-sm:hidden xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
+              : "flex flex-col max-sm:hidden"
+          }
+        >
+          <div className="min-w-0 p-6 pb-3">
             <Repositories
               id="standings"
               days={days}
@@ -396,11 +413,16 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
               login={identity.login}
               built={props.built}
               onRetry={props.onRetry}
-              wide={!(mergedLast && viewer)}
             />
           </div>
           {mergedLast && viewer && (
-            <MergedLast items={mergedLast} login={identity.login} now={now} all={twelve.merged} />
+            <MergedLast
+              merged={mergedLast}
+              login={identity.login}
+              now={now}
+              all={twelve.merged}
+              onRetry={props.onRetry}
+            />
           )}
         </div>
       )}

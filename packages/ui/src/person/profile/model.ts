@@ -17,6 +17,21 @@ import { capital, lower, monthWords, ordinal, SECONDS_A_DAY, times, word } from 
 
 export type Calendar = Profile["calendar"];
 
+export type MergedPull = {
+  repo: string;
+  number: number;
+  title: string;
+  at: string;
+  url: string;
+  ours: boolean;
+};
+
+export type MergedRead = { items: MergedPull[]; total: number };
+
+/** Where a merged pull request opens: on the Site's own page when it holds that repository, else on GitHub. */
+export const pullHref = (pull: Pick<MergedPull, "repo" | "number" | "url" | "ours">): string =>
+  pull.ours ? `/gh/${pull.repo}?screen=pulls&pr=${pull.number}` : pull.url;
+
 const RING_SLOTS = 364;
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
 
