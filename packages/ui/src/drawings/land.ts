@@ -13,6 +13,7 @@ export type LandColumn = {
   x: number;
   z: number;
   tall: number;
+  cut: boolean;
   lines: number;
   deleted: boolean;
   island: number;
@@ -61,8 +62,9 @@ export const SQUASH = 0.6;
 const CELL_AREA = HEX_DX * HEX_DZ;
 const MOST_COLUMNS_ONE_A_FILE = 5_000;
 const COLUMNS_WHEN_GROUPED = 2_000;
-const TALLEST_LINES = 2_100;
 const SHORTEST_SCALE = 40;
+const SLAB = 5;
+const CUT = 4;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const PATCH = 1.2;
 const APART = 6;
@@ -371,6 +373,49 @@ function grow(
 const mean = (values: readonly number[]): number =>
   values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
 
+export type ShoreCell = { x: number; z: number; island: number };
+
+const shores = new WeakMap<Land, ShoreCell[]>();
+
+/** The empty cells that touch two or more cells of land: the pale shore around every island. */
+export function shoreOf(land: Land): ShoreCell[] {
+  const known = shores.get(land);
+  if (known) return known;
+  const taken = new Set(land.columns.map((c) => keyOf(c.row, c.col)));
+  const touch = new Map<number, { row: number; col: number; island: number; n: number }>();
+  for (const c of land.columns) {
+    for (const [dr, dc] of SIDES[oddness(c.row)] as (readonly [number, number])[]) {
+      const row = c.row + dr;
+      const col = c.col + dc;
+      const key = keyOf(row, col);
+      if (taken.has(key)) continue;
+      const seen = touch.get(key);
+      if (seen) seen.n++;
+      else touch.set(key, { row, col, island: c.island, n: 1 });
+    }
+  }
+  const out = [...touch.values()]
+    .filter((t) => t.n >= 2)
+    .sort((a, b) => a.row - b.row || a.col - b.col)
+    .map((t) => ({ x: (t.col + oddness(t.row) / 2) * HEX_DX, z: t.row * HEX_DZ, island: t.island }));
+  shores.set(land, out);
+  return out;
+}
+
+/**
+ * The lines of a full column, on one linear scale where taller is always more lines. The median
+ * column stands a fifth of full at most, a low slab, and the longest reaches the top, unless it is
+ * longer than four times the 95th percentile: such a column is cut at the top and marked.
+ */
+export function scaleOf(lines: readonly number[]): number {
+  if (!lines.length) return SHORTEST_SCALE;
+  const sorted = [...lines].sort((a, b) => a - b);
+  const at = (q: number) => sorted[Math.floor(q * (sorted.length - 1))] as number;
+  const slab = SLAB * at(0.5);
+  const ceiling = Math.max(slab, CUT * at(0.95));
+  return Math.max(SHORTEST_SCALE, slab, Math.min(sorted[sorted.length - 1] as number, ceiling));
+}
+
 /**
  * Where every file stands, in ground units of one hex circumradius. A folder is an island, a
  * subfolder is one compact patch of it, and a column is a file (or `per` files of one subfolder).
@@ -382,15 +427,6 @@ export function layoutLand(files: readonly LandFile[], options: LandOptions = {}
   const { aspect = 1.45, turn = 4.95 } = options;
   const per = filesPerColumn(files.length, options.columns);
   const gap = options.gap ?? (per > 1 ? 4.5 : 2.6);
-  const scale = options.tallest
-    ? Math.max(1, options.tallest)
-    : Math.min(
-        TALLEST_LINES,
-        Math.max(
-          SHORTEST_SCALE,
-          files.reduce((a, f) => (f.deleted || f.lines <= a ? a : f.lines), 0),
-        ),
-      );
   const folders = foldersOf(files, per);
   const radii = folders.map(
     (f) => Math.sqrt((roomFor(f.chunks.length) * CELL_AREA) / Math.PI) + gap,
@@ -417,7 +453,8 @@ export function layoutLand(files: readonly LandFile[], options: LandOptions = {}
         col: g.col,
         x: (g.col + oddness(g.row) / 2) * HEX_DX,
         z: g.row * HEX_DZ,
-        tall: living.length ? Math.min(1, lines / scale) : 0,
+        tall: 0,
+        cut: false,
         lines,
         deleted: living.length === 0,
         island,
@@ -435,6 +472,14 @@ export function layoutLand(files: readonly LandFile[], options: LandOptions = {}
     });
   });
   columns.sort((a, b) => a.row - b.row || a.x - b.x);
+  const scale = options.tallest
+    ? Math.max(1, options.tallest)
+    : scaleOf(columns.filter((c) => !c.deleted).map((c) => c.lines));
+  for (const c of columns) {
+    if (c.deleted) continue;
+    c.tall = Math.min(1, c.lines / scale);
+    c.cut = c.lines > scale;
+  }
   columns.forEach((c, i) => {
     (islands[c.island] as LandIsland).columns.push(i);
     (regions[c.region] as LandRegion).columns.push(i);

@@ -18,10 +18,14 @@ function painted(
     .map((layer) =>
       path(
         layer.d,
-        fill(p, layer.fill as Token) +
-          (layer.stroke
-            ? ` ${stroke(p, layer.stroke as Token, layer.strokeWidth, layer.strokeOpacity)}`
-            : ""),
+        [
+          layer.fill ? fill(p, layer.fill as Token, layer.opacity) : "",
+          layer.stroke
+            ? stroke(p, layer.stroke as Token, layer.strokeWidth, layer.strokeOpacity)
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       ),
     )
     .join("");
@@ -86,7 +90,7 @@ export function codeArt(
   if (!files.length) return "";
   const sorted = files.map((file) => file.lines).sort((a, b) => a - b);
   const high = Math.max(1, sorted[Math.floor(sorted.length * 0.98)] ?? 1);
-  const land = layoutLand(files, { aspect: o.width / o.height, tallest: high });
+  const land = layoutLand(files, { aspect: o.width / o.height });
   return group(
     o.x,
     o.y,

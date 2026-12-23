@@ -1,5 +1,14 @@
 import { expect, test } from "vite-plus/test";
-import { filesPerColumn, HEX_DX, HEX_DZ, layoutLand, type Land, type LandFile } from "./land";
+import {
+  filesPerColumn,
+  HEX_DX,
+  HEX_DZ,
+  layoutLand,
+  scaleOf,
+  shoreOf,
+  type Land,
+  type LandFile,
+} from "./land";
 
 const repo = (folders: Record<string, number>, regions = 3): LandFile[] => {
   let born = 0;
@@ -36,27 +45,52 @@ test("one file is one column on one island", () => {
   const land = layoutLand([{ id: "a", folder: "root", lines: 12 }]);
   expect(land.columns).toHaveLength(1);
   expect(land.islands).toMatchObject([{ name: "root", files: 1, columns: [0] }]);
-  expect(land.columns[0]!.tall).toBeCloseTo(12 / 40);
+  expect(land.columns[0]!.tall).toBeCloseTo(0.2);
 });
 
-test("a giant file is cut at the top of the scale and the rest stay low", () => {
+test("a giant file is cut at the top of the scale and marked, and the rest stay low", () => {
   const files = repo({ a: 20 });
   files.push({ id: "a/huge", folder: "a", lines: 90_000, born: 1000 });
   const land = layoutLand(files);
-  expect(land.scale).toBe(2_100);
-  expect(Math.max(...land.columns.map((c) => c.tall))).toBe(1);
+  expect(land.scale).toBe(2_528);
+  const cut = land.columns.filter((c) => c.cut);
+  expect(cut.map((c) => [c.lines, c.tall])).toEqual([[90_000, 1]]);
   expect(land.columns.filter((c) => c.tall < 0.4)).toHaveLength(20);
 });
 
-test("files all alike stand equally high and no two share a cell", () => {
+test("the median column is a low slab and the longest reaches the top", () => {
+  const lines = Array.from({ length: 400 }, (_, i) => Math.round(30 * Math.exp((i / 400) * 5)));
+  const scale = scaleOf(lines);
+  const sorted = [...lines].sort((a, b) => a - b);
+  expect(sorted[200]! / scale).toBeLessThanOrEqual(0.2);
+  expect(scale).toBe(sorted[399]);
+  expect(scaleOf([])).toBe(40);
+  expect(scaleOf([3, 4, 5])).toBe(40);
+});
+
+test("files all alike stand equally low and no two share a cell", () => {
   const files = Array.from({ length: 300 }, (_, i) => ({
     id: `x/${i}`,
     folder: `f${i % 6}`,
     lines: 100,
   }));
   const land = layoutLand(files);
-  expect(new Set(land.columns.map((c) => c.tall))).toEqual(new Set([1]));
+  expect(new Set(land.columns.map((c) => c.tall))).toEqual(new Set([0.2]));
+  expect(land.columns.some((c) => c.cut)).toBe(false);
   oneCellEach(land);
+});
+
+test("a shore of empty cells rings every island", () => {
+  const land = layoutLand(repo({ a: 60, b: 30 }));
+  const shore = shoreOf(land);
+  const taken = new Set(land.columns.map((c) => `${c.x.toFixed(2)}:${c.z.toFixed(2)}`));
+  expect(shore.length).toBeGreaterThan(20);
+  for (const cell of shore) {
+    expect(taken.has(`${cell.x.toFixed(2)}:${cell.z.toFixed(2)}`)).toBe(false);
+    expect(land.columns.filter((c) => touching(c, cell)).length).toBeGreaterThanOrEqual(2);
+  }
+  expect(new Set(shore.map((c) => c.island))).toEqual(new Set([0, 1]));
+  expect(shoreOf(land)).toBe(shore);
 });
 
 test("the same files give the same land, whatever order they arrive in", () => {
