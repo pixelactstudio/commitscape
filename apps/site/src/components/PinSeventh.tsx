@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PinSeventhDialog, weeksOfDays } from "@commitscape/ui/places";
 import { dashboardQuery, myRepositoriesQuery } from "#/lib/queries";
@@ -20,7 +20,7 @@ function Ask({
 }) {
   const client = useQueryClient();
   const pin = usePin();
-  const now = useMemo(() => Math.floor(Date.now() / 1000), []);
+  const [now] = useState(() => Math.floor(Date.now() / 1000));
   const panel = client.getQueryData(dashboardQuery().queryKey);
   const list = useQuery(myRepositoriesQuery()).data;
   const pinned = (panel?.repositories ?? [])

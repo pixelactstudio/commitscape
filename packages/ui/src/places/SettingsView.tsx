@@ -26,7 +26,7 @@ import { weeksOfDays } from "./repositories";
 import { repositoriesOf, ringOf, totalOf } from "./seen";
 import { dateWords, inSentence, whenWords } from "./words";
 
-export const SETTINGS_SECTIONS = [
+const SETTINGS_SECTIONS = [
   ["privacy", "What others see"],
   ["reading", "How it opens"],
   ["email", "Mail"],

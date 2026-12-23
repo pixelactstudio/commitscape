@@ -44,7 +44,6 @@ import {
   isSearchKind,
   serverHit,
   visitHit,
-  waitingIn,
   waitsWords,
   type Known,
 } from "#/lib/search-hits";
