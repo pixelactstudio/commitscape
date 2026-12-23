@@ -68,7 +68,8 @@ function Privacy() {
             <Item label="Where and how long">
               A copy of each Profile in our database, with how much of each day of the last year
               went into which repository, read again from GitHub when it is a day old and someone
-              signed in looks.
+              signed in looks, and deleted when nobody has looked for 30 days. Yours stays while you
+              have an account here.
             </Item>
             <Item label="Who can read it">
               Anyone signed in with GitHub. Without signing in, only its Cards open, and a copy of
