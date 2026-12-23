@@ -316,7 +316,6 @@ function Workspace({
         go={go}
         slots={slots}
         logins={logins}
-        counting={!lookup.report?.lines}
         reportHref={useReportedHref}
         {...(git ? { git } : {})}
       />
