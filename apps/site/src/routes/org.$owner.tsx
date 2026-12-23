@@ -11,6 +11,7 @@ import { YouSpace } from "#/components/YouSpace";
 import { readAllOrg } from "#/functions/org";
 import { startBuild } from "#/functions/repos";
 import { signIn } from "#/lib/auth-client";
+import { useHydrated } from "#/lib/hydrated";
 import { projectsQuery, projectUseQuery } from "#/lib/queries";
 import { youSearch } from "#/lib/you-span";
 
@@ -47,9 +48,10 @@ function OrgPage() {
       () => notify({ text: "Question copied" }),
       () => notify({ kind: "failed", text: "Could not copy" }),
     );
+  const hydrated = useHydrated();
   const { data } = useQuery(projectsQuery(owner));
   const compared =
-    data?.state === "ok"
+    hydrated && data?.state === "ok"
       ? data.projects
           .filter((p) => p.readAt !== null && !p.archived)
           .sort((a, b) => (b.commits ?? 0) - (a.commits ?? 0))
