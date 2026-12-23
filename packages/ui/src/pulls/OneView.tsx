@@ -466,7 +466,7 @@ function Files({
         </div>
       ) : insight.files.length === 0 ? (
         <p className="px-6 pb-6 type-body-14 text-secondary max-sm:px-4">
-          {filesUnknown(h, insight) ? NOT_BUILT : "It changes no file."}
+          {filesUnknown(h, insight) ? `${NOT_BUILT} Its lines are on the Changes tab.` : "It changes no file."}
         </p>
       ) : (
         <>
