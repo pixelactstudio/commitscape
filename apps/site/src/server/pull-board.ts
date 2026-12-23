@@ -2,7 +2,7 @@ import "@tanstack/react-start/server-only";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   BOARD_GROUPS,
-  BOARD_IDLE_DAYS,
+  PULL_STALE_DAYS,
   pullSizeOf,
   type BoardGroup,
   type BoardPull,
@@ -33,7 +33,7 @@ const latest = (times: (number | null | undefined)[]): number | null => {
   return known.length > 0 ? Math.max(...known) : null;
 };
 
-/** Who acts next on an open pull request, and since when: the viewer when they are asked for a review or it is their own and wants an answer or a merge, else its first reviewer, its author, whoever merges it or the reviewers who spoke already; idle when nobody touched it for thirty days. */
+/** Who acts next on an open pull request, and since when: the viewer when they are asked for a review or it is their own and wants an answer or a merge, else its first reviewer, its author, whoever merges it or the reviewers who spoke already; idle when nobody touched it for ninety days. */
 export function turnOf(
   p: PullDb,
   reviews: ReviewDb[],
@@ -56,7 +56,7 @@ export function turnOf(
   if (request && !p.draft && !mine) return { group: "you", since: request.at ?? p.createdAt };
   if (mine && !p.draft && (wants || failing || approved))
     return { group: "you", since: wants ? answer : approved && !failing ? ready : p.updatedAt };
-  if (p.updatedAt < at - BOARD_IDLE_DAYS * DAY) return { group: "idle", since: p.updatedAt };
+  if (p.updatedAt < at - PULL_STALE_DAYS * DAY) return { group: "idle", since: p.updatedAt };
   if (p.draft) return { group: "author", since: p.createdAt };
   if (wants) return { group: "author", since: answer };
   if (failing) return { group: "author", since: p.updatedAt };
