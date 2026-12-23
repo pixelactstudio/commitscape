@@ -85,7 +85,9 @@ for (const [width, theme] of [
   for (const question of await sheet.locator("[data-question]:visible").all()) {
     const id = await question.getAttribute("data-question");
     await question.click();
-    await sheet.locator(".pages").screenshot({ path: join(out, `page-${id}-${width}-${theme}.png`) });
+    await sheet
+      .locator(".pages")
+      .screenshot({ path: join(out, `page-${id}-${width}-${theme}.png`) });
   }
   await sheet.close();
 }
