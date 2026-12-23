@@ -57,6 +57,7 @@ export * from "./SidebarItem";
 export * from "./Size";
 export * from "./SkeletonRow";
 export * from "./Step";
+export * from "./Stretch";
 export * from "./Swatch";
 export * from "./Switch";
 export * from "./Switcher";
