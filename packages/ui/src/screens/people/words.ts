@@ -1,5 +1,5 @@
 import type { ReviewPairs, YearOfPeople } from "@commitscape/data";
-import { grouped } from "../../format";
+import { grouped, withinDayAgo } from "../../format";
 
 const SPELLED = [
   "no",
@@ -148,14 +148,7 @@ export function joinedNote(years: readonly YearOfPeople[], anchorYear: number): 
 /** When a commit was, against the moment the Report looks from: "12 minutes ago", "yesterday", else the day. */
 export function ago(time: number, anchor: number, day: (seconds: number) => string): string {
   const s = Math.max(0, anchor - time);
-  if (s < 3600) {
-    const m = Math.max(1, Math.round(s / 60));
-    return `${m} ${m === 1 ? "minute" : "minutes"} ago`;
-  }
-  if (s < 86_400) {
-    const h = Math.round(s / 3600);
-    return `${h} ${h === 1 ? "hour" : "hours"} ago`;
-  }
+  if (s < 86_400) return withinDayAgo(s);
   if (s < 2 * 86_400) return "yesterday";
   if (s < 7 * 86_400) return `${Math.floor(s / 86_400)} days ago`;
   return day(time);

@@ -50,6 +50,7 @@ import {
   type BuildState,
   type WorkspaceSlots,
 } from "@commitscape/ui";
+import { withinDayAgo } from "@commitscape/ui/format";
 import { startBuild } from "#/functions/repos";
 import {
   buildProgressQuery,
@@ -441,10 +442,11 @@ function buildOf(
 
 function ago(at: number): string {
   const s = Math.max(0, Math.floor(Date.now() / 1000) - at);
-  const words = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
-  if (s < 3600) return words(Math.max(1, Math.round(s / 60)), "minute");
-  if (s < 86_400) return words(Math.round(s / 3600), "hour");
-  if (s < 30 * 86_400) return words(Math.round(s / 86_400), "day");
+  if (s < 86_400) return withinDayAgo(s);
+  if (s < 30 * 86_400) {
+    const days = Math.round(s / 86_400);
+    return `${days} day${days === 1 ? "" : "s"} ago`;
+  }
   return `on ${date(at)}`;
 }
 
