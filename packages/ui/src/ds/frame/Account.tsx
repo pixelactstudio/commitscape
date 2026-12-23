@@ -4,10 +4,13 @@ import { Avatar } from "../Avatar";
 import { cx, ringInside } from "../cx";
 import { IconButton } from "../IconButton";
 import { MenuItem } from "../MenuItem";
+import { readAgo, useNow } from "../now";
 import type { AccountModel, ReadModel } from "./model";
 
 /** What was read last and from which commit, with a way to read again; while a Build runs, how far it is. */
 export function ReadState({ read }: { read: ReadModel }) {
+  const now = useNow();
+  const words = read.at == null ? read.words : `${read.words} ${readAgo(now, read.at)}`;
   return (
     <div className="flex flex-col gap-1 px-2">
       <div className="flex min-h-7 items-center gap-1.5">
@@ -16,9 +19,9 @@ export function ReadState({ read }: { read: ReadModel }) {
             "min-w-0 flex-1 truncate type-small-13",
             read.failed ? "text-act" : "text-tertiary",
           )}
-          title={read.words}
+          title={words}
         >
-          {read.words}
+          {words}
         </span>
         {read.sha && (
           <span className="shrink-0 type-code-12 text-tertiary">{read.sha.slice(0, 7)}</span>

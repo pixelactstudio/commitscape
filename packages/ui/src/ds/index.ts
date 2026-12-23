@@ -28,6 +28,7 @@ export * from "./Metric";
 export * from "./monotone";
 export * from "./NeedRow";
 export * from "./NoMatch";
+export * from "./now";
 export * from "./Notice";
 export * from "./NotReadYet";
 export * from "./Option";

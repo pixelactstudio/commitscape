@@ -17,7 +17,7 @@ import { LinkProvider } from "@astryxdesign/core/Link";
 import { PRODUCT } from "@commitscape/data";
 import { commitscapeTheme, MODE_COOKIE, ModeContext, themeCss, type Mode } from "@commitscape/ui";
 import { MotionProvider } from "@commitscape/ui/motion";
-import { ToastHost } from "@commitscape/ui/ds";
+import { ServerClockContext, ToastHost } from "@commitscape/ui/ds";
 import styles from "@commitscape/ui/styles.css?url";
 import type { getViewer } from "#/functions/account";
 import { isOpenPage, returnTo } from "#/lib/access";
@@ -57,7 +57,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
       ]);
       await Promise.race([places, new Promise((r) => setTimeout(r, PLACES_WAIT))]);
     }
-    return { public: context.public ?? {}, origin: context.origin ?? "" };
+    return {
+      public: context.public ?? {},
+      origin: context.origin ?? "",
+      now: Math.floor(Date.now() / 1000),
+    };
   },
   head: ({ loaderData }) => ({
     scripts: [
@@ -116,6 +120,7 @@ function Document({ children }: { children: ReactNode }) {
 
 function Root() {
   const context = useRouteContext({ from: "__root__" });
+  const { now } = Route.useLoaderData();
   const first = context.mode;
   useState(() => {
     if (
@@ -157,6 +162,7 @@ function Root() {
       <Theme theme={commitscapeTheme} mode={mode}>
         <LinkProvider component={RouterLink}>
           <ToastHost>
+            <ServerClockContext value={now}>
             <Analytics
               on={!!context.public?.PUBLIC_POSTHOG_KEY}
               region={context.analytics?.region}
@@ -173,6 +179,7 @@ function Root() {
                 <ConsentBanner />
               </MotionProvider>
             </Analytics>
+            </ServerClockContext>
           </ToastHost>
         </LinkProvider>
       </Theme>

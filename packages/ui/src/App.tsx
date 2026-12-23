@@ -84,6 +84,7 @@ export type BuildState = {
   title: string;
   detail?: string;
   progress?: number | null;
+  at?: number | null;
   onRebuild?: () => void;
   rebuilding?: boolean;
 };
@@ -472,7 +473,13 @@ function readOf(
       words: build.detail ? `${build.title}: ${build.detail}` : build.title,
       progress: build.progress ?? 0,
     };
-  return { words: build.title, sha: head, failed: build.state === "failed", again };
+  return {
+    words: build.title,
+    sha: head,
+    failed: build.state === "failed",
+    ...(build.at == null ? {} : { at: build.at }),
+    again,
+  };
 }
 
 /** A Report's page in the frame: the repository in the sidebar with its pages and what was read, and the sheet with the page's name, the Window and the actions. */

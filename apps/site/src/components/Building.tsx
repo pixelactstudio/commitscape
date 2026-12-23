@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { BuildProgress, Facts, Lookup } from "@commitscape/data";
 import { date, grouped } from "@commitscape/ui";
+import { useNow } from "@commitscape/ui/ds";
 import { FirstRead, type FirstReadProblem } from "@commitscape/ui/arriving";
 import { leftOf } from "#/lib/build";
 
@@ -11,16 +12,16 @@ export type BuildProblem = {
   action?: { label: string; onClick?: () => void; href?: string } | undefined;
 };
 
-function releasedWords(at: string | null | undefined): string {
+function releasedWords(at: string | null | undefined, now: number): string {
   if (!at) return "latest release";
   const then = Math.floor(Date.parse(at) / 1000);
-  const days = Math.floor((Date.now() / 1000 - then) / 86_400);
+  const days = Math.floor((now - then) / 86_400);
   if (days < 1) return "released today";
   if (days < 30) return `released ${days} ${days === 1 ? "day" : "days"} ago`;
   return `released ${date(then)}`;
 }
 
-function factsOf(facts: Facts | null) {
+function factsOf(facts: Facts | null, now: number) {
   if (!facts) return { facts: [], about: [] };
   const language = facts.languages.slice().sort((a, b) => b.bytes - a.bytes)[0]?.name;
   const release = facts.releases[0];
@@ -29,7 +30,7 @@ function factsOf(facts: Facts | null) {
       ...(language ? [{ value: language, label: "mostly" }] : []),
       ...(facts.license ? [{ value: facts.license, label: "licence" }] : []),
       { value: grouped(facts.stars), label: facts.stars === 1 ? "star" : "stars" },
-      ...(release ? [{ value: release.tag, label: releasedWords(release.at) }] : []),
+      ...(release ? [{ value: release.tag, label: releasedWords(release.at, now) }] : []),
     ],
     about: [
       {
@@ -61,13 +62,14 @@ export function Building({
   progress: BuildProgress | undefined;
   problem?: BuildProblem | null;
 }) {
+  const now = useNow();
   const state = lookup.build?.state;
   const busy = state === "queued" || state === "running" || (!problem && lookup.canBuild);
   return (
     <FirstRead
       name={lookup.name}
       description={lookup.facts?.description ?? null}
-      {...factsOf(lookup.facts)}
+      {...factsOf(lookup.facts, now)}
       progress={progress}
       busy={busy}
       left={leftOf(progress)}

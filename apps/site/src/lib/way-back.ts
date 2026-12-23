@@ -1,4 +1,4 @@
-const REPOSITORY = /^\/gh\/([^/]+)\/([^/]+)/;
+const REPOSITORY = /^\/gh\/([^/?#]+)\/([^/?#]+)/;
 const PERSON = /^\/(u|org)\//;
 
 let left: string | null = null;

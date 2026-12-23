@@ -57,6 +57,8 @@ export type ReadModel = {
   sha?: string | null;
   progress?: number | null;
   failed?: boolean;
+  /** When the Report was read, in Unix seconds: `words` and how long ago are drawn together, with the clock the page agrees on. */
+  at?: number | null;
   again?: { label: string; onClick: () => void; busy?: boolean };
 };
 

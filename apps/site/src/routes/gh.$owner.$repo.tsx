@@ -22,7 +22,9 @@ import {
   IconButton,
   Notice,
   PageBar,
+  readAgo,
   useNotify,
+  useNow,
   useSiteParts,
   type FrameNav,
 } from "@commitscape/ui/ds";
@@ -43,7 +45,6 @@ import {
   App,
   copyText,
   dataQuery,
-  date,
   GIT_SCREENS,
   gitKeyOf,
   grouped,
@@ -67,7 +68,6 @@ import {
   type BuildState,
   type WorkspaceSlots,
 } from "@commitscape/ui";
-import { withinDayAgo } from "@commitscape/ui/format";
 import { startBuild } from "#/functions/repos";
 import {
   buildProgressQuery,
@@ -472,21 +472,12 @@ function buildOf(
   if (lookup.report)
     return {
       state: "built",
-      title: `Read ${ago(lookup.report.at)}`,
+      title: "Read",
+      at: lookup.report.at,
       detail: lookup.facts?.defaultBranch ?? undefined,
       onRebuild,
     };
   return null;
-}
-
-function ago(at: number): string {
-  const s = Math.max(0, Math.floor(Date.now() / 1000) - at);
-  if (s < 86_400) return withinDayAgo(s);
-  if (s < 30 * 86_400) {
-    const days = Math.round(s / 86_400);
-    return `${days} day${days === 1 ? "" : "s"} ago`;
-  }
-  return `on ${date(at)}`;
 }
 
 function slotsOf(lookup: Lookup, build: BuildState | null): WorkspaceSlots {
@@ -620,6 +611,7 @@ function FirstBuild({ progress }: { progress: BuildProgress | null | undefined }
 /** Above the Overview while a newer Report is built: what is on screen is the one before, and the steps of the new one on asking. */
 function ReadAgain({ progress, at }: { progress: BuildProgress | null | undefined; at: number }) {
   const [shown, setShown] = useState(false);
+  const now = useNow();
   return (
     <div className="-mx-4 sm:-mx-9">
       <Notice
@@ -629,7 +621,7 @@ function ReadAgain({ progress, at }: { progress: BuildProgress | null | undefine
           onClick: () => setShown((s) => !s),
         }}
       >
-        Reading the new commits. Until then this is what was read {ago(at)}, complete.
+        Reading the new commits. Until then this is what was read {readAgo(now, at)}, complete.
       </Notice>
       {shown && <BuildBar progress={progress} left={leftOf(progress)} />}
     </div>
@@ -824,8 +816,8 @@ function countsOf(status: GitStatus | undefined | null): WorkspaceSlots["counts"
   };
 }
 
-function openedWords(at: number): string {
-  const days = Math.floor((Date.now() / 1000 - at) / 86_400);
+function openedWords(at: number, now: number): string {
+  const days = Math.floor((now - at) / 86_400);
   if (days < 1) return "You opened it today";
   if (days === 1) return "You opened it yesterday";
   return `You opened it ${days} days ago`;
@@ -835,13 +827,14 @@ function NotFound({ lookup, owner, repo }: { lookup: Lookup; owner: string; repo
   const site = useSiteParts();
   const openSearch = useOpenSearch();
   const signedOut = lookup.access === "signed_out";
+  const now = useNow();
   const { data } = useQuery({ ...dashboardQuery(), enabled: !signedOut });
   const address = `${owner}/${repo}`;
   const close = closeRepositories(data?.repositories ?? [], owner, repo).map((r) => ({
     href: `/gh/${r.owner}/${r.name}`,
     name: `${r.owner}/${r.name}`,
     words:
-      [r.description, r.viewedAt === null ? null : openedWords(r.viewedAt)]
+      [r.description, r.viewedAt === null ? null : openedWords(r.viewedAt, now)]
         .filter(Boolean)
         .join(". ") || (r.private ? "Private repository" : "Public repository"),
   }));
