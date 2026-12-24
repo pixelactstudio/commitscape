@@ -381,6 +381,10 @@ fn names_from_git(dir: &Path, ids: &[Oid]) -> HashMap<Oid, (String, String)> {
 
 /// The commits that change a manifest, as `by_log` gives them, found from the Index; None when the Index cannot be read or does not hold the whole history.
 pub fn by_index(repo: &GixRepo, options: &CacheOptions) -> Option<Vec<Commit>> {
+    by_index_in(repo, options, walk::ROUNDS)
+}
+
+fn by_index_in(repo: &GixRepo, options: &CacheOptions, rounds: usize) -> Option<Vec<Commit>> {
     let loaded = load(repo, options, &mut |_| {}).ok()?;
     let index = &loaded.index;
     let mut graph = CommitGraph::of(repo, options, index, loaded.lineage).ok()?;
@@ -389,7 +393,9 @@ pub fn by_index(repo: &GixRepo, options: &CacheOptions) -> Option<Vec<Commit>> {
         index,
         &graph.parent_table(),
         |name| manifests::named_as_manifest(&String::from_utf8_lossy(name)),
+        rounds,
         |names, lookups| repo.held_at(names, lookups),
+        |names, lookup| repo.held_here(names, lookup),
     )?;
     let paths: Vec<Option<String>> = walked.names.iter().map(|n| wanted_path(n)).collect();
     let mut commits = Vec::with_capacity(walked.commits.len());

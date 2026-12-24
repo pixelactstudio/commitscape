@@ -184,7 +184,7 @@ pub fn parse(
     Ok((facts, silent))
 }
 
-/// Asks GitHub about each repository's last year, ten in a query and six queries at a time, and keeps the facts by `slug`; repositories GitHub does not have are left out, and those it gave no whole answer for are named beside them.
+/// Asks GitHub about each repository's last year, at most ten in a query and six queries at a time, and keeps the facts by `slug`; repositories GitHub does not have are left out, and those it gave no whole answer for are named beside them.
 pub fn fetch(client: &GitHubClient, repos: &[Remote], now: i64) -> Result<Fetched, ForgeError> {
     fetch_with(repos, PAUSE, AT_ONCE, |remotes| {
         client.graphql(&query(remotes.len()), variables(remotes, now - YEAR))
@@ -256,7 +256,8 @@ pub fn fetch_with(
 ) -> Result<Fetched, ForgeError> {
     let unique: BTreeMap<String, Remote> = repos.iter().map(|r| (slug(r), r.clone())).collect();
     let (keys, remotes): (Vec<String>, Vec<Remote>) = unique.into_iter().unzip();
-    let parts: VecDeque<Part<'_>> = keys.chunks(BATCH).zip(remotes.chunks(BATCH)).collect();
+    let size = keys.len().div_ceil(at_once.max(1)).clamp(1, BATCH);
+    let parts: VecDeque<Part<'_>> = keys.chunks(size).zip(remotes.chunks(size)).collect();
     let workers = at_once.clamp(1, parts.len().max(1));
     let asking = Mutex::new(Asking {
         parts,

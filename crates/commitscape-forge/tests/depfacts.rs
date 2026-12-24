@@ -173,7 +173,7 @@ fn a_query_github_is_too_busy_for_is_asked_again_in_halves_and_only_the_rest_is_
             .collect();
         serde_json::json!({ "data": data }).to_string().into_bytes()
     };
-    for at_once in [1, 4] {
+    for (at_once, parts) in [(1, 3), (4, 4)] {
         let asked = Mutex::new(Vec::new());
         let (found, unanswered) = fetch_with(&repos, Duration::ZERO, at_once, |remotes| {
             asked.lock().expect("a count").push(remotes.len());
@@ -187,7 +187,7 @@ fn a_query_github_is_too_busy_for_is_asked_again_in_halves_and_only_the_rest_is_
         if at_once == 1 {
             assert_eq!(asked.get(..5), Some(&[10, 10, 10, 5, 5][..]));
         }
-        assert!(asked.len() <= 3 + AGAIN);
+        assert!(asked.len() <= parts + AGAIN);
         assert_eq!(unanswered.into_iter().collect::<Vec<_>>(), ["acme/r07"]);
         assert_eq!(found.len(), 29);
 
@@ -197,7 +197,7 @@ fn a_query_github_is_too_busy_for_is_asked_again_in_halves_and_only_the_rest_is_
             Err(ForgeError::Busy(503))
         });
         assert!(matches!(down, Err(ForgeError::Busy(503))));
-        assert_eq!(asked.into_inner().expect("a count"), 3 + AGAIN);
+        assert_eq!(asked.into_inner().expect("a count"), parts + AGAIN);
     }
 }
 

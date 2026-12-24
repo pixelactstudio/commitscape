@@ -56,10 +56,7 @@ pub fn batch_ids(body: &[u8], asked: usize) -> Result<Vec<Vec<String>>, Registry
 }
 
 /// The advisories an answer to `/v1/querybatch` gives for each query, in the order asked: each one's id and when it was last modified.
-pub fn batch_found(
-    body: &[u8],
-    asked: usize,
-) -> Result<Vec<Vec<(String, String)>>, RegistryError> {
+pub fn batch_found(body: &[u8], asked: usize) -> Result<Vec<Vec<(String, String)>>, RegistryError> {
     let answer: Value =
         serde_json::from_slice(body).map_err(|e| RegistryError::Unreadable(e.to_string()))?;
     let results = answer

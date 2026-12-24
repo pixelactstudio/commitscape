@@ -87,7 +87,10 @@ pub fn read(file: &Path) -> Option<Known> {
             .read
             .insert((format, blob(*id)??), declared.clone());
     }
-    versions.name_places = (0..).zip(&kept.names).map(|(at, n)| (n.clone(), at)).collect();
+    versions.name_places = (0..)
+        .zip(&kept.names)
+        .map(|(at, n)| (n.clone(), at))
+        .collect();
     versions.wanted_places = (1..)
         .zip(&kept.wanted)
         .map(|(at, w)| (w.clone(), at))

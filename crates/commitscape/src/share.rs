@@ -353,6 +353,7 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
                 client.as_ref(),
                 None,
                 &args.common.cache(),
+                None,
             );
             report.extra.extend(g.answers);
             g.github

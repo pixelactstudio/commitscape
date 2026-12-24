@@ -38,7 +38,10 @@ impl Book {
             self.asked
                 .iter()
                 .filter(|a| of(a))
-                .map(|a| a.took.unwrap_or(EXPECTED))
+                .map(|a| {
+                    a.took
+                        .unwrap_or_else(|| EXPECTED.max(now.saturating_duration_since(a.began)))
+                })
                 .sum()
         };
         let full = busy(&|_| true) >= ALL_BUSY
@@ -190,6 +193,9 @@ mod tests {
         );
         spent.forget(at(91));
         assert_eq!(spent.wait(at(91), Api::GraphQl), None);
+        let slow = book(&[(Api::GraphQl, 0, None)], start);
+        assert_eq!(slow.wait(at(54), Api::GraphQl), None);
+        assert!(slow.wait(at(55), Api::GraphQl).is_some());
     }
 
     #[test]

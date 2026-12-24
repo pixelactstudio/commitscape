@@ -445,11 +445,9 @@ pub fn crate_from(krate: &Value, listed: &[Listed], licence: Option<String>) -> 
         .collect();
     versions.sort_by(|a, b| crate::manifests::compare_versions(&a.version, &b.version));
     Package {
-        latest_at: of_latest.and_then(|l| l.at).or_else(|| {
-            text(krate, "/updated_at")
-                .as_deref()
-                .and_then(instant)
-        }),
+        latest_at: of_latest
+            .and_then(|l| l.at)
+            .or_else(|| text(krate, "/updated_at").as_deref().and_then(instant)),
         latest,
         deprecated: false,
         deprecation: None,
@@ -1337,20 +1335,15 @@ impl Registries {
             .map(|list| list.join(","))
             .chain(scoped.into_iter().map(str::to_string))
             .collect();
-        ask_many(
-            lists.len(),
-            DOWNLOADS_AT_ONCE,
-            &ASK_ONCE_MORE_AFTER,
-            |i| {
-                let list = lists.get(i).map_or("", String::as_str);
-                self.get(
-                    list,
-                    &format!("https://api.npmjs.org/downloads/point/last-week/{list}"),
-                    None,
-                )
-                .map(|body| npm_downloads_of(&body))
-            },
-        )
+        ask_many(lists.len(), DOWNLOADS_AT_ONCE, &ASK_ONCE_MORE_AFTER, |i| {
+            let list = lists.get(i).map_or("", String::as_str);
+            self.get(
+                list,
+                &format!("https://api.npmjs.org/downloads/point/last-week/{list}"),
+                None,
+            )
+            .map(|body| npm_downloads_of(&body))
+        })
         .into_iter()
         .flatten()
         .flatten()
@@ -1386,7 +1379,7 @@ impl Registries {
         };
         std::thread::scope(|scope| {
             let list = scope.spawn(|| self.get(name, &format!("{base}/@v/list"), None));
-            let used = scope.spawn(|| version.map(&info));
+            let used = scope.spawn(|| version.map(info));
             let latest = self.get(name, &format!("{base}/@latest"), None)?;
             let newest = text(&json(&latest)?, "/Version");
             let module_file = match &newest {
@@ -1590,8 +1583,8 @@ impl Registries {
 
     /// Asks about many packages, each with the version in use, every registry side by side and at most `AT_ONCE` requests at a time to one, asking again those a registry was too busy for or could not be reached about, and answers in the order they were asked.
     pub fn packages(&self, asked: &[Asked]) -> Vec<Result<Package, RegistryError>> {
-        let mut by_registry: BTreeMap<Ecosystem, Vec<(usize, &str, Option<&str>)>> =
-            BTreeMap::new();
+        type Wanted<'a> = (usize, &'a str, Option<&'a str>);
+        let mut by_registry: BTreeMap<Ecosystem, Vec<Wanted<'_>>> = BTreeMap::new();
         for (i, (ecosystem, name, version)) in asked.iter().enumerate() {
             by_registry
                 .entry(*ecosystem)
@@ -1612,9 +1605,7 @@ impl Registries {
                             Ecosystem::Cargo => self.crates(&names),
                             Ecosystem::Npm => self.npm_packages(&names),
                             _ => ask_each(list.len(), &ASK_AGAIN_AFTER, |i| match list.get(i) {
-                                Some((_, name, version)) => {
-                                    self.package(ecosystem, name, *version)
-                                }
+                                Some((_, name, version)) => self.package(ecosystem, name, *version),
                                 None => Err(RegistryError::NotFound(String::new())),
                             }),
                         }

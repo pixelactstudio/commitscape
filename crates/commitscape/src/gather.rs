@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use clap::Args;
@@ -34,6 +34,11 @@ pub struct GatherArgs {
     /// Where to write the answers, as one JSON object.
     #[arg(long, value_name = "FILE")]
     out: PathBuf,
+
+    /// Where to write the answers that are ready while the dependencies are
+    /// still asked about.
+    #[arg(long, value_name = "FILE")]
+    early: Option<PathBuf>,
 
     /// The answers of an earlier gather, for what nobody answers now.
     #[arg(long, value_name = "FILE")]
@@ -107,10 +112,7 @@ pub fn responses(
     responses_from(remote.cloned().or_else(|| remote_of(repo)).as_ref(), github)
 }
 
-fn responses_from(
-    remote: Option<&Remote>,
-    github: Option<&GitHubClient>,
-) -> (Value, GitHubAsked) {
+fn responses_from(remote: Option<&Remote>, github: Option<&GitHubClient>) -> (Value, GitHubAsked) {
     match (remote, github) {
         (None, _) => (
             Value::Null,
@@ -174,7 +176,11 @@ pub fn manifest_files(repo: &GixRepo) -> Vec<(String, Vec<u8>)> {
     };
     let lacking = repo.blobs_held(&blobs, &keep);
     if !lacking.is_empty() && repo.is_partial() {
-        let missing: Vec<Oid> = lacking.iter().filter_map(|&i| blobs.get(i)).copied().collect();
+        let missing: Vec<Oid> = lacking
+            .iter()
+            .filter_map(|&i| blobs.get(i))
+            .copied()
+            .collect();
         let names: Vec<String> = missing.iter().map(|id| id.to_hex()).collect();
         manifest_history::fetch(repo.path(), &names);
         if let Ok(repo) = GixRepo::open(repo.path()) {
@@ -509,9 +515,18 @@ pub fn dependencies(
     let ((registered, repositories, (osv, vulns)), changes) = std::thread::scope(|scope| {
         let asking = scope.spawn(|| {
             std::thread::scope(|scope| {
-                let advisories = scope.spawn(|| timed("advisories", || advisories_of(registries, &used)));
-                let registered = timed("registries", || registered_of(registries, &asked, &before, &mut remotes));
-                if std::env::var_os("COMMITSCAPE_TIMINGS").is_some() { eprintln!("asked {} packages, {} repositories", asked.len(), remotes.len()); }
+                let advisories =
+                    scope.spawn(|| timed("advisories", || advisories_of(registries, &used)));
+                let registered = timed("registries", || {
+                    registered_of(registries, &asked, &before, &mut remotes)
+                });
+                if std::env::var_os("COMMITSCAPE_TIMINGS").is_some() {
+                    eprintln!(
+                        "asked {} packages, {} repositories",
+                        asked.len(),
+                        remotes.len()
+                    );
+                }
                 let repositories = timed("repositories", || repositories_of(github, remotes, now));
                 (registered, repositories, finished(advisories))
             })
@@ -671,13 +686,14 @@ pub fn signals(
     serde_json::to_value(s).unwrap_or(Value::Null)
 }
 
-/// Every Gathered Section of a repository, with whether GitHub answered: `remote` names it on GitHub (else its default remote does), `github` asks with a token, and `before` holds the answers of an earlier gather, for the packages nobody answers about now. A Section nobody could ask is null.
+/// Every Gathered Section of a repository, with whether GitHub answered: `remote` names it on GitHub (else its default remote does), `github` asks with a token, and `before` holds the answers of an earlier gather, for the packages nobody answers about now. A Section nobody could ask is null. The Sections that are ready before the dependencies are written to `early`.
 pub fn gathered(
     repo: &GixRepo,
     remote: Option<&Remote>,
     github: Option<&GitHubClient>,
     before: Option<&Value>,
     options: &CacheOptions,
+    early: Option<&Path>,
 ) -> Gathered {
     let found = remote.cloned().or_else(|| remote_of(repo));
     let files = manifest_files(repo);
@@ -690,11 +706,28 @@ pub fn gathered(
         .map(|dir| dir.join(KEPT));
     let registries =
         Registries::knowing(file.as_deref().and_then(kept::unpacked).unwrap_or_default());
-    let ((answer, asked), signalled, (deps, deps_asked)) = std::thread::scope(|scope| {
-        let answered =
-            scope.spawn(|| timed("responses", || responses_from(found.as_ref(), github)));
-        let signalled =
-            scope.spawn(|| timed("signals", || signals(found.as_ref(), github, &own, &registries, now)));
+    let owners = serde_json::to_value(owners_at_head(repo)).unwrap_or(Value::Null);
+    let ((mut answers, asked), (deps, deps_asked)) = std::thread::scope(|scope| {
+        let others = scope.spawn(|| {
+            let ((answer, asked), signalled) = std::thread::scope(|scope| {
+                let signalled = scope.spawn(|| {
+                    timed("signals", || {
+                        signals(found.as_ref(), github, &own, &registries, now)
+                    })
+                });
+                let answered = timed("responses", || responses_from(found.as_ref(), github));
+                (answered, finished(signalled))
+            });
+            let answers = BTreeMap::from([
+                (responses::KEY.to_string(), answer),
+                (owners_file::KEY.to_string(), owners),
+                (signals::KEY.to_string(), signalled),
+            ]);
+            if let Some(path) = early {
+                let _ = write_whole(path, &answers);
+            }
+            (answers, asked)
+        });
         let deps = dependencies(
             &files,
             || manifest_history::changes(repo, &own, false, options),
@@ -703,8 +736,12 @@ pub fn gathered(
             now,
             before,
         );
-        (finished(answered), finished(signalled), deps)
+        (finished(others), deps)
     });
+    answers.insert(
+        deps::KEY.to_string(),
+        serde_json::to_value(deps).unwrap_or(Value::Null),
+    );
     if let Some(file) = file {
         let _ = kept::pack(&file, &registries.kept());
     }
@@ -713,20 +750,15 @@ pub fn gathered(
         (asked, _) => asked,
     };
     Gathered {
-        answers: BTreeMap::from([
-            (responses::KEY.to_string(), answer),
-            (
-                deps::KEY.to_string(),
-                serde_json::to_value(deps).unwrap_or(Value::Null),
-            ),
-            (
-                owners_file::KEY.to_string(),
-                serde_json::to_value(owners_at_head(repo)).unwrap_or(Value::Null),
-            ),
-            (signals::KEY.to_string(), signalled),
-        ]),
+        answers,
         github: asked,
     }
+}
+
+fn write_whole(path: &Path, answers: &BTreeMap<String, Value>) -> std::io::Result<()> {
+    let half = path.with_extension("half");
+    std::fs::write(&half, serde_json::to_vec(answers)?)?;
+    std::fs::rename(half, path)
 }
 
 /// `commitscape gather`: writes a repository's Gathered Sections as one JSON object, and says on stderr whether GitHub answered.
@@ -741,7 +773,14 @@ pub fn run(args: GatherArgs) -> anyhow::Result<()> {
         root: args.cache_dir.or_else(default_cache_root),
         key: args.cache_key,
     };
-    let g = gathered(&repo, None, client.as_ref(), before.as_ref(), &options);
+    let g = gathered(
+        &repo,
+        None,
+        client.as_ref(),
+        before.as_ref(),
+        &options,
+        args.early.as_deref(),
+    );
     std::fs::write(&args.out, serde_json::to_vec(&g.answers)?)?;
     let why = match &g.github {
         GitHubAsked::Read => String::new(),

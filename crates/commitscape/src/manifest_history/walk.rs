@@ -4,9 +4,11 @@ use std::collections::{BinaryHeap, HashMap};
 use commitscape_core::{Index, Oid, ParentTable, NO_PARENT};
 use commitscape_index::{Held, Lookup};
 
-const ROUNDS: usize = 64;
+pub const ROUNDS: usize = 4;
 
 pub type File = Option<(u16, Oid)>;
+
+type One<'a> = dyn FnMut(&[Vec<u8>], &Lookup) -> Option<Vec<Held>> + 'a;
 
 /// A path a commit changed, by its place in the sorted names, with its mode and blob before and after.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +22,17 @@ pub struct Changed {
 pub struct Walked {
     pub names: Vec<Vec<u8>>,
     pub commits: Vec<(usize, Vec<Changed>)>,
+}
+
+/// Temporary.
+pub fn timing(what: &str) {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    if std::env::var_os("COMMITSCAPE_TIMINGS").is_some() {
+        let at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64());
+        eprintln!("timing at {:.2}: {what}", at % 1000.0);
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -255,29 +268,41 @@ impl History<'_> {
         let found = look(names, &lookups).ok()?;
         let mut all = Vec::new();
         for ((commit, lookup), held) in commits.into_iter().zip(&lookups).zip(found) {
-            let known = self.seen.entry(commit).or_default();
-            for (&path, held) in lookup.paths.iter().zip(held) {
-                let seen = self.values.seen(held);
-                known.push((path, seen));
-                all.push((commit, path, seen));
-            }
-            known.sort_unstable_by_key(|(path, _)| *path);
+            self.learn(commit, &lookup.paths, held, &mut all);
         }
         Some(all)
     }
 
-    /// Works out what every commit holds, oldest first: what its parents hold, with what was looked up in its tree laid over. Where a merge's parents differ and nothing was looked up, the side that changed last is taken and the paths are named as unsure.
-    fn pass(&self, paths: usize) -> Pass {
-        let mut states = States::new(paths);
+    fn learn(
+        &mut self,
+        commit: u32,
+        paths: &[u32],
+        held: Vec<Held>,
+        all: &mut Vec<(u32, u32, Seen)>,
+    ) {
+        let known = self.seen.entry(commit).or_default();
+        for (&path, held) in paths.iter().zip(held) {
+            let seen = self.values.seen(held);
+            known.push((path, seen));
+            all.push((commit, path, seen));
+        }
+        known.sort_unstable_by_key(|(path, _)| *path);
+    }
+
+    /// Works out what every commit holds, oldest first: what its parents hold, with what was looked up in its tree laid over. Where a merge's parents differ on paths nobody looked up, `one` looks them up there and then; without it the side that changed last is taken and the paths are named as unsure.
+    fn pass(&mut self, names: &[Vec<u8>], mut one: Option<&mut One<'_>>) -> Option<Pass> {
+        let mut states = States::new(names.len());
         let mut at = vec![0u32; self.index.commits.len()];
         let mut unsure = Vec::new();
         let mut differing = Vec::new();
-        for (step, &commit) in self.order.iter().enumerate() {
+        let mut learnt = Vec::new();
+        let table = self.parents;
+        for step in 0..self.order.len() {
+            let commit = self.order.get(step).copied()?;
             let when = step as u32 + 1;
-            let parents = self.parents.of(commit as usize);
+            let parents = table.of(commit as usize);
             let root = |p: u32| at.get(p as usize).copied().unwrap_or(0);
             let first = parents.first().map_or(0, |&p| root(p));
-            let known = self.seen.get(&commit).map_or(&[][..], Vec::as_slice);
             let mut now = first;
             differing.clear();
             for &p in parents.iter().skip(1) {
@@ -285,6 +310,27 @@ impl History<'_> {
                 states.differing(first, other, &mut differing);
                 now = states.newest(now, other, states.depth);
             }
+            if !differing.is_empty() {
+                differing.sort_unstable();
+                differing.dedup();
+                let known = self.seen.get(&commit).map_or(&[][..], Vec::as_slice);
+                let left: Vec<u32> = differing
+                    .iter()
+                    .copied()
+                    .filter(|path| known.binary_search_by_key(path, |(p, _)| *p).is_err())
+                    .collect();
+                match one.as_mut() {
+                    _ if left.is_empty() => {}
+                    Some(one) => {
+                        let lookup = self.lookup(commit, left)?;
+                        let held = one(names, &lookup)?;
+                        learnt.clear();
+                        self.learn(commit, &lookup.paths, held, &mut learnt);
+                    }
+                    None => unsure.push((commit, left)),
+                }
+            }
+            let known = self.seen.get(&commit).map_or(&[][..], Vec::as_slice);
             for &(path, seen) in known {
                 let value = match seen {
                     Seen::Value(value) => value,
@@ -301,32 +347,24 @@ impl History<'_> {
                     .max();
                 now = states.set(now, path, value, since.unwrap_or(when));
             }
-            if !differing.is_empty() {
-                differing.sort_unstable();
-                differing.dedup();
-                let left: Vec<u32> = differing
-                    .iter()
-                    .copied()
-                    .filter(|path| known.binary_search_by_key(path, |(p, _)| *p).is_err())
-                    .collect();
-                if !left.is_empty() {
-                    unsure.push((commit, left));
-                }
-            }
             if let Some(slot) = at.get_mut(commit as usize) {
                 *slot = now;
             }
         }
-        Pass { states, at, unsure }
+        Some(Pass { states, at, unsure })
     }
 
+    /// The pass in which nothing is left unsure. The first `rounds` guess, and look up on several threads what they were unsure of; when the guesses of the last still turn out wrong, one that guesses nothing ends it.
     fn settled<E>(
         &mut self,
         names: &[Vec<u8>],
+        rounds: usize,
         look: &mut impl FnMut(&[Vec<u8>], &[Lookup]) -> Result<Vec<Vec<Held>>, E>,
+        one: &mut One<'_>,
     ) -> Option<Pass> {
-        for _ in 0..ROUNDS {
-            let mut pass = self.pass(names.len());
+        for round in 0..rounds {
+            let mut pass = self.pass(names, None)?;
+            timing(&format!("walk round {round}, unsure of {}", pass.unsure.iter().map(|u| u.1.len()).sum::<usize>()));
             if pass.unsure.is_empty() {
                 return Some(pass);
             }
@@ -350,7 +388,14 @@ impl History<'_> {
                 return Some(pass);
             }
         }
-        None
+        let mut asked = 0;
+        let mut one = |names: &[Vec<u8>], lookup: &Lookup| {
+            asked += 1;
+            one(names, lookup)
+        };
+        let pass = self.pass(names, Some(&mut one));
+        timing(&format!("walk last pass, looked up {asked} merges"));
+        pass
     }
 
     fn listed(&self, pass: &Pass, head: u32) -> Vec<(usize, Vec<Changed>)> {
@@ -364,9 +409,7 @@ impl History<'_> {
         while let Some((_, _, commit)) = queue.pop() {
             let now = root(commit);
             let parents = self.parents.of(commit as usize);
-            let same = parents
-                .iter()
-                .position(|&p| pass.states.same(root(p), now));
+            let same = parents.iter().position(|&p| pass.states.same(root(p), now));
             let followed = match same {
                 Some(i) => parents.get(i..=i).unwrap_or(&[]),
                 None => parents,
@@ -405,13 +448,16 @@ impl History<'_> {
     }
 }
 
-/// The commits `git log --no-merges --no-renames --raw HEAD -- <the wanted paths>` lists, in its order and with its simplified history, each with what it changed: found from the Index's changes, with `look` reading only the trees of the commits that touched a wanted path and of the merges whose parents differ on one. None when the Index does not hold the whole history or a tree could not be read.
+/// The commits `git log --no-merges --no-renames --raw HEAD -- <the wanted paths>` lists, in its order and with its simplified history, each with what it changed: found from the Index's changes, with `look`, and `one` for a single commit, reading only the trees of the commits that touched a wanted path and of the merges whose parents differ on one. None when the Index does not hold the whole history or a tree could not be read.
 pub fn walk<E>(
     index: &Index,
     parents: &ParentTable,
     wanted: impl Fn(&[u8]) -> bool,
+    rounds: usize,
     mut look: impl FnMut(&[Vec<u8>], &[Lookup]) -> Result<Vec<Vec<Held>>, E>,
+    mut one: impl FnMut(&[Vec<u8>], &Lookup) -> Result<Vec<Held>, E>,
 ) -> Option<Walked> {
+    timing("walk begins");
     let head = index.head_commit?;
     let head = index.commits.iter().position(|c| c.id == head)?;
     if index.history_truncated || !parents.known(index.commits.len()) {
@@ -471,8 +517,14 @@ pub fn walk<E>(
         seen: HashMap::with_capacity(touched.len()),
         values: Values::default(),
     };
+    timing(&format!("walk: {} names, {} commits, {} touched", names.len(), history.order.len(), touched.len()));
     history.look_up(&names, touched, &mut look)?;
-    let pass = history.settled(&names, &mut look)?;
+    timing("walk: looked up the touched");
+    let pass = history.settled(&names, rounds, &mut look, &mut |names, lookup| {
+        one(names, lookup).ok()
+    })?;
+    timing("walk settled");
     let commits = history.listed(&pass, head as u32);
+    timing(&format!("walk listed {}", commits.len()));
     Some(Walked { names, commits })
 }

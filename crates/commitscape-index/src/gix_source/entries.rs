@@ -86,6 +86,11 @@ impl GixRepo {
         Ok(all.into_iter().map(|(_, held)| held).collect())
     }
 
+    /// `held_at` for one lookup, on the calling thread and with its caches.
+    pub fn held_here(&self, names: &[Vec<u8>], lookup: &Lookup) -> Result<Vec<Held>, GixError> {
+        held(&self.repo, names, lookup)
+    }
+
     /// Hands each blob this clone holds to `sink` with its place in the list, on several threads, and gives the places of those it does not hold.
     pub fn blobs_held(&self, blobs: &[Oid], sink: BlobSink<'_>) -> Vec<usize> {
         let sync = &self.sync;
@@ -139,11 +144,7 @@ fn stopped() -> GixError {
     }
 }
 
-fn held(
-    repo: &gix::Repository,
-    names: &[Vec<u8>],
-    lookup: &Lookup,
-) -> Result<Vec<Held>, GixError> {
+fn held(repo: &gix::Repository, names: &[Vec<u8>], lookup: &Lookup) -> Result<Vec<Held>, GixError> {
     let tree_of = |id: Oid| -> Result<ObjectId, GixError> {
         let id = GixRepo::to_gix(id).ok_or(GixError::UnsupportedHash)?;
         tree_of_commit(repo, id)?.ok_or_else(|| GixError::Git {

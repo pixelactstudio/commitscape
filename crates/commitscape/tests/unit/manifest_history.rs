@@ -9,7 +9,7 @@ use commitscape_forge::manifests;
 use commitscape_index::{CacheOptions, GixRepo};
 use commitscape_report::sections::deps::{is_bot, ManifestChange, Named};
 
-use super::{by_index, by_log, changes, changes_of, read_log, versions_in, Commit, Versions};
+use super::{by_index, by_index_in, by_log, changes, changes_of, read_log, versions_in, Commit, Versions};
 
 fn named(eco: &str, name: &str) -> (String, String) {
     (eco.to_string(), name.to_string())
@@ -31,7 +31,11 @@ fn changes_from(
     quick
 }
 
-fn slow_declared(path: &str, bytes: Option<&Vec<u8>>, own: &BTreeSet<Named>) -> BTreeMap<Named, String> {
+fn slow_declared(
+    path: &str,
+    bytes: Option<&Vec<u8>>,
+    own: &BTreeSet<Named>,
+) -> BTreeMap<Named, String> {
     let Some(bytes) = bytes else {
         return BTreeMap::new();
     };
@@ -203,7 +207,11 @@ fn stirred(tree: &mut Tree, dice: &mut Dice) {
             }
             3 => {
                 if let Some(file) = tree.get_mut(path) {
-                    file.0 = if file.0 == "100644" { "100755" } else { "100644" };
+                    file.0 = if file.0 == "100644" {
+                        "100755"
+                    } else {
+                        "100644"
+                    };
                 }
             }
             4 => put(tree, path, ("120000", "a/package.json".to_string())),
@@ -321,6 +329,10 @@ fn the_index_gives_the_commits_git_log_gives_whatever_was_merged_renamed_or_dele
         let slow = by_log(dir.path()).expect("git log");
         let quick = by_index(&repo, &CacheOptions::default()).expect("an Index");
         assert_eq!(quick, slow, "seed {seed}");
+        for rounds in [0, 1] {
+            let sure = by_index_in(&repo, &CacheOptions::default(), rounds).expect("an Index");
+            assert_eq!(sure, slow, "seed {seed}, {rounds} rounds");
+        }
         listed += slow.len();
     }
     assert!(listed > 300, "{listed}");

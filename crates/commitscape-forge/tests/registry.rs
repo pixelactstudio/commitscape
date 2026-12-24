@@ -2,8 +2,9 @@
 
 use commitscape_forge::manifests::{compare_versions, version_core};
 use commitscape_forge::registry::{
-    ask_each, crate_from, crate_licence, crates_from, github_of, go_deprecated, go_deprecation, go_from, go_versions, index_from, index_path,
-    instant, is_prerelease, maven_from, newest_stable, npm_downloads, npm_downloads_of, npm_from, nuget_from, packagist_from,
+    ask_each, crate_from, crate_licence, crates_from, github_of, go_deprecated, go_deprecation,
+    go_from, go_versions, index_from, index_path, instant, is_prerelease, maven_from,
+    newest_stable, npm_downloads, npm_downloads_of, npm_from, nuget_from, packagist_from,
     pypi_from, rubygems_from, Published, RegistryError, Throttle,
 };
 use commitscape_forge::{Host, Remote};
