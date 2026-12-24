@@ -20,6 +20,8 @@ const log = process.env.PERF_LOG ?? join(out, "stack.log");
 const RUNS = Number(process.env.PERF_RUNS ?? 12);
 const BEHIND = Number(process.env.PERF_BEHIND ?? 100);
 const repos = Object.keys(REMOTES);
+const ONLY = process.env.PERF_ONLY ? process.env.PERF_ONLY.split(",") : null;
+const wanted = (name: string) => !ONLY || ONLY.includes(name);
 const agent = new Agent({ keepAlive: true });
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const at = (values: number[], q: number) => {
@@ -1253,6 +1255,10 @@ for (const id of repos) {
     ).then(() =>
       rows("UPDATE builds SET requested_at = requested_at - 200000 WHERE repo_id = $1", [id]),
     );
+  if (ONLY && !wanted("builds")) {
+    git("update-ref", ref, tip);
+    continue;
+  }
   await aged();
   await buildOnce(id, "nothing new", 30);
   git("update-ref", ref, tip);
@@ -1266,23 +1272,28 @@ const token = /csp_[A-Za-z0-9_-]{40}/.exec(made)?.[0] ?? "";
 const known: Known[] = [];
 for (const id of repos) known.push(await knownOf(id));
 console.log(known);
-await phase("pages", async () => {
-  for (const k of known) await pages(k);
-  await pages(null);
-});
-await phase("report API", async () => {
-  for (const k of known) await reports(k);
-  await others(token);
-});
-await phase("MCP", async () => {
-  for (const k of known) await mcp(k, token);
-});
-await phase("server functions", async () => {
-  for (const [i, k] of known.entries()) await functions(k, i === known.length - 1);
-});
+if (wanted("pages"))
+  await phase("pages", async () => {
+    for (const k of known) await pages(k);
+    await pages(null);
+  });
+if (wanted("api"))
+  await phase("report API", async () => {
+    for (const k of known) await reports(k);
+    await others(token);
+  });
+if (wanted("mcp"))
+  await phase("MCP", async () => {
+    for (const k of known) await mcp(k, token);
+  });
+if (wanted("functions"))
+  await phase("server functions", async () => {
+    for (const [i, k] of known.entries()) await functions(k, i === known.length - 1);
+  });
 const largest = known.at(-1);
-if (largest) await loads(largest);
+if (largest && wanted("load")) await loads(largest);
 await phase("browser", async () => {
+  if (!wanted("browser")) return;
   for (const k of known) await browse(k);
   await browse(null);
   for (const [name, port_, list] of [
