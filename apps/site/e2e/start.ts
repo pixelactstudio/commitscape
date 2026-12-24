@@ -73,9 +73,7 @@ const shared = {
   ...(process.env.E2E_PRIVATE_REMOTE
     ? {
         GITHUB_APP_ID: "777",
-        GITHUB_APP_PRIVATE_KEY: app.privateKey
-          .export({ type: "pkcs8", format: "pem" })
-          .toString(),
+        GITHUB_APP_PRIVATE_KEY: app.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
       }
     : {}),
 };
