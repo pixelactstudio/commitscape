@@ -49,19 +49,47 @@ const node = (
   },
 });
 
-type Call = { states: string[] | null; after: string | null; first: number; lean: boolean };
+type Call = { states: string[] | null; after: string | null; first: number };
+type Asked = { numbers: number[]; late: boolean; recent: boolean };
 
 type Fake = {
   per?: number;
   decisions?: Record<number, string>;
   open?: Record<string, unknown> | null;
   answer?: (n: number, call: Call) => Response | Error | null;
+  details?: (asked: Asked) => Response | null;
   rate?: (n: number) => { remaining: number; resetAt: string };
   private?: boolean;
 };
 
+const DETAILS = [
+  "additions",
+  "deletions",
+  "reviews",
+  "headRefOid",
+  "statusCheckRollup",
+  "closingIssuesReferences",
+  "changedFiles",
+  "commits",
+  "mergedBy",
+  "headRepositoryOwner",
+  "start",
+  "files",
+];
+
+const listed = (n: Node) =>
+  Object.fromEntries(Object.entries(n).filter(([field]) => !DETAILS.includes(field)));
+
+const detailsOf = (n: Node, fields: string) =>
+  Object.fromEntries(
+    Object.entries({ commits: { totalCount: 1 }, ...n }).filter(
+      ([field]) => DETAILS.includes(field) && new RegExp(`\\b${field}\\b`).test(fields),
+    ),
+  );
+
 function github(all: Node[], how: Fake = {}) {
   const calls: Call[] = [];
+  const asked: Asked[] = [];
   const decided: number[] = [];
   const sorted = () =>
     [...all].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.number - a.number);
@@ -70,6 +98,28 @@ function github(all: Node[], how: Fake = {}) {
       query: string;
       variables: { after: string | null; first: number; states: string[] | null };
     };
+    if (query.includes("pullRequest(number:") && !query.includes("reviewDecision")) {
+      const parts = [...query.matchAll(/p(\d+): pullRequest\(number: \d+\) \{ (.*?) \}(?= p\d|\s\}\s\}$)/g)];
+      const one = {
+        numbers: parts.map((m) => Number(m[1])),
+        late: query.includes("mergedBy"),
+        recent: query.includes("files(") || query.includes("headRefOid"),
+      };
+      asked.push(one);
+      return (
+        how.details?.(one) ??
+        Response.json({
+          data: {
+            repository: Object.fromEntries(
+              parts.flatMap((m) => {
+                const found = all.find((n) => n.number === Number(m[1]));
+                return found ? [[`p${m[1]}`, detailsOf(found, m[2] ?? "")]] : [];
+              }),
+            ),
+          },
+        })
+      );
+    }
     if (query.includes("pullRequest(number:")) {
       if (how.open) return Response.json({ data: { repository: how.open } });
       const numbers = [...query.matchAll(/pullRequest\(number: (\d+)\)/g)].map((m) => Number(m[1]));
@@ -89,7 +139,6 @@ function github(all: Node[], how: Fake = {}) {
       states: variables.states,
       after: variables.after,
       first: variables.first,
-      lean: !query.includes("closingIssuesReferences"),
     };
     calls.push(call);
     const forced = how.answer?.(calls.length, call);
@@ -106,13 +155,13 @@ function github(all: Node[], how: Fake = {}) {
           pullRequests: {
             totalCount: of.length,
             pageInfo: { hasNextPage: from + take < of.length, endCursor: String(from + take) },
-            nodes: of.slice(from, from + take),
+            nodes: of.slice(from, from + take).map(listed),
           },
         },
       },
     });
   }) as unknown as typeof fetch;
-  return { calls, decided, gh: { api: "http://github.test", token: "t", fetcher } };
+  return { calls, asked, decided, gh: { api: "http://github.test", token: "t", fetcher } };
 }
 
 const NOW = Date.parse("2026-04-01T00:00:00Z");
@@ -161,7 +210,7 @@ test("the first read takes the open ones first, then the merged and closed ones 
   );
   expect(
     await readPulls(db, first.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
-  ).toMatchObject({ pages: 4, done: true, whole: true, wait: null });
+  ).toMatchObject({ pages: 4, late: 3, done: true, whole: true, wait: null });
   expect(first.calls.map((c) => [c.states, c.after])).toEqual([
     [["OPEN"], null],
     [["MERGED", "CLOSED"], null],
@@ -484,33 +533,142 @@ test("a read stops to spare the token's allowance when it runs low, and waits fo
 
 test("merged and closed ones older than a year are read with fewer fields, and keep what an earlier read stored of them", async () => {
   const db = await database(0);
+  const old = node(1, "2023-01-01T00:00:00Z", who("ada"), [], "2023-01-01T00:00:00Z");
   await db.insert(pullRequests).values(
     pullRow("acme/rocket", {
-      ...node(1, "2023-01-01T00:00:00Z", who("ada"), [], "2023-01-01T00:00:00Z"),
-      head: {
-        nodes: [{ commit: { oid: "b".repeat(40), statusCheckRollup: { state: "SUCCESS" } } }],
-      },
+      ...old,
+      headRefOid: "b".repeat(40),
+      statusCheckRollup: { state: "SUCCESS" },
       files: { nodes: [{ path: "src/a.ts" }] },
     }),
   );
   await db
     .insert(pullCloses)
     .values({ repoId: "acme/rocket", number: 1, issue: 9, title: "Bug", state: "closed" });
-  const read = github(
-    [
-      node(3, "2026-03-20T00:00:00Z", who("ada"), [], "2026-03-20T00:00:00Z"),
-      node(2, "2024-01-01T00:00:00Z", who("ada"), [], "2024-01-01T00:00:00Z"),
-      node(1, "2023-01-01T00:00:00Z", who("ada"), [], "2023-01-01T00:00:00Z"),
-    ],
-    { per: 1 },
-  );
+  const read = github([
+    node(3, "2026-03-20T00:00:00Z", who("ada"), [], "2026-03-20T00:00:00Z"),
+    node(2, "2024-01-01T00:00:00Z", who("ada"), [], "2024-01-01T00:00:00Z"),
+    {
+      ...old,
+      headRefOid: "c".repeat(40),
+      statusCheckRollup: { state: "FAILURE" },
+      files: { nodes: [] },
+      commits: { totalCount: 4 },
+    },
+  ]);
   await readPulls(db, read.gh, "acme/rocket", "acme", "rocket", soon(), pace());
-  const rest = read.calls.filter((c) => c.states?.includes("MERGED"));
-  expect(rest.map((c) => c.lean)).toEqual([false, false, true]);
-  expect(rest.map((c) => c.first)).toEqual([25, 25, 50]);
+  expect(read.asked).toEqual([
+    { numbers: [3, 2, 1], late: false, recent: true },
+    { numbers: [3], late: true, recent: true },
+    { numbers: [2, 1], late: true, recent: false },
+  ]);
   const [one] = await db.select().from(pullRequests).where(eq(pullRequests.number, 1));
-  expect(one).toMatchObject({ checks: "success", folders: ["src"], headSha: "b".repeat(40) });
+  expect(one).toMatchObject({
+    checks: "success",
+    folders: ["src"],
+    headSha: "b".repeat(40),
+    commits: 4,
+  });
   expect(await db.select().from(pullCloses)).toHaveLength(1);
+});
+
+const merged = (number: number, day: number, more: Partial<Node> = {}): Node => ({
+  ...node(
+    number,
+    `2026-03-0${day}T00:00:00Z`,
+    who("ada"),
+    ["bob"],
+    `2026-03-0${day}T00:00:00Z`,
+  ),
+  ...more,
+});
+
+test("the whole list is kept before what GitHub is slow to say, and a read cut short there goes on with that alone", async () => {
+  const db = await database(0);
+  const nodes = [
+    merged(3, 3, { commits: { totalCount: 7 }, mergedBy: who("Cy") }),
+    merged(2, 2, { commits: { totalCount: 0 }, headRefOid: "a".repeat(40) }),
+    merged(1, 1),
+  ];
+  const cut = github(nodes, {
+    details: (asked) => (asked.late ? new Response("{}", { status: 503 }) : null),
+  });
+  expect(
+    await readPulls(db, cut.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
+  ).toMatchObject({ done: false, pulls: 3, late: 0, wait: 60 });
+  expect(
+    (await db.select().from(pullRequests).orderBy(pullRequests.number)).map((p) => [
+      p.additions,
+      p.commits,
+      p.mergedBy,
+    ]),
+  ).toEqual([
+    [10, null, null],
+    [20, null, null],
+    [30, null, null],
+  ]);
+  expect(await db.select().from(pullReviews)).toHaveLength(3);
+  expect(await repo(db)).toMatchObject({ pullsCursor: "-|-", pullsReadAt: null, pullsVersion: 0 });
+  const again = github(nodes);
+  expect(
+    await readPulls(db, again.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
+  ).toMatchObject({ done: true, whole: true, late: 3 });
+  expect(again.calls.map((c) => c.states)).toEqual([null]);
+  expect(await repo(db)).toMatchObject({ pullsCursor: null, pullsVersion: PULLS_VERSION });
+  expect(
+    (await db.select().from(pullRequests).orderBy(pullRequests.number)).map((p) => [
+      p.commits,
+      p.mergedBy,
+      p.headSha,
+    ]),
+  ).toEqual([
+    [1, null, null],
+    [0, null, null],
+    [7, "cy", null],
+  ]);
+});
+
+test("pages asked for ahead are kept in their order, and none after one that could not be read", async () => {
+  const db = await database(0);
+  const nodes = [merged(4, 4), merged(3, 3), merged(2, 2), merged(1, 1)];
+  const cut = github(nodes, {
+    per: 1,
+    details: (asked) => (asked.numbers.includes(3) ? new Response("{}", { status: 503 }) : null),
+  });
+  expect(
+    await readPulls(db, cut.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
+  ).toMatchObject({ done: false, pulls: 1, wait: 60 });
+  expect((await db.select().from(pullRequests)).map((p) => p.number)).toEqual([4]);
+  expect((await repo(db))?.pullsCursor).toBe("-|1");
+  const again = github(nodes, { per: 1 });
+  await readPulls(db, again.gh, "acme/rocket", "acme", "rocket", soon(), pace());
+  expect(again.calls[0]).toMatchObject({ after: "1" });
+  expect((await db.select().from(pullRequests)).map((p) => p.number).sort()).toEqual([1, 2, 3, 4]);
+});
+
+test("details GitHub takes too long over are asked for again in halves", async () => {
+  const db = await database();
+  const read = github([merged(3, 3), merged(2, 2), merged(1, 1)], {
+    details: (asked) =>
+      asked.numbers.length > 1 ? new Response("{}", { status: 502 }) : null,
+  });
+  const quick = pace();
+  expect(
+    await readPulls(db, read.gh, "acme/rocket", "acme", "rocket", soon(), quick),
+  ).toMatchObject({ done: true, pulls: 3 });
+  expect(quick.sleeps).toEqual([]);
+  expect(await db.select().from(pullReviews)).toHaveLength(3);
+});
+
+test("a pull request GitHub lists and then gives nothing of is not left out in silence", async () => {
+  const db = await database();
+  const read = github([merged(1, 1)], {
+    details: () => Response.json({ data: { repository: { p1: null } } }),
+  });
+  await expect(
+    readPulls(db, read.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
+  ).rejects.toThrow("pull request 1");
+  expect((await repo(db))?.pullsReadAt).toBeNull();
 });
 
 test("a pull request keeps who merged it, where it came from and went, its labels, counts and merge commit, and an open one its review decision", async () => {
@@ -620,7 +778,8 @@ test("a pull request keeps its head's checks, its first commit and the issues of
         },
       ],
     },
-    head: { nodes: [{ commit: { oid: "a".repeat(40), statusCheckRollup: { state: "FAILURE" } } }] },
+    headRefOid: "a".repeat(40),
+    statusCheckRollup: { state: "FAILURE" },
     start: { nodes: [{ commit: { authoredDate: "2025-12-31T00:00:00Z" } }] },
   };
   expect(pullRow("acme/rocket", n)).toMatchObject({

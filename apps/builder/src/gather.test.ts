@@ -8,7 +8,15 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { expect, test } from "vite-plus/test";
-import { gatheredKey, lendToken, memoryStorage, schema, type Db } from "@commitscape/server";
+import {
+  gatheredEarlyKey,
+  gatheredKey,
+  lendToken,
+  memoryStorage,
+  readGathered,
+  schema,
+  type Db,
+} from "@commitscape/server";
 import type { Config } from "./config";
 import { flagOf } from "./fake";
 import { gatherJob, githubStatusOf, type GatherContext } from "./gather";
@@ -143,6 +151,46 @@ test("a gather reads the kept clone when there is one", async () => {
   expect(await gatherJob({ repoId: "acme/rocket" }, ctx)).toBe("gathered");
   expect(calls.map((c) => c.cmd)).toEqual(["commitscape"]);
   expect(calls[0]?.args.at(-1)).toBe(join(work, "repos", "acme", "rocket", "full"));
+});
+
+test("a gather reads the manifests' history from the cache of the kept clone's Builds, and from none of a passing clone's", async () => {
+  const { calls, ctx, work } = await setUp();
+  await gatherJob({ repoId: "acme/rocket" }, ctx);
+  const passing = calls.at(-1)?.args ?? [];
+  expect(flagOf(passing, "--cache-dir")).toMatch(/gather-[^/]+\/cache$/);
+  await mkdir(join(work, "repos", "acme", "rocket", "lean", ".git"), { recursive: true });
+  await gatherJob({ repoId: "acme/rocket" }, ctx);
+  const kept = calls.at(-1)?.args ?? [];
+  expect(flagOf(kept, "--cache-dir")).toBe(join(work, "caches", "acme", "rocket"));
+  expect(flagOf(kept, "--cache-key")).toBe("acme/rocket");
+});
+
+test("what is ready early is stored over the answers of the gather before while the row stays queued, then replaced", async () => {
+  const { db, storage, ctx } = await setUp();
+  const run = ctx.run;
+  await gatherJob({ repoId: "acme/rocket" }, ctx);
+  const first = gatheredKey("acme/rocket", "abc");
+  const early = gatheredEarlyKey("acme/rocket", "abc");
+  const row = async () => (await db.select().from(schema.gathered))[0];
+  await db.update(schema.gathered).set({ state: "queued" });
+  let seen: { row: Awaited<ReturnType<typeof row>>; answers: unknown } | null = null;
+  ctx.run = async (cmd, args, env, t, o) => {
+    await writeFile(
+      flagOf(args, "--early") ?? "",
+      JSON.stringify({ "/api/signals?": { stars: 4 } }),
+    );
+    await expect.poll(async () => (await row())?.key, { timeout: 5000 }).toBe(early);
+    seen = { row: await row(), answers: await readGathered(storage, early) };
+    await expect.poll(() => storage.objects.has(first)).toBe(false);
+    return run(cmd, args, env, t, o);
+  };
+  expect(await gatherJob({ repoId: "acme/rocket" }, ctx)).toBe("gathered");
+  expect(seen).toMatchObject({
+    row: { state: "queued", key: early },
+    answers: { "/api/responses?": { stars: 3 }, "/api/signals?": { stars: 4 } },
+  });
+  expect(await row()).toMatchObject({ state: "done", key: first });
+  expect([...storage.objects.keys()]).toEqual([first]);
 });
 
 test("a gather that fails marks its row failed and stores nothing", async () => {
