@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import tempfile
+import threading
 import time
 
 FORMAT = "%e %U %S %M %I %O %c %w %F %R"
@@ -36,26 +37,58 @@ def mid(values):
     return quantile(values, 0.5)
 
 
+def held(pid):
+    try:
+        said = open(f"/proc/{pid}/status").read()
+        return int(said.split("RssAnon:")[1].split()[0]) / 1024
+    except (OSError, IndexError):
+        return 0.0
+
+
+def under(pid):
+    try:
+        found = [int(c) for c in open(f"/proc/{pid}/task/{pid}/children").read().split()]
+    except OSError:
+        return []
+    return found + [d for c in found for d in under(c)]
+
+
 def once(command, env=None, timeout=5400, out=None):
     with tempfile.NamedTemporaryFile("r", suffix=".time") as spent:
         started = time.perf_counter()
-        done = subprocess.run(
+        said = tempfile.TemporaryFile()
+        done = subprocess.Popen(
             ["/usr/bin/time", "-q", "-f", FORMAT, "-o", spent.name, *command],
             stdout=open(out, "wb") if out else subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
+            stderr=said,
             env={**os.environ, **(env or {})},
-            timeout=timeout,
         )
-        wall = (time.perf_counter() - started) * 1000
+        private, ended = [0.0], threading.Event()
+
+        def watch():
+            while not ended.wait(0.01 if private[0] < 1 else 0.05):
+                private[0] = max(private[0], sum(held(c) for c in under(done.pid)))
+
+        watching = threading.Thread(target=watch)
+        watching.start()
+        try:
+            done.wait(timeout)
+        finally:
+            wall = (time.perf_counter() - started) * 1000
+            ended.set()
+            watching.join()
+        said.seek(0)
+        error = said.read()
         fields = (spent.read().strip().split("\n")[-1].split() + ["0"] * 10)[:10]
     _, user, system, rss, blocks_in, blocks_out, forced, waited, major, minor = fields
     return {
         "code": done.returncode,
-        "error": done.stderr.decode(errors="replace").strip().split("\n")[-1][:300] if done.returncode else None,
+        "error": error.decode(errors="replace").strip().split("\n")[-1][:300] if done.returncode else None,
         "wall_ms": wall,
         "user_s": float(user),
         "sys_s": float(system),
         "rss_mb": int(rss) / 1024,
+        "private_mb": private[0],
         "read_mb": int(blocks_in) / 2048,
         "written_mb": int(blocks_out) / 2048,
         "forced_switches": int(forced),
@@ -82,6 +115,7 @@ def repeat(rows, area, op, command, runs=1, before=None, env=None, out=None, **e
         op,
         wall_ms=[round(g["wall_ms"], 2) for g in got],
         rss_mb=round(max(g["rss_mb"] for g in got), 1),
+        private_mb=round(max(g["private_mb"] for g in got), 1),
         cores=round((row["user_s"] + row["sys_s"]) / (wall / 1000), 2) if wall else 0,
         code=last["code"],
         **({"error": last["error"]} if last["error"] else {}),
