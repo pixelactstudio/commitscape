@@ -964,7 +964,7 @@ mod tests {
         let m = write(
             &Export {
                 index: &index,
-                people: &Known::of(index, &HashMap::new()),
+                people: &Known::of(&index, &HashMap::new()),
                 options: Options::default(),
                 anchor: 0,
                 releases: &[],
