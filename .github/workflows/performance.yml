@@ -1,8 +1,6 @@
 name: Performance
 
 on:
-  push:
-    branches: ["perf/**"]
   workflow_dispatch:
 
 concurrency:
@@ -99,6 +97,7 @@ jobs:
         include:
           - { name: react, clone: "sharkdp/hexyl facebook/react" }
           - { name: rust, clone: "rust-lang/rust" }
+          - { name: github, clone: "sharkdp/hexyl" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
@@ -153,6 +152,7 @@ jobs:
         env:
           E2E_TIME_LIMIT_SECONDS: "900"
           E2E_BUILDER_GITHUB_TOKEN: ${{ github.token }}
+          E2E_SITE_GITHUB_TOKEN: ${{ matrix.name == 'github' && github.token || '' }}
           PULLS_TIME_LIMIT_SECONDS: "600"
         run: |
           export PERF_OUT="$GITHUB_WORKSPACE/perf" PERF_LOG="$GITHUB_WORKSPACE/perf/stack.log"
