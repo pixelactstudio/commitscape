@@ -164,6 +164,36 @@ describe("graphql", () => {
     await expect(refused("0")).rejects.toThrow("rate limit");
   });
 
+  test("asked to slow down, a question for later waits a minute and goes on, and any other is refused at once", async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = {
+        status: 403,
+        headers: {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4000",
+          "x-ratelimit-reset": String(now() + 1800),
+          "x-ratelimit-resource": "graphql",
+        },
+      };
+      const gh = github([slow, { body: { data: { user: { login: "alice" } } } }]);
+      const c = client(gh.fetcher, { cache: undefined, token: "slowed", later: true });
+      const waiting = graphql(c, QUERY, { login: "alice" });
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(gh.sent).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(await waiting).toEqual({ user: { login: "alice" } });
+      expect(gh.sent).toHaveLength(2);
+      const at = github([slow]);
+      await expect(
+        graphql(client(at.fetcher, { cache: undefined, token: "slowed too" }), QUERY),
+      ).rejects.toThrow("slow down");
+      expect(at.sent).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("a token asks at most sixteen questions at once, those for later behind the others", async () => {
     let running = 0;
     let most = 0;
