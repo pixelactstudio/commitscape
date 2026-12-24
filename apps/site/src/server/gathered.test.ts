@@ -50,7 +50,7 @@ async function stored(
     github: "read",
     state: "done",
     askedAt: now() - 3600,
-    gatheredAt: now() - 60 - stores++,
+    gatheredAt: now() - 60 - 100 * stores++,
     ...row,
   });
 }

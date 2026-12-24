@@ -123,9 +123,10 @@ jobs:
       - name: Write what Rust generates
         if: needs.changes.outputs.rust == 'true'
         run: |
-          cargo build --workspace --all-targets
-          target/debug/xtask fixtures --force
-          COMMITSCAPE_UPDATE_TYPES=1 UPDATE_GOLDENS=1 COMMITSCAPE_UPDATE_SNAPSHOTS=1 cargo test --workspace --lib --bins --test golden --no-fail-fast || echo "::warning::tests failed while writing types, goldens and snapshots"
+          cargo run -p xtask -- fixtures --force
+          COMMITSCAPE_UPDATE_TYPES=1 cargo test -p commitscape-report --lib || echo "::warning::commitscape-report tests failed while writing types"
+          UPDATE_GOLDENS=1 cargo test -p commitscape-engine --test golden || echo "::warning::the engine's golden tests failed while writing goldens"
+          COMMITSCAPE_UPDATE_SNAPSHOTS=1 cargo test -p commitscape --bins || echo "::warning::commitscape tests failed while writing snapshots"
 
       - name: Write every other generated file again
         run: |
