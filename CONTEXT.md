@@ -126,7 +126,7 @@ Of a file, an Area or a folder: the Active person, its owner aside, with the mos
 _Avoid_: successor, backup, reviewer.
 
 **Main owner**:
-Of a file: the person with the most non-merge, non-bulk commits on the Mainline that changed it over the whole history. The Risk summary sorts code lines by their file's main owner's state (Active, Quiet, Gone, or nobody when no person ever changed it), so nested folders never count a line twice. Of a Hotspot: the person with the most of its commits in the Window.
+Of a file: the person with the most non-merge, non-bulk commits on the Mainline that changed it over the whole history; of a file only Bulk Commits changed, the person with the most of those. The Risk summary sorts code lines by their file's main owner's state (Active, Quiet, Gone, or nobody when no person ever changed it), so nested folders never count a line twice. Of a Hotspot: the person with the most of its commits in the Window.
 _Avoid_: author, blame owner.
 
 **File table**:
@@ -234,6 +234,18 @@ _Avoid_: diff, commit contents, file list.
 **Lines Changed**:
 The lines a change added and removed, counted as `git diff --numstat` counts them by a pass that runs after the first screen: the Mainline first, newest first, then the commits only other branches and tags reach. The pass never counts Bulk Commits, lockfiles or Generated Files, nor a change to a binary file or to a file over a megabyte: each is not counted, which is shown as such and never as zero. A pass given a time budget stops when it runs out; the commits it did not reach are its lines left, not counted until a later pass counts them. The Site shows a repository's Lines Changed once the Mainline's are all counted. A person's Lines Changed also leave out Merge Commits and commits named in `.git-blame-ignore-revs`. One of several views of what a person did; never combined with the others into a score.
 _Avoid_: LOC, churn, impact, productivity.
+
+**Report clock**:
+The one clock every date of a Report is told on: the offset from UTC that most of the Mainline's commits by people carry. Days, hours and the order of commits, releases and Windows all follow it, whoever wrote them. Words like "3 hours ago" count back from now, never from when the Report was read; in a Copy they count back from when the Copy was made. Only the hours a person works are told on each author's own clock.
+_Avoid_: anchor (the moment a Report was read), local time.
+
+**First review**:
+The first review of a pull request by a person other than its author. Bots never count, as nowhere: a security scanner that comments in four minutes reviewed nothing. How long it takes is the median over the pull requests opened in a Window that got one, the same number on every page that names the same Window; another Window is named beside its number.
+_Avoid_: pickup time, first response (which counts comments too).
+
+**Commit count**:
+The non-Merge Commits on the Mainline in a Window, Bulk Commits and Bots' included, the same number wherever commits of a repository are counted. Where a person's own commits stand beside it, what Bots made is said. A person's count leaves out nothing but Merge Commits.
+_Avoid_: activity, contributions.
 
 **Merge Commit**:
 A commit with more than one parent. Its Changeset is usually empty. Excluded from Churn, Change Coupling and Ownership.

@@ -39,6 +39,7 @@ import { useFocusHeading } from "./focus";
 import { dataQuery, StaleContext, useLazySection, useSource } from "./data";
 import { needing } from "./screens/deps/model";
 import { day } from "./format";
+import { ReportOffsetContext } from "./ds/now";
 import { useShortcuts } from "./keys";
 import { useReportSearch } from "./search/report";
 import { useSearchSource } from "./search/source";
@@ -144,17 +145,19 @@ export default function App({
       <ViewerContext value={slots.viewer ?? null}>
         <GitContext value={git ?? null}>
           <ReportHrefContext value={reportHref ?? null}>
-            <Shell
-              meta={source.meta}
-              route={route}
-              go={go}
-              slots={slots}
-              extras={extras}
-              notice={notice}
-              git={git ?? null}
-              logins={logins}
-              arriving={arriving}
-            />
+            <ReportOffsetContext value={source.meta.offset ?? 0}>
+              <Shell
+                meta={source.meta}
+                route={route}
+                go={go}
+                slots={slots}
+                extras={extras}
+                notice={notice}
+                git={git ?? null}
+                logins={logins}
+                arriving={arriving}
+              />
+            </ReportOffsetContext>
           </ReportHrefContext>
         </GitContext>
       </ViewerContext>

@@ -74,8 +74,14 @@ export function month(days: number): string {
   return `${FULL_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-export function date(seconds: number): string {
-  return day(Math.floor(seconds / 86_400));
+/** The number of the day a moment falls on, on a clock `offset` minutes east of UTC. */
+export function dayAt(seconds: number, offset = 0): number {
+  return Math.floor((seconds + offset * 60) / 86_400);
+}
+
+/** The day of a moment as "4 Aug 2026", on a clock `offset` minutes east of UTC. */
+export function date(seconds: number, offset = 0): string {
+  return day(dayAt(seconds, offset));
 }
 
 export function duration(days: number): string {

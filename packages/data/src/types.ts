@@ -1,6 +1,6 @@
 // Generated from crates/commitscape-report/src/api.rs by its tests. Do not edit.
 
-export type Meta = { name: string, windows: Array<string>, window: string, anchor: number, history: string, lines: string, avatars: boolean, };
+export type Meta = { name: string, windows: Array<string>, window: string, anchor: number, history: string, lines: string, avatars: boolean, offset?: number, };
 
 export type PersonRef = { id: number, name: string, colour: number | null, login: string | null, };
 

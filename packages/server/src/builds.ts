@@ -12,8 +12,8 @@ export const REPORT_FOR = 24 * 3600;
 export const RESEND_AFTER = 120;
 export const UNCHANGED_FOR = 7 * 24 * 3600;
 
-/** What a Build of this release makes beside a Stored Index, recorded on it when its pack is published: format 5 packs with the commits' co-authors, the head's standard screens stored with the Report, the Builder's Atlas and everyone's Ownership of lines, every number counted over the Mainline, the hills and the age of the code told in the places the work is. A Stored Index made otherwise is built again. */
-export const BUILD_FORMAT = 13;
+/** What a Build of this release makes beside a Stored Index, recorded on it when its pack is published: format 5 packs with the commits' co-authors, the head's standard screens stored with the Report, the Builder's Atlas and everyone's Ownership of lines, every number counted over the Mainline, the hills and the age of the code told in the places the work is, a file only Bulk Commits changed owned by who made those, and the clock a Report tells its dates on. A Stored Index made otherwise is built again. */
+export const BUILD_FORMAT = 14;
 
 type Reported = Pick<typeof repositories.$inferSelect, "reportKey" | "reportAt" | "reportLines"> & {
   checkedAt?: number | null;
