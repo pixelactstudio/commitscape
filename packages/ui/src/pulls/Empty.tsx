@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { OVERVIEW_TOP, type Overview, type PullBoard } from "@commitscape/data";
+import type { PullBoard } from "@commitscape/data";
+import { recentDays, WHOLE } from "../briefs";
 import { Button, Spinner } from "../ds";
-import { dataQuery, useSource } from "../data";
+import { briefQuery, useSource } from "../data";
 import { grouped } from "../format";
 import { useGit } from "../git/source";
 import type { Route } from "../route";
@@ -97,9 +98,7 @@ export function EmptyPulls({
 }) {
   const git = useGit();
   const source = useSource();
-  const overview = useQuery(
-    dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
-  );
+  const overview = useQuery(briefQuery(source, recentDays, WHOLE));
   const name = source.meta.name.split("/").at(-1) ?? "This repository";
   if (missing !== undefined)
     return (
@@ -142,7 +141,7 @@ export function EmptyPulls({
   if (merged + closed === 0) {
     const data = overview.data?.data;
     const sized = data
-      ? `${name} has ${spelled(data.commits)} ${data.commits === 1 ? "commit" : "commits"} and ${spelled(data.active_people)} ${data.active_people === 1 ? "person" : "people"}. `
+      ? `${name} has ${spelled(data.commits)} ${data.commits === 1 ? "commit" : "commits"} and ${spelled(data.people)} ${data.people === 1 ? "person" : "people"}. `
       : "";
     return (
       <div className={WRAP}>

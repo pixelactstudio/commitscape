@@ -34,6 +34,7 @@ import type { FrameNav } from "../ds/frame/model";
 import { GitContext, type GitSource } from "../git/source";
 import type { BoardFilter } from "./board";
 import { BoardView, type BoardViewProps } from "./BoardView";
+import { boardAbout } from "./briefs";
 import { ChangesView } from "./ChangesView";
 import { CycleSkeletonView, CycleView } from "./CycleView";
 import { EmptyPulls } from "./Empty";
@@ -348,7 +349,7 @@ const time = (waits = ATLAS_WAITS) =>
       <CycleView
         waits={waits}
         window="1y"
-        board={ATLAS_BOARD}
+        board={boardAbout(ATLAS_BOARD, ATLAS_BOARD.rows.map((r) => r.number))}
         links={links}
         now={PULLS_NOW}
         allUnreviewed="#"

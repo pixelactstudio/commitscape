@@ -1,7 +1,7 @@
 import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
-import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { NotFound, PageError, PageSkeleton } from "./components/States";
+import { sendFirstView } from "./lib/first-view";
 import { monitorRouter } from "./lib/monitoring";
 import { parseSearch } from "./lib/search-params";
 import { isTokenLost, TOKEN_LOST_KEY } from "./lib/token-lost";
@@ -31,7 +31,7 @@ export function getRouter() {
     defaultErrorComponent: PageError,
     defaultNotFoundComponent: NotFound,
   });
-  setupRouterSsrQueryIntegration({ router, queryClient });
+  sendFirstView(router, queryClient);
   if (!router.isServer) monitorRouter(router);
   return router;
 }

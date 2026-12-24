@@ -1,16 +1,21 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { ChevronDown, ChevronUp } from "@untitledui/icons";
 import {
   UNKNOWN_PERSON,
   type CommitPage,
   type CommitRow,
-  type Days,
   type Folders,
   type Meta,
   type Outline,
   type People,
 } from "@commitscape/data";
+import { botCommits, historyDays, WHOLE } from "../briefs";
 import { CommitsView, type ListCommit, type ListDay } from "../commits/CommitsView";
 import { CommitView } from "../commits/CommitView";
 import { CopySha, Peek, type CommitFact } from "../commits/Peek";
@@ -25,14 +30,14 @@ import {
   kindWord,
   listSub,
   listTitle,
-  stableTags,
   titleOf,
   toldByMessage,
+  type Tag,
 } from "../commits/model";
 import { commitListOptions, commitRowOptions, windowCountOptions } from "../commits/queries";
 import { clock, DAY } from "../commits/stream";
 import { useCommit, useReleases } from "../commits/useCommit";
-import { dataQuery, useLazyData, useSource } from "../data";
+import { briefQuery, dataQuery, useSource } from "../data";
 import { WEEKDAYS } from "../drawings/format";
 import { Filter, FilterMenu, IconButton, Refreshing, SkeletonRow, WaitingPane } from "../ds";
 import { PageBar } from "../ds/frame/PageBar";
@@ -53,6 +58,8 @@ export function Commits({ meta, route, go }: ScreenProps) {
     <CommitList meta={meta} route={route} go={go} />
   );
 }
+
+const NO_TAGS: readonly Tag[] = [];
 
 const listed = new WeakMap<CommitRow, ListCommit>();
 
@@ -81,6 +88,7 @@ function itemOf(r: CommitRow, page: CommitPage, offset: number): ListCommit {
 
 function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "go">) {
   const source = useSource();
+  const client = useQueryClient();
   const link = useTo();
   const { now, offset } = useReportClock();
   const list = useInfiniteQuery({
@@ -88,18 +96,22 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
     placeholderData: keepPreviousData,
   });
   const outline = useQuery(dataQuery<Outline>(source, "/api/outline", {}));
-  const days = useQuery(dataQuery<Days>(source, "/api/days", { window: "all" }));
+  const days = useQuery(briefQuery(source, historyDays, WHOLE));
   const count = useQuery(windowCountOptions(source, "1y", meta));
   const { releases, reading } = useReleases();
-  const people = useLazyData<People>("/api/people", { window: "all" });
-  const folders = useLazyData<Folders>(source.folders ? "/api/folders" : null, { window: "all" });
+  const who = route.who ?? route.person;
+  const bots = useQuery(briefQuery(source, botCommits, { window: "all" }));
+  const everyone = dataQuery<People>(source, "/api/people", { window: "all" });
+  const people = useQuery({ ...everyone, enabled: who !== undefined }).data?.data;
+  const everyFolder = dataQuery<Folders>(source, "/api/folders", { window: "all" });
+  const folders = useQuery({ ...everyFolder, enabled: false }).data?.data;
 
   const pages = list.data?.pages;
   const first = pages?.[0];
   const filtered = filteredOf(route);
-  const tags = useMemo(() => stableTags(releases), [releases]);
+  const tags = releases?.tags ?? NO_TAGS;
   const all = days.data?.data ?? null;
-  const commitsOn = (d: number) => all?.commits[d - all.first_day] ?? 0;
+  const commitsOn = (d: number) => all?.days[d - all.first_day] ?? 0;
 
   const built = useMemo(() => {
     if (!pages) return null;
@@ -117,7 +129,7 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
     const { groups, items } = built;
     return groups.map((g, i) => {
       const cut = hasMore && i === groups.length - 1;
-      const held = all ? (all.commits[g.day - all.first_day] ?? 0) : 0;
+      const held = all ? (all.days[g.day - all.first_day] ?? 0) : 0;
       return {
         day: g.day,
         title: dayTitle(g.day, today),
@@ -132,16 +144,15 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
 
   const total = first?.total ?? rows;
   const outlined = outline.data?.data ?? null;
-  const bots = (people.data?.bots ?? []).reduce((sum, b) => sum + b.commits, 0);
   const whole = outlined
-    ? people.data || people.error
-      ? listTitle(outlined.commits, outlined.people, bots)
+    ? bots.data
+      ? listTitle(outlined.commits, outlined.people, bots.data.data ?? 0)
       : null
     : !outline.isPending && first
       ? many(first.all, "commit", "commits")
       : null;
   const title = !filtered ? whole : first ? many(total, "commit matches", "commits match") : null;
-  const waiting = releases ? (releases.unreleased?.commits ?? 0) : null;
+  const waiting = releases?.waiting ?? null;
   const sub = !first
     ? null
     : filtered
@@ -189,8 +200,7 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
   }, [pages, picked]);
 
   const under = route.under;
-  const inner = (folders.data?.folders ?? []).flatMap((f) => [f, ...f.inside]);
-  const who = route.who ?? route.person;
+  const inner = (folders?.folders ?? []).flatMap((f) => [f, ...f.inside]);
   const filters = !first ? null : reading ? (
     <span aria-hidden className="h-8 max-sm:h-11" />
   ) : (
@@ -198,8 +208,9 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
       <FilterMenu
         name="Person"
         search="Find a person"
+        onWake={() => client.prefetchQuery(everyone)}
         value={who === undefined ? null : String(who)}
-        options={[...(people.data?.people ?? [])]
+        options={[...(people?.people ?? [])]
           .sort((a, b) => b.commits - a.commits)
           .slice(0, 300)
           .map((p) => ({
@@ -222,6 +233,7 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
         <FilterMenu
           name="Folder"
           search="Find a folder"
+          onWake={() => client.prefetchQuery(everyFolder)}
           value={under ?? null}
           options={inner.map((f) => ({ value: f.path, label: f.path, hint: short(f.commits) }))}
           onChange={(v) => go({ under: v ?? undefined, folder: undefined, peek: undefined }, true)}
@@ -250,7 +262,7 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
       filters={filters}
       query={route.q ?? ""}
       onQuery={onQuery}
-      history={all ? { first: all.first_day, counts: all.commits } : null}
+      history={all ? { first: all.first_day, counts: all.days } : null}
       onJump={(d) =>
         go({ until: d, since: undefined, from: undefined, to: undefined, peek: undefined }, true)
       }

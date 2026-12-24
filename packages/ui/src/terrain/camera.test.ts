@@ -42,7 +42,7 @@ describe("the camera", () => {
         projectionOf(cam.fov, W / H, 3, 1500),
         by(viewOf(cam), [...point, 1]),
       );
-      const [px, py, far] = at(...point);
+      const [px, py, far] = at(point[0], point[1], point[2]);
       expect((x / w / 2 + 0.5) * W).toBeCloseTo(px, 6);
       expect((0.5 - y / w / 2) * H).toBeCloseTo(py, 6);
       expect(w).toBeCloseTo(far, 6);

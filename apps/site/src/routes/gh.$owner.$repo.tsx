@@ -33,7 +33,6 @@ import { SearchMd } from "@untitledui/icons";
 import { BuildBar, NoRepository, reasonOf } from "@commitscape/ui/arriving";
 import {
   FAILURE_WORDS,
-  OVERVIEW_TOP,
   parseGitHub,
   PRODUCT,
   TOP_MAX,
@@ -44,11 +43,23 @@ import {
 } from "@commitscape/data";
 import {
   App,
+  askAhead,
+  asksWhole,
+  boardAboutQuery,
+  boardQuery,
+  branchesQuery,
   copyText,
-  dataQuery,
+  depsNeeds,
+  firstBoardQuery,
+  forkPullsQuery,
   GIT_SCREENS,
-  gitKeyOf,
   grouped,
+  headerQuery,
+  historyDays,
+  insightQuery,
+  lastSeen,
+  listQuery,
+  pairsQuery,
   paramsOf,
   folderRequests,
   otherRequests,
@@ -57,7 +68,9 @@ import {
   pullTableAskOf,
   PULLS_A_PAGE,
   queryOf,
+  recentDays,
   screensOf,
+  statsQuery,
   chosenOpen,
   loadScreen,
   ScreenColumn,
@@ -66,8 +79,13 @@ import {
   TITLES,
   toRoute,
   toSearch,
+  usualWaitsQuery,
+  waitsQuery,
   warmCommits,
+  WHOLE,
   Workspace,
+  type Asked,
+  type GitSource,
   type Route as Where,
   type BuildState,
   type WorkspaceSlots,
@@ -79,22 +97,11 @@ import {
   gitStatusQuery,
   lookupQuery,
   mySettingsQuery,
-  pullBoardQuery,
   reportHeadQuery,
   running,
 } from "#/lib/queries";
 import { useReportedHref } from "#/lib/reported";
-import {
-  getPull,
-  getPullBoard,
-  getPullInsight,
-  getPulls,
-  getPullStats,
-  getPullWaits,
-  getReviewPairs,
-} from "#/functions/pulls";
-import { getBranches } from "#/functions/git";
-import { gitId, prefetchTree, siteGit, warmCode, warmReviews } from "#/lib/git-source";
+import { drawnGit, prefetchTree, siteGit, warmCode, warmReviews } from "#/lib/git-source";
 import { DigestHooks } from "#/components/DigestHooks";
 import { PullConversation } from "#/components/PullConversation";
 import { siteSource } from "#/lib/source";
@@ -314,31 +321,32 @@ async function warm(
   const route = toRoute(deps);
   if (head) {
     const source = siteSource(owner, repo, head.at, head.meta, head.ranges);
-    const first = [
-      queryClient.prefetchQuery(
-        dataQuery(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
-      ),
-    ];
+    const first: Asked[] = [[recentDays, WHOLE]];
     if (route.screen === "overview")
-      for (const path of ["/api/outline", "/api/ages", "/api/deps"])
-        first.push(queryClient.prefetchQuery(dataQuery(source, path, {})));
-    if (typeof window === "undefined") await Promise.all(first);
+      first.push(
+        [historyDays, WHOLE],
+        [depsNeeds, {}],
+        ["/api/outline", {}],
+        ["/api/ages", {}],
+      );
+    const asking = Promise.all(first.map((asked) => askAhead(queryClient, source, asked)));
+    if (typeof window === "undefined") await asking;
     const asked = primaryRequest(route, paramsOf(route, head.meta));
-    if (asked) void queryClient.prefetchQuery(dataQuery(source, asked[0], asked[1]));
-    for (const [path, params] of otherRequests(route, paramsOf(route, head.meta)))
-      void queryClient.prefetchQuery(dataQuery(source, path, params));
+    if (asked) void askAhead(queryClient, source, asked);
+    for (const other of otherRequests(route, paramsOf(route, head.meta)))
+      void askAhead(queryClient, source, other);
     const reader =
       viewer === null
         ? null
         : (head.logins.find(([, name]) => name.toLowerCase() === viewer.toLowerCase())?.[0] ??
           null);
     await Promise.all(
-      folderRequests(route, paramsOf(route, head.meta), reader).map(([path, params]) =>
-        queryClient.prefetchQuery(dataQuery(source, path, params)),
+      folderRequests(route, paramsOf(route, head.meta), reader).map((asked) =>
+        askAhead(queryClient, source, asked),
       ),
     );
     if (route.screen === "releases" && route.tag === undefined)
-      await queryClient.prefetchQuery(dataQuery(source, "/api/waiting", { window: "1y" }));
+      await askAhead(queryClient, source, ["/api/waiting", { window: "1y" }]);
   }
   if (head && route.screen === "commits") {
     const commits = warmCommits(
@@ -350,44 +358,27 @@ async function warm(
     if (typeof window === "undefined") await commits;
   }
   if (!status) return;
-  const id = gitId(owner, repo, status.builtAt);
+  const git = drawnGit(owner, repo, status);
   if (route.screen === "people" && head)
     await warmReviews(queryClient, owner, repo, status, paramsOf(route, head.meta));
   if (route.screen === "overview") {
     const ask = pullStatsAskOf(route, head?.meta.window);
     const numbers = Promise.all([
-      queryClient.prefetchQuery({
-        queryKey: gitKeyOf(id, "pull-stats", JSON.stringify(ask)),
-        queryFn: () => getPullStats({ data: { owner, repo, ...ask } }),
-        staleTime: 60_000,
-      }),
-      queryClient.prefetchQuery({
-        queryKey: gitKeyOf(id, "pull-waits", JSON.stringify(ask)),
-        queryFn: () => getPullWaits({ data: { owner, repo, ...ask } }),
-        staleTime: 60_000,
-      }),
+      queryClient.prefetchQuery(statsQuery(git, ask)),
+      queryClient.prefetchQuery(usualWaitsQuery(git, ask)),
     ]);
     if (typeof window === "undefined") await numbers;
   }
   if (deps.screen === "pulls") {
-    const work = warmPulls(queryClient, owner, repo, id, toRoute(deps), head?.meta.window);
+    const work = warmPulls(queryClient, git, toRoute(deps), head?.meta.window);
     await work.catch(() => null);
   }
   if (deps.screen === "branches" && head) {
     const source = siteSource(owner, repo, head.at, head.meta, head.ranges);
     await Promise.all([
-      queryClient.prefetchQuery({
-        queryKey: gitKeyOf(id, "branches"),
-        queryFn: () => getBranches({ data: { owner, repo } }),
-        staleTime: Infinity,
-      }),
-      queryClient.prefetchQuery(dataQuery(source, "/api/people", { window: "all", top: TOP_MAX })),
-      queryClient.prefetchQuery({
-        queryKey: gitKeyOf(id, "fork-pulls"),
-        queryFn: async () =>
-          (await queryClient.ensureQueryData(pullBoardQuery(owner, repo))).forks.pulls,
-        staleTime: 60_000,
-      }),
+      queryClient.prefetchQuery(branchesQuery(git)),
+      askAhead(queryClient, source, [lastSeen, { window: "all", top: TOP_MAX }]),
+      queryClient.prefetchQuery(forkPullsQuery(git)),
     ]);
   }
   if (deps.code && deps.code !== "/" && !deps.code.endsWith("/")) {
@@ -398,73 +389,58 @@ async function warm(
 
 async function warmPulls(
   queryClient: ReturnType<typeof useQueryClient>,
-  owner: string,
-  repo: string,
-  id: string,
+  git: GitSource,
   route: Where,
   reported: string | undefined,
 ): Promise<void> {
-  const board = queryClient.ensureQueryData({
-    queryKey: gitKeyOf(id, "pull-board"),
-    queryFn: () => getPullBoard({ data: { owner, repo } }),
-    staleTime: 60_000,
-  });
-  const waits = (ask: ReturnType<typeof pullStatsAskOf>) =>
-    queryClient.ensureQueryData({
-      queryKey: gitKeyOf(id, "pull-waits", JSON.stringify(ask)),
-      queryFn: () => getPullWaits({ data: { owner, repo, ...ask } }),
-      staleTime: 5 * 60_000,
-    });
-  const insight = (of: number) =>
-    queryClient.ensureQueryData({
-      queryKey: gitKeyOf(id, "pull-insight", of),
-      queryFn: () => getPullInsight({ data: { owner, repo, number: of } }),
-      staleTime: 5 * 60_000,
-    });
-  const beside = async (chosen: number | null | undefined) => {
-    if (chosen === null || chosen === undefined) return;
-    const panel = Promise.allSettled([waits({ window: "1y" }), insight(chosen)]);
-    if (typeof window === "undefined") await panel;
+  const drawing = typeof window === "undefined";
+  const year = { window: "1y" } as const;
+  const beside = async (...asks: Promise<unknown>[]) => {
+    const asked = Promise.allSettled(asks);
+    if (drawing) await asked;
   };
+  const panel = (chosen: number | null | undefined) =>
+    chosen === null || chosen === undefined
+      ? undefined
+      : beside(
+          queryClient.ensureQueryData(usualWaitsQuery(git, year)),
+          queryClient.ensureQueryData(insightQuery(git, chosen)),
+        );
   const number = route.pr;
   if (number !== undefined) {
-    const year = { window: "1y" } as const;
-    const rest = Promise.allSettled([
-      board,
-      waits(year),
-      insight(number),
-      queryClient.ensureQueryData({
-        queryKey: gitKeyOf(id, "pull-review-pairs", JSON.stringify(year)),
-        queryFn: () => getReviewPairs({ data: { owner, repo, ...year } }),
-        staleTime: 5 * 60_000,
-      }),
-    ]);
-    await queryClient.ensureQueryData({
-      queryKey: gitKeyOf(id, "pull", number),
-      queryFn: () => getPull({ data: { owner, repo, number } }),
-      staleTime: 60_000,
-    });
-    if (typeof window === "undefined") await rest;
+    const rest = beside(
+      queryClient.ensureQueryData(boardAboutQuery(git, number)),
+      queryClient.ensureQueryData(usualWaitsQuery(git, year)),
+      queryClient.ensureQueryData(insightQuery(git, number)),
+    );
+    const { author } = await queryClient.ensureQueryData(headerQuery(git, number));
+    if (author) await beside(queryClient.ensureQueryData(pairsQuery(git, year, author)));
+    await rest;
     return;
   }
+  const counts = queryClient.ensureQueryData(boardAboutQuery(git));
   if (route.tab === "time") {
-    await Promise.all([board, waits(pullStatsAskOf(route, reported))]);
+    const waits = await queryClient.ensureQueryData(
+      waitsQuery(git, pullStatsAskOf(route, reported)),
+    );
+    const late = waits.late.longest.map((p) => p.number);
+    await Promise.all([counts, queryClient.ensureQueryData(boardAboutQuery(git, ...late))]);
     return;
   }
   if (route.state === "merged" || route.state === "closed" || route.state === "all") {
     const ask = pullTableAskOf({ ...route, per: route.per ?? PULLS_A_PAGE }, reported);
-    const [, list] = await Promise.all([
-      board,
-      queryClient.ensureQueryData({
-        queryKey: gitKeyOf(id, "pulls", JSON.stringify(ask)),
-        queryFn: () => getPulls({ data: { owner, repo, ...ask } }),
-        staleTime: 60_000,
-      }),
-    ]);
-    await beside(route.id === 0 ? null : (route.id ?? list.rows[0]?.number));
+    const [, list] = await Promise.all([counts, queryClient.ensureQueryData(listQuery(git, ask))]);
+    await panel(route.id === 0 ? null : (route.id ?? list.rows[0]?.number));
     return;
   }
-  await beside(chosenOpen(await board, route));
+  const whole = asksWhole(route);
+  const first =
+    drawing && !whole && !route.id
+      ? await queryClient.ensureQueryData(firstBoardQuery(git))
+      : queryClient.getQueryData(firstBoardQuery(git).queryKey);
+  const board =
+    first && !whole ? first.board : await queryClient.ensureQueryData(boardQuery(git));
+  await Promise.all([counts, panel(chosenOpen(board, route))]);
 }
 
 const github = (owner: string, repo: string) => `https://github.com/${owner}/${repo}`;

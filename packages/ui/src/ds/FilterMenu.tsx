@@ -17,6 +17,8 @@ export type FilterMenuProps = {
   onChange: (value: string | null) => void;
   search?: string;
   className?: string;
+  /** Fetches the choices, once somebody reaches for the button. */
+  onWake?: () => Promise<unknown>;
 };
 
 const FilterPopup = later<FilterMenuProps & { face: ReactElement }>(() =>
@@ -35,11 +37,11 @@ export const namedFilter = (
 
 /** A Filter with its choices: a press opens them, a field on top finds one among many, and the cross takes the filter off. */
 export function FilterMenu(props: FilterMenuProps) {
-  const { name, value, options, onChange, className } = props;
+  const { name, value, options, onChange, className, onWake } = props;
   return (
     <Waking
       has="listbox"
-      load={FilterPopup.load}
+      load={async () => void (await Promise.all([FilterPopup.load(), onWake?.()]))}
       face={
         <Filter
           name={name}

@@ -5,11 +5,11 @@ import {
   TOP_MAX,
   type CommitPage,
   type DataSource,
-  type HostedReleases,
   type Meta,
 } from "@commitscape/data";
 import { reasonOf } from "../arriving/failureWords";
-import { dataQuery, type Answer } from "../data";
+import { botCommits, historyDays, releaseTags, WHOLE } from "../briefs";
+import { briefQuery, dataQuery, type Answer } from "../data";
 import { gitKeyOf, type GitSource } from "../git/source";
 import type { Route } from "../route";
 import { commitQueryOf, LIST_MORE, windowQueryOf } from "./model";
@@ -125,7 +125,7 @@ export async function warmCommits(
   git: CommitGit | null,
 ): Promise<void> {
   const releases = client
-    .ensureQueryData(dataQuery<HostedReleases>(source, "/api/releases", releasesAsked))
+    .ensureQueryData(briefQuery(source, releaseTags, releasesAsked))
     .catch(() => null);
   if (route.sha) {
     await Promise.all([releases, warmCommit(client, source, git, route.sha, true)]);
@@ -135,8 +135,8 @@ export async function warmCommits(
     client.fetchInfiniteQuery(commitListOptions(source, route)).catch(() => null),
     releases,
     client.prefetchQuery(dataQuery(source, "/api/outline", {})),
-    client.prefetchQuery(dataQuery(source, "/api/days", { window: "all" })),
-    client.prefetchQuery(dataQuery(source, "/api/people", { window: "all" })),
+    client.prefetchQuery(briefQuery(source, historyDays, WHOLE)),
+    client.prefetchQuery(briefQuery(source, botCommits, { window: "all" })),
     client.prefetchQuery(windowCountOptions(source, "1y", source.meta)),
   ]);
   const picked = route.peek === "none" ? null : (route.peek ?? list?.pages[0]?.rows[0]?.sha);

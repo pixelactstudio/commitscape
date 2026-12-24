@@ -12,10 +12,12 @@ const WindowMenu = later<WindowMenuProps>(() => import("../WindowMenu").then((m)
 export type WindowControlProps = Omit<WindowMenuProps, "className"> & {
   label: string;
   since?: string;
+  /** Fetches what the menu is drawn with, once somebody reaches for the button. */
+  onWake?: () => Promise<void>;
 };
 
 /** The Window a page is counted over: the button, and the menu it opens, or the sheet on a phone. With one span there is nothing to choose. */
-export function WindowControl({ label, since, ...menu }: WindowControlProps) {
+export function WindowControl({ label, since, onWake, ...menu }: WindowControlProps) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
   if (menu.spans.length < 2 && !menu.onRange)
@@ -32,14 +34,21 @@ export function WindowControl({ label, since, ...menu }: WindowControlProps) {
           onOpenChange={setOpen}
           align="end"
           className="z-50 outline-none data-closed:hidden"
-          needs={WindowMenu.load}
+          needs={async () => void (await Promise.all([WindowMenu.load(), onWake?.()]))}
           face={<WindowButton label={label} since={since} />}
         >
           {() => <WindowMenu {...menu} onSpan={pick} />}
         </Popped>
       </span>
       <span className="sm:hidden">
-        <WindowButton label={label} data-open={sheet || undefined} onClick={() => setSheet(true)} />
+        <WindowButton
+          label={label}
+          data-open={sheet || undefined}
+          onClick={() => {
+            void onWake?.();
+            setSheet(true);
+          }}
+        />
       </span>
       <Sheet open={sheet} onOpenChange={setSheet} title="Which time?">
         {() => (

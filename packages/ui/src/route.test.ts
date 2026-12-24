@@ -102,9 +102,15 @@ test("a chart's selection becomes whole days in the address, in either order", (
 test("the lands of Risk and of a person are asked for with the page", () => {
   const params = { window: "1y" };
   const paths = (search: Record<string, unknown>) =>
-    otherRequests(toRoute(search), params).map(([path]) => path);
+    otherRequests(toRoute(search), params).map(([a]) =>
+      typeof a === "string" ? a : `${a.path} ${a.name}`,
+    );
   expect(paths({ screen: "risk" })).toEqual(["/api/falls", "/api/land", "/api/risk"]);
-  expect(paths({ screen: "people", id: 3 })).toEqual(["/api/crowd", "/api/land", "/api/falls"]);
+  expect(paths({ screen: "people", id: 3 })).toEqual([
+    "/api/crowd names",
+    "/api/land",
+    "/api/falls",
+  ]);
   expect(paths({ screen: "people" })).toEqual(["/api/outline"]);
 });
 

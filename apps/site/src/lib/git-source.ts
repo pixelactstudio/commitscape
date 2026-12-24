@@ -11,9 +11,11 @@ import {
   type GitStatus,
   type GitTree,
   type Params,
+  type PullBoard,
 } from "@commitscape/data";
 import { gitKeyOf, readText, reviewsAskOf, toSearch, type GitSource } from "@commitscape/ui";
 import {
+  getBranches,
   getBranchInsight,
   getBranchLive,
   getCommit,
@@ -65,13 +67,14 @@ export function siteGit(
   conversation: GitSource["conversation"],
 ): GitSource {
   const root = base(owner, repo);
-  const v = `?v=${status.builtAt}`;
+  const fileAt = (file: string) => `${root}/git/${file}?v=${status.builtAt}`;
   const json = async <T>(file: string) =>
-    (await (await read(`${root}/git/${file}${v}`)).json()) as T;
+    (await (await read(fileAt(file))).json()) as T;
   return {
     id: gitId(owner, repo, status.builtAt),
     github: `https://github.com/${owner}/${repo}`,
     status,
+    fileAt,
     tree: () => json<GitTree>("tree.json"),
     coupling: () => json<GitCoupling>("coupling.json"),
     text: (sha) => blob(owner, repo, sha),
@@ -131,6 +134,20 @@ export async function warmReviews(
     staleTime: 5 * 60_000,
   });
   if (typeof window === "undefined") await reviews;
+}
+
+/** `siteGit` as a page is drawn with it: on the server the branches are read in process, and the board once for all that is made of it. */
+export function drawnGit(owner: string, repo: string, status: GitStatus): GitSource {
+  const git = siteGit(owner, repo, status, () => null);
+  if (typeof window !== "undefined") return git;
+  let read: Promise<PullBoard> | undefined;
+  const pullBoard = () => (read ??= git.pullBoard());
+  return {
+    ...git,
+    pullBoard,
+    forkPulls: async () => (await pullBoard()).forks.pulls,
+    branches: () => getBranches({ data: { owner, repo } }),
+  };
 }
 
 /** What one file's page needs first for a path, made ready: its story (awaited on the server, so the page is drawn with its header), then on the client the file's text. */

@@ -44,7 +44,12 @@ type Uniform = { name: string; at: WebGLUniformLocation; type: number; unit: num
 
 type Program = { program: WebGLProgram; uniforms: Uniform[] };
 
-type Columns = { shape: WebGLVertexArrayObject; count: number; from: WebGLBuffer; own: WebGLBuffer };
+type Columns = {
+  shape: WebGLVertexArrayObject;
+  count: number;
+  from: WebGLBuffer;
+  own: WebGLBuffer;
+};
 
 type Kind = "land" | "water" | "floor";
 

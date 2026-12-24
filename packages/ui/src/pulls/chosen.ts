@@ -1,7 +1,7 @@
 import type { BoardPull, PullBoard } from "@commitscape/data";
 import { pullReviewFilterOf, pullSizeFilterOf, pullSortOf } from "../git/ask";
 import type { Route } from "../route";
-import { FIRST_SHOWN, groupsOf, matches, type BoardFilter } from "./board";
+import { FIRST_SHOWN, groupsOf, isFiltered, matches, type BoardFilter } from "./board";
 
 /** The rows of the board in the order chosen above them. */
 export const sorted = (rows: BoardPull[], sort: string): BoardPull[] => {
@@ -35,6 +35,10 @@ export function filterOf(route: Route): BoardFilter {
     draft: route.draft === "yes" ? true : route.draft === "no" ? false : undefined,
   };
 }
+
+/** Whether an address filters or orders the open pull requests, which takes every row of the board. */
+export const asksWhole = (route: Route): boolean =>
+  isFiltered(filterOf(route)) || (pullSortOf(route.by) ?? "acts") !== "acts";
 
 /** The open pull request the side panel shows: the one the address names, else the first of the list. */
 export const chosenOpen = (board: PullBoard, route: Route): number | null =>

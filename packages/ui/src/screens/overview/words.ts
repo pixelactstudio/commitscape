@@ -1,5 +1,4 @@
 import type {
-  Dependencies,
   Hills,
   Outline,
   PersonRef,
@@ -7,6 +6,7 @@ import type {
   PullWaits,
   River,
 } from "@commitscape/data";
+import type { ReleasedPackage } from "../../briefs";
 import { briefly } from "../../pulls/time";
 import { dayAt } from "../../format";
 
@@ -263,7 +263,7 @@ export function findings({
   you: number | null;
   now: number;
   span: Span;
-  deps?: Dependencies | null;
+  deps?: { packages: readonly ReleasedPackage[] } | null;
   stats?: PullStats | null;
   waits?: PullWaits | null;
 }): FindingFact[] {

@@ -1,8 +1,9 @@
 import { useContext, useMemo } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { BoardPull, PullBoard, PullHeader, PullList, PullRow } from "@commitscape/data";
+import type { PullBoard, PullHeader, PullList, PullRow } from "@commitscape/data";
 import { failureOf } from "../arriving";
 import { PageFailed, useReportClock, useSiteParts } from "../ds";
+import { useAwake } from "../ds/awake";
 import { grouped, within } from "../format";
 import { PULLS_A_PAGE, pullSortOf, pullStatsAskOf, pullTableAskOf } from "../git/ask";
 import { useGit } from "../git/source";
@@ -12,7 +13,8 @@ import { isFiltered, matches, groupsOf, type BoardFilter } from "../pulls/board"
 import { BoardView } from "../pulls/BoardView";
 import { ChangesView } from "../pulls/ChangesView";
 import { filesOfPages, filesUnknown } from "../pulls/changes";
-import { chosenOpen, filterOf } from "../pulls/chosen";
+import { boardOf, type BoardAbout } from "../pulls/briefs";
+import { asksWhole, chosenOpen, filterOf } from "../pulls/chosen";
 import { usualWait } from "../pulls/cycle";
 import { CycleSkeletonView, CycleView } from "../pulls/CycleView";
 import { EmptyPulls } from "../pulls/Empty";
@@ -27,8 +29,10 @@ import { BoardSkeletonView } from "../pulls/Skeleton";
 import { GitHubAction, PullBar, PullsBar, PullsPhoneTabs, type PullsView } from "../pulls/PullsBar";
 import {
   authorsQuery,
+  boardAboutQuery,
   boardQuery,
   changesQuery,
+  firstBoardQuery,
   headerQuery,
   insightQuery,
   keptQuery,
@@ -38,6 +42,7 @@ import {
   liveQuery,
   pairsQuery,
   statsQuery,
+  usualWaitsQuery,
   waitsQuery,
 } from "../pulls/queries";
 import { routeTo, commit, file, issue, person } from "../to";
@@ -96,7 +101,8 @@ export function pullsBar(props: BarProps): OwnBar {
 /** The Pull requests page's head: its views with their counts and the way to GitHub, or on one pull request the way back and to its neighbours. */
 function PullsBarFor({ route, window, actions, share }: BarProps) {
   const git = useGit();
-  const board = useQuery(boardQuery(git));
+  const about = route.pr === undefined ? [] : [route.pr];
+  const board = useQuery(boardAboutQuery(git, ...about));
   if (route.pr !== undefined) return <OneBar route={route} board={board.data} />;
   const view = viewOf(route);
   return (
@@ -121,19 +127,19 @@ function PullsBarFor({ route, window, actions, share }: BarProps) {
   );
 }
 
-function neighbours(board: PullBoard | undefined, number: number) {
-  const row = board?.rows.find((r) => r.number === number);
+function neighbours(board: BoardAbout | undefined, number: number) {
+  const row = board?.order.find((r) => r.number === number);
   if (!board || !row) return null;
-  const own = board.rows.filter((r) => r.group === row.group);
+  const own = board.order.filter((r) => r.group === row.group);
   const at = own.findIndex((r) => r.number === number);
   return { row, at, own };
 }
 
-function OneBar({ route, board }: { route: Route; board: PullBoard | undefined }) {
+function OneBar({ route, board }: { route: Route; board: BoardAbout | undefined }) {
   const git = useGit();
   const number = route.pr as number;
   const found = neighbours(board, number);
-  const to = (r: BoardPull | undefined) => (r ? git.href({ ...route, pr: r.number }) : undefined);
+  const to = (r: { number: number } | undefined) => (r ? git.href({ ...route, pr: r.number }) : undefined);
   const words: Record<string, string> = {
     you: "that wait for you",
     first_review: "that need a first review",
@@ -193,11 +199,15 @@ function Open({ meta, route, go }: ScreenProps) {
   const git = useGit();
   const { now } = useReportClock();
   const links = useLinks(route);
-  const board = useQuery(boardQuery(git));
-  useWhileReading(git, board.data?.reading);
   const filter = filterOf(route);
   const sort = pullSortOf(route.by) ?? "acts";
-  const data = board.data;
+  const first = useQuery({ ...firstBoardQuery(git), enabled: false }).data;
+  const whole = asksWhole(route);
+  const reached = useAwake() || whole;
+  const board = useQuery({ ...boardQuery(git), enabled: reached || !first });
+  const drawn = useMemo(() => first && boardOf(first), [first]);
+  const data = board.data ?? (whole ? undefined : drawn);
+  useWhileReading(git, data?.reading);
   const nothing = !!data && !!filter.q && data.rows.every((r) => !matches(r, filter, data.at));
   const merged = useQuery({
     ...listQuery(git, { state: "merged", q: filter.q ?? "", window: "all", per: 10 }),
@@ -221,7 +231,7 @@ function Open({ meta, route, go }: ScreenProps) {
   const selected = chosenOpen(data, route);
   const rows = data.rows.filter((r) => matches(r, filter, data.at));
   const order = sort === "acts" ? groupsOf(rows).flatMap((g) => g.rows) : rows;
-  const chosen = data.rows.find((r) => r.number === selected);
+  const chosen = (board.data ?? first?.board)?.rows.find((r) => r.number === selected);
   const onSelect = (id: number) => go({ id }, true);
   return (
     <>
@@ -311,7 +321,7 @@ function PeekOf({
 }) {
   const git = useGit();
   const insight = useQuery(insightQuery(git, pull.number));
-  const waits = useQuery(waitsQuery(git, { window: "1y" }));
+  const waits = useQuery(usualWaitsQuery(git, { window: "1y" }));
   const place = order.indexOf(pull.number);
   const to = (n: number | undefined) => (n === undefined ? undefined : () => onSelect(n));
   return (
@@ -344,7 +354,7 @@ function Listed({ meta, route, go, state }: ScreenProps & { state: ListState }) 
   const list = useInfiniteQuery(
     listPagesQuery(git, asked, client.getQueryData<PullList>(listQuery(git, asked).queryKey)),
   );
-  const board = useQuery(boardQuery(git));
+  const board = useQuery(boardAboutQuery(git));
   const authors = useQuery(authorsQuery(git));
   const labels = useQuery(labelsQuery(git));
   const stats = useQuery(statsQuery(git, pullStatsAskOf(route, meta.window)));
@@ -446,8 +456,9 @@ function Time({ meta, route }: ScreenProps) {
   const links = useLinks(route);
   const ask = pullStatsAskOf(route, meta.window);
   const waits = useQuery(waitsQuery(git, ask));
-  const board = useQuery(boardQuery(git));
   const data = waits.data;
+  const late = data?.late.longest.map((p) => p.number) ?? [];
+  const board = useQuery({ ...boardAboutQuery(git, ...late), enabled: !!data });
   useWhileReading(git, data?.reading ?? board.data?.reading);
   if (!data)
     return waits.isError ? (
@@ -496,10 +507,14 @@ function One({ route, number }: ScreenProps & { number: number }) {
   const insight = useQuery(insightQuery(git, number));
   const h = header.data;
   const kept = useQuery(keptQuery(git, number, h?.git === true));
-  const waits = useQuery(waitsQuery(git, { window: "1y" }));
-  const pairs = useQuery(pairsQuery(git, { window: "1y" }));
+  const waits = useQuery(usualWaitsQuery(git, { window: "1y" }));
+  const author = h?.author ?? null;
+  const pairs = useQuery({
+    ...pairsQuery(git, { window: "1y" }, author ?? ""),
+    enabled: author !== null,
+  });
   const live = useQuery(liveQuery(git, number));
-  const board = useQuery(boardQuery(git));
+  const board = useQuery(boardAboutQuery(git, number));
   const tree = useQuery({ ...treeQuery(git), enabled: (insight.data?.files.length ?? 0) > 0 });
   const view = route.tab === "changes" ? "changes" : "conversation";
   const unknown = !!h && filesUnknown(h, insight.data);

@@ -6,15 +6,14 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { OVERVIEW_TOP, type Dependencies, type Overview } from "@commitscape/data";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { depsNeeds, historyDays, recentDays, WHOLE, type RecentDays } from "./briefs";
 import { WindowControl } from "./ds/frame/WindowControl";
 import { WindowButton } from "./ds/WindowButton";
 import { Reading, Refreshing, useReading } from "./ds/waiting";
 import type { Meta } from "@commitscape/data";
 import { useFocusHeading } from "./focus";
-import { dataQuery, StaleContext, useLazySection, useSource } from "./data";
-import { needing } from "./screens/deps/model";
+import { briefQuery, StaleContext, useLazyBrief, useSource } from "./data";
 import { day, dayAt } from "./format";
 import { ReportOffsetContext, useReportClock } from "./ds/now";
 import { useShortcuts } from "./keys";
@@ -185,24 +184,27 @@ function Shell({
   const today = dayAt(meta.anchor, offset);
   const drawn = View && (git || !GIT_SCREENS.includes(shown.screen));
   const windowed = !UNWINDOWED.has(route.screen) && !file;
-  const overview = useQuery(
-    dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
-  );
-  const history = historyOf(overview.data?.data ?? undefined);
-  const dependencies = useLazySection<Dependencies>("/api/deps", {}).data;
+  const client = useQueryClient();
+  const recent = useQuery(briefQuery(source, recentDays, WHOLE)).data?.data;
+  const history = recent && recent.days.length > 0 ? recent : null;
+  const every = briefQuery(source, historyDays, WHOLE);
+  const everyDay = useQuery({ ...every, enabled: false }).data?.data;
+  const dependencies = useLazyBrief(depsNeeds, {}).data;
   const hydrated = useSyncExternalStore(
     noChange,
     () => true,
     () => false,
   );
-  const needed = hydrated && dependencies ? needing(dependencies.packages) : 0;
+  const needed = hydrated && dependencies ? dependencies.needed : 0;
   const wide = shown.screen === "universe" || shown.screen === "code";
-  const young = history !== null && today - history.firstDay < 14;
+  const young = history !== null && today - history.first_day < 14;
   const windowControl = !windowed ? undefined : young && route.screen === "overview" ? (
-    <WindowButton label="All of it" since={`since ${day(history.firstDay)}`} fixed />
+    <WindowButton label="All of it" since={`since ${day(history.first_day)}`} fixed />
   ) : (
     <WindowControl
       {...windowOfPage({ history, last: today, windows: meta.windows, span, route })}
+      history={everyDay ? { firstDay: everyDay.first_day, days: everyDay.days } : null}
+      onWake={() => client.prefetchQuery(every)}
       value={ranged ? null : span}
       onSpan={setWindow}
       onRange={ranges ? (from, to) => go({ from, to, window: undefined }) : undefined}
@@ -320,19 +322,12 @@ function Shell({
   );
 }
 
-type History = { firstDay: number; days: readonly number[] };
-
-function historyOf(overview: Overview | undefined): History | null {
-  if (!overview || overview.days.length === 0) return null;
-  return { firstDay: overview.first_day, days: overview.days };
-}
-
-const between = ({ firstDay, days }: History, from: number, to: number) =>
+const between = ({ from: start, days }: RecentDays, from: number, to: number) =>
   days
-    .slice(Math.max(0, from - firstDay), Math.max(0, to - firstDay + 1))
+    .slice(Math.max(0, from - start), Math.max(0, to - start + 1))
     .reduce((a, b) => a + b, 0);
 
-function weeksOf(history: History, last: number): number[] {
+function weeksOf(history: RecentDays, last: number): number[] {
   return Array.from({ length: 52 }, (_, i) => {
     const end = last - (51 - i) * 7;
     return between(history, end - 6, end);
@@ -346,17 +341,22 @@ function windowOfPage({
   span,
   route,
 }: {
-  history: History | null;
+  history: RecentDays | null;
   last: number;
   windows: readonly string[];
   span: string;
   route: Route;
 }) {
-  const first = history?.firstDay ?? null;
+  const first = history?.first_day ?? null;
   const startOf = (w: string) => {
     const length = WINDOW_DAYS[w];
     if (length === undefined) return first;
     return first === null ? last - length + 1 : Math.max(first, last - length + 1);
+  };
+  const countOf = (w: string) => {
+    if (!history) return null;
+    const start = startOf(w) ?? history.first_day;
+    return start < history.from ? history.commits : between(history, start, last);
   };
   const ranged = route.from !== undefined || route.to !== undefined;
   const from = ranged ? (route.from ?? first) : startOf(span);
@@ -365,11 +365,10 @@ function windowOfPage({
     label: ranged ? "Your dates" : (WINDOW_BUTTONS[span] ?? span),
     since: from === null ? undefined : ranged ? `${day(from)} to ${day(to)}` : `since ${day(from)}`,
     range: from === null ? null : { from, to },
-    history,
     spans: windows.map((w) => ({
       value: w,
       label: WINDOW_BUTTONS[w] ?? w,
-      commits: history ? between(history, startOf(w) ?? history.firstDay, last) : null,
+      commits: countOf(w),
     })),
   };
 }

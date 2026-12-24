@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { preload } from "react-dom";
 import type { QueryClient } from "@tanstack/react-query";
 import { TanStackDevtools } from "@tanstack/react-devtools";
 import { ReactQueryDevtoolsPanel } from "@tanstack/react-query-devtools";
@@ -24,6 +25,7 @@ import { Analytics } from "#/integrations/posthog";
 import type { Person } from "#/lib/analytics";
 import { ConsentBanner } from "#/components/Consent";
 import { PUBLIC_GLOBAL } from "#/lib/env";
+import { leftOut } from "#/lib/first-view";
 import { followLinks } from "#/lib/follow-links";
 import { allowanceQuery, dashboardQuery, myOrgsQuery, myRepositoriesQuery } from "#/lib/queries";
 import { AccountProvider } from "#/components/Account";
@@ -109,7 +111,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
 });
 
 function Document({ children }: { children: ReactNode }) {
-  const { mode } = useRouteContext({ from: "__root__" });
+  const { mode, queryClient } = useRouteContext({ from: "__root__" });
+  for (const href of leftOut(queryClient)) preload(href, { as: "fetch", crossOrigin: "anonymous" });
   return (
     <html
       lang="en"
