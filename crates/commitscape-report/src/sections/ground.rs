@@ -160,6 +160,7 @@ pub struct Tally {
     pub days: Vec<u32>,
     pub people: HashMap<AuthorId, u32>,
     pub bulk: HashMap<AuthorId, u32>,
+    pub last: Option<i64>,
 }
 
 pub struct Tallied {
@@ -255,6 +256,11 @@ impl Groups {
             }
             touched.sort_unstable();
             touched.dedup();
+            for &g in &touched {
+                if let Some(t) = out.groups.get_mut(g) {
+                    t.last = t.last.max(Some(c.time));
+                }
+            }
             if !counted(a, c) {
                 for &g in &touched {
                     if let (Some(t), Some(p)) = (out.groups.get_mut(g), person) {

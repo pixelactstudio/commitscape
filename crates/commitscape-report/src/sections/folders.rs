@@ -149,7 +149,7 @@ impl Teller<'_> {
             files: g.files,
             commits: t.commits,
             counts: t.counts.clone(),
-            last: g.last,
+            last: g.last.max(t.last),
             hotspots: g.hotspots,
             main: t.main(self.index, self.cx, self.lasts),
             yours: yours.map(Tally::counted),
@@ -197,7 +197,7 @@ impl Folders {
                     files: g.files,
                     commits: t.commits,
                     counts: t.counts.clone(),
-                    last: g.last,
+                    last: g.last.max(t.last),
                     hotspots: g.hotspots,
                     main: t.main(index, &cx, &lasts),
                     inside: inside
@@ -414,7 +414,7 @@ impl FolderFacts {
             fixes: tally.fixes,
             repo_commits: found.commits,
             repo_fixes: found.fixes,
-            last: row.last,
+            last: row.last.max(tally.last),
             hotspots: row.hotspots,
             main: tally.main(index, &cx, &lasts),
             holder: holder.map(|(p, (files, lines))| FolderHolder {
@@ -521,6 +521,21 @@ mod tests {
             ("Bob", 3, 0.6)
         );
         assert_eq!(f.folders[1].last, Some(ANCHOR - 9 * 86_400));
+    }
+
+    #[test]
+    fn a_folder_last_changed_when_a_file_no_longer_in_it_did() {
+        let index = Script::new()
+            .commit(80, ANN, &["src/kept.rs"])
+            .commit(20, ANN, &["src/gone.rs"])
+            .lines("src/kept.rs", 10)
+            .index();
+        let a = Analysis::new(&index, Window::last(90, ANCHOR), Options::default());
+        let input = scripted::input(&index, &[]);
+        let last = Some(ANCHOR - 20 * 86_400);
+        assert_eq!(Folders::of(&input, &a, "90d").folders[0].last, last);
+        let facts = FolderFacts::of(&input, &a, "90d", "src/", None).unwrap();
+        assert_eq!(facts.last, last);
     }
 
     #[test]

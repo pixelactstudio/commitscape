@@ -47,7 +47,11 @@ describe("the strip", () => {
 
   test("gives the code outside every folder a part that can be pressed and is named for where it is", () => {
     const told = { ...FOLDERS_ANSWER, lines: FOLDERS_ANSWER.lines * 2 };
-    expect(stripOf(told).at(-1)).toMatchObject({ id: OUTSIDE, name: "outside" });
+    expect(stripOf(told).at(-1)).toMatchObject({
+      id: OUTSIDE,
+      name: "outside",
+      parts: [{ id: OUTSIDE, density: null }],
+    });
     expect(stripOf({ ...told, place: "apps/" }).at(-1)?.name).toBe("outside apps");
   });
 });

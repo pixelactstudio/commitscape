@@ -323,7 +323,9 @@ function IssueTable({ route, go, meta }: Pick<ScreenProps, "route" | "go" | "met
           ))}
         </div>
       ) : l.rows.length === 0 ? (
-        <p className="px-6 py-8 type-body-14 text-secondary max-sm:px-4">No issue matches.</p>
+        <p className="px-6 py-8 type-body-14 text-secondary max-sm:px-4">
+          {route.q || route.author || state !== "all" ? "No issue matches." : "No issues here."}
+        </p>
       ) : (
         <ul aria-label="Issues" className="border-t border-line-subtle">
           {l.rows.map((i) => (

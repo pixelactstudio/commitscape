@@ -41,7 +41,7 @@ export function filesTitle(told: Folders): string {
 }
 
 export const filesSize = (told: Folders): string =>
-  `${short(told.lines)} lines of code in ${count(told.files, "file")}. Text files, lockfiles and generated files are not code.`;
+  `${count(told.files, "file")} with ${short(told.lines)} lines of code. Text files, lockfiles and generated files are not code.`;
 
 /** The strip's part for the code in none of its folders: no path can be this. */
 export const OUTSIDE = "//";
@@ -73,7 +73,7 @@ export function stripOf(told: Folders): StripFolder[] {
       id: OUTSIDE,
       name: told.place ? `outside ${bare(told.place)}` : "outside",
       lines: outside,
-      parts: [],
+      parts: [{ id: OUTSIDE, name: "", lines: outside, density: null }],
     });
   return rows;
 }
