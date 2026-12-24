@@ -840,8 +840,8 @@ impl<'i, 'a> Releasing<'i, 'a> {
             RangeBy::Ancestry => {
                 let from = plan.base.and_then(|b| b.at);
                 let marks = self.history()?.carried(&[(tag.at, 1u8), (from, 2)]);
-                let seen = from
-                    .map(|_| self.people_of(|i| marks.get(i).is_some_and(|m| m & 2 != 0)));
+                let seen =
+                    from.map(|_| self.people_of(|i| marks.get(i).is_some_and(|m| m & 2 != 0)));
                 let commits = marks
                     .iter()
                     .enumerate()
@@ -998,9 +998,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
         let patches: Vec<&Size<'_, 'i>> = sizes
             .iter()
             .filter(|s| s.row.family.is_some() && s.row.family == self.main_family)
-            .filter(|s| {
-                s.row.channel == Some(Channel::Stable) && s.row.step == Some(Step::Patch)
-            })
+            .filter(|s| s.row.channel == Some(Channel::Stable) && s.row.step == Some(Step::Patch))
             .collect();
         let quick = patches
             .iter()
@@ -1065,10 +1063,8 @@ impl<'i, 'a> Releasing<'i, 'a> {
                 .then(x.arrival.cmp(&y.arrival))
                 .then(x.name.cmp(y.name))
         });
-        let arrivals: Vec<Option<i64>> = commits
-            .iter()
-            .map(|&i| arrival_of(self.input, i))
-            .collect();
+        let arrivals: Vec<Option<i64>> =
+            commits.iter().map(|&i| arrival_of(self.input, i)).collect();
         let off = order.iter().any(|t| t.arrival.is_none()) || arrivals.iter().any(Option::is_none);
         let reaches = self.history_when(off).map(|h| {
             let from: Vec<Option<usize>> = order.iter().map(|t| t.at).collect();
@@ -2169,10 +2165,7 @@ impl ReleaseReport {
                 }
             }
             total.add(lines);
-            if let Some(a) = index
-                .author_of(c)
-                .and_then(|id| authors.get_mut(id.idx()))
-            {
+            if let Some(a) = index.author_of(c).and_then(|id| authors.get_mut(id.idx())) {
                 a.0 += 1;
                 if !c.flags.contains(CommitFlags::BLAME_IGNORED) {
                     a.1.add(lines);
@@ -2278,8 +2271,7 @@ impl ReleaseReport {
         });
         scopes.truncate(SCOPES_LISTED);
         let thanks = thanks_of(&people);
-        let (notes, notes_lines, notes_left) =
-            notes_said(index, &made, input.commit_link, &thanks);
+        let (notes, notes_lines, notes_left) = notes_said(index, &made, input.commit_link, &thanks);
         let (lines_added, lines_removed) = total.known(counted);
         let mut waits: Vec<i64> = made.iter().map(|s| (tag.time - s.c.time).max(0)).collect();
         waits.sort_unstable();
@@ -2294,12 +2286,10 @@ impl ReleaseReport {
             .par_iter()
             .with_min_len(SAID)
             .flat_map_iter(|s| {
-                pulls_of(s.subject)
-                    .into_iter()
-                    .map(move |number| NotePull {
-                        number,
-                        commit: s.c.id.to_hex(),
-                    })
+                pulls_of(s.subject).into_iter().map(move |number| NotePull {
+                    number,
+                    commit: s.c.id.to_hex(),
+                })
             })
             .collect();
         let commits = made.len() as u32;
@@ -2315,10 +2305,7 @@ impl ReleaseReport {
             people,
             bots,
             areas,
-            reverts: kinds
-                .get(CommitKind::Revert as usize)
-                .copied()
-                .unwrap_or(0),
+            reverts: kinds.get(CommitKind::Revert as usize).copied().unwrap_or(0),
             kinds: kind_counts(&kinds),
             classified,
             scopes,

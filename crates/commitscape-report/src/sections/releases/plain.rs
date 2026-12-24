@@ -104,7 +104,8 @@ fn made(dice: &mut Dice, commits: usize, tags: usize) -> Made {
             .collect();
         repo = if n > 2 && dice.roll(3) == 0 {
             let other = dice.roll(n as usize - 1) as u32 + 1;
-            repo.merge(time, who, other, &changes).said("Merge branch 'x'")
+            repo.merge(time, who, other, &changes)
+                .said("Merge branch 'x'")
         } else {
             let subject = dice.one(&SUBJECTS);
             repo.commit(time, who, &changes).said(subject)
@@ -350,10 +351,10 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
         }
         let reach = reach.ok_or_else(|| missing(tag))?;
         let held = match base {
-            Some(b) => b
-                .at
-                .and_then(|at| self.walked(at))
-                .ok_or_else(|| missing(b))?,
+            Some(b) => {
+                b.at.and_then(|at| self.walked(at))
+                    .ok_or_else(|| missing(b))?
+            }
             None => vec![false; reach.len()],
         };
         let commits = &self.r.input.index.commits;
@@ -436,10 +437,7 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
                 touched.insert(area_of(index.paths.path(ch.file).unwrap_or_default()));
                 if let Some(d) = ch.lines() {
                     let (added, removed) = lines.unwrap_or_default();
-                    lines = Some((
-                        added + u64::from(d.added),
-                        removed + u64::from(d.removed),
-                    ));
+                    lines = Some((added + u64::from(d.added), removed + u64::from(d.removed)));
                 }
             }
             for folder in touched {
@@ -639,7 +637,11 @@ fn checked(m: &Made, dice: &mut Dice, round: usize) {
             continue;
         };
         let base = base.map(|b| &r.tags[b]);
-        let said = format!("round {round}: {} from {:?}", tag.name, base.map(|b| b.name));
+        let said = format!(
+            "round {round}: {} from {:?}",
+            tag.name,
+            base.map(|b| b.name)
+        );
         let want = plain.ranged(tag, base).ok();
         let got = r.ranged(tag, base);
         assert_eq!(got.is_some(), want.is_some(), "{said}");
@@ -679,7 +681,8 @@ fn paged(input: &Input<'_>, tag: &str, base: Option<&str>, channel: BaseChannel,
     ]);
     asked.extend(base.map(|b| ("base".to_string(), b.to_string())));
     let ask = Ask {
-        list: Some(dice.one(&["people", "areas", "commits"]).to_string()).filter(|_| dice.0 & 64 == 0),
+        list: Some(dice.one(&["people", "areas", "commits"]).to_string())
+            .filter(|_| dice.0 & 64 == 0),
         top: Some(dice.roll(6)).filter(|_| dice.0 & 128 == 0),
         offset: dice.roll(5),
         prefix: Some(dice.one(&["", "src/", "docs/"]).to_string()).filter(|_| dice.0 & 256 == 0),

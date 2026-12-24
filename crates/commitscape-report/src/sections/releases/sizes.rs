@@ -96,12 +96,7 @@ impl Tally {
         let of = &mut self.of;
         self.met
             .drain(..)
-            .map(|id| {
-                (
-                    id,
-                    of.get_mut(id as usize).map(std::mem::take).unwrap_or(0),
-                )
-            })
+            .map(|id| (id, of.get_mut(id as usize).map(std::mem::take).unwrap_or(0)))
             .collect()
     }
 
@@ -169,6 +164,13 @@ struct Cut {
     seen: Vec<Vec<u64>>,
 }
 
+struct Shared<'i> {
+    cut: Cut,
+    pieces: Vec<Piece<'i>>,
+    scopes: Vec<Vec<(u32, u32)>>,
+    names: Vec<Cow<'i, str>>,
+}
+
 /// One row of the Releases list with what the summary reads of its Release range.
 pub(super) struct Size<'t, 'i> {
     pub(super) tag: &'t Tag<'i>,
@@ -187,6 +189,8 @@ struct Reader<'t, 'i, 'a> {
 }
 
 type Planned<'t, 'i> = Result<Plan<'t, 'i>, String>;
+
+type Off<'t, 'i> = (usize, &'t Tag<'i>, Option<&'t Tag<'i>>);
 
 impl<'i, 'a> Releasing<'i, 'a> {
     /// The rows of some tags, each with its default base. The commits the Release ranges share are read once: they are cut into pieces of commits that the same ranges hold, and each row adds up its pieces.
@@ -265,15 +269,21 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
             })
             .collect();
         drop(ids);
+        let shared = Shared {
+            cut,
+            pieces,
+            scopes,
+            names,
+        };
         (0..tags.len())
             .into_par_iter()
             .with_min_len(shares(tags.len()))
             .map_init(
-                || self.scratch(names.len()),
+                || self.scratch(shared.names.len()),
                 |s, k| {
                     let &tag = tags.get(k)?;
                     Some(match plans.get(k)? {
-                        Ok(plan) => self.row(tag, plan, k, &cut, &pieces, (&scopes, &names), s),
+                        Ok(plan) => self.row(tag, plan, k, &shared, s),
                         Err(why) => Size {
                             tag,
                             base: None,
@@ -342,15 +352,13 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
 
         let mut off = vec![usize::MAX; tags.len()];
         let mut seen: Vec<Vec<u64>> = Vec::new();
-        let ancestry: Vec<(usize, &Tag<'i>, Option<&Tag<'i>>)> =
-            ranged(RangeBy::Ancestry).collect();
+        let ancestry: Vec<Off<'_, 'i>> = ranged(RangeBy::Ancestry).collect();
         for (n, &(k, _, _)) in ancestry.iter().enumerate() {
             if let Some(slot) = off.get_mut(k) {
                 *slot = n;
             }
         }
-        let sweeps: Vec<&[(usize, &Tag<'i>, Option<&Tag<'i>>)]> =
-            ancestry.chunks(MARKED).collect();
+        let sweeps: Vec<&[Off<'_, 'i>]> = ancestry.chunks(MARKED).collect();
         for some in sweeps.chunks(rayon::current_num_threads()) {
             let marked: Vec<(Vec<u64>, Vec<u64>)> =
                 some.par_iter().map(|rows| self.marked(rows)).collect();
@@ -425,7 +433,7 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
         }
     }
 
-    fn marked(&self, rows: &[(usize, &Tag<'i>, Option<&Tag<'i>>)]) -> (Vec<u64>, Vec<u64>) {
+    fn marked(&self, rows: &[Off<'_, 'i>]) -> (Vec<u64>, Vec<u64>) {
         let Some(history) = self.r.history() else {
             return (Vec::new(), Vec::new());
         };
@@ -522,24 +530,21 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn row(
         &self,
         tag: &'t Tag<'i>,
         plan: &Plan<'t, 'i>,
         k: usize,
-        cut: &Cut,
-        pieces: &[Piece<'i>],
-        (scopes, names): (&[Vec<(u32, u32)>], &[Cow<'i, str>]),
+        shared: &Shared<'i>,
         s: &mut Scratch,
     ) -> Size<'t, 'i> {
         let input = self.r.input;
+        let cut = &shared.cut;
         let mine = || {
-            cut.of
-                .get(k)
-                .into_iter()
-                .flatten()
-                .filter_map(|&p| pieces.get(p as usize).zip(scopes.get(p as usize)))
+            cut.of.get(k).into_iter().flatten().filter_map(|&p| {
+                let at = p as usize;
+                shared.pieces.get(at).zip(shared.scopes.get(at))
+            })
         };
         let mut n = Counts::default();
         for (p, scopes) in mine() {
@@ -569,7 +574,7 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
             .into_iter()
             .map(|(folder, commits)| RowArea { folder, commits })
             .collect();
-        let scopes = most(s.scopes.taken(), names, ROW_SCOPES)
+        let scopes = most(s.scopes.taken(), &shared.names, ROW_SCOPES)
             .into_iter()
             .map(|(scope, commits)| ScopeCount { scope, commits })
             .collect();
