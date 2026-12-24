@@ -1,63 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { sentDays, sentProfile, type Profile } from "@commitscape/data";
-import { siteAnalytics } from "#/server/context";
-import { mergedLastOf } from "#/server/merged-last";
-import { lookupProfile, profileNow, type ProfileViewer } from "#/server/profiles";
-import { personDaysOf } from "#/server/person-days";
+import { sentDays } from "@commitscape/data";
 import { engineOf } from "#/server/engine";
-import { togetherOf } from "#/server/together";
+import { personDaysOf } from "#/server/person-days";
+import { readAhead, served, viewerFor } from "#/server/profile-served";
+import { lookupProfile, profileNow } from "#/server/profiles";
 import { survivalOf } from "#/server/survival";
+import { togetherOf } from "#/server/together";
 import { traitsOf } from "#/server/traits";
+import { deps, profileDeps } from "#/server/viewer";
 import { youWindowNow } from "#/server/you-window";
-import { deps, profileDeps, profileViewer } from "#/server/viewer";
 
 const person = z.object({ login: z.string().min(1).max(39) });
 const seen = person.extend({ public: z.boolean().optional() });
-
-type Reader = ReturnType<typeof profileViewer>;
-
-const readers = new WeakMap<Request, Reader>();
-
-function readerOf(request: Request): Reader {
-  const reader = readers.get(request) ?? profileViewer(request);
-  readers.set(request, reader);
-  return reader;
-}
-
-const nobody = async () => null;
-
-const viewerFor = (asOthers: boolean | undefined): Reader => {
-  const reader = readerOf(getRequest());
-  return asOthers ? { ...reader, login: nobody } : reader;
-};
-
-async function served(viewer: Reader, login: string, profile: Profile) {
-  const request = getRequest();
-  if (profile.scope === "self")
-    void profileNow(profileDeps(), { ...viewer, login: nobody }, login, { wait: false }).catch(
-      () => null,
-    );
-  const s = await viewer.session();
-  siteAnalytics().capture(
-    "profile served",
-    { userId: s?.userId ?? null, headers: request.headers },
-    { cold: profile.read.waiting === true, own: profile.scope === "self" },
-    login.toLowerCase(),
-  );
-  return sentProfile(profile);
-}
-
-/** Reads what else a page about somebody new will ask for, so that it is there when it does. */
-async function readAhead(viewer: ProfileViewer, login: string) {
-  const own = (await viewer.login().catch(() => null))?.toLowerCase() === login.toLowerCase();
-  await Promise.allSettled([
-    own
-      ? personDaysOf(profileDeps(), viewer, login, undefined, false)
-      : mergedLastOf(profileDeps(), viewer, login),
-  ]);
-}
 
 /** Who a GitHub login is, at once. */
 export const getProfileLookup = createServerFn({ method: "GET" })

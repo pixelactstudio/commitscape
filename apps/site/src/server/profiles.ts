@@ -1205,9 +1205,7 @@ async function readOne(
     const at = now();
     const years = fetchYears(c, found);
     const [counted, read, reviewers, open] = await Promise.all([
-      scope === "public"
-        ? countPublicPulls(c, found, at)
-        : { owner: found, pulls: undefined },
+      scope === "public" ? countPublicPulls(c, found, at) : { owner: found, pulls: undefined },
       years,
       fetchReviewers(c, found.login, scope).catch(() => undefined),
       scope === "public"
