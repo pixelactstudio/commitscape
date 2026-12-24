@@ -7,6 +7,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight, File02, Folder } from "@untitledui/icons";
 import type { PersonRef, RowMain } from "@commitscape/data";
 import { FolderStrip, SmallHill, smallScale, type StripFolder } from "../drawings";
@@ -16,6 +17,7 @@ import { Button } from "../ds/Button";
 import { Choice } from "../ds/Choice";
 import { cx, ringInside } from "../ds/cx";
 import { Filter } from "../ds/Filter";
+import { useGrowing } from "../ds/growing";
 import { Person } from "../ds/Person";
 import { useReportClock } from "../ds/now";
 import { PhoneChoice } from "../ds/PhoneChoice";
@@ -79,6 +81,8 @@ export type FilesViewProps = {
 };
 
 const RAMP = [2, 3, 4, 5, 6];
+
+const BEYOND = 8;
 
 const modified = (e: MouseEvent) =>
   e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
@@ -360,9 +364,11 @@ export function FilesView(p: FilesViewProps) {
   const tree = p.found ? null : p.rows;
   const size = p.found ? p.found.rows.length : (p.rows?.length ?? 0);
   const cursor = Math.min(at, Math.max(0, size - 1));
+  const chosen = p.selected ? rowOf(tree, p.selected) : -1;
+  const { count: drawn, rest, room } = useGrowing(size, Math.max(cursor, chosen) + BEYOND);
   const focusRow = (i: number) => {
     const next = Math.max(0, Math.min(size - 1, i));
-    setAt(next);
+    flushSync(() => setAt(next));
     grid.current?.querySelector<HTMLElement>(`[data-row="${next}"]`)?.focus();
   };
   const seen = useRef<string | null>(null);
@@ -510,13 +516,14 @@ export function FilesView(p: FilesViewProps) {
           ref={grid}
           role="treegrid"
           aria-label={p.found ? p.found.words : "Folders and files"}
+          aria-rowcount={rest > 0 ? size + 1 : undefined}
           onKeyDown={onKey}
         >
           <Columns columns={p.columns} flat={p.mode === "folders" && !!p.found} />
           <PhoneColumns columns={p.columns} />
           {p.instead ??
             (p.found
-              ? p.found.rows.map((row, i) => (
+              ? p.found.rows.slice(0, drawn).map((row, i) => (
                   <FindRow
                     key={row.path}
                     row={row}
@@ -533,7 +540,7 @@ export function FilesView(p: FilesViewProps) {
                     personHref={p.personHref}
                   />
                 ))
-              : (tree ?? []).map((row, i) => {
+              : (tree ?? []).slice(0, drawn).map((row, i) => {
                   if (row.kind === "more")
                     return (
                       <div
@@ -722,6 +729,14 @@ export function FilesView(p: FilesViewProps) {
                     </div>
                   );
                 }))}
+          {!p.instead && rest > 0 && (
+            <div
+              ref={room}
+              role="none"
+              style={{ "--rest": rest } as CSSProperties}
+              className="h-[calc(var(--rest)*2.875rem)] @max-2xl:h-[calc(var(--rest)*4rem)]"
+            />
+          )}
         </div>
       </Refreshing>
       {p.found && !p.instead && (

@@ -230,7 +230,7 @@ export function Surface({
   );
 }
 
-const ROWS_FIRST = 24;
+const ROWS_FIRST = 12;
 
 /** The numbers of a drawing for those who cannot see it, where the page does not have them: how many rows there are, the first of them, and the rest when they are asked for. */
 export function DataTable({
