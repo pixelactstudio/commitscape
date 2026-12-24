@@ -69,8 +69,15 @@ export const Route = createFileRoute("/u/$login_/work")({
   },
   loaderDeps: ({ search }) => ({ from: search.from, to: search.to }),
   loader: async ({ params, context, deps }) => {
-    if (!periodFault(deps.from, deps.to))
-      void context.queryClient.prefetchQuery(workQuery(params.login, deps.from, deps.to, null));
+    if (!periodFault(deps.from, deps.to)) {
+      const client = context.queryClient;
+      const asked = workQuery(params.login, deps.from, deps.to, null);
+      void client.prefetchQuery(asked).then(() => {
+        const read = client.getQueryData(asked.queryKey);
+        if (read && !isWorkGate(read) && !read.reading)
+          void client.prefetchQuery(workMoreQuery(params.login, deps.from, deps.to, null));
+      });
+    }
     return {
       lookup: await context.queryClient.ensureQueryData(profileLookupQuery(params.login)),
       origin: context.origin ?? "",
