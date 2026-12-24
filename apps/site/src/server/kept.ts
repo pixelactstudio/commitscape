@@ -149,10 +149,7 @@ const askers = new WeakMap<Request, string>();
 export function askerOf(request: Request): string {
   let who = askers.get(request);
   if (who === undefined)
-    askers.set(
-      request,
-      (who = sha256(JSON.stringify([cookiesOf(request), said(request, WHO)]))),
-    );
+    askers.set(request, (who = sha256(JSON.stringify([cookiesOf(request), said(request, WHO)]))));
   return who;
 }
 
@@ -333,8 +330,7 @@ export async function keptCall(
   handle: () => Promise<Response>,
 ): Promise<Response> {
   const bytes = Number(request.headers.get("content-length") ?? Number.NaN);
-  const call =
-    isHearing() && bytes <= CALL_BYTES ? callIn(await request.clone().text()) : null;
+  const call = isHearing() && bytes <= CALL_BYTES ? callIn(await request.clone().text()) : null;
   if (!call) return handle();
   const key = sha256(
     JSON.stringify([
@@ -348,7 +344,7 @@ export async function keptCall(
   const result = await kept(
     calls,
     key,
-    (text) => text && 2 * text.length,
+    (text) => (text === null ? null : 2 * text.length),
     async () => {
       const response = await handle();
       made.response = response;

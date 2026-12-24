@@ -100,9 +100,7 @@ export async function holderOf(db: Db, token: string): Promise<Holder | null> {
   if (!row) return null;
   const at = now();
   if ((row.usedAt ?? 0) < at - USED_EVERY)
-    await aside(() =>
-      db.update(apiTokens).set({ usedAt: at }).where(eq(apiTokens.id, row.id)),
-    );
+    await aside(() => db.update(apiTokens).set({ usedAt: at }).where(eq(apiTokens.id, row.id)));
   return { tokenId: row.id, userId: row.userId };
 }
 

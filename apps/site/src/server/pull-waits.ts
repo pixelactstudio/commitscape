@@ -256,9 +256,9 @@ function counted<T>(
       return count(tx);
     }),
   ).catch((e: unknown) => {
-      held.delete(key);
-      throw stopped(e) ? new SiteError(503, TOO_LONG) : e;
-    });
+    held.delete(key);
+    throw stopped(e) ? new SiteError(503, TOO_LONG) : e;
+  });
   if (held.size >= KEPT_MAX) held.clear();
   held.set(key, made);
   return made;

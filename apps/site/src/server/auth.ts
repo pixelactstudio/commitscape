@@ -18,7 +18,11 @@ const made = createAuth({
   plugins: [tanstackStartCookies()],
   onSignIn: async (userId, { first, headers }) => {
     siteAnalytics().capture("signed in", { userId, headers }, { first });
-    await syncLogin({ db: db(), github: siteGitHub() }, userId, await userTokenOf(made, db(), userId, undefined, siteGitHub()));
+    await syncLogin(
+      { db: db(), github: siteGitHub() },
+      userId,
+      await userTokenOf(made, db(), userId, undefined, siteGitHub()),
+    );
   },
 });
 

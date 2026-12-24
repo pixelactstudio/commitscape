@@ -1,14 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { count, eq } from "drizzle-orm";
 import type { PullsReading } from "@commitscape/data";
-import {
-  notAgain,
-  noteSeenClosed,
-  now,
-  PULLS_VERSION,
-  schema,
-  type Db,
-} from "@commitscape/server";
+import { notAgain, noteSeenClosed, now, PULLS_VERSION, schema, type Db } from "@commitscape/server";
 import { graphql } from "./graphql";
 import type { Deps, Row, Viewer } from "./repos";
 

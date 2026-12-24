@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { keepAnswers, keptAnswers, now, sha256 } from "@commitscape/server";
+import { keepAnswers, keptAnswers, notAgain, now, sha256 } from "@commitscape/server";
 import { apiOf } from "./github";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
@@ -533,6 +533,7 @@ export async function readEstate(
       return listedAs ? { ...r, private: listedAs.private, archived: listedAs.archived } : r;
     });
   const complete = repos.length === listed.ids.length;
+  if (!complete) notAgain();
   const result: Estate = {
     state: "ok",
     kind: listed.kind,

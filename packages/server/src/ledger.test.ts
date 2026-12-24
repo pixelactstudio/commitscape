@@ -132,9 +132,8 @@ describe("what a query rests on, from its words", () => {
       ),
     ).toBe(true);
     expect(
-      planOf(
-        'select r."id" from "repositories" r, "repositories" where "repositories"."id" = $1',
-      ).reads,
+      planOf('select r."id" from "repositories" r, "repositories" where "repositories"."id" = $1')
+        .reads,
     ).toEqual([{ table: "repositories", params: null }]);
   });
 
@@ -243,9 +242,11 @@ describe("whether what an answer rests on is as it was", () => {
         requestedAt: i,
       })),
     );
-    await db.insert(repositories).values(
-      Array.from({ length: 40 }, (_, i) => ({ id: `many/${i}`, owner: "many", name: `${i}` })),
-    );
+    await db
+      .insert(repositories)
+      .values(
+        Array.from({ length: 40 }, (_, i) => ({ id: `many/${i}`, owner: "many", name: `${i}` })),
+      );
     await heard();
     expect(announced).toEqual(["builds\na/one", "repositories"]);
     const own = await made(() =>

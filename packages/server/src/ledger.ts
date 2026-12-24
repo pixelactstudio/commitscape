@@ -94,7 +94,8 @@ const WRITTEN = /\b(?:insert\s+into|update|delete\s+from)\s+(?:only\s+)?"?([a-z_
 const NOT_PLAIN =
   /\b(?:or|not|case|union|except|intersect|exists|any|all|with|over|filter|using|natural)\b|\bselect\b[\s\S]*\bselect\b/i;
 const PAIR = /"(\w+)"\."(\w+)" = "(\w+)"\."(\w+)"/g;
-const ALIASED = /\b(?:from|join) "(\w+)" (?:as )?(?:"|(?!(?:where|left|inner|right|full|cross|join|on|limit|order|group|offset|for)\b)\w)/i;
+const ALIASED =
+  /\b(?:from|join) "(\w+)" (?:as )?(?:"|(?!(?:where|left|inner|right|full|cross|join|on|limit|order|group|offset|for)\b)\w)/i;
 const PLANS_KEPT = 5000;
 const CHANGES_KEPT = 200_000;
 
