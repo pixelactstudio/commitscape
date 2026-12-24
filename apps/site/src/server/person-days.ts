@@ -145,10 +145,9 @@ async function unsaid(db: Db, login: string, read: PersonDaysRead): Promise<numb
 }
 
 const failed = new Map<string, number>();
-
-/** Reads a year of a person's days behind a page, once whoever looks, and not again for some minutes after GitHub did not answer; says whether it is being read. */
 const behind = new Set<string>();
 
+/** Reads a year of a person's days behind a page, once whoever looks, and not again for some minutes after GitHub did not answer; says whether it is being read. */
 function readBehind(key: string, reading: boolean, read: () => Promise<unknown>): boolean {
   if (reading || behind.has(key)) return true;
   if ((failed.get(key) ?? 0) > Date.now() - FAILED_FOR) return false;
