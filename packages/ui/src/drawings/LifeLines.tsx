@@ -3,7 +3,7 @@ import { count, dayName, dayOf, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { lifeScale, thread, weekUnder, type Life, type Thread } from "./lifeLinesLayout";
 import { land, mono } from "./curve";
-import { clamp, f1, heights, paint, peak } from "./math";
+import { clamp, f1, heights, paint, peak, uprights } from "./math";
 import { Label, Surface, type TipSpec } from "./surface";
 
 export type LifeTarget = { person: string; week?: number };
@@ -239,9 +239,7 @@ export function LifeLines({
           fill={paint("surface-hover")}
         />
       ) : null}
-      {grid?.map((week) => (
-        <path key={week} d={`M${f1(x(week))} 0V${height}`} stroke={paint("line-subtle")} />
-      ))}
+      {grid && <path d={uprights(grid.map(x), 0, height)} stroke={paint("line-subtle")} />}
       {people.map((p, i) => (
         <g key={p.id} transform={`translate(0 ${i * rowHeight})`}>
           <Row

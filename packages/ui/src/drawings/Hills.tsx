@@ -12,7 +12,7 @@ import {
   type LaidHill,
 } from "./hillsLayout";
 import { useArrival, usePointer, useTween, useWidth } from "./hooks";
-import { clamp, f1, paint, periodOf, sum } from "./math";
+import { clamp, f1, paint, periodOf, sum, uprights } from "./math";
 import { DataTable, Label, Ramp, Surface, Words, type TipSpec } from "./surface";
 
 export type HillTarget = { row: string; day?: number };
@@ -333,14 +333,18 @@ export function Hills({
       }
     >
       <g transform={`translate(${labelWidth} 0)`}>
-        {(releases ?? [])
-          .filter((r) => r.day >= from && r.day < to)
-          .map((r) => (
-            <path key={r.name} d={`M${f1(x(r.day))} 0V${H}`} stroke={paint("line-default")} />
-          ))}
-        {marks.map((m) => (
-          <path key={m.at} d={`M${f1(x(m.at))} ${H - 4}V${H + 2}`} stroke={paint("line-strong")} />
-        ))}
+        <path
+          d={uprights(
+            (releases ?? []).filter((r) => r.day >= from && r.day < to).map((r) => x(r.day)),
+            0,
+            H,
+          )}
+          stroke={paint("line-default")}
+        />
+        <path
+          d={uprights(marks.map((m) => x(m.at)), H - 4, H + 2)}
+          stroke={paint("line-strong")}
+        />
         {layout.rows.map((row, j) => (
           <Row
             key={row.id}

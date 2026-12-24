@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { arrivalTone, layoutArrivals, tableRows, type ArrivalYear } from "./arrivalsLayout";
 import { count, MONTHS, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
-import { clamp, f1, paint } from "./math";
+import { clamp, f1, paint, uprights } from "./math";
 import { DataTable, Label, Surface, type TipSpec, Words } from "./surface";
 
 export type ArrivalTarget = { year: number; month?: number };
@@ -127,9 +127,10 @@ export function Arrivals({
         />
       }
     >
-      {layout.januaries.map((j) => (
-        <path key={j.year} d={`M${f1(x(j.at))} 0V${height + 4}`} stroke={paint("line-subtle")} />
-      ))}
+      <path
+        d={uprights(layout.januaries.map((j) => x(j.at)), 0, height + 4)}
+        stroke={paint("line-subtle")}
+      />
       <g data-rise={height}>
         {layout.layers.map((l, i) => (
           <g

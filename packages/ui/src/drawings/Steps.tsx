@@ -1,7 +1,7 @@
 import { useId, useMemo } from "react";
 import { count, hours, spaced, textWidth } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
-import { clamp, f1, paint } from "./math";
+import { clamp, f1, paint, uprights } from "./math";
 import { layoutSteps, type Step } from "./stepsLayout";
 import { DataTable, Label, Ramp, Surface, type TipSpec, Words } from "./surface";
 
@@ -130,13 +130,10 @@ export function Steps({
         />
       }
     >
-      {layout.ticks.map((t) => (
-        <path
-          key={t.text}
-          d={`M${f1(t.x)} ${layout.top}V${height + 4}`}
-          stroke={paint("line-subtle")}
-        />
-      ))}
+      <path
+        d={uprights(layout.ticks.map((t) => t.x), layout.top, height + 4)}
+        stroke={paint("line-subtle")}
+      />
       {layout.rows.map((row, k) => {
         const { step, base } = row;
         const dim = hot >= 0 && hot !== k;

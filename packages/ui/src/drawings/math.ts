@@ -5,6 +5,10 @@ export const paint = (token: string): string => `var(--${token})`;
 
 export const f1 = (x: number): number => Math.round(x * 10) / 10;
 
+/** A line at each of these places, from one height to another, as one path. */
+export const uprights = (places: readonly number[], from: number, to: number): string =>
+  places.map((x) => `M${f1(x)} ${from}V${to}`).join("");
+
 export const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0);
 
 export const peak = (values: readonly number[], floor = 0): number =>

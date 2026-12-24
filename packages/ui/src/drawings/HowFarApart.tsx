@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { layoutApart, markPath, type ApartRow } from "./apartLayout";
 import { fit, written } from "./format";
 import { usePointer, useWidth } from "./hooks";
-import { clamp, f1, paint } from "./math";
+import { clamp, f1, paint, uprights } from "./math";
 import { DataTable, Label, Surface, type TipSpec } from "./surface";
 
 export type HowFarApartProps = {
@@ -100,13 +100,10 @@ export function HowFarApart({
         />
       }
     >
-      {layout.ticks.map((t) => (
-        <path
-          key={t.text}
-          d={`M${f1(t.x)} ${layout.top - 6}V${layout.height}`}
-          stroke={paint("line-subtle")}
-        />
-      ))}
+      <path
+        d={uprights(layout.ticks.map((t) => t.x), layout.top - 6, layout.height)}
+        stroke={paint("line-subtle")}
+      />
       {layout.rows.map(({ row, quiet, y, lo, hi, points, labels }) => {
         const dim = hot && hot.row.id !== row.id;
         return (
