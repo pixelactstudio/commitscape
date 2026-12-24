@@ -44,23 +44,23 @@ export async function fileReviewers(
   const row = await readable(deps, viewer, owner, name);
   const read = row.reviewCommentsReadAt !== null;
   return keptOf("file reviewers", row.id, [path, read], async () => {
-  const own = scoped(deps.db, [row.id]);
-  const since = at - REVIEWS_YEAR;
-  const where = path.endsWith("/")
-    ? sql`c.path like ${`${escaped(path)}%`}`
-    : sql`c.path = ${path}`;
-  const rows = rowsOf<Counted>(
-    await own.execute(sql`
+    const own = scoped(deps.db, [row.id]);
+    const since = at - REVIEWS_YEAR;
+    const where = path.endsWith("/")
+      ? sql`c.path like ${`${escaped(path)}%`}`
+      : sql`c.path = ${path}`;
+    const rows = rowsOf<Counted>(
+      await own.execute(sql`
       select c.author as key, count(*)::int as comments, count(distinct c.number)::int as pulls, max(c.created_at) as last_at
       ${theirs(row.id, since, where)}
       group by 1 order by 2 desc, 1 limit ${REVIEWERS_SHOWN}`),
-  );
-  return {
-    path,
-    since,
-    read,
-    reviewers: rows.map((r) => ({ login: r.key, ...counted(r) })),
-  };
+    );
+    return {
+      path,
+      since,
+      read,
+      reviewers: rows.map((r) => ({ login: r.key, ...counted(r) })),
+    };
   });
 }
 
@@ -76,20 +76,20 @@ export async function reviewedFiles(
   const row = await readable(deps, viewer, owner, name);
   const read = row.reviewCommentsReadAt !== null;
   return keptOf("reviewed files", row.id, [login, read], async () => {
-  const own = scoped(deps.db, [row.id]);
-  const since = at - REVIEWS_YEAR;
-  const who = login.trim().replace(/^@/, "").toLowerCase();
-  const rows = rowsOf<Counted>(
-    await own.execute(sql`
+    const own = scoped(deps.db, [row.id]);
+    const since = at - REVIEWS_YEAR;
+    const who = login.trim().replace(/^@/, "").toLowerCase();
+    const rows = rowsOf<Counted>(
+      await own.execute(sql`
       select c.path as key, count(*)::int as comments, count(distinct c.number)::int as pulls, max(c.created_at) as last_at
       ${theirs(row.id, since, sql`c.author = ${who}`)}
       group by 1 order by 2 desc, 1 limit ${FILES_SHOWN}`),
-  );
-  return {
-    login: who,
-    since,
-    read,
-    files: rows.map((r) => ({ path: r.key, ...counted(r) })),
-  };
+    );
+    return {
+      login: who,
+      since,
+      read,
+      files: rows.map((r) => ({ path: r.key, ...counted(r) })),
+    };
   });
 }

@@ -126,9 +126,4 @@ export const keptOf = <T>(
   ask: unknown,
   run: () => Promise<T>,
 ): Promise<T> =>
-  kept(
-    shared,
-    JSON.stringify([what, repoId, ask]),
-    (value) => 2 * weigh(value),
-    run,
-  ) as Promise<T>;
+  kept(shared, JSON.stringify([what, repoId, ask]), (value) => 2 * weigh(value), run) as Promise<T>;
