@@ -1,9 +1,11 @@
+use std::ops::Range;
+
 use commitscape_core::{AuthorId, FileId, Role};
 use rayon::prelude::*;
 use serde::Serialize;
 
-use crate::analysis::{top, Analysis, Churn};
-use crate::facts::{clipped, Making, Tally, Track, NONE};
+use crate::analysis::{top, Analysis, Churn, RANKING_LIMIT};
+use crate::facts::{clipped, each_once, Making, Tally, Track, NONE};
 use crate::quick::QuickMap;
 
 const BUS_FACTOR_LINE: f64 = 0.8;
@@ -20,6 +22,16 @@ pub struct DirectoryOwnership {
     pub commits: u32,
     pub owners: Vec<Owner>,
     pub bus_factor: u32,
+    #[serde(skip)]
+    pub node: u32,
+}
+
+/// A folder one person holds alone: its node in the Tree, who holds it, and the commits counted in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldAlone {
+    pub node: u32,
+    pub person: AuthorId,
+    pub commits: u32,
 }
 
 impl DirectoryOwnership {
@@ -108,6 +120,7 @@ impl Analysis<'_> {
                             commits: tally.total(),
                             bus_factor: bus_factor(&owners, tally.total()),
                             owners,
+                            node,
                         }
                     })
                 },
@@ -127,6 +140,43 @@ impl Analysis<'_> {
             bus_factor_one,
             directories: out,
         }
+    }
+
+    /// The folders the Ownership of a span of commits lists as held alone, as `Ownership::held_alone` finds them, without working out who else made commits in each.
+    pub fn held_alone_in(&self, span: &Range<usize>) -> Vec<HeldAlone> {
+        let index = self.index();
+        let (track, tree, by_node) = (self.track(), self.tree(), self.by_node());
+        let least = self.options().ownership_min_commits.max(1);
+        let mut out: Vec<HeldAlone> = (0..tree.len() as u32)
+            .filter(|&n| tree.is_folder(n))
+            .filter_map(|node| {
+                let touched = by_node.within(node as usize, span);
+                if touched.len() < least as usize {
+                    return None;
+                }
+                let (person, commits) = holder_of(track, touched)?;
+                (commits >= least).then_some(HeldAlone {
+                    node,
+                    person,
+                    commits,
+                })
+            })
+            .collect();
+        if out.len() > RANKING_LIMIT {
+            top(&mut out, |a, b| {
+                b.commits.cmp(&a.commits).then_with(|| {
+                    crate::text::compare_text(tree.path(index, a.node), tree.path(index, b.node))
+                })
+            });
+        }
+        let holders: QuickMap<u32, AuthorId> = out.iter().map(|h| (h.node, h.person)).collect();
+        out.retain(|h| {
+            !tree
+                .up(h.node)
+                .skip(1)
+                .any(|n| holders.get(&n) == Some(&h.person))
+        });
+        out
     }
 
     pub fn contributors(&self) -> Vec<Contributor> {
@@ -245,14 +295,6 @@ impl Contributor {
     }
 }
 
-pub(crate) fn each_once(positions: &[u32]) -> impl Iterator<Item = u32> + '_ {
-    let mut last = None;
-    positions
-        .iter()
-        .copied()
-        .filter(move |&p| last.replace(p) != Some(p))
-}
-
 pub(crate) fn count(track: &Track, positions: &[u32], tally: &mut Tally) {
     for p in each_once(positions) {
         if track.is_counted(p as usize) {
@@ -261,6 +303,34 @@ pub(crate) fn count(track: &Track, positions: &[u32], tally: &mut Tally) {
             }
         }
     }
+}
+
+/// Who made enough of the counted commits at some positions to hold them alone, by a vote among them first, and how many there are.
+fn holder_of(track: &Track, positions: &[u32]) -> Option<(AuthorId, u32)> {
+    let counted = || {
+        positions
+            .iter()
+            .filter(|&&p| track.is_counted(p as usize))
+            .filter_map(|&p| track.who.get(p as usize).copied())
+    };
+    let (mut leader, mut votes, mut total) = (NONE, 0u32, 0u32);
+    for who in counted() {
+        total += 1;
+        if votes == 0 {
+            leader = who;
+            votes = 1;
+        } else if who == leader {
+            votes += 1;
+        } else {
+            votes -= 1;
+        }
+    }
+    if f64::from(votes) <= (2.0 * BUS_FACTOR_LINE - 1.0) * f64::from(total) {
+        return None;
+    }
+    let person = Track::person(leader)?;
+    let theirs = counted().filter(|&who| who == leader).count();
+    (theirs as f64 > BUS_FACTOR_LINE * f64::from(total)).then_some((person, total))
 }
 
 fn bus_factor(owners: &[Owner], total: u32) -> u32 {

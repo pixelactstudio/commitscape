@@ -1,15 +1,17 @@
-use std::collections::{HashMap, HashSet};
+use std::cmp::Reverse;
+use std::ops::Range;
 
-use commitscape_core::{AuthorId, CommitMeta};
-use commitscape_metrics::Analysis;
+use commitscape_core::AuthorId;
+use commitscape_metrics::facts::{Seen, Track};
+use commitscape_metrics::{Analysis, Work};
 use serde::Serialize;
 
-use super::ground::{add, Axis};
+use super::ground::Axis;
 use super::landscape::releases_in;
 use super::Input;
-use crate::api::{PersonRef, Release};
-use crate::over_time::{activity_over_time, LineRule};
-use crate::presence::{Lasts, Presence};
+use crate::api::{Context, PersonRef, Release};
+use crate::over_time::work_in;
+use crate::presence::Lasts;
 
 pub const PATH: &str = "/api/days";
 
@@ -79,41 +81,63 @@ struct Marked {
 
 /// The first commits that fall in the Window, and the last ones of people no longer Active at its end: all of them, those of the people with the most commits first.
 fn marks(a: &Analysis<'_>, axis: &Axis) -> Vec<Marked> {
-    let window = a.window();
-    let mut people: HashMap<AuthorId, (&CommitMeta, &CommitMeta, u32)> = HashMap::new();
-    for c in a.history_commits().filter(|c| !c.is_merge()) {
-        if let Some(p) = a.person_of(c) {
-            let e = people.entry(p).or_insert((c, c, 0));
-            e.1 = c;
-            e.2 += 1;
-        }
-    }
-    let lasts = Lasts::of(a.index(), a.mainline().bits(), window.to);
+    let (authors, window) = (&a.index().authors, a.window());
+    let lasts = Lasts::at_end(a);
+    let until = a.until();
     let mut out = Vec::new();
-    for (person, (first, last, commits)) in people {
-        let gone = lasts.presence(person) != Presence::Active;
-        let mut mark = |c: &CommitMeta, first: bool| {
-            if window.contains(c.time) {
+    for (id, m) in (0u32..).zip(&a.made_until().by) {
+        let person = AuthorId(id);
+        if m.authored == 0 || authors.is_bot(person) {
+            continue;
+        }
+        let mut mark = |time: i64, first: bool| {
+            if window.contains(time) {
                 out.push(Marked {
-                    day: axis.first_day + axis.day(c) as i64,
+                    day: axis.first_day + axis.day(time) as i64,
                     person,
                     first,
-                    commits,
+                    commits: m.authored,
                 });
             }
         };
-        mark(first, true);
-        if gone {
-            mark(last, false);
+        let theirs = a.by_author().within(person.idx(), &until);
+        let first = theirs
+            .first()
+            .and_then(|&p| a.track().time.get(p as usize));
+        if let Some(&first) = first {
+            mark(first, true);
+        }
+        if !lasts.is_active(person) {
+            mark(m.last_authored, false);
         }
     }
-    out.sort_by(|x, y| {
-        y.commits
-            .cmp(&x.commits)
-            .then(x.person.cmp(&y.person))
-            .then(y.first.cmp(&x.first))
-    });
+    out.sort_by_key(|x| (Reverse(x.commits), x.person, !x.first));
     out
+}
+
+/// The commit of a day with the most Lines Changed, then the most files, then the first made.
+fn main_commit(a: &Analysis<'_>, cx: &Context<'_>, day: &Range<usize>) -> Option<MainCommit> {
+    let (index, track) = (a.index(), a.track());
+    let lines = |p: usize| cx.lines_counted.then(|| a.shape().lines_at(p)).flatten();
+    let p = day.clone().max_by_key(|&p| {
+        let changed = lines(p).map_or(0, |(added, removed)| added + removed);
+        let commit = track.commit(index, p);
+        (
+            changed,
+            track.size.get(p).copied().unwrap_or(0),
+            commit.map(|c| (Reverse(c.time), Reverse(c.id))),
+        )
+    })?;
+    let c = track.commit(index, p)?;
+    let lines = lines(p);
+    Some(MainCommit {
+        sha: c.id.to_hex(),
+        subject: index.subject_of(c).to_string(),
+        person: a.person_of(c).map(|p| cx.person(index, p)),
+        added: lines.map(|l| l.0),
+        removed: lines.map(|l| l.1),
+        files: c.changes_len,
+    })
 }
 
 impl Days {
@@ -123,66 +147,48 @@ impl Days {
         let cx = input.context(label);
         let axis = Axis::months(a);
         let counted = input.lines_counted;
-        let rule = LineRule::of(a);
         let mut commits = vec![0u32; axis.days];
         let mut people = vec![0u32; axis.days];
-        let mut added = vec![0u64; axis.days];
-        let mut removed = vec![0u64; axis.days];
-        let mut seen: HashSet<(usize, AuthorId)> = HashSet::new();
-        let options = a.options();
-        let mut uncounted_commits = 0u32;
-        for c in a.window_commits().filter(|c| !c.is_merge()) {
-            let day = axis.day(c);
-            add(&mut commits, day);
-            uncounted_commits += u32::from(options.is_bulk(c));
-            if a.person_of(c).is_some_and(|p| seen.insert((day, p))) {
-                add(&mut people, day);
+        let mut lines = vec![(0u64, 0u64); axis.days];
+        let mut seen = Seen::new(index.authors.len());
+        let mut largest: Option<((u64, u32), i64, Range<usize>)> = None;
+        for (day, here) in a.track().days_in(a.span().clone()) {
+            let Ok(n) = usize::try_from(day - axis.first_day) else {
+                continue;
+            };
+            seen.clear();
+            let made = a.track().who.get(here.clone()).unwrap_or_default();
+            let today = made
+                .iter()
+                .filter(|&&w| Track::person(w).is_some_and(|p| seen.add(p.0)))
+                .count();
+            let changed = if counted {
+                a.shape().lines_in(&here)
+            } else {
+                (0, 0)
+            };
+            if let (Some(c), Some(p), Some(l)) =
+                (commits.get_mut(n), people.get_mut(n), lines.get_mut(n))
+            {
+                *c = here.len() as u32;
+                *p = today as u32;
+                *l = changed;
             }
-            if let Some((x, y)) = counted.then(|| rule.lines(index, c)).flatten() {
-                if let (Some(a), Some(r)) = (added.get_mut(day), removed.get_mut(day)) {
-                    *a += x;
-                    *r += y;
-                }
+            let weight = (changed.0 + changed.1, here.len() as u32);
+            if largest.as_ref().is_none_or(|(most, ..)| weight > *most) {
+                largest = Some((weight, day, here));
             }
         }
-        let weight = |day: usize| {
-            let lines = added
-                .get(day)
-                .zip(removed.get(day))
-                .map_or(0, |(a, r)| a + r);
-            (lines, commits.get(day).copied().unwrap_or(0))
-        };
-        let largest = (0..axis.days)
-            .filter(|&d| weight(d).1 > 0)
-            .max_by(|&x, &y| weight(x).cmp(&weight(y)).then(y.cmp(&x)))
-            .map(|day| {
-                let main = a
-                    .window_commits()
-                    .filter(|c| !c.is_merge() && axis.day(c) == day)
-                    .map(|c| (counted.then(|| rule.lines(index, c)).flatten(), c))
-                    .max_by(|(x, c), (y, d)| {
-                        let lines = |l: &Option<(u64, u64)>| l.map_or(0, |(a, r)| a + r);
-                        lines(x)
-                            .cmp(&lines(y))
-                            .then(c.changes_len.cmp(&d.changes_len))
-                            .then(d.time.cmp(&c.time))
-                            .then(d.id.cmp(&c.id))
-                    });
-                LargestDay {
-                    day: axis.first_day + day as i64,
-                    commits: commits.get(day).copied().unwrap_or(0),
-                    added: added.get(day).copied().filter(|_| counted),
-                    removed: removed.get(day).copied().filter(|_| counted),
-                    main: main.map(|(lines, c)| MainCommit {
-                        sha: c.id.to_hex(),
-                        subject: index.subject_of(c).to_string(),
-                        person: a.person_of(c).map(|p| cx.person(index, p)),
-                        added: lines.map(|l| l.0),
-                        removed: lines.map(|l| l.1),
-                        files: c.changes_len,
-                    }),
-                }
-            });
+        let largest = largest.map(|((_, commits), day, here)| {
+            let changed = counted.then(|| a.shape().lines_in(&here));
+            LargestDay {
+                day,
+                commits,
+                added: changed.map(|l| l.0),
+                removed: changed.map(|l| l.1),
+                main: main_commit(a, &cx, &here),
+            }
+        });
         let marks = marks(a, &axis);
         let marks_total = marks.len() as u32;
         let mut marks: Vec<PersonMark> = marks
@@ -195,26 +201,27 @@ impl Days {
             })
             .collect();
         marks.sort_by_key(|m| (m.day, m.person.id, !m.first));
-        let months = activity_over_time(a, &axis.periods, &[]);
         Days {
             window: label.to_string(),
             first_day: axis.first_day,
             commits,
             people,
-            added: counted.then_some(added),
-            removed: counted.then_some(removed),
-            uncounted_commits,
+            added: counted.then(|| lines.iter().map(|l| l.0).collect()),
+            removed: counted.then(|| lines.iter().map(|l| l.1).collect()),
+            uncounted_commits: a.commits().bulk as u32,
             largest,
             marks,
             marks_total,
-            kinds: months.kinds,
-            months: months
+            kinds: Work::EVERY.iter().map(|w| w.label().to_string()).collect(),
+            months: axis
                 .periods
-                .into_iter()
-                .map(|p| KindMonth {
-                    start: p.start,
-                    commits: p.commits,
-                    kinds: p.kinds,
+                .starts
+                .iter()
+                .zip(axis.spans().iter().zip(work_in(a, axis.spans())))
+                .map(|(&start, (here, kinds))| KindMonth {
+                    start,
+                    commits: here.len() as u32,
+                    kinds,
                 })
                 .collect(),
             releases: releases_in(input, a),

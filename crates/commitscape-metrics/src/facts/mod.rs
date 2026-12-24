@@ -1,7 +1,11 @@
 mod files;
+mod folders;
 mod postings;
+mod seen;
 mod shape;
 mod span;
+mod starts;
+mod store;
 mod subjects;
 mod tally;
 mod track;
@@ -17,9 +21,13 @@ use crate::mainline::Mainline;
 use crate::spread::{spans, spread};
 
 pub use files::Files;
-pub use postings::{clipped, Postings};
+pub use folders::{folder_part, Folders};
+pub use postings::{clipped, each_once, Postings};
+pub use seen::Seen;
 pub use shape::{quarter_of, Shape};
 pub use span::{churn_in, Made, Making};
+pub use starts::Starts;
+pub use store::Store;
 pub use subjects::Subjects;
 pub use tally::Tally;
 pub use track::{start_of, Track};
@@ -62,7 +70,7 @@ pub struct Facts {
     by_file: OnceLock<Postings>,
     by_node: OnceLock<Postings>,
     by_author: OnceLock<Postings>,
-    kept: Mutex<Vec<(TypeId, Kept)>>,
+    kept: Store,
     by_span: Mutex<Vec<(TypeId, Range<usize>, Kept)>>,
 }
 
@@ -141,7 +149,7 @@ impl Facts {
             by_file: OnceLock::new(),
             by_node: OnceLock::new(),
             by_author: OnceLock::new(),
-            kept: Mutex::default(),
+            kept: Store::default(),
             by_span: Mutex::default(),
         }
     }
@@ -340,26 +348,17 @@ impl Facts {
 
     /// Something else worked out from the Index once, one of each type, made the first time it is asked for.
     pub fn keep<T: Any + Send + Sync>(&self, make: impl FnOnce() -> T) -> Arc<T> {
-        let id = TypeId::of::<T>();
-        let hit = locked(&self.kept)
-            .iter()
-            .find(|(t, _)| *t == id)
-            .map(|(_, k)| k.clone());
-        if let Some(Ok(hit)) = hit.map(|k| k.downcast::<T>()) {
-            return hit;
-        }
-        let made = Arc::new(make());
-        let mut kept = locked(&self.kept);
-        if let Some(Ok(first)) = kept
-            .iter()
-            .find(|(t, _)| *t == id)
-            .map(|(_, k)| k.clone().downcast::<T>())
-        {
-            return first;
-        }
-        let shared: Kept = made.clone();
-        kept.push((id, shared));
-        made
+        self.kept.keep(make)
+    }
+
+    /// The start of every commit's id.
+    pub fn starts(&self, index: &Index) -> Arc<Starts> {
+        self.keep(|| Starts::read(index))
+    }
+
+    /// What each author did in the commits of a span.
+    pub fn made(&self, index: &Index, span: &Range<usize>) -> Arc<Made> {
+        self.for_span(span, || Made::of(index, self.track(index), span))
     }
 
     /// Something worked out from the commits of a span, kept for the last few spans asked for.

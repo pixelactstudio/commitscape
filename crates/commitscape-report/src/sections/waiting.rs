@@ -1,12 +1,17 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use commitscape_core::{AuthorId, CommitMeta, Oid};
+use commitscape_metrics::facts::NONE;
+use commitscape_metrics::quick::QuickMap;
+use commitscape_metrics::spread::spans;
 use commitscape_metrics::{Analysis, ON_MAINLINE};
+use rayon::prelude::*;
 use serde::Serialize;
 
 use super::ground::DAY;
 use super::releases::{by_day_and_version, rhythm_tags};
-use super::Input;
+use super::{kept, Held, Input};
 use crate::over_time::first_of;
 
 pub const PATH: &str = "/api/waiting";
@@ -38,6 +43,7 @@ struct Shipment {
     tag: String,
     time: i64,
     arrival: i64,
+    taken: usize,
 }
 
 /// When a commit reached the default branch: its Main Arrival, or its own time when no Mainline is known. None off the Mainline.
@@ -51,13 +57,19 @@ fn arrival_at(input: &Input<'_>, at: usize) -> Option<i64> {
     input.arrival.get(at).copied().flatten()
 }
 
-/// The commits of the Mainline in the order they reached the default branch, and the stable releases of the main family on it, each where its commit did.
+/// The commits of the Mainline in the order they reached the default branch, by when they did and the person who made each (`NONE` for a Bot), and the stable releases of the main family on it, each where its commit did.
 pub struct Shipping {
-    arrived: Vec<(i64, Option<AuthorId>)>,
+    arrived: Vec<i64>,
+    makers: Vec<u32>,
     shipped: Vec<Shipment>,
 }
 
 impl Shipping {
+    /// What `of` gives for a pack's Input, worked out once for a pack that is held.
+    pub fn held(input: &Input<'_>, held: &impl Held) -> Arc<Option<Shipping>> {
+        kept(held, || Shipping::of(input))
+    }
+
     /// None when no stable release is on the Mainline.
     pub fn of(input: &Input<'_>) -> Option<Shipping> {
         let index = input.index;
@@ -66,7 +78,7 @@ impl Shipping {
             .iter()
             .filter_map(|(name, hex)| Some((name.as_str(), Oid::from_hex(hex)?)))
             .collect();
-        let mut tags: HashMap<Oid, (String, i64)> = HashMap::new();
+        let mut tags: QuickMap<Oid, (String, i64)> = QuickMap::default();
         for (name, time) in rhythm_tags(input.releases) {
             let Some(&id) = commit_of.get(name.as_str()) else {
                 continue;
@@ -76,37 +88,84 @@ impl Shipping {
                 *e = (name, time);
             }
         }
-        let mut arrived = Vec::new();
-        let mut shipped = Vec::new();
-        for (at, c) in index.commits.iter().enumerate() {
-            let Some(arrival) = arrival_at(input, at).filter(|&t| t <= input.anchor) else {
-                continue;
-            };
-            if !c.is_merge() {
-                let who = index.author_of(c).filter(|&p| !index.authors.is_bot(p));
-                arrived.push((arrival, who));
-            }
-            if let Some((tag, time)) = tags.remove(&c.id) {
-                shipped.push(Shipment { tag, time, arrival });
-            }
-        }
-        if shipped.is_empty() {
+        if tags.is_empty() {
             return None;
         }
-        arrived.sort_unstable();
+        let arrives = |at: usize| arrival_at(input, at).filter(|&t| t <= input.anchor);
+        let parts: Vec<(Vec<(i64, u32)>, Vec<(Oid, i64)>)> = spans(index.commits.len(), 20_000)
+            .into_par_iter()
+            .map(|span| {
+                let mut arrived = Vec::with_capacity(span.len());
+                let mut shipped = Vec::new();
+                let commits = index.commits.get(span.clone()).unwrap_or_default();
+                for (at, c) in span.zip(commits) {
+                    let Some(arrival) = arrives(at) else {
+                        continue;
+                    };
+                    if !c.is_merge() {
+                        let who = index.author_of(c).filter(|&p| !index.authors.is_bot(p));
+                        arrived.push((arrival, who.map_or(NONE, |p| p.0)));
+                    }
+                    if tags.contains_key(&c.id) {
+                        shipped.push((c.id, arrival));
+                    }
+                }
+                (arrived, shipped)
+            })
+            .collect();
+        let mut arrived = Vec::with_capacity(parts.iter().map(|p| p.0.len()).sum());
+        let mut on_mainline = Vec::new();
+        for (here, tagged) in parts {
+            arrived.extend_from_slice(&here);
+            on_mainline.extend(tagged);
+        }
+        if on_mainline.is_empty() {
+            return None;
+        }
+        arrived.par_sort_by_key(|&(time, _)| time);
+        let (arrived, makers): (Vec<i64>, Vec<u32>) = arrived.into_iter().unzip();
+        let mut shipped: Vec<Shipment> = on_mainline
+            .into_iter()
+            .filter_map(|(id, arrival)| {
+                let (tag, time) = tags.remove(&id)?;
+                Some(Shipment {
+                    tag,
+                    time,
+                    arrival,
+                    taken: arrived.partition_point(|&t| t <= arrival),
+                })
+            })
+            .collect();
         shipped.sort_by(|x, y| x.arrival.cmp(&y.arrival).then(x.time.cmp(&y.time)));
-        Some(Shipping { arrived, shipped })
+        Some(Shipping {
+            arrived,
+            makers,
+            shipped,
+        })
     }
 
     fn before(&self, t: i64) -> usize {
-        self.arrived.partition_point(|&(a, _)| a <= t)
+        self.arrived.partition_point(|&a| a <= t)
     }
 
     fn base(&self, t: i64) -> usize {
         let n = self.shipped.partition_point(|s| s.arrival <= t);
         n.checked_sub(1)
             .and_then(|n| self.shipped.get(n))
-            .map_or(0, |s| self.before(s.arrival))
+            .map_or(0, |s| s.taken)
+    }
+
+    /// As `waiting`, at each of some moments given in order.
+    fn waiting_at(&self, moments: impl Iterator<Item = i64>) -> Vec<u32> {
+        let mut moments = moments.peekable();
+        let mut before = moments.peek().map_or(0, |&t| self.before(t));
+        moments
+            .map(|t| {
+                let later = self.arrived.get(before..).unwrap_or_default();
+                before += later.iter().take_while(|&&a| a <= t).count();
+                (before - self.base(t)) as u32
+            })
+            .collect()
     }
 
     /// How many commits waited for a release at `t`: those that had reached the default branch after the newest stable release then on it; all of them before the first.
@@ -137,17 +196,17 @@ impl Shipping {
         let mut previous: Option<i64> = None;
         let mut out = Vec::new();
         for s in &self.shipped {
-            let to = self.before(s.arrival);
+            let to = s.taken;
             if a.window().contains(s.time) {
-                let brought = self.arrived.get(from..to).unwrap_or(&[]);
+                let brought = self.makers.get(from..to).unwrap_or_default();
                 out.push(Shipped {
                     tag: s.tag.clone(),
                     time: s.time,
                     day: a.day(s.arrival),
-                    commits: brought
-                        .iter()
-                        .filter(|(_, p)| who.is_none() || *p == who)
-                        .count() as u32,
+                    commits: match who {
+                        Some(who) => brought.iter().filter(|&&p| p == who.0).count(),
+                        None => brought.len(),
+                    } as u32,
                     days_since: previous.and_then(|p| u32::try_from((s.time - p) / DAY).ok()),
                 });
             }
@@ -160,10 +219,16 @@ impl Shipping {
 
 impl WaitingDays {
     /// How many commits waited for a stable release at the end of each day of a Window by the Report clock, and the releases that took them. `released` is false, and the rest empty, when no stable release is on the default branch.
-    pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str) -> WaitingDays {
+    pub fn of(
+        input: &Input<'_>,
+        held: &impl Held,
+        a: &Analysis<'_>,
+        label: &str,
+    ) -> WaitingDays {
         let to = a.window().to;
         let first_day = a.day(first_of(a));
-        let Some(shipping) = Shipping::of(input) else {
+        let shipping = Shipping::held(input, held);
+        let Some(shipping) = &*shipping else {
             return WaitingDays {
                 window: label.to_string(),
                 released: false,
@@ -175,9 +240,8 @@ impl WaitingDays {
                 releases: Vec::new(),
             };
         };
-        let counts: Vec<u32> = (first_day..=a.day(to))
-            .map(|d| shipping.waiting((a.day_start(d + 1) - 1).min(to)))
-            .collect();
+        let ends = (first_day..=a.day(to)).map(|d| (a.day_start(d + 1) - 1).min(to));
+        let counts = shipping.waiting_at(ends);
         let now = shipping.waiting(to);
         WaitingDays {
             window: label.to_string(),
@@ -187,7 +251,7 @@ impl WaitingDays {
             counts,
             now,
             oldest: (now > 0)
-                .then(|| shipping.arrived.get(shipping.base(to)).map(|&(t, _)| t))
+                .then(|| shipping.arrived.get(shipping.base(to)).copied())
                 .flatten(),
             releases: shipping.releases(a, None),
         }
@@ -202,6 +266,7 @@ mod tests {
 
     use super::*;
     use crate::sections::scripted::{self, Script, ANCHOR, ANN, BOB};
+    use crate::sections::Fresh;
 
     #[test]
     fn commits_pile_up_until_a_stable_release_takes_them() {
@@ -231,7 +296,7 @@ mod tests {
             ..scripted::input(&index, &[])
         };
         let a = Analysis::new(&index, Window::last(10, ANCHOR), Options::default());
-        let w = WaitingDays::of(&input, &a, "range");
+        let w = WaitingDays::of(&input, &Fresh, &a, "range");
         assert_eq!(w.counts, [0, 1, 2, 0, 0, 0, 0, 0, 1, 1, 1]);
         assert_eq!((w.most, w.now, w.oldest), (2, 1, Some(at(2))));
         let shipped: Vec<(&str, u32, Option<u32>)> = w
@@ -243,7 +308,7 @@ mod tests {
         let ann = scripted::id_of(&index, ANN);
         let hers = Shipping::of(&input).unwrap().releases(&a, Some(ann));
         assert_eq!((hers[0].commits, hers[1].commits), (3, 0));
-        let none = WaitingDays::of(&scripted::input(&index, &[]), &a, "range");
+        let none = WaitingDays::of(&scripted::input(&index, &[]), &Fresh, &a, "range");
         assert_eq!((none.released, none.counts.len()), (false, 0));
     }
 }

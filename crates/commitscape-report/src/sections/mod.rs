@@ -1,8 +1,10 @@
+use std::any::Any;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use commitscape_core::{AuthorId, Index, ParentTable};
+use commitscape_metrics::facts::Store;
 use commitscape_metrics::{Analysis, Coupling, Options, Span, Window};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -20,6 +22,7 @@ pub mod companion;
 pub mod crowd;
 pub mod days;
 pub mod deps;
+mod dirs;
 pub mod facts;
 pub mod falls;
 pub mod files;
@@ -168,6 +171,19 @@ impl<'a> Input<'a> {
 pub trait Held {
     fn shared(&self, a: &Analysis<'_>) -> Arc<api::Shared>;
     fn coupling(&self, a: &Analysis<'_>) -> Arc<Coupling>;
+
+    /// Where what is worked out from all of an Input is kept, when every Input asked about is of the same pack.
+    fn store(&self) -> Option<&Store> {
+        None
+    }
+}
+
+/// Something worked out from all of an Input, once for a pack that is held.
+fn kept<T: Any + Send + Sync>(held: &impl Held, make: impl FnOnce() -> T) -> Arc<T> {
+    match held.store() {
+        Some(store) => store.keep(make),
+        None => Arc::new(make()),
+    }
 }
 
 pub struct Fresh;
@@ -248,7 +264,7 @@ fn windowed(
         landscape::PATH => value(landscape::Landscape::of(input, a, label)),
         crowd::PATH => value(crowd::Crowd::of(input, a, label)),
         days::PATH => value(days::Days::of(input, a, label)),
-        waiting::PATH => value(waiting::WaitingDays::of(input, a, label)),
+        waiting::PATH => value(waiting::WaitingDays::of(input, held, a, label)),
         folders::PATH => value(folders::Folders::of(input, a, label)),
         land::PATH => value(land::Land::of(input, a, label)),
         _ => None,
@@ -268,7 +284,13 @@ fn on_demand(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) -> 
     let (label, window) = window_of(input.anchor, asked)?;
     let a = Analysis::on(input.index, input.mainline, window, input.options);
     match path {
-        yours::PATH => value(yours::Yours::of(input, &a, &label, person_in(asked)?)?),
+        yours::PATH => value(yours::Yours::of(
+            input,
+            held,
+            &a,
+            &label,
+            person_in(asked)?,
+        )?),
         crowd::LIVES_PATH => {
             let ids = risk::person::ids_of(asked.get("ids")?);
             value(crowd::Lives::of(input, &a, &label, &ids))
@@ -287,6 +309,7 @@ fn on_demand(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) -> 
         )?),
         facts::PATH => value(facts::FileFacts::of(
             input,
+            held,
             &a,
             &label,
             text("path"),
@@ -457,7 +480,7 @@ fn people_written(input: &Input<'_>, span: Span) -> Vec<(String, Value)> {
                 risk::RiskPerson::of(&a, &cx, &shared, &base, id)
                     .and_then(value)
                     .map(|v| (key_of(risk::PERSON_PATH, &asked), v)),
-                yours::Yours::of(input, &a, label, id)
+                yours::Yours::of(input, &Fresh, &a, label, id)
                     .and_then(value)
                     .map(|v| (key_of(yours::PATH, &asked), v)),
                 falls::PersonParts::of(input, &holding, &a, label, id)

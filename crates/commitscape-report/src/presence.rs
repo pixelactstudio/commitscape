@@ -1,7 +1,9 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::sync::Arc;
 
 use commitscape_core::{AuthorId, Index};
-use commitscape_metrics::Mainline;
+use commitscape_metrics::facts::{Facts, Made};
+use commitscape_metrics::{Analysis, Mainline};
 use serde::Serialize;
 
 pub const DAY: i64 = 86_400;
@@ -41,59 +43,66 @@ impl Presence {
 #[derive(Debug, Clone, Default)]
 pub struct Lasts {
     pub anchor: i64,
-    last: HashMap<AuthorId, i64>,
+    made: Arc<Made>,
+    co_authors: bool,
 }
 
 impl Lasts {
     /// Each person's last non-Merge Commit up to the anchor, on the Mainline when `mainline` knows one.
     pub fn of(index: &Index, mainline: &[u8], anchor: i64) -> Lasts {
-        Lasts::read(index, mainline, anchor, false)
-    }
-
-    /// As `of`, with the commits each person co-authored counted as theirs too: what the People answers say of a person.
-    pub fn with_co_authors(index: &Index, mainline: &[u8], anchor: i64) -> Lasts {
-        Lasts::read(index, mainline, anchor, true)
-    }
-
-    fn read(index: &Index, mainline: &[u8], anchor: i64, co: bool) -> Lasts {
-        let on = Mainline::of(mainline);
-        let end = index.commits.partition_point(|c| c.time <= anchor);
-        let mut last: HashMap<AuthorId, i64> = HashMap::new();
-        for (n, c) in index.commits.get(..end).unwrap_or(&[]).iter().enumerate() {
-            if c.is_merge() || !on.holds(n) {
-                continue;
-            }
-            let co_authors = if co {
-                index.co_authors_of(c)
-            } else {
-                Vec::new()
-            };
-            for id in index.author_of(c).into_iter().chain(co_authors) {
-                let e = last.entry(id).or_insert(c.time);
-                if c.time > *e {
-                    *e = c.time;
-                }
-            }
+        let facts = Facts::of(index, Mainline::of(mainline), None);
+        let until = facts.track(index).span(None, anchor);
+        Lasts {
+            anchor,
+            made: facts.made(index, &until),
+            co_authors: false,
         }
-        Lasts { anchor, last }
+    }
+
+    /// Each person's last non-Merge Commit up to the end of a Window, as `of` finds it.
+    pub fn at_end(a: &Analysis<'_>) -> Lasts {
+        Lasts {
+            anchor: a.window().to,
+            made: a.made_until(),
+            co_authors: false,
+        }
+    }
+
+    /// As `at_end`, with the commits each person co-authored counted as theirs too: what the People answers say of a person.
+    pub fn with_co_authors(a: &Analysis<'_>) -> Lasts {
+        Lasts {
+            co_authors: true,
+            ..Lasts::at_end(a)
+        }
     }
 
     pub fn last(&self, id: AuthorId) -> Option<i64> {
-        self.last.get(&id).copied()
+        let m = self.made.get(id);
+        if self.co_authors {
+            (m.authored + m.helped > 0).then_some(m.last)
+        } else {
+            (m.authored > 0).then_some(m.last_authored)
+        }
     }
 
     pub fn presence(&self, id: AuthorId) -> Presence {
         Presence::at(self.last(id), self.anchor)
     }
 
+    pub fn is_active(&self, id: AuthorId) -> bool {
+        self.presence(id) == Presence::Active
+    }
+
     /// The people who are Active at the anchor, Bots left out.
     pub fn active(&self, index: &Index) -> HashSet<AuthorId> {
-        self.last
-            .keys()
-            .copied()
-            .filter(|&id| !index.authors.is_bot(id))
-            .filter(|&id| self.presence(id) == Presence::Active)
-            .collect()
+        self.actives(index).collect()
+    }
+
+    /// The people who are Active at the anchor by their numbers, Bots left out.
+    pub fn actives<'l>(&'l self, index: &'l Index) -> impl Iterator<Item = AuthorId> + 'l {
+        (0..index.authors.len() as u32)
+            .map(AuthorId)
+            .filter(move |&id| self.is_active(id) && !index.authors.is_bot(id))
     }
 }
 

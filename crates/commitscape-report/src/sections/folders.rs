@@ -1,18 +1,18 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::sync::Arc;
 
 use commitscape_core::{AuthorId, FileId, HeadFile, Index};
-use commitscape_metrics::{Analysis, Window};
+use commitscape_metrics::facts::{self, Track};
+use commitscape_metrics::quick::QuickMap;
+use commitscape_metrics::Analysis;
 use serde::Serialize;
 
+use super::dirs::Dirs;
 use super::ground::{
-    counted, inside_of, next_of, written, Axis, Counted, Group, Groups, Knower, LandFile, Nested,
+    all_fixes, first_few, hot_in, next_of, Axis, Counted, Group, Groups, Knower, LandFile, Nested,
     RowMain, Tally, TopFolders,
 };
-use super::risk::{
-    self, hot,
-    summary::{is_code_file, main_owners_counted},
-    Periods,
-};
+use super::risk::{self, hot, summary::is_code_file, MainOwners, Periods};
 use super::Input;
 use crate::api::{role_word, Context, PersonRef};
 use crate::presence::{Lasts, Presence};
@@ -131,7 +131,7 @@ pub fn hot_files(a: &Analysis<'_>) -> HashSet<FileId> {
         .found
         .iter()
         .map(|h| h.file)
-        .filter(|&f| is_code_file(a.index(), f))
+        .filter(|&f| is_code_file(a, f))
         .collect()
 }
 
@@ -157,8 +157,14 @@ impl Teller<'_> {
     }
 }
 
-fn longest_first(x: &Group, y: &Group) -> std::cmp::Ordering {
-    y.lines.cmp(&x.lines).then_with(|| x.path.cmp(&y.path))
+fn longest_first(list: &[Group], x: usize, y: usize) -> std::cmp::Ordering {
+    let key = |n: usize| list.get(n).map(|g| (std::cmp::Reverse(g.lines), &g.path));
+    key(x).cmp(&key(y))
+}
+
+fn longest_file_first(index: &Index, x: &HeadFile, y: &HeadFile) -> std::cmp::Ordering {
+    let path = |h: &HeadFile| index.paths.path(h.file);
+    y.loc.cmp(&x.loc).then_with(|| path(x).cmp(&path(y)))
 }
 
 impl Folders {
@@ -168,29 +174,34 @@ impl Folders {
         let cx = input.context(label);
         let axis = Axis::of(a);
         let hot = hot_files(a);
-        let lasts = Lasts::of(index, input.mainline, a.window().to);
+        let lasts = Lasts::at_end(a);
         let tops = TopFolders::of(a, &hot);
         let nested = Nested::of(a, &hot, &tops, TOPS);
-        let found = nested.groups.tally(a, &axis, None);
+        let list = &nested.groups.list;
+        let inside: Vec<(u32, Vec<usize>)> = (0..nested.tops)
+            .map(|top| {
+                let mut inside: Vec<usize> = nested.inside(top).collect();
+                let total = inside.len() as u32;
+                first_few(&mut inside, INSIDE, |&x, &y| longest_first(list, x, y));
+                (total, inside)
+            })
+            .collect();
+        let shown = (0..nested.tops).chain(inside.iter().flat_map(|(_, i)| i.iter().copied()));
+        let shown: Vec<usize> = shown.collect();
+        let found = nested.groups.tallies(a, &axis, &shown);
         let teller = Teller {
             index,
             cx: &cx,
             lasts: &lasts,
         };
-        let folders = nested
-            .groups
-            .list
+        let (outer, mut inner) = found.split_at(nested.tops.min(found.len()));
+        let folders = list
             .iter()
-            .zip(&found.groups)
-            .take(nested.tops)
-            .enumerate()
-            .map(|(top, (g, t))| {
-                let mut inside: Vec<(&Group, &Tally)> = nested
-                    .inside(top)
-                    .filter_map(|n| Some((nested.groups.list.get(n)?, found.groups.get(n)?)))
-                    .collect();
-                let inside_total = inside.len() as u32;
-                inside.sort_by(|x, y| longest_first(x.0, y.0));
+            .zip(outer)
+            .zip(&inside)
+            .map(|((g, t), (inside_total, inside))| {
+                let (own, others) = inner.split_at(inside.len().min(inner.len()));
+                inner = others;
                 FolderRow {
                     path: g.name(),
                     lines: g.lines,
@@ -201,28 +212,22 @@ impl Folders {
                     hotspots: g.hotspots,
                     main: t.main(index, &cx, &lasts),
                     inside: inside
-                        .into_iter()
-                        .take(INSIDE)
-                        .map(|(g, t)| teller.inner(g, t, None))
+                        .iter()
+                        .zip(own)
+                        .filter_map(|(&n, t)| Some(teller.inner(list.get(n)?, t, None)))
                         .collect(),
-                    inside_total,
+                    inside_total: *inside_total,
                 }
             })
             .collect();
-        let (mut lines, mut files) = (0u64, 0u32);
-        for h in written(index) {
-            files += 1;
-            if h.class.is_code() {
-                lines += u64::from(h.loc);
-            }
-        }
+        let held = Dirs::of(a).held(0);
         Folders {
             window: label.to_string(),
             place: tops.place(),
             periods: axis.told(),
-            lines,
-            files,
-            commits: found.commits,
+            lines: held.lines,
+            files: held.files,
+            commits: a.commits().counted as u32,
             hotspots: hot.len() as u32,
             folders,
             total: tops.groups.list.len() as u32,
@@ -239,66 +244,41 @@ struct Opened<'i> {
 }
 
 impl<'i> Opened<'i> {
-    fn of(a: &Analysis<'i>, dir: &[u8], hot: &HashSet<FileId>) -> Option<Opened<'i>> {
+    fn of(a: &Analysis<'i>, dirs: &Arc<Dirs>, d: u32, hot: &HashSet<FileId>) -> Opened<'i> {
         let index = a.index();
-        let inner = inside_of(index, dir);
-        let mut groups = Groups::new(index);
-        groups.list.push(Group {
-            path: dir.to_vec(),
-            ..Group::default()
-        });
-        groups.list.extend(inner.list.iter().map(|g| Group {
-            path: g.path.clone(),
-            ..Group::default()
-        }));
-        let folders = inner.list.len();
-        let mut files: Vec<&HeadFile> = Vec::new();
-        let mut any = false;
-        for h in written(index) {
-            let Some(rest) = index.paths.path(h.file).and_then(|p| p.strip_prefix(dir)) else {
-                continue;
-            };
-            any = true;
-            if !rest.contains(&b'/') {
-                files.push(h);
-            }
+        let hot_folders = hot_in(dirs, hot);
+        let mut groups = Groups::new(dirs.clone());
+        groups.push_folders(dirs.path(index, d), vec![d], &hot_folders);
+        for kid in dirs.held_kids(d) {
+            groups.push_folders(dirs.path(index, kid), vec![kid], &hot_folders);
         }
-        if !any {
-            return None;
-        }
+        let folders = groups.list.len() - 1;
+        let mut files: Vec<&HeadFile> = dirs
+            .written_in(index, d)
+            .filter(|h| dirs.of_file(h.file) == Some(d))
+            .collect();
         let files_total = files.len() as u32;
-        files.sort_by(|x, y| {
-            y.loc
-                .cmp(&x.loc)
-                .then_with(|| index.paths.path(x.file).cmp(&index.paths.path(y.file)))
-        });
-        files.truncate(ROWS);
-        let skipped = commitscape_metrics::skipped_files(index);
-        for i in 0..index.paths.len() {
-            let file = FileId(i as u32);
-            let under = index.paths.path(file).is_some_and(|p| p.starts_with(dir));
-            if !under || skipped.get(i).copied().unwrap_or(true) {
-                continue;
-            }
-            groups.put(file, 0);
-            for g in inner.of(file) {
-                groups.put(file, 1 + g);
-            }
-        }
-        for (n, h) in files.iter().enumerate() {
-            groups.list.push(Group {
+        first_few(&mut files, ROWS, |x, y| longest_file_first(index, x, y));
+        for h in &files {
+            let group = Group {
                 path: index.paths.path(h.file).unwrap_or_default().to_vec(),
-                ..Group::default()
-            });
-            groups.put(h.file, 1 + folders + n);
+                lines: if h.class.is_code() {
+                    u64::from(h.loc)
+                } else {
+                    0
+                },
+                files: 1,
+                last: a.history_of(h.file).map(|x| x.last_touched),
+                hotspots: u32::from(hot.contains(&h.file)),
+            };
+            groups.push_file(group, h.file);
         }
-        groups.measure(a, hot);
-        Some(Opened {
+        Opened {
             groups,
             folders,
             files,
             files_total,
-        })
+        }
     }
 }
 
@@ -325,33 +305,33 @@ impl FolderFacts {
             p if p.ends_with('/') => p.to_string(),
             p => format!("{p}/"),
         };
+        let dirs = Dirs::of(a);
+        let d = dirs
+            .find(index, dir.as_bytes())
+            .filter(|&d| dirs.is_held(d))?;
         let cx = input.context(label);
         let axis = Axis::of(a);
         let hot = hot_files(a);
-        let lasts = Lasts::of(index, input.mainline, a.window().to);
-        let opened = Opened::of(a, dir.as_bytes(), &hot)?;
+        let lasts = Lasts::at_end(a);
+        let opened = Opened::of(a, &dirs, d, &hot);
         let list = &opened.groups.list;
-        let found = opened.groups.tally(a, &axis, None);
-        let theirs = reader.map(|id| opened.groups.tally(a, &axis, Some(id)));
-        let yours = |n: usize| theirs.as_ref().and_then(|t| t.groups.get(n));
+        let mut folders: Vec<usize> = (1..=opened.folders).collect();
+        first_few(&mut folders, ROWS, |&x, &y| longest_first(list, x, y));
+        let files = 1 + opened.folders..list.len();
+        let told: Vec<usize> = [0].into_iter().chain(folders.iter().copied()).chain(files).collect();
+        let found = opened.groups.tallies(a, &axis, &told);
+        let theirs = reader.map(|id| opened.groups.tallies_of(a, &axis, id));
+        let yours = |n: usize| theirs.as_ref().and_then(|t| t.get(n));
         let teller = Teller {
             index,
             cx: &cx,
             lasts: &lasts,
         };
-        let whole = Analysis::on(
-            index,
-            input.mainline,
-            Window::all(a.window().to),
-            input.options,
-        );
-        let under: Vec<&HeadFile> = written(index)
-            .filter(|h| opened.groups.of(h.file).any(|g| g == 0))
-            .collect();
-        let owners = main_owners_counted(&whole, Some(&under.iter().map(|h| h.file).collect()));
-        let mut by_owner: HashMap<AuthorId, (u32, u64)> = HashMap::new();
+        let under: Vec<&HeadFile> = dirs.written_in(index, d).collect();
+        let owners = MainOwners::of(a);
+        let mut by_owner: QuickMap<AuthorId, (u32, u64)> = QuickMap::default();
         for h in &under {
-            if let Some(p) = owners.get(&h.file).map(|o| o.author) {
+            if let Some(p) = owners.who(h.file) {
                 let e = by_owner.entry(p).or_default();
                 e.0 += 1;
                 e.1 += u64::from(h.loc);
@@ -360,60 +340,39 @@ impl FolderFacts {
         let holder = by_owner
             .into_iter()
             .max_by(|(p, x), (q, y)| x.cmp(y).then(q.cmp(p)));
-        let mut since = 0;
-        let mut people: HashMap<AuthorId, u32> = HashMap::new();
         let last = holder.and_then(|(p, _)| lasts.last(p));
-        for c in whole.window_commits().filter(|c| counted(&whole, c)) {
-            let here = index
-                .changes_of(c)
-                .iter()
-                .any(|ch| opened.groups.of(ch.file).any(|g| g == 0));
-            if !here {
-                continue;
-            }
-            since += u32::from(last.is_some_and(|t| c.time > t));
-            if let Some(p) = whole.person_of(c) {
-                *people.entry(p).or_default() += 1;
+        let track = a.track();
+        let ever = dirs.counted.within(d as usize, &a.until());
+        let since = last.map_or(0, |t| {
+            let upto = track.time.partition_point(|&x| x <= t);
+            let later = ever.partition_point(|&p| (p as usize) < upto);
+            (ever.len() - later) as u32
+        });
+        let mut people = facts::Tally::new(index.authors.len());
+        for &p in ever {
+            let who = track.who.get(p as usize).copied();
+            if let Some(person) = who.and_then(Track::person) {
+                people.add(person);
             }
         }
-        let parent = parent_of(&dir);
-        let parent_lines = parent.as_deref().map_or(0, |p| {
-            written(index)
-                .filter(|h| h.class.is_code())
-                .filter(|h| {
-                    index
-                        .paths
-                        .path(h.file)
-                        .is_some_and(|x| x.starts_with(p.as_bytes()))
-                })
-                .map(|h| u64::from(h.loc))
-                .sum()
-        });
-        let row = list.first()?;
-        let tally = found.groups.first()?;
-        let mut folders: Vec<usize> = (1..=opened.folders).collect();
-        folders.sort_by(|&x, &y| match (list.get(x), list.get(y)) {
-            (Some(x), Some(y)) => longest_first(x, y),
-            _ => std::cmp::Ordering::Equal,
-        });
-        let mut longest = under.clone();
-        longest.sort_by(|x, y| {
-            y.loc
-                .cmp(&x.loc)
-                .then_with(|| index.paths.path(x.file).cmp(&index.paths.path(y.file)))
+        let (row, tally) = (list.first()?, found.first()?);
+        let told = |from: usize| told.iter().copied().zip(&found).skip(from);
+        let mut longest = under;
+        first_few(&mut longest, LONGEST, |x, y| {
+            longest_file_first(index, x, y)
         });
         Some(FolderFacts {
             window: label.to_string(),
-            parent_lines,
-            parent,
+            parent_lines: dirs.around(d).map_or(0, |p| dirs.held(p).lines),
+            parent: parent_of(&dir),
             periods: axis.told(),
             lines: row.lines,
             files: row.files,
             commits: tally.commits,
             counts: tally.counts.clone(),
             fixes: tally.fixes,
-            repo_commits: found.commits,
-            repo_fixes: found.fixes,
+            repo_commits: a.commits().counted as u32,
+            repo_fixes: all_fixes(a),
             last: row.last.max(tally.last),
             hotspots: row.hotspots,
             main: tally.main(index, &cx, &lasts),
@@ -425,21 +384,22 @@ impl FolderFacts {
                 last,
                 since,
             }),
-            next: holder.and_then(|(p, _)| next_of(people.into_iter(), index, &cx, &lasts, p)),
+            next: holder.and_then(|(p, _)| {
+                let people = people.iter().map(|o| (o.author, o.commits));
+                next_of(people, index, &cx, &lasts, p)
+            }),
             folders_total: opened.folders as u32,
-            folders: folders
-                .into_iter()
-                .take(ROWS)
-                .filter_map(|n| Some(teller.inner(list.get(n)?, found.groups.get(n)?, yours(n))))
+            folders: told(1)
+                .take(folders.len())
+                .filter_map(|(n, t)| Some(teller.inner(list.get(n)?, t, yours(n))))
                 .collect(),
             rows_total: opened.files_total,
             rows: opened
                 .files
                 .iter()
-                .enumerate()
-                .filter_map(|(n, h)| {
-                    let n = 1 + opened.folders + n;
-                    let (g, t) = (list.get(n)?, found.groups.get(n)?);
+                .zip(told(1 + folders.len()))
+                .filter_map(|(h, (n, t))| {
+                    let g = list.get(n)?;
                     Some(FileLine {
                         path: g.name(),
                         role: role_word(&g.path),
@@ -455,9 +415,8 @@ impl FolderFacts {
                 .collect(),
             longest: longest
                 .into_iter()
-                .take(LONGEST)
                 .map(|h| {
-                    let owner = owners.get(&h.file).map(|o| o.author);
+                    let owner = owners.who(h.file);
                     LandFile {
                         path: index.paths.path_lossy(h.file),
                         lines: h.loc,

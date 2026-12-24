@@ -1,10 +1,13 @@
-use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+use std::sync::Arc;
 
-use commitscape_core::{AuthorId, CommitFlags, CommitMeta, FileId, Index, Month};
-use commitscape_metrics::{role_of, skipped_files, Analysis, Contributor, Role, Work};
+use commitscape_core::{AuthorId, Month};
+use commitscape_metrics::facts::{quarter_of, Made, Seen, Track};
+use commitscape_metrics::{Analysis, Contributor, Work};
 use serde::Serialize;
 
-use crate::api::{Context, PersonCommits, PersonRef, ScopeCount};
+use crate::api::{Context, PersonCommits, PersonRef};
+use crate::counts::Counts;
 use crate::presence::{Presence, ACTIVE_DAYS};
 
 const DAY: i64 = 86_400;
@@ -99,6 +102,25 @@ impl Periods {
             .get(i + 1)
             .map_or(to, |&next| (next - 1).min(to))
     }
+
+    /// Where the Window's commits of each period are in the Track, for periods on the Report clock.
+    pub(crate) fn spans(&self, a: &Analysis<'_>) -> Vec<Range<usize>> {
+        let (times, span) = (&a.track().time, a.span());
+        let shift = a.clock(0);
+        let mut from = span.start;
+        (1..=self.starts.len())
+            .map(|next| {
+                let rest = times.get(from..span.end).unwrap_or_default();
+                let here = match self.starts.get(next) {
+                    Some(&start) => rest.partition_point(|&t| t + shift < start),
+                    None => rest.len(),
+                };
+                let out = from..from + here;
+                from = out.end;
+                out
+            })
+            .collect()
+    }
 }
 
 pub(crate) fn first_of(a: &Analysis<'_>) -> i64 {
@@ -142,144 +164,171 @@ pub struct QuarterPeople {
     pub lines: i64,
 }
 
-pub(crate) struct LineRule {
-    skipped: Vec<bool>,
-    options: commitscape_metrics::Options,
-}
-
-impl LineRule {
-    pub(crate) fn of(a: &Analysis<'_>) -> LineRule {
-        LineRule {
-            skipped: skipped_files(a.index()),
-            options: a.options(),
-        }
-    }
-
-    pub(crate) fn lines(&self, index: &Index, c: &CommitMeta) -> Option<(u64, u64)> {
-        if c.is_merge() || self.options.is_bulk(c) || c.flags.contains(CommitFlags::BLAME_IGNORED) {
-            return None;
-        }
-        let changes = index.changes_of(c);
-        let mut out = changes.is_empty().then_some((0u64, 0u64));
-        for change in changes {
-            if self.skipped.get(change.file.idx()).copied().unwrap_or(true) {
-                continue;
-            }
-            if let Some(d) = change.lines() {
-                let sum = out.get_or_insert((0, 0));
-                sum.0 += u64::from(d.added);
-                sum.1 += u64::from(d.removed);
-            }
-        }
-        out
-    }
-}
-
 fn net(added: u64, removed: u64) -> i64 {
     added as i64 - removed as i64
 }
 
 /// The non-Merge commits of each period of the Window, its lines added and removed, and the lines there were at each period's end, from the Lines Changed counted for each person (Merge, Bulk and blame-ignored commits, generated and vendored files and lockfiles left out; Bots counted); `before` is the lines from the commits before the Window.
 pub fn lines_over_time(a: &Analysis<'_>, counted: bool, periods: &Periods) -> LinesOverTime {
-    let index = a.index();
-    let window = a.window();
-    let rule = LineRule::of(a);
-    let mut out: Vec<LinesPeriod> = periods
+    let lines = |span: &Range<usize>| {
+        if counted {
+            a.shape().lines_in(span)
+        } else {
+            (0, 0)
+        }
+    };
+    let (added, removed) = lines(&(0..a.span().start));
+    let before = net(added, removed);
+    let mut running = before;
+    let rows = periods
         .starts
         .iter()
-        .map(|&start| LinesPeriod {
-            start,
-            commits: 0,
-            added: 0,
-            removed: 0,
-            lines: 0,
+        .zip(periods.spans(a))
+        .map(|(&start, here)| {
+            let (added, removed) = lines(&here);
+            running += net(added, removed);
+            LinesPeriod {
+                start,
+                commits: if counted { here.len() as u32 } else { 0 },
+                added,
+                removed,
+                lines: running,
+            }
         })
         .collect();
-    let mut before = 0i64;
-    if counted {
-        for c in a.history_commits().filter(|c| !c.is_merge()) {
-            let (added, removed) = rule.lines(index, c).unwrap_or_default();
-            let at = window
-                .contains(c.time)
-                .then(|| periods.at(a.clock(c.time)))
-                .flatten();
-            match at.and_then(|i| out.get_mut(i)) {
-                Some(p) => {
-                    p.commits += 1;
-                    p.added += added;
-                    p.removed += removed;
-                }
-                None => before += net(added, removed),
-            }
-        }
-    }
-    let mut running = before;
-    for p in &mut out {
-        running += net(p.added, p.removed);
-        p.lines = running;
-    }
     LinesOverTime {
         step: periods.step.word().to_string(),
         counted,
         before,
-        periods: out,
+        periods: rows,
     }
 }
 
-fn quarter_of(t: i64) -> i64 {
-    Month::of(t).0.div_euclid(3)
+/// The steps of a calendar the whole history has commits in, by number: where their commits are in the Track, how many people made them (Bots left out), and how many of those had made none before.
+#[derive(Debug, Default)]
+pub(crate) struct Steps {
+    held: Vec<StepOf>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StepOf {
+    number: i64,
+    pub span: Range<usize>,
+    pub people: u32,
+    pub joined: u32,
+}
+
+impl Steps {
+    /// The steps of a calendar whose clock is `shift` seconds off UTC: `number` says which step holds a moment of that clock and `start` when a step starts on it.
+    pub(crate) fn of(
+        a: &Analysis<'_>,
+        shift: i64,
+        number: fn(i64) -> i64,
+        start: fn(i64) -> i64,
+    ) -> Steps {
+        let track = a.track();
+        let mut known = Seen::new(a.index().authors.len());
+        let mut here = known.clone();
+        let mut held = Vec::new();
+        let mut from = 0;
+        while let Some(&time) = track.time.get(from) {
+            let number = number(time + shift);
+            let end = start(number + 1) - shift;
+            let rest = track.time.get(from..).unwrap_or_default();
+            let span = from..from + rest.partition_point(|&t| t < end).max(1);
+            from = span.end;
+            here.clear();
+            let (mut people, mut joined) = (0, 0);
+            for &who in track.who.get(span.clone()).unwrap_or_default() {
+                if let Some(p) = Track::person(who).filter(|p| here.add(p.0)) {
+                    people += 1;
+                    joined += u32::from(known.add(p.0));
+                }
+            }
+            held.push(StepOf {
+                number,
+                span,
+                people,
+                joined,
+            });
+        }
+        Steps { held }
+    }
+
+    /// One step as the commits up to the Window's end leave it.
+    pub(crate) fn at(&self, a: &Analysis<'_>, number: i64) -> StepOf {
+        let until = a.until().end;
+        let found = self
+            .held
+            .binary_search_by_key(&number, |s| s.number)
+            .ok()
+            .and_then(|at| self.held.get(at))
+            .filter(|s| s.span.start < until);
+        let Some(step) = found else {
+            return StepOf {
+                number,
+                span: until..until,
+                people: 0,
+                joined: 0,
+            };
+        };
+        if step.span.end <= until {
+            return step.clone();
+        }
+        let span = step.span.start..until;
+        let track = a.track();
+        let mut here = Seen::new(a.index().authors.len());
+        let (mut people, mut joined) = (0, 0);
+        for &who in track.who.get(span.clone()).unwrap_or_default() {
+            if let Some(p) = Track::person(who).filter(|p| here.add(p.0)) {
+                let first = a.by_author().of(p.idx()).first();
+                people += 1;
+                joined += u32::from(first.is_some_and(|&f| f as usize >= span.start));
+            }
+        }
+        StepOf {
+            number,
+            span,
+            people,
+            joined,
+        }
+    }
+}
+
+struct Quarters(Steps);
 
 /// Each calendar quarter from the first counted commit to the Window's end, whatever the Window's start: its commits (Merge Commits aside, Bots counted), the people who made them and those whose first commit fell in it (Bots left out), and its Lines Changed with the lines there were at its end.
 pub fn quarters(a: &Analysis<'_>, counted: bool) -> Vec<QuarterPeople> {
-    let index = a.index();
     let to = a.window().to;
-    let rule = LineRule::of(a);
-    let commits: Vec<&CommitMeta> = a.history_commits().filter(|c| !c.is_merge()).collect();
-    let Some(first) = commits.first() else {
+    let Some(&first) = a.track().time.first().filter(|&&t| t <= to) else {
         return Vec::new();
     };
-    let (from, last) = (quarter_of(first.time), quarter_of(to.max(first.time)));
-    let mut seen: HashSet<AuthorId> = HashSet::new();
-    let mut next = commits.iter().peekable();
+    let kept = a
+        .facts()
+        .keep(|| Quarters(Steps::of(a, 0, quarter_of, |q| Month(q * 3).start())));
     let mut lines = 0i64;
-    let mut out = Vec::new();
-    for q in from..=last {
-        let start = Month(q * 3).start();
-        let end = (Month((q + 1) * 3).start() - 1).min(to);
-        let mut row = QuarterPeople {
-            quarter: format!("{} Q{}", q.div_euclid(4), q.rem_euclid(4) + 1),
-            start,
-            end,
-            commits: 0,
-            people: 0,
-            joined: 0,
-            added: 0,
-            removed: 0,
-            lines: 0,
-        };
-        let mut people: HashSet<AuthorId> = HashSet::new();
-        while let Some(c) = next.next_if(|c| c.time <= end) {
-            row.commits += 1;
-            if let Some(p) = a.person_of(c) {
-                people.insert(p);
-                if seen.insert(p) {
-                    row.joined += 1;
-                }
+    (quarter_of(first)..=quarter_of(to.max(first)))
+        .map(|q| {
+            let step = kept.0.at(a, q);
+            let (added, removed) = if counted {
+                a.shape().lines_in(&step.span)
+            } else {
+                (0, 0)
+            };
+            lines += net(added, removed);
+            QuarterPeople {
+                quarter: format!("{} Q{}", q.div_euclid(4), q.rem_euclid(4) + 1),
+                start: Month(q * 3).start(),
+                end: (Month((q + 1) * 3).start() - 1).min(to),
+                commits: step.span.len() as u32,
+                people: step.people,
+                joined: step.joined,
+                added,
+                removed,
+                lines,
             }
-            if counted {
-                if let Some((added, removed)) = rule.lines(index, c) {
-                    row.added += added;
-                    row.removed += removed;
-                }
-            }
-        }
-        lines += net(row.added, row.removed);
-        row.people = people.len() as u32;
-        row.lines = lines;
-        out.push(row);
-    }
-    out
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -292,41 +341,98 @@ impl Spell {
     fn quiet_at(self) -> i64 {
         self.last + ACTIVE_DAYS * DAY + 1
     }
+}
 
-    fn active_at(self, t: i64) -> bool {
-        self.from <= t && Presence::at(Some(self.last), t) == Presence::Active
+struct Stretches {
+    starts: Vec<u32>,
+    all: Vec<Spell>,
+}
+
+impl Stretches {
+    fn of(a: &Analysis<'_>) -> Stretches {
+        let track = a.track();
+        let people = a.index().authors.len();
+        let mut open: Vec<Option<Spell>> = vec![None; people];
+        let mut found: Vec<(u32, Spell)> = Vec::new();
+        let mut made = |p: u32, time: i64| {
+            let Some(slot) = open.get_mut(p as usize) else {
+                return;
+            };
+            match slot.as_mut() {
+                Some(s) if time < s.quiet_at() => s.last = s.last.max(time),
+                _ => {
+                    let fresh = Spell {
+                        from: time,
+                        last: time,
+                    };
+                    found.extend(slot.replace(fresh).map(|s| (p, s)));
+                }
+            }
+        };
+        let mut helped = track.co.iter().peekable();
+        for (at, (&who, &time)) in (0u32..).zip(track.who.iter().zip(&track.time)) {
+            if let Some(p) = Track::person(who) {
+                made(p.0, time);
+            }
+            while let Some(&(_, p)) = helped.next_if(|c| c.0 == at) {
+                made(p, time);
+            }
+        }
+        found.extend((0u32..).zip(open).filter_map(|(p, s)| Some((p, s?))));
+        found.sort_by_key(|&(p, _)| p);
+        let starts = (0..=people as u32)
+            .map(|p| found.partition_point(|&(q, _)| q < p) as u32)
+            .collect();
+        Stretches {
+            starts,
+            all: found.into_iter().map(|(_, s)| s).collect(),
+        }
+    }
+
+    fn of_person(&self, p: AuthorId) -> &[Spell] {
+        match (self.starts.get(p.idx()), self.starts.get(p.idx() + 1)) {
+            (Some(&from), Some(&to)) => {
+                self.all.get(from as usize..to as usize).unwrap_or_default()
+            }
+            _ => &[],
+        }
     }
 }
 
 pub struct Spells {
-    of: HashMap<AuthorId, Vec<Spell>>,
+    kept: Arc<Stretches>,
+    made: Arc<Made>,
+    to: i64,
 }
 
 impl Spells {
     /// Each person's stretches of being Active, from the non-Merge commits on the Mainline up to the Window's end that they authored or co-authored, Bots left out: a stretch ends when 180 days pass with no commit.
     pub fn of(a: &Analysis<'_>) -> Spells {
-        let mut of: HashMap<AuthorId, Vec<Spell>> = HashMap::new();
-        for c in a.history_commits().filter(|c| !c.is_merge()) {
-            for p in a.person_of(c).into_iter().chain(a.index().co_authors_of(c)) {
-                let spells = of.entry(p).or_default();
-                match spells.last_mut() {
-                    Some(s) if c.time < s.quiet_at() => s.last = s.last.max(c.time),
-                    _ => spells.push(Spell {
-                        from: c.time,
-                        last: c.time,
-                    }),
-                }
-            }
+        Spells {
+            kept: a.facts().keep(|| Stretches::of(a)),
+            made: a.made_until(),
+            to: a.window().to,
         }
-        Spells { of }
+    }
+
+    fn list(&self, p: AuthorId) -> impl Iterator<Item = Spell> + '_ {
+        let last = self.made.get(p).last;
+        self.kept
+            .of_person(p)
+            .iter()
+            .take_while(|s| s.from <= self.to)
+            .map(move |s| Spell {
+                from: s.from,
+                last: s.last.min(last),
+            })
     }
 
     pub fn first(&self, p: AuthorId) -> Option<i64> {
-        self.of.get(&p)?.first().map(|s| s.from)
+        self.list(p).next().map(|s| s.from)
     }
 
     pub fn last(&self, p: AuthorId) -> Option<i64> {
-        self.of.get(&p)?.last().map(|s| s.last)
+        self.list(p).last().map(|s| s.last)
     }
 }
 
@@ -367,33 +473,44 @@ pub fn flow(a: &Analysis<'_>, cx: &Context<'_>, spells: &Spells) -> PeopleFlow {
             went_quiet: Vec::new(),
         })
         .collect();
-    let mut named: HashSet<AuthorId> = HashSet::new();
-    let mut people: Vec<(&AuthorId, &Vec<Spell>)> = spells.of.iter().collect();
-    people.sort_by_key(|(p, _)| **p);
+    let ends: Vec<i64> = months.iter().map(|m| m.end).collect();
+    let mut change = vec![0i32; months.len() + 1];
+    let mut named: Vec<AuthorId> = Vec::new();
     let slot = |t: i64| window.contains(t).then(|| periods.at(t)).flatten();
-    for (&p, list) in people {
-        for (n, s) in list.iter().enumerate() {
+    for p in (0..a.index().authors.len() as u32).map(AuthorId) {
+        let mut listed = false;
+        for (n, s) in spells.list(p).enumerate() {
             if let Some(m) = slot(s.from).and_then(|i| months.get_mut(i)) {
                 if n == 0 {
                     m.joined.push(p.0);
                 } else {
                     m.returned.push(p.0);
                 }
-                named.insert(p);
+                listed = true;
             }
             if let Some(m) = slot(s.quiet_at()).and_then(|i| months.get_mut(i)) {
                 m.went_quiet.push(p.0);
-                named.insert(p);
+                listed = true;
             }
-            for m in &mut months {
-                if s.active_at(m.end) {
-                    m.active += 1;
+            let from = ends.partition_point(|&end| end < s.from);
+            let to = ends.partition_point(|&end| end < s.quiet_at());
+            if from < to {
+                for (at, by) in [(from, 1), (to, -1)] {
+                    if let Some(n) = change.get_mut(at) {
+                        *n += by;
+                    }
                 }
             }
         }
+        if listed {
+            named.push(p);
+        }
     }
-    let mut named: Vec<AuthorId> = named.into_iter().collect();
-    named.sort();
+    let mut active = 0i32;
+    for (m, by) in months.iter_mut().zip(change) {
+        active += by;
+        m.active = active.max(0) as u32;
+    }
     PeopleFlow {
         step: Step::Month.word().to_string(),
         active_days: ACTIVE_DAYS as u32,
@@ -531,16 +648,15 @@ pub fn first_timers(
     out
 }
 
-/// Each person's Bulk Commits in the Window (non-Merge commits touching more files than the limit), Bots left out.
-pub fn bulk_by_person(a: &Analysis<'_>) -> HashMap<AuthorId, u32> {
-    let options = a.options();
-    let mut out: HashMap<AuthorId, u32> = HashMap::new();
-    for c in a
-        .window_commits()
-        .filter(|c| !c.is_merge() && options.is_bulk(c))
-    {
-        if let Some(p) = a.person_of(c) {
-            *out.entry(p).or_default() += 1;
+/// Each person's Bulk Commits in the Window (non-Merge commits touching more files than the limit) by AuthorId, Bots left out.
+pub fn bulk_by_person(a: &Analysis<'_>) -> Vec<u32> {
+    let (track, span) = (a.track(), a.span());
+    let mut out = vec![0; a.index().authors.len()];
+    let flags = track.flags.get(span.clone()).unwrap_or_default();
+    let who = track.who.get(span.clone()).unwrap_or_default();
+    for (&who, _) in who.iter().zip(flags).filter(|(_, f)| *f & Track::BULK != 0) {
+        if let Some(n) = Track::person(who).and_then(|p| out.get_mut(p.idx())) {
+            *n += 1;
         }
     }
     out
@@ -591,151 +707,118 @@ pub struct SizeRange {
     pub commits: u32,
 }
 
-pub(crate) fn rank(sorted: &[u32], p: f64) -> u32 {
-    let at = (p * sorted.len() as f64).ceil() as usize;
-    sorted.get(at.saturating_sub(1)).copied().unwrap_or(0)
+fn ranges(counts: &Counts, bounds: &[u32]) -> Vec<SizeRange> {
+    let mut from = 0u32;
+    let mut before = 0u32;
+    bounds
+        .iter()
+        .map(|&to| {
+            let here = counts.up_to(to);
+            let out = SizeRange {
+                from,
+                to: (to != u32::MAX).then_some(to),
+                commits: here - before,
+            };
+            from = to.saturating_add(1);
+            before = here;
+            out
+        })
+        .collect()
+}
+
+/// What some commits' sizes say: how many there are, their median, 90th and 99th percentile and largest, and how many are in each range up to the bounds, with how many of the Window's commits are Bulk Commits.
+pub(crate) fn sizes_of(a: &Analysis<'_>, counts: &Counts, bounds: &[u32]) -> CommitSizes {
+    CommitSizes {
+        commits: counts.len(),
+        max_changeset_size: a.options().max_changeset_size,
+        bulk: a.commits().bulk as u32,
+        median: counts.rank(0.5),
+        p90: counts.rank(0.9),
+        p99: counts.rank(0.99),
+        max: counts.max(),
+        buckets: ranges(counts, bounds),
+    }
 }
 
 /// How many files each non-Merge commit of the Window changed, Bots counted: in size ranges, with the median, 90th and 99th percentile and the largest, and how many are Bulk Commits.
 pub fn sizes(a: &Analysis<'_>) -> CommitSizes {
-    let options = a.options();
-    let mut files: Vec<u32> = a
-        .window_commits()
-        .filter(|c| !c.is_merge())
-        .map(|c| c.changes_len)
-        .collect();
-    files.sort_unstable();
-    let bulk = a
-        .window_commits()
-        .filter(|c| !c.is_merge() && options.is_bulk(c))
-        .count() as u32;
-    let mut from = 0u32;
-    let buckets = SIZE_BOUNDS
+    let files = a.track().size.get(a.span().clone()).unwrap_or_default();
+    let counts = Counts::of(files.iter().copied());
+    sizes_of(a, &counts, &SIZE_BOUNDS)
+}
+
+/// The Window's non-Merge commits of each kind of work, as places in `Work::EVERY`, in each of some spans of the Track.
+pub(crate) fn work_in(a: &Analysis<'_>, spans: &[Range<usize>]) -> Vec<Vec<u32>> {
+    let work = &a.shape().work;
+    spans
         .iter()
-        .map(|&to| {
-            let lo = files.partition_point(|&s| s < from);
-            let hi = files.partition_point(|&s| s <= to);
-            let out = SizeRange {
-                from,
-                to: (to != u32::MAX).then_some(to),
-                commits: hi.saturating_sub(lo) as u32,
-            };
-            from = to.saturating_add(1);
+        .map(|here| {
+            let mut out = vec![0; Work::EVERY.len()];
+            for &w in work.get(here.clone()).unwrap_or_default() {
+                if let Some(n) = out.get_mut(usize::from(w)) {
+                    *n += 1;
+                }
+            }
             out
         })
-        .collect();
-    CommitSizes {
-        commits: files.len() as u32,
-        max_changeset_size: options.max_changeset_size,
-        bulk,
-        median: rank(&files, 0.5),
-        p90: rank(&files, 0.9),
-        p99: rank(&files, 0.99),
-        max: files.last().copied().unwrap_or(0),
-        buckets,
-    }
+        .collect()
 }
 
-struct Roles<'i> {
-    index: &'i Index,
-    of: Vec<Option<Role>>,
-}
-
-impl Roles<'_> {
-    fn role(&mut self, file: FileId) -> Role {
-        if let Some(r) = self.of.get(file.idx()).copied().flatten() {
-            return r;
-        }
-        let r = self.index.paths.path(file).map_or(Role::Code, role_of);
-        if let Some(slot) = self.of.get_mut(file.idx()) {
-            *slot = Some(r);
-        }
-        r
-    }
-}
-
-/// The Window's non-Merge commits in each period (weeks up to 400 days, months beyond): how many, how many by Bots, how many of each kind of work and of the eight scopes used most (the rest of the scoped ones together), how many were Bulk Commits, and the median, 90th percentile and largest number of files they changed.
+/// The Window's non-Merge commits in each period (weeks up to 400 days, months beyond): how many, how many by Bots, how many of each kind of work and of the eight scopes used most (the rest of the scoped ones together), how many were Bulk Commits, and the median, 90th percentile and largest number of files they changed. `scopes` are the Window's scopes by their numbers, those used most first.
 pub fn activity_over_time(
     a: &Analysis<'_>,
     periods: &Periods,
-    scopes: &[ScopeCount],
+    scopes: &[u32],
 ) -> ActivityOverTime {
-    let index = a.index();
-    let options = a.options();
-    let top: Vec<String> = scopes
-        .iter()
-        .take(SCOPES_OVER_TIME)
-        .map(|s| s.scope.clone())
-        .collect();
-    let mut roles = Roles {
-        index,
-        of: vec![None; index.paths.len()],
-    };
-    let mut out: Vec<ActivityPeriod> = periods
+    let (track, subjects) = (a.track(), a.subjects());
+    let top: Vec<u32> = scopes.iter().copied().take(SCOPES_OVER_TIME).collect();
+    let mut place = vec![top.len() as u8; subjects.scopes.len() + 1];
+    for (n, &scope) in (0u8..).zip(&top) {
+        if let Some(slot) = place.get_mut(scope as usize) {
+            *slot = n;
+        }
+    }
+    let spans = periods.spans(a);
+    let kinds = work_in(a, &spans);
+    let mut files = Counts::default();
+    let rows = periods
         .starts
         .iter()
-        .map(|&start| ActivityPeriod {
-            start,
-            commits: 0,
-            bots: 0,
-            kinds: vec![0; Work::EVERY.len()],
-            scopes: vec![0; top.len()],
-            other_scopes: 0,
-            bulk: 0,
-            median_files: 0,
-            p90_files: 0,
-            max_files: 0,
+        .zip(spans.iter().zip(kinds))
+        .map(|(&start, (here, kinds))| {
+            let who = track.who.get(here.clone()).unwrap_or_default();
+            let flags = track.flags.get(here.clone()).unwrap_or_default();
+            let mut used = vec![0u32; top.len() + 1];
+            for &scope in subjects.scope.get(here.clone()).unwrap_or_default() {
+                let at = place.get(scope as usize).filter(|_| scope != 0);
+                if let Some(n) = at.and_then(|&at| used.get_mut(usize::from(at))) {
+                    *n += 1;
+                }
+            }
+            files.clear();
+            files.extend(track.size.get(here.clone()).unwrap_or_default());
+            ActivityPeriod {
+                start,
+                commits: here.len() as u32,
+                bots: who.iter().filter(|&&w| Track::is_bot(w)).count() as u32,
+                kinds,
+                other_scopes: used.pop().unwrap_or(0),
+                scopes: used,
+                bulk: flags.iter().filter(|&f| f & Track::BULK != 0).count() as u32,
+                median_files: files.rank(0.5),
+                p90_files: files.rank(0.9),
+                max_files: files.max(),
+            }
         })
         .collect();
-    let mut files: Vec<Vec<u32>> = vec![Vec::new(); out.len()];
-    for c in a.window_commits().filter(|c| !c.is_merge()) {
-        let Some(i) = periods.at(a.clock(c.time)) else {
-            continue;
-        };
-        let (Some(p), Some(f)) = (out.get_mut(i), files.get_mut(i)) else {
-            continue;
-        };
-        p.commits += 1;
-        if index
-            .author_of(c)
-            .is_some_and(|who| index.authors.is_bot(who))
-        {
-            p.bots += 1;
-        }
-        if options.is_bulk(c) {
-            p.bulk += 1;
-        }
-        f.push(c.changes_len);
-        let mut here = index.changes_of(c).iter().map(|ch| roles.role(ch.file));
-        let w = Work::of(&mut here, c.kind);
-        if let Some(n) = Work::EVERY
-            .iter()
-            .position(|&x| x == w)
-            .and_then(|k| p.kinds.get_mut(k))
-        {
-            *n += 1;
-        }
-        if let Some(scope) = commitscape_core::scope_of(index.subject_of(c)) {
-            match top
-                .iter()
-                .position(|s| *s == scope)
-                .and_then(|k| p.scopes.get_mut(k))
-            {
-                Some(n) => *n += 1,
-                None => p.other_scopes += 1,
-            }
-        }
-    }
-    for (p, f) in out.iter_mut().zip(&mut files) {
-        f.sort_unstable();
-        p.median_files = rank(f, 0.5);
-        p.p90_files = rank(f, 0.9);
-        p.max_files = f.last().copied().unwrap_or(0);
-    }
     ActivityOverTime {
         step: periods.step.word().to_string(),
         kinds: Work::EVERY.iter().map(|w| w.label().to_string()).collect(),
-        scopes: top,
-        periods: out,
+        scopes: top
+            .iter()
+            .filter_map(|&n| subjects.scope_named(n))
+            .map(str::to_string)
+            .collect(),
+        periods: rows,
     }
 }

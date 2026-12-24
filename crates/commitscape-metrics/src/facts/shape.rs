@@ -208,6 +208,20 @@ impl Shape {
         lined.then(|| self.lines_in(&(position..position + 1)))
     }
 
+    /// The commits of a span with Lines Changed to count: each one's position, lines added and lines removed.
+    pub fn lined(&self, span: &Range<usize>) -> impl Iterator<Item = (usize, u64, u64)> + '_ {
+        let ends = span.start..span.end + 1;
+        let added = self.added.get(ends.clone()).unwrap_or_default();
+        let removed = self.removed.get(ends).unwrap_or_default();
+        let marks = self.marks.get(span.clone()).unwrap_or_default();
+        (span.start..)
+            .zip(marks)
+            .zip(added.iter().zip(added.iter().skip(1)))
+            .zip(removed.iter().zip(removed.iter().skip(1)))
+            .filter(|(((_, &marks), _), _)| marks & Shape::LINED != 0)
+            .map(|(((p, _), (a, b)), (r, s))| (p, b - a, s - r))
+    }
+
     pub(crate) fn spoken_in(
         &self,
         index: &Index,

@@ -1,11 +1,12 @@
-use std::collections::HashSet;
-
-use commitscape_core::{AuthorId, Month};
+use commitscape_core::Month;
+use commitscape_metrics::facts::{Tally, Track};
 use commitscape_metrics::{Analysis, Window};
 use serde::Serialize;
 
+use super::risk::{summary, Code, MainOwners};
 use super::Input;
 use crate::api;
+use crate::presence::Lasts;
 
 pub const PATH: &str = "/api/vitals";
 
@@ -108,25 +109,35 @@ impl Vitals {
         let cx = input.context("all");
         let last = Month::of(a.clock(anchor)).0;
         let first = last - (MONTHS - 1);
-        let mut months: Vec<(u32, HashSet<AuthorId>)> =
-            (first..=last).map(|_| (0, HashSet::new())).collect();
-        let mut last_commit: Option<i64> = None;
-        for c in a.history_commits() {
-            if c.is_merge() || c.time > anchor {
-                continue;
-            }
-            let person = a.person_of(c);
-            if person.is_some() {
-                last_commit = Some(last_commit.map_or(c.time, |t| t.max(c.time)));
-            }
-            let at = Month::of(a.clock(c.time)).0 - first;
-            if let Some((commits, people)) =
-                usize::try_from(at).ok().and_then(|i| months.get_mut(i))
-            {
-                *commits += 1;
-                people.extend(person);
-            }
-        }
+        let (track, span) = (a.track(), a.span());
+        let before = |month: i64| {
+            let start = Month(month).start() - a.clock(0);
+            let at = track.time.partition_point(|&t| t < start);
+            at.min(span.end)
+        };
+        let mut people = Tally::new(input.index.authors.len());
+        let months = (first..=last)
+            .map(|m| {
+                let here = before(m)..before(m + 1);
+                let commits = here.len() as u32;
+                people.clear();
+                for &who in track.who.get(here).unwrap_or_default() {
+                    if let Some(person) = Track::person(who) {
+                        people.add(person);
+                    }
+                }
+                MonthCount {
+                    start: Month(m).start(),
+                    commits,
+                    people: people.people() as u32,
+                }
+            })
+            .collect();
+        let makers = track.who.get(span.clone()).unwrap_or_default();
+        let last_commit = makers
+            .iter()
+            .rposition(|&who| Track::person(who).is_some())
+            .and_then(|p| track.time.get(p).copied());
         let code_lines = a.totals().code_lines;
         let old = anchor - OLD_DAYS * DAY;
         let older: u64 = a
@@ -135,23 +146,19 @@ impl Vitals {
             .filter(|q| Month(q.year * 12 + i64::from(q.quarter - 1) * 3).start() < old)
             .map(|q| q.lines)
             .sum();
-        let code = super::risk::summary::code_files(input.index);
-        let year = Analysis::on(
-            input.index,
-            input.mainline,
-            Window::last(365, anchor),
-            input.options,
-        );
-        let churns: Vec<u32> = code.iter().map(|&(f, _)| year.churn_of(f)).collect();
-        let concentration = super::risk::summary::concentration(&churns)
+        let code = Code::of(&a);
+        let year = a.over(Window::last(365, anchor));
+        let churned = year.churned();
+        let churns: Vec<u32> = code
+            .files
+            .iter()
+            .map(|&(f, _)| churned.get(f.idx()).copied().unwrap_or(0))
+            .collect();
+        let concentration = summary::concentration(&churns)
             .into_iter()
             .find(|c| c.busiest == CONCENTRATION_BUSIEST)
             .filter(|c| c.files > 0);
-        let knowledge = super::risk::summary::knowledge(
-            &code,
-            &super::risk::summary::main_owners(&a),
-            &crate::presence::Lasts::of(input.index, input.mainline, anchor),
-        );
+        let knowledge = summary::knowledge(&code.files, &MainOwners::of(&a), &Lasts::at_end(&a));
         Vitals {
             anchor,
             status: status_of(anchor, last_commit, health.maintainers.len(), None),
@@ -176,15 +183,7 @@ impl Vitals {
                 people: health.trend.people,
                 people_before: health.trend.people_before,
             },
-            months: months
-                .into_iter()
-                .zip(first..)
-                .map(|((commits, people), m)| MonthCount {
-                    start: Month(m).start(),
-                    commits,
-                    people: people.len() as u32,
-                })
-                .collect(),
+            months,
             code_lines,
             older_than_year: share(older.min(code_lines), code_lines),
             concentration,

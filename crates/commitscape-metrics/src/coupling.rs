@@ -5,8 +5,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::analysis::{top_of, Analysis, RANKING_LIMIT};
-use crate::facts::{Track, NONE};
-use crate::people::each_once;
+use crate::facts::{each_once, Track, NONE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct CoupledPair {

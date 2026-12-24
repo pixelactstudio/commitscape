@@ -105,7 +105,7 @@ impl Analysis<'_> {
         };
         let lately = self.people_in(after(recent)..until);
         let earlier = self.people_in(after(before)..after(recent));
-        let in_year = self.people_in(after(year)..until);
+        let bus_factor = self.bus_factor_in(after(year)..until);
 
         let mut maintainers: Vec<Maintainer> = lately
             .iter()
@@ -116,22 +116,6 @@ impl Analysis<'_> {
             })
             .collect();
         maintainers.sort_by(|a, b| b.commits.cmp(&a.commits).then(a.author.cmp(&b.author)));
-
-        let mut shares: Vec<u32> = in_year.iter().map(|o| o.commits).collect();
-        shares.sort_unstable_by(|a, b| b.cmp(a));
-        let total: u32 = shares.iter().sum();
-        let bus_factor = (total > 0).then(|| {
-            let mut held = 0;
-            let mut people = 0;
-            for n in shares {
-                held += n;
-                people += 1;
-                if f64::from(held) > BUS_SHARE * f64::from(total) {
-                    break;
-                }
-            }
-            people
-        });
 
         let mut times: Vec<i64> = releases
             .iter()
@@ -174,6 +158,22 @@ impl Analysis<'_> {
                 people_before: earlier.people() as u32,
             },
         }
+    }
+
+    /// The Bus Factor of a span of commits: how few people made more than 80% of those people made; None when they made none.
+    pub fn bus_factor_in(&self, span: Range<usize>) -> Option<u32> {
+        let made = self.people_in(span);
+        let mut shares: Vec<u32> = made.iter().map(|o| o.commits).collect();
+        shares.sort_unstable_by(|a, b| b.cmp(a));
+        let total = f64::from(made.total());
+        let mut held = 0u32;
+        shares
+            .iter()
+            .position(|n| {
+                held += n;
+                f64::from(held) > BUS_SHARE * total
+            })
+            .map(|n| n as u32 + 1)
     }
 
     fn people_in(&self, span: Range<usize>) -> Tally {

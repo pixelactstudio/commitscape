@@ -543,6 +543,19 @@ fn owners_of_folders_and_files_are_those_a_plain_pass_finds() {
             .map(|d| d.dir.as_slice())
             .collect();
         assert_eq!(found, held, "{at}");
+        let mut listed: Vec<(u32, AuthorId, u32)> = ownership
+            .held_alone()
+            .iter()
+            .map(|d| (d.node, d.owners[0].author, d.commits))
+            .collect();
+        listed.sort_unstable();
+        let mut light: Vec<(u32, AuthorId, u32)> = a
+            .held_alone_in(a.span())
+            .iter()
+            .map(|h| (h.node, h.person, h.commits))
+            .collect();
+        light.sort_unstable();
+        assert_eq!(light, listed, "{at}");
 
         let few = if plain.all.len() > 1_000 { 1 } else { 12 };
         for f in plain.ranked().into_iter().take(few) {

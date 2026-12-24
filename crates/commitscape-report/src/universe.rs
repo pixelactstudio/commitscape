@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::export::Files;
 use crate::pack::Pack;
 use crate::presence::{Lasts, Presence};
-use crate::sections::risk::summary::main_owners;
+use crate::sections::risk::MainOwners;
 
 const REACHABLE: u8 = 8;
 
@@ -201,13 +201,13 @@ fn files(pack: &Pack) -> Vec<FileRow> {
         Window::all(pack.anchor),
         pack.options,
     );
-    let owners = main_owners(&whole);
-    let lasts = Lasts::of(index, &pack.mainline, pack.anchor);
+    let owners = MainOwners::of(&whole);
+    let lasts = Lasts::at_end(&whole);
     (0..index.paths.len())
         .map(|i| {
             let file = FileId(i as u32);
             let f = facts.facts(file);
-            let owner = owners.get(&file).copied();
+            let owner = owners.who(file);
             FileRow {
                 complexity: complexity.get(&file).copied().filter(|_| f.alive),
                 owner: owner.map(|o| o.0),

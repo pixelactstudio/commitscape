@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use commitscape_core::AuthorId;
+use commitscape_metrics::facts::Store;
 use commitscape_metrics::{Analysis, Coupling};
 use commitscape_report::api;
 use commitscape_report::pack::{read_pack, Pack, PackError};
@@ -42,6 +43,7 @@ pub struct LoadedPack {
     windows: Kept<api::Shared>,
     couplings: Kept<Coupling>,
     view: OnceLock<View>,
+    store: Store,
     unders: Mutex<SizedLru<String, Arc<Vec<u32>>>>,
 }
 
@@ -74,6 +76,7 @@ impl LoadedPack {
             windows: Mutex::new(SizedLru::new(WINDOWS_KEPT)),
             couplings: Mutex::new(SizedLru::new(WINDOWS_KEPT)),
             view: OnceLock::new(),
+            store: Store::default(),
             unders: Mutex::new(SizedLru::new(UNDER_KEPT)),
         }
     }
@@ -158,5 +161,9 @@ impl Held for LoadedPack {
         kept_or_made(&self.couplings, a, || {
             commitscape_report::sections::risk::coupled(a)
         })
+    }
+
+    fn store(&self) -> Option<&Store> {
+        Some(&self.store)
     }
 }

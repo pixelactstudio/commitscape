@@ -2,8 +2,8 @@ use std::ops::Range;
 
 use commitscape_core::{FileId, Index};
 
+use super::folders::{folder_part, Folders};
 use super::NONE;
-use crate::quick::QuickMap;
 use crate::spread::{spans, spread};
 use crate::text::compare_text;
 
@@ -44,30 +44,21 @@ impl Tree {
                 to: 0,
             },
         );
-        let mut folders: QuickMap<&[u8], u32> = QuickMap::default();
-        let mut last: (&[u8], u32) = (&[], 0);
+        let mut folders = Folders::default();
         for h in index.head.iter().filter(|h| h.class.is_rankable()) {
             let Some(path) = index.paths.path(h.file) else {
                 continue;
             };
-            let cut = path.iter().rposition(|&b| b == b'/').map_or(0, |i| i + 1);
-            let folder = path.get(..cut).unwrap_or_default();
-            if folder != last.0 {
-                let node = match folders.get(folder) {
-                    Some(&node) => node,
-                    None => out.folders_of(&mut folders, h.file, path, cut),
-                };
-                last = (folder, node);
-            }
-            let node = out.push(
-                last.1,
-                h.file.0,
-                Named {
-                    file: h.file.0,
-                    from: cut as u32,
-                    to: path.len() as u32,
-                },
-            );
+            let folder = folder_part(path);
+            let named = |name: Range<usize>| Named {
+                file: h.file.0,
+                from: name.start as u32,
+                to: name.end as u32,
+            };
+            let parent = folders.number(folder, |parent, name| {
+                out.push(parent, NONE, named(name))
+            });
+            let node = out.push(parent, h.file.0, named(folder.len()..path.len()));
             let at = node as usize;
             if let Some(n) = out.lines.get_mut(at) {
                 *n = u64::from(h.loc);
@@ -102,40 +93,6 @@ impl Tree {
         self.complexity.push(0);
         self.touched.push(0);
         node
-    }
-
-    fn folders_of<'p>(
-        &mut self,
-        folders: &mut QuickMap<&'p [u8], u32>,
-        file: FileId,
-        path: &'p [u8],
-        cut: usize,
-    ) -> u32 {
-        let mut parent = 0;
-        let mut from = 0;
-        for (i, _) in path
-            .iter()
-            .enumerate()
-            .take(cut)
-            .filter(|(_, &b)| b == b'/')
-        {
-            let folder = path.get(..=i).unwrap_or_default();
-            parent = match folders.get(folder) {
-                Some(&node) => node,
-                None => {
-                    let named = Named {
-                        file: file.0,
-                        from,
-                        to: i as u32 + 1,
-                    };
-                    let node = self.push(parent, NONE, named);
-                    folders.insert(folder, node);
-                    node
-                }
-            };
-            from = i as u32 + 1;
-        }
-        parent
     }
 
     fn total(&mut self) {

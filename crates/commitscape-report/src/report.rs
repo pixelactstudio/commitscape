@@ -171,20 +171,13 @@ fn window(
     let a = Analysis::on(index, mainline, span.window(anchor), options);
     let shared = api::Shared::of(&a);
     let w = span.label();
-    let folders = shared
-        .map
-        .nodes
+    let tree = a.tree();
+    let folders = tree
+        .children(0)
         .iter()
-        .find(|n| n.path.is_empty())
-        .map(|root| {
-            root.children
-                .iter()
-                .filter_map(|&c| shared.map.nodes.get(c))
-                .filter(|n| n.file.is_none())
-                .map(|n| n.path.clone())
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+        .filter(|&&n| tree.is_folder(n))
+        .map(|&n| String::from_utf8_lossy(tree.path(index, n)).into_owned())
+        .collect::<Vec<_>>();
     let mut screens = vec![
         Screen::Overview,
         Screen::Activity,

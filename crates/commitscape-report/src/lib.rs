@@ -1,5 +1,6 @@
 pub mod api;
 pub mod catalog;
+mod counts;
 pub mod export;
 pub mod lists;
 pub mod over_time;

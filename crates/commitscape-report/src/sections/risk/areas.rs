@@ -1,8 +1,9 @@
-use std::collections::{BTreeMap, HashMap};
-
-use commitscape_core::{AuthorId, FileId, Index};
+use commitscape_metrics::facts::NONE;
+use commitscape_metrics::quick::QuickMap;
+use commitscape_metrics::Analysis;
 use serde::Serialize;
 
+use super::summary::{Code, MainOwners};
 use crate::api::{self, Context};
 use crate::presence::{Lasts, Presence};
 
@@ -22,75 +23,90 @@ pub struct HeldArea {
     pub state: Option<Presence>,
 }
 
-#[derive(Default)]
-struct Tally {
-    lines: u64,
-    by: HashMap<AuthorId, u64>,
+/// The folders, by their nodes in the Tree, that hold the code at HEAD, largest first and at most twelve: the top-level ones, the largest opened into those inside it while it holds 40% or more of the code.
+fn shown(a: &Analysis<'_>, code: &Code) -> Vec<u32> {
+    let (index, tree) = (a.index(), a.tree());
+    let lines = |n: u32| code.under.get(n as usize).copied().unwrap_or(0);
+    let path = |n: u32| tree.path(index, n);
+    let inside = |n: u32| -> Vec<u32> {
+        let folders = tree.children(n).iter().copied();
+        let mut held: Vec<u32> = folders
+            .filter(|&c| tree.is_folder(c) && lines(c) > 0)
+            .collect();
+        held.sort_unstable_by(|&x, &y| path(x).cmp(path(y)));
+        held
+    };
+    let mut list = inside(0);
+    let total: u64 = list.iter().map(|&n| lines(n)).sum();
+    for _ in 0..OPENINGS {
+        let Some(big) = list.iter().copied().max_by_key(|&n| lines(n)) else {
+            break;
+        };
+        if (lines(big) as f64) < total as f64 * AREA_OPENED {
+            break;
+        }
+        let within = inside(big);
+        if within.len() < 2 {
+            break;
+        }
+        list.retain(|&n| n != big);
+        list.extend(within);
+    }
+    list.sort_unstable_by(|&x, &y| lines(y).cmp(&lines(x)).then_with(|| path(x).cmp(path(y))));
+    list.truncate(AREAS_SHOWN);
+    list
 }
 
 /// The Areas that hold the code at HEAD, largest first and at most twelve: the top-level folders by their code lines, the largest opened into the folders inside it while it holds 40% or more of them, each with the person who is the main owner of most of its lines and their Presence.
 pub fn held_areas(
-    index: &Index,
+    a: &Analysis<'_>,
     cx: &Context<'_>,
-    code: &[(FileId, u32)],
-    owners: &HashMap<FileId, AuthorId>,
+    code: &Code,
+    owners: &MainOwners,
     lasts: &Lasts,
 ) -> Vec<HeldArea> {
-    let mut tallies: BTreeMap<Vec<u8>, Tally> = BTreeMap::new();
-    for &(file, loc) in code {
-        let Some(path) = index.paths.path(file) else {
-            continue;
-        };
-        for (i, &b) in path.iter().enumerate() {
-            if let (b'/', Some(dir)) = (b, path.get(..=i)) {
-                let t = tallies.entry(dir.to_vec()).or_default();
-                t.lines += u64::from(loc);
-                if let Some(&who) = owners.get(&file) {
-                    *t.by.entry(who).or_default() += u64::from(loc);
-                }
+    let (index, tree) = (a.index(), a.tree());
+    let list = shown(a, code);
+    let mut place = vec![NONE; tree.len()];
+    for (n, &node) in (0u32..).zip(&list) {
+        if let Some(slot) = place.get_mut(node as usize) {
+            *slot = n;
+        }
+    }
+    for node in 1..tree.len() {
+        let above = tree
+            .parent_of(node as u32)
+            .and_then(|p| place.get(p as usize).copied());
+        if let (Some(slot), Some(above)) = (place.get_mut(node), above) {
+            if *slot == NONE {
+                *slot = above;
             }
         }
     }
-    let inside = |dir: &[u8]| -> Vec<Vec<u8>> {
-        tallies
-            .iter()
-            .filter(|(d, t)| t.lines > 0 && super::parent_dir(d) == Some(dir))
-            .map(|(d, _)| d.clone())
-            .collect()
-    };
-    let lines_of = |d: &[u8]| tallies.get(d).map_or(0, |t| t.lines);
-    let mut list = inside(&[]);
-    let total: u64 = list.iter().map(|d| lines_of(d)).sum();
-    for _ in 0..OPENINGS {
-        let Some(big) = list.iter().max_by_key(|d| lines_of(d)).cloned() else {
-            break;
-        };
-        if (lines_of(&big) as f64) < total as f64 * AREA_OPENED {
-            break;
+    let mut held: Vec<QuickMap<u32, u64>> = vec![QuickMap::default(); list.len()];
+    for &(file, loc) in &code.files {
+        let area = tree
+            .folder_of(file)
+            .and_then(|n| place.get(n as usize).copied())
+            .and_then(|n| held.get_mut(n as usize));
+        if let (Some(area), Some(who)) = (area, owners.who(file)) {
+            *area.entry(who.0).or_default() += u64::from(loc);
         }
-        let within = inside(&big);
-        if within.len() < 2 {
-            break;
-        }
-        list.retain(|d| *d != big);
-        list.extend(within);
     }
-    list.sort_by(|a, b| lines_of(b).cmp(&lines_of(a)).then(a.cmp(b)));
-    list.truncate(AREAS_SHOWN);
-    list.into_iter()
-        .filter_map(|d| {
-            let t = tallies.get(&d)?;
-            let main =
-                t.by.iter()
-                    .max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0)))
-                    .map(|(&who, &n)| (who, n));
-            Some(HeldArea {
-                folder: String::from_utf8_lossy(&d).into_owned(),
-                lines: t.lines,
+    list.iter()
+        .zip(held)
+        .map(|(&node, by)| {
+            let main = by
+                .into_iter()
+                .max_by_key(|&(who, lines)| (lines, std::cmp::Reverse(who)))
+                .map(|(who, lines)| (commitscape_core::AuthorId(who), lines));
+            HeldArea {
+                folder: String::from_utf8_lossy(tree.path(index, node)).into_owned(),
+                lines: code.under.get(node as usize).copied().unwrap_or(0),
                 owner: main.map(|(who, _)| cx.person(index, who)),
-                owner_lines: main.map_or(0, |(_, n)| n),
+                owner_lines: main.map_or(0, |(_, lines)| lines),
                 state: main.map(|(who, _)| lasts.presence(who)),
-            })
+            }
         })
         .collect()
 }

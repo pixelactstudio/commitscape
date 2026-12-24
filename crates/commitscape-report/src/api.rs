@@ -1,9 +1,12 @@
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use commitscape_core::{AuthorId, FileClass, FileId, Index, PersonTraits};
+use commitscape_metrics::facts::{clipped, Subjects};
+use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::{
-    report_offset, Analysis, CodeMap, Contribution, Contributor, Coupling, Mainline, Moment,
-    Options, Ownership, Span, Window, Work, ON_MAINLINE,
+    report_offset, Analysis, Contributor, Coupling, DirectoryOwnership, Mainline, Moment, Options,
+    Ownership, Span, Window, Work, ON_MAINLINE,
 };
 use serde::Serialize;
 
@@ -217,6 +220,61 @@ pub fn kinds_read<'c>(
     scopes.truncate(SCOPES_LISTED);
     out.scopes = scopes;
     out
+}
+
+/// As `kinds_read` over the Window's commits, with the numbers its scopes have in the Subjects, those used most first.
+fn kinds_in(a: &Analysis<'_>) -> (KindsRead, Vec<u32>) {
+    let (subjects, span) = (a.subjects(), a.span());
+    let mut by = [0u32; Subjects::STEPS.len()];
+    for &step in subjects.by.get(span.clone()).unwrap_or_default() {
+        if let Some(n) = by.get_mut(usize::from(step)) {
+            *n += 1;
+        }
+    }
+    let mut used = vec![0u32; subjects.scopes.len() + 1];
+    for &scope in subjects.scope.get(span.clone()).unwrap_or_default() {
+        if let Some(n) = used.get_mut(scope as usize) {
+            *n += 1;
+        }
+    }
+    let mut scopes: Vec<(u32, u32)> = (0u32..)
+        .zip(used)
+        .skip(1)
+        .filter(|&(_, commits)| commits > 0)
+        .collect();
+    let scopes_total = scopes.len() as u32;
+    let scoped_commits = scopes.iter().map(|s| s.1).sum();
+    let order = |x: &(u32, u32), y: &(u32, u32)| {
+        y.1.cmp(&x.1)
+            .then_with(|| subjects.scope_named(x.0).cmp(&subjects.scope_named(y.0)))
+    };
+    if scopes.len() > SCOPES_LISTED {
+        scopes.select_nth_unstable_by(SCOPES_LISTED, order);
+        scopes.truncate(SCOPES_LISTED);
+    }
+    scopes.sort_unstable_by(order);
+    let [prefix, word, files, unclassified] = by;
+    let read = KindsRead {
+        classified: Classified {
+            commits: span.len() as u32,
+            prefix,
+            word,
+            files,
+            unclassified,
+        },
+        scopes: scopes
+            .iter()
+            .filter_map(|&(n, commits)| {
+                Some(ScopeCount {
+                    scope: subjects.scope_named(n)?.to_string(),
+                    commits,
+                })
+            })
+            .collect(),
+        scopes_total,
+        scoped_commits,
+    };
+    (read, scopes.into_iter().map(|s| s.0).collect())
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -490,59 +548,32 @@ pub struct Context<'a> {
 
 pub struct Shared {
     pub contributors: Vec<Contributor>,
-    pub ownership: Ownership,
-    pub contributions: Vec<Contribution>,
-    pub map: CodeMap,
-    pub hotspots_under: Vec<u32>,
     pub lasts: Lasts,
-}
-
-fn hotspots_under(map: &CodeMap, hot: &std::collections::HashSet<FileId>) -> Vec<u32> {
-    let mut out: Vec<u32> = map
-        .nodes
-        .iter()
-        .map(|n| u32::from(n.file.is_some_and(|f| hot.contains(&f))))
-        .collect();
-    for i in (1..map.nodes.len()).rev() {
-        let n = out.get(i).copied().unwrap_or(0);
-        if let Some(slot) = map
-            .nodes
-            .get(i)
-            .and_then(|m| m.parent)
-            .and_then(|p| out.get_mut(p))
-        {
-            *slot += n;
-        }
-    }
-    out
+    ownership: OnceLock<Ownership>,
 }
 
 impl Shared {
-    /// Works out the contributors, ownership, contributions and code map of one Window, how many code Hotspots each block of the map holds, and when each person last made a commit up to the Window's end.
+    /// What several answers over one Window share: its contributors, and when each person last made a commit up to the Window's end.
     pub fn of(a: &Analysis<'_>) -> Shared {
-        let (((contributors, ownership), (lines, map)), (hot, lasts)) = rayon::join(
-            || {
-                rayon::join(
-                    || rayon::join(|| a.contributors(), || a.ownership()),
-                    || rayon::join(|| a.lines_by_person(), || a.code_map()),
-                )
-            },
-            || {
-                rayon::join(
-                    || crate::sections::folders::hot_files(a),
-                    || Lasts::of(a.index(), a.mainline().bits(), a.window().to),
-                )
-            },
-        );
-        let contributions = commitscape_metrics::combine(&contributors, &ownership, &lines);
         Shared {
-            contributors,
-            ownership,
-            contributions,
-            hotspots_under: hotspots_under(&map, &hot),
-            map,
-            lasts,
+            contributors: a.contributors(),
+            lasts: Lasts::at_end(a),
+            ownership: OnceLock::new(),
         }
+    }
+
+    /// The Ownership of the Window this was made for, which `a` is over, worked out the first time an answer asks for it.
+    pub fn ownership(&self, a: &Analysis<'_>) -> &Ownership {
+        if let Some(made) = self.ownership.get() {
+            return made;
+        }
+        let made = a.ownership();
+        self.ownership.get_or_init(|| made)
+    }
+
+    /// The folders of that Ownership; none before it was asked for.
+    pub fn directories(&self) -> &[DirectoryOwnership] {
+        self.ownership.get().map_or(&[], |o| &o.directories)
     }
 }
 
@@ -631,26 +662,20 @@ pub fn wider_than(a: &Analysis<'_>) -> Vec<(Span, Window)> {
 
 /// The narrowest Report Window wider than the one `a` is over in which `enough` holds; None when none does.
 pub fn wider_where(a: &Analysis<'_>, enough: impl Fn(&Analysis<'_>) -> bool) -> Option<String> {
-    wider_than(a).into_iter().find_map(|(span, window)| {
-        let w = Analysis::on(a.index(), a.mainline().bits(), window, a.options());
-        enough(&w).then(|| span.label().to_string())
-    })
+    wider_than(a)
+        .into_iter()
+        .find(|&(_, window)| enough(&a.over(window)))
+        .map(|(span, _)| span.label().to_string())
 }
 
 /// The Window of the same length that ends where `a`'s starts; None when `a`'s has no start.
 pub fn before_of<'i>(a: &Analysis<'i>) -> Option<Analysis<'i>> {
     let now = a.window();
     let from = now.from?;
-    let window = Window {
+    Some(a.over(Window {
         from: Some(from - (now.to - from)),
         to: from - 1,
-    };
-    Some(Analysis::on(
-        a.index(),
-        a.mainline().bits(),
-        window,
-        a.options(),
-    ))
+    }))
 }
 
 /// What a Window held (its Commit count and its people), and the narrowest wider Window with a commit when it held none.
@@ -804,7 +829,7 @@ impl Overview {
                     ..fact("fixes", f64::from(fixes))
                 });
             }
-            if let Some(c) = a.churn().first() {
+            if let Some(c) = a.hottest() {
                 if u64::from(c.commits) * 5 >= total {
                     facts.push(Fact {
                         subject: Some(path(c.file)),
@@ -814,14 +839,13 @@ impl Overview {
                 }
             }
         }
-        let staleness = a.staleness();
-        if let Some(l) = a.largest().first().filter(|l| l.loc >= 5_000) {
+        if let Some(l) = a.largest_file().filter(|l| l.loc >= 5_000) {
             facts.push(Fact {
                 subject: Some(path(l.file)),
                 ..fact("biggest_file", f64::from(l.loc))
             });
         }
-        if let Some(s) = staleness.files.first().filter(|s| s.days >= 3 * 365) {
+        if let Some(s) = a.stalest().filter(|s| s.days >= 3 * 365) {
             facts.push(Fact {
                 subject: Some(path(s.file)),
                 ..fact("untouched", s.days as f64)
@@ -829,7 +853,7 @@ impl Overview {
         }
 
         let before = before_of(a).map(|b| Before {
-            commits: b.window_commits().filter(|c| !c.is_merge()).count() as u32,
+            commits: b.commit_count(),
             people: b
                 .contributors()
                 .iter()
@@ -841,13 +865,7 @@ impl Overview {
         });
         let listed: Vec<AuthorId> = contributors.iter().map(|c| c.author).collect();
         let (month_starts, people_months) = crate::story::person_months(a, &listed);
-        let active_people = index
-            .authors
-            .iter()
-            .filter(|(id, au)| {
-                !au.traits.is_bot() && shared.lasts.presence(*id) == Presence::Active
-            })
-            .count() as u32;
+        let active_people = shared.lasts.actives(index).count() as u32;
         Overview {
             before,
             months: crate::story::months(a, cx.lines_counted),
@@ -977,12 +995,12 @@ impl Activity {
         let mut releases: Vec<Release> = cx
             .releases
             .iter()
+            .filter(|(_, time)| window.contains(*time))
             .map(|(name, time)| Release {
                 name: name.clone(),
                 time: *time,
             })
             .collect();
-        releases.retain(|r| window.contains(r.time));
         releases.sort_by_key(|r| r.time);
 
         let total = pulse.commits;
@@ -997,14 +1015,14 @@ impl Activity {
             crate::story::kinds_of(&pulse.work, false)
         };
         let kinds_before = before_of(a)
-            .map(|b| crate::story::kinds_of(&b.pulse(None).work, false))
+            .map(|b| crate::story::kinds_of(&b.work(), false))
             .unwrap_or_default();
 
-        let read = kinds_read(index, a.window_commits());
+        let (read, scopes) = kinds_in(a);
         let over_time = crate::over_time::activity_over_time(
             a,
             &crate::over_time::Periods::of(a),
-            &read.scopes,
+            &scopes,
         );
         Activity {
             window: cx.window.to_string(),
@@ -1036,13 +1054,24 @@ impl People {
         let index = a.index();
         let lasts = lasts_of(a);
         let bulk = crate::over_time::bulk_by_person(a);
-        let rows = shared
+        let lines = if cx.lines_counted {
+            a.lines_made()
+        } else {
+            Vec::new()
+        };
+        let areas = shared.ownership(a).areas();
+        let rows: Vec<PersonRow> = shared
             .contributors
             .iter()
-            .zip(&shared.contributions)
-            .map(|(c, x)| row(index, cx, c, x, &lasts, &bulk))
+            .map(|c| {
+                let done = Done {
+                    lines: lines.get(c.author.idx()).copied().unwrap_or_default(),
+                    areas: areas.get(&c.author).copied().unwrap_or(0),
+                    bulk: bulk.get(c.author.idx()).copied().unwrap_or(0),
+                };
+                row(index, cx, c, done, &lasts)
+            })
             .collect();
-        let rows: Vec<PersonRow> = rows;
         let (_, made, everyone) = a.activity();
         let spells = crate::over_time::Spells::of(a);
         let listed: Vec<AuthorId> = shared.contributors.iter().map(|c| c.author).collect();
@@ -1051,7 +1080,7 @@ impl People {
             months,
             month_starts,
             window: cx.window.to_string(),
-            bulk_commits: bulk.values().sum(),
+            bulk_commits: bulk.iter().sum(),
             max_changeset_size: a.options().max_changeset_size,
             flow: crate::over_time::flow(a, cx, &spells),
             tenure: crate::over_time::tenure(a, &shared.contributors, &spells),
@@ -1068,22 +1097,18 @@ impl People {
                     commits: b.commits,
                 })
                 .collect(),
-            suspects: a
-                .suspected_duplicates()
+            suspects: crate::story::SuspectedPeople::of(a)
+                .0
                 .iter()
-                .map(|g| {
-                    let people: Vec<PersonRef> =
-                        g.people.iter().map(|&p| cx.person(index, p)).collect();
-                    Suspects {
-                        reason: crate::story::suspect_reason(index, &people, cx.login_of),
-                        commits: g.commits.clone(),
-                        people,
-                        mailmap: if cx.emails {
-                            mailmap_joining(index, &g.people)
-                        } else {
-                            String::new()
-                        },
-                    }
+                .map(|g| Suspects {
+                    people: g.people.iter().map(|&p| cx.person(index, p)).collect(),
+                    reason: g.reason(cx.login_of).to_string(),
+                    commits: g.commits.clone(),
+                    mailmap: if cx.emails {
+                        mailmap_joining(index, &g.people)
+                    } else {
+                        String::new()
+                    },
                 })
                 .collect(),
         }
@@ -1092,7 +1117,7 @@ impl People {
 
 /// Each person's last default-branch commit, authored or co-authored, up to the end of `a`'s Window, which is the anchor for the Report's Windows.
 pub fn lasts_of(a: &Analysis<'_>) -> Lasts {
-    Lasts::with_co_authors(a.index(), a.mainline().bits(), a.window().to)
+    Lasts::with_co_authors(a)
 }
 
 /// The `.mailmap` lines that would join suspected duplicates into the one of them with most commits.
@@ -1136,13 +1161,18 @@ fn people_capped(people: usize, listed: usize) -> Lists {
     }
 }
 
+struct Done {
+    lines: (u64, u64),
+    areas: u32,
+    bulk: u32,
+}
+
 fn row(
     index: &Index,
     cx: &Context<'_>,
-    c: &commitscape_metrics::Contributor,
-    x: &commitscape_metrics::Contribution,
+    c: &Contributor,
+    done: Done,
     lasts: &Lasts,
-    bulk: &HashMap<AuthorId, u32>,
 ) -> PersonRow {
     PersonRow {
         person: cx.person(index, c.author),
@@ -1151,14 +1181,32 @@ fn row(
         active_days: c.active_days,
         first: c.first,
         last: c.last,
-        lines_added: cx.lines_counted.then_some(x.lines.added),
-        lines_removed: cx.lines_counted.then_some(x.lines.removed),
-        areas: x.areas,
-        identities: index.authors.addresses_of(c.author).len().max(1) as u32,
+        lines_added: cx.lines_counted.then_some(done.lines.0),
+        lines_removed: cx.lines_counted.then_some(done.lines.1),
+        areas: done.areas,
+        identities: address_count(index, c.author).max(1),
         state: Some(lasts.presence(c.author)),
         last_commit: lasts.last(c.author),
-        bulk: bulk.get(&c.author).copied().unwrap_or(0),
+        bulk: done.bulk,
     }
+}
+
+/// How many email addresses a person's Signatures have, whatever their case.
+fn address_count(index: &Index, person: AuthorId) -> u32 {
+    let signatures = index.authors.get(person).map(|a| a.signatures);
+    let mut found: Vec<&str> = Vec::new();
+    for s in signatures.unwrap_or_default() {
+        let Some(signature) = index.authors.signature(*s) else {
+            continue;
+        };
+        if !found
+            .iter()
+            .any(|e| e.eq_ignore_ascii_case(signature.email))
+        {
+            found.push(signature.email);
+        }
+    }
+    found.len() as u32
 }
 
 impl Person {
@@ -1167,14 +1215,39 @@ impl Person {
         let author = index.authors.get(id)?;
         let pulse = a.pulse(Some(id));
         let lasts = lasts_of(a);
-        let bulk = crate::over_time::bulk_by_person(a);
         let work = a.work_of(id);
+        let held_alone = shared.ownership(a).held_alone();
+        let areas: Vec<Area> = held_alone
+            .into_iter()
+            .filter_map(|d| {
+                let top = d.owners.first().filter(|o| o.author == id)?;
+                Some(Area {
+                    folder: d.label(),
+                    theirs: top.commits,
+                    all: d.commits,
+                })
+            })
+            .collect();
         let row = shared
             .contributors
             .iter()
-            .zip(&shared.contributions)
-            .find(|(c, _)| c.author == id)
-            .map(|(c, x)| row(index, cx, c, x, &lasts, &bulk));
+            .find(|c| c.author == id)
+            .map(|c| {
+                let mut done = Done {
+                    lines: (0, 0),
+                    areas: areas.len() as u32,
+                    bulk: 0,
+                };
+                for &p in a.by_author().within(id.idx(), a.span()) {
+                    let p = p as usize;
+                    done.bulk += u32::from(!a.track().is_counted(p));
+                    if let Some((added, removed)) = a.shape().lines_at(p) {
+                        done.lines.0 += added;
+                        done.lines.1 += removed;
+                    }
+                }
+                row(index, cx, c, done, &lasts)
+            });
         let traits = [
             (PersonTraits::SAME_NAME, "same_name"),
             (PersonTraits::SAME_ACCOUNT, "same_account"),
@@ -1221,7 +1294,7 @@ impl Person {
                 .iter()
                 .map(|w| PathCount {
                     path: index.paths.path_lossy(w.file),
-                    role: role_word(index.paths.path(w.file).unwrap_or_default()),
+                    role: a.files().role_of(w.file).word().to_string(),
                     commits: w.commits,
                 })
                 .collect(),
@@ -1229,81 +1302,79 @@ impl Person {
             kinds: crate::story::kinds_of(&pulse.work, true),
             roles: crate::story::roles_of(a, id),
             habits: crate::story::habits(a, id),
-            areas: shared
-                .ownership
-                .held_alone()
-                .into_iter()
-                .filter_map(|d| {
-                    let top = d.owners.first()?;
-                    (top.author == id).then(|| Area {
-                        folder: d.label(),
-                        theirs: top.commits,
-                        all: d.commits,
-                    })
-                })
-                .collect(),
+            areas,
         })
     }
 }
 
+const INSIDE_SHOWN: usize = 40;
+
 impl MapLevel {
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, shared: &Shared, path: &str) -> Option<MapLevel> {
         let index = a.index();
-        let map = &shared.map;
-        let at = map.nodes.iter().position(|n| n.path == path)?;
-        let block = |i: usize, depth: u8| -> Option<MapBlock> {
-            fn build(
-                shared: &Shared,
-                index: &Index,
-                cx: &Context<'_>,
-                i: usize,
-                depth: u8,
-            ) -> Option<MapBlock> {
-                let n = shared.map.nodes.get(i)?;
-                Some(MapBlock {
-                    name: n.name.clone(),
-                    path: n.path.clone(),
-                    file: n.file.is_some(),
-                    role: n.file.and_then(|f| index.paths.path(f)).map(role_word),
-                    lines: n.lines,
-                    files: n.files,
-                    complexity: n.complexity,
-                    hotspots: shared.hotspots_under.get(i).copied().unwrap_or(0),
-                    churn: n.churn,
-                    last_touched: n.last_touched,
-                    owner: n.owner.map(|o| cx.person(index, o.author)),
-                    owner_state: n.owner.map(|o| shared.lasts.presence(o.author)),
-                    inside: if depth == 0 {
-                        Vec::new()
-                    } else {
-                        n.children
-                            .iter()
-                            .take(40)
-                            .filter_map(|&c| build(shared, index, cx, c, depth - 1))
-                            .collect()
-                    },
-                })
+        let tree = a.tree();
+        let at = tree.find(index, path)?;
+        let inside = |node: u32| tree.children(node).iter().copied().take(INSIDE_SHOWN);
+        let nodes: Vec<u32> = tree
+            .children(at)
+            .iter()
+            .flat_map(|&c| std::iter::once(c).chain(inside(c)))
+            .collect();
+        let mut hot: QuickMap<u32, u32> = QuickMap::default();
+        for f in crate::sections::folders::hot_files(a) {
+            let leaf = tree.leaf.get(f.idx()).copied();
+            for node in leaf.into_iter().flat_map(|leaf| tree.up(leaf)) {
+                *hot.entry(node).or_default() += 1;
             }
-            build(shared, index, cx, i, depth)
-        };
-        let here = map.nodes.get(at)?;
+        }
+        let lossy = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        let mut blocks = nodes.iter().zip(a.used_in(&nodes)).map(|(&node, used)| {
+            let n = node as usize;
+            let (churn, owner) = used;
+            let file = tree.file.get(n).filter(|_| !tree.is_folder(node));
+            MapBlock {
+                name: lossy(tree.name(index, node)),
+                path: lossy(tree.path(index, node)),
+                file: file.is_some(),
+                role: file.map(|&f| a.files().role_of(FileId(f)).word().to_string()),
+                lines: tree.lines.get(n).copied().unwrap_or(0),
+                files: tree.files.get(n).copied().unwrap_or(0),
+                complexity: tree.complexity.get(n).copied().unwrap_or(0),
+                hotspots: hot.get(&node).copied().unwrap_or(0),
+                churn,
+                last_touched: tree.touched.get(n).copied().unwrap_or(0),
+                owner: owner.map(|o| cx.person(index, o.author)),
+                owner_state: owner.map(|o| shared.lasts.presence(o.author)),
+                inside: Vec::new(),
+            }
+        });
+        let children = tree
+            .children(at)
+            .iter()
+            .filter_map(|&c| {
+                let mut block = blocks.next()?;
+                block.inside = blocks.by_ref().take(inside(c).count()).collect();
+                Some(block)
+            })
+            .collect();
         Some(MapLevel {
             path: path.to_string(),
-            children: here.children.iter().filter_map(|&c| block(c, 1)).collect(),
+            children,
             lists: Lists::new(),
         })
     }
 }
 
+/// The newest file whose path is or was `path`.
 pub(crate) fn file_named(index: &Index, path: &str) -> Option<FileId> {
-    (0..index.paths.len())
+    let lossy = path.contains(char::REPLACEMENT_CHARACTER);
+    (0..index.paths.len() as u32)
         .rev()
-        .map(|i| FileId(i as u32))
+        .map(FileId)
         .find(|&f| {
-            index
-                .paths
-                .path(f)
-                .is_some_and(|p| String::from_utf8_lossy(p) == path)
+            index.paths.path(f).is_some_and(|p| {
+                p == path.as_bytes() || (lossy && String::from_utf8_lossy(p) == path)
+            })
         })
 }
 
@@ -1319,14 +1390,19 @@ pub fn size_of(
             Some("lines were not counted for this Report".to_string()),
         );
     }
-    let index = a.index();
+    let (index, track) = (a.index(), a.track());
     let mut lines: i64 = 0;
     let mut out: Vec<SizePoint> = Vec::new();
-    for c in a.history_commits() {
-        if c.is_merge() {
+    let mut last = None;
+    for &p in clipped(a.by_file().of(file.idx()), &a.until()) {
+        if last.replace(p) == Some(p) {
             continue;
         }
-        let Some(change) = index.changes_of(c).iter().find(|ch| ch.file == file) else {
+        let p = p as usize;
+        let changes = track.changes(index, p);
+        let (Some(change), Some(&time)) =
+            (changes.iter().find(|ch| ch.file == file), track.time.get(p))
+        else {
             continue;
         };
         let Some(delta) = change.lines() else {
@@ -1336,7 +1412,7 @@ pub fn size_of(
             );
         };
         lines = (lines + i64::from(delta.added) - i64::from(delta.removed)).max(0);
-        let start = commitscape_core::Month::of(a.clock(c.time)).start();
+        let start = commitscape_core::Month::of(a.clock(time)).start();
         match out.last_mut() {
             Some(p) if p.start == start => {
                 p.lines = lines;
@@ -1357,12 +1433,16 @@ impl File {
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, coupling: &Coupling, path: &str) -> Option<File> {
         let index = a.index();
         let id = file_named(index, path)?;
-        let head = index.head.iter().find(|h| h.file == id);
+        let head = a
+            .files()
+            .head
+            .get(id.idx())
+            .and_then(|&row| index.head.get(row as usize));
         let history = a.history_of(id);
         let (coupled_commits, coupled) =
             crate::sections::risk::coupling::file_partners(a, coupling, id);
         let touching = a.commits_touching(&[id]);
-        let lasts = Lasts::of(index, a.mainline().bits(), a.window().to);
+        let lasts = Lasts::at_end(a);
         let owners = a.owners_of(id);
         let counted = (touching.len() as u32).max(owners.iter().map(|o| o.commits).sum());
         let (size, size_why) = size_of(a, id, cx.lines_counted);
@@ -1621,12 +1701,7 @@ impl Stats {
         );
         let totals = all.totals();
         let health = all.health(releases, None);
-        let month = Analysis::on(
-            index,
-            mainline,
-            commitscape_metrics::Span::Month.window(anchor),
-            options,
-        );
+        let month = all.over(Span::Month.window(anchor));
         let people_30d = month.activity().1;
         let cutoff = anchor - 5 * 365 * DAY;
         let untouched_5y = index

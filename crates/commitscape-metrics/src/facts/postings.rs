@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::ops::Range;
 
 use crate::spread::{spans, spread};
@@ -24,6 +25,16 @@ impl Postings {
     /// What a key holds between two positions, when its numbers are positions.
     pub fn within(&self, key: usize, span: &Range<usize>) -> &[u32] {
         clipped(self.of(key), span)
+    }
+
+    /// The same numbers with those of each key in another order.
+    pub fn ordered(mut self, order: impl Fn(&u32, &u32) -> Ordering) -> Postings {
+        for (&from, &to) in self.starts.iter().zip(self.starts.iter().skip(1)) {
+            if let Some(own) = self.items.get_mut(from as usize..to as usize) {
+                own.sort_unstable_by(&order);
+            }
+        }
+        self
     }
 
     pub fn heap_bytes(&self) -> usize {
@@ -91,6 +102,15 @@ pub fn clipped<'p>(all: &'p [u32], span: &Range<usize>) -> &'p [u32] {
         _ => rest.partition_point(|&p| (p as usize) < span.end),
     };
     rest.get(..inside).unwrap_or_default()
+}
+
+/// Ordered positions, one given twice once.
+pub fn each_once(positions: &[u32]) -> impl Iterator<Item = u32> + '_ {
+    let mut last = None;
+    positions
+        .iter()
+        .copied()
+        .filter(move |&p| last.replace(p) != Some(p))
 }
 
 fn by_key(keys: usize, base: u32, given: &[u32], ends: &[u32]) -> Postings {
@@ -219,6 +239,15 @@ mod tests {
         }
         let none = Postings::gather(3, spans(0, 1), || (), |(), _, _| {});
         assert_eq!(none.of(0), &[] as &[u32]);
+        let turned = Postings::gather(keys, spans(500, 500), || (), |(), at, out| {
+            out.extend(&given[at]);
+        })
+        .ordered(|a, b| b.cmp(a));
+        for (k, own) in expected.iter().enumerate() {
+            let mut own = own.clone();
+            own.reverse();
+            assert_eq!(turned.of(k), own.as_slice());
+        }
     }
 
     #[test]

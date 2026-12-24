@@ -1,15 +1,17 @@
+use std::cmp::Reverse;
 use std::collections::HashSet;
 
 use commitscape_core::{AuthorId, CommitMeta, FileId, Index};
-use commitscape_metrics::{role_of, Analysis, Role, Window};
+use commitscape_metrics::{Analysis, Role, Window};
 use serde::Serialize;
 
-use super::ground::{counted, written, Axis, Counted, Group, Groups, Tally};
-use super::releases::commit_named;
+use super::dirs::Dirs;
+use super::ground::{all_fixes, first_few, Axis, Counted, Group, Groups, Tally};
+use super::releases::SHORT_SHA;
 use super::risk::{hot, Periods};
 use super::waiting::Shipping;
-use super::Input;
-use crate::api::{file_named, role_word, Context, PersonRef};
+use super::{Held, Input};
+use crate::api::{file_named, Context, PersonRef};
 
 pub const PATH: &str = "/api/file/facts";
 
@@ -116,6 +118,7 @@ impl FileFacts {
     /// What stands beside one file at HEAD: how many files are longer, its rank by Churn, its counted commits and fixes over the Window beside the repository's, its first and last commit, and in how many stable releases it has been since the first that held it. `reader` adds one person's commits. None for a path that is no file people wrote at HEAD.
     pub fn of(
         input: &Input<'_>,
+        held: &impl Held,
         a: &Analysis<'_>,
         label: &str,
         path: &str,
@@ -123,150 +126,162 @@ impl FileFacts {
     ) -> Option<FileFacts> {
         let index = input.index;
         let file = file_named(index, path)?;
-        let head = written(index).find(|h| h.file == file)?;
+        let row = a.files().head.get(file.idx()).copied()?;
+        let head = index
+            .head
+            .get(row as usize)
+            .filter(|h| h.class.is_rankable() && !a.files().is_skipped(file))?;
         let cx = input.context(label);
         let axis = Axis::of(a);
-        let mut groups = Groups::new(index);
-        groups.list.push(Group::default());
-        groups.put(file, 0);
-        let found = groups.tally(a, &axis, None);
-        let tally = found.groups.first()?;
-        let theirs = reader.map(|id| groups.tally(a, &axis, Some(id)));
-        let churn = a.churn_of(file);
-        let (mut files, mut longer, mut changed, mut busier) = (0u32, 0u32, 0u32, 0u32);
-        for h in written(index) {
-            files += 1;
+        let dirs = Dirs::of(a);
+        let mut groups = Groups::new(dirs.clone());
+        groups.push_file(Group::default(), file);
+        let found = groups.tallies(a, &axis, &[0]);
+        let tally = found.first()?;
+        let theirs = reader.map(|id| groups.tallies_of(a, &axis, id));
+        let churns = a.churned();
+        let churn_of = |f: FileId| churns.get(f.idx()).copied().unwrap_or(0);
+        let churn = churn_of(file);
+        let (mut longer, mut changed, mut busier) = (0u32, 0u32, 0u32);
+        for h in dirs.written(index) {
             longer += u32::from(h.loc > head.loc);
-            let n = a.churn_of(h.file);
+            let n = churn_of(h.file);
             changed += u32::from(n > 0);
             busier += u32::from(n > churn);
         }
-        let whole = Analysis::on(
-            index,
-            input.mainline,
-            Window::all(a.window().to),
-            input.options,
-        );
-        let touching = || {
-            whole
-                .window_commits()
-                .filter(|c| !c.is_merge())
-                .filter(|c| index.changes_of(c).iter().any(|ch| ch.file == file))
-        };
-        let first = touching().next();
+        let ever = a.by_file().within(file.idx(), &a.until());
+        let commit = |p: Option<&u32>| a.track().commit(index, *p? as usize);
+        let first = commit(ever.first());
         Some(FileFacts {
             window: label.to_string(),
             path: path.to_string(),
             periods: axis.told(),
             lines: head.loc,
             longer,
-            files,
+            files: dirs.held(0).files,
             hotspot: hot(a).found.iter().any(|h| h.file == file),
             churn_rank: (churn > 0).then_some(busier + 1),
             changed,
             commits: tally.commits,
             counts: tally.counts.clone(),
             fixes: tally.fixes,
-            repo_commits: found.commits,
-            repo_fixes: found.fixes,
+            repo_commits: a.commits().counted as u32,
+            repo_fixes: all_fixes(a),
             first: first.map(|c| moment(index, &cx, c)),
-            last: touching().next_back().map(|c| moment(index, &cx, c)),
-            released: first
-                .and_then(|c| Shipping::of(input)?.holding(input, c))
-                .map(|(since, held, of)| FileReleased { since, held, of }),
+            last: commit(ever.last()).map(|c| moment(index, &cx, c)),
+            released: first.and_then(|c| {
+                let shipping = Shipping::held(input, held);
+                let (since, held, of) = shipping.iter().find_map(|s| s.holding(input, c))?;
+                Some(FileReleased { since, held, of })
+            }),
             yours: theirs
                 .as_ref()
-                .and_then(|t| t.groups.first())
+                .and_then(|t| t.first())
                 .map(Tally::counted),
         })
     }
+}
+
+/// The commit a sha names, as `releases::commit_named` finds it.
+fn commit_named<'i>(a: &Analysis<'i>, sha: &str) -> Option<&'i CommitMeta> {
+    let index = a.index();
+    let sha = sha.trim().to_ascii_lowercase();
+    if sha.len() < SHORT_SHA || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let starts = a.facts().starts(index);
+    let mut named = starts.named(index, &sha);
+    let at = named.next()?;
+    match named.next() {
+        Some(_) => None,
+        None => index.commits.get(at),
+    }
+}
+
+/// The counted commits after a moment that changed some files, newest first: the first few with how many of them each changed, and how many there are.
+fn changing_after(a: &Analysis<'_>, files: &HashSet<FileId>, time: i64) -> (Vec<(usize, u32)>, u32) {
+    let track = a.track();
+    let from = track.time.partition_point(|&t| t <= time);
+    let after = from.min(a.span().end)..a.span().end;
+    let mut changed = vec![0u32; after.len()];
+    for f in files {
+        for &p in a.by_file().within(f.idx(), &after) {
+            if let Some(n) = changed.get_mut(p as usize - after.start) {
+                *n += u32::from(track.is_counted(p as usize));
+            }
+        }
+    }
+    let found = || after.clone().zip(&changed).rev().filter(|(_, &n)| n > 0);
+    let newest = found().take(AFTER).map(|(p, &n)| (p, n)).collect();
+    (newest, found().count() as u32)
 }
 
 impl CommitFacts {
     /// What stands around one commit: the files it changed with their Churn over the last 365 days and whether each is a Hotspot of them, those first, whether a test changed with its code, and the commits on the Mainline that changed the same files after it, newest first. None for a sha the history does not hold.
     pub fn of(input: &Input<'_>, sha: &str) -> Option<CommitFacts> {
         let index = input.index;
-        let c = index.commits.get(commit_named(index, sha)?)?;
-        let cx = input.context("1y");
-        let year = Analysis::on(
-            index,
-            input.mainline,
-            Window::last(365, input.anchor),
-            input.options,
-        );
-        let hot: HashSet<FileId> = hot(&year).found.iter().map(|h| h.file).collect();
-        let changed: HashSet<FileId> = index.changes_of(c).iter().map(|ch| ch.file).collect();
-        let lines: std::collections::HashMap<FileId, u32> = index
-            .head
-            .iter()
-            .filter(|h| changed.contains(&h.file))
-            .map(|h| (h.file, h.loc))
-            .collect();
-        let mut files: Vec<CommitFileFact> = changed
-            .iter()
-            .map(|&file| {
-                let path = index.paths.path(file).unwrap_or_default();
-                CommitFileFact {
-                    path: String::from_utf8_lossy(path).into_owned(),
-                    role: role_word(path),
-                    lines: lines.get(&file).copied(),
-                    churn: year.churn_of(file),
-                    hotspot: hot.contains(&file),
-                }
-            })
-            .collect();
-        files.sort_by(|x, y| {
-            y.hotspot
-                .cmp(&x.hotspot)
-                .then(y.churn.cmp(&x.churn))
-                .then_with(|| x.path.cmp(&y.path))
-        });
-        let has = |role: Role| {
-            changed
-                .iter()
-                .any(|&f| index.paths.path(f).is_some_and(|p| role_of(p) == role))
-        };
         let whole = Analysis::on(
             index,
             input.mainline,
             Window::all(input.anchor),
             input.options,
         );
-        let mut after: Vec<LaterCommit> = Vec::new();
-        let mut after_total = 0;
-        for d in whole
-            .window_commits()
-            .rev()
-            .take_while(|d| d.time > c.time)
-            .filter(|d| counted(&whole, d))
-        {
-            let same = index
-                .changes_of(d)
-                .iter()
-                .filter(|ch| changed.contains(&ch.file))
-                .count() as u32;
-            if same == 0 {
-                continue;
+        let c = commit_named(&whole, sha)?;
+        let cx = input.context("1y");
+        let year = whole.over(Window::last(365, input.anchor));
+        let (roles, heads) = (whole.files(), &whole.files().head);
+        let hot = hot(&year);
+        let changed: HashSet<FileId> = index.changes_of(c).iter().map(|ch| ch.file).collect();
+        let mut files: Vec<(bool, u32, FileId)> = changed
+            .iter()
+            .map(|&f| (false, year.churn_of(f), f))
+            .collect();
+        let mut hotspots = 0;
+        for h in hot.found.iter().filter(|h| changed.contains(&h.file)) {
+            hotspots += 1;
+            for file in files.iter_mut().filter(|(_, _, f)| *f == h.file) {
+                file.0 = true;
             }
-            after_total += 1;
-            if after.len() < AFTER {
-                let m = moment(index, &cx, d);
-                after.push(LaterCommit {
+        }
+        let path = |f: FileId| index.paths.path_lossy(f);
+        first_few(&mut files, COMMIT_FILES, |x, y| {
+            (Reverse(x.0), Reverse(x.1))
+                .cmp(&(Reverse(y.0), Reverse(y.1)))
+                .then_with(|| path(x.2).cmp(&path(y.2)))
+        });
+        let files: Vec<CommitFileFact> = files
+            .into_iter()
+            .map(|(hotspot, churn, file)| {
+                let row = heads.get(file.idx()).copied();
+                let head = row.and_then(|row| index.head.get(row as usize));
+                CommitFileFact {
+                    path: path(file),
+                    role: roles.role_of(file).word().to_string(),
+                    lines: head.map(|h| h.loc),
+                    churn,
+                    hotspot,
+                }
+            })
+            .collect();
+        let has = |role: Role| changed.iter().any(|&f| roles.role_of(f) == role);
+        let (newest, after_total) = changing_after(&whole, &changed, c.time);
+        let after = newest
+            .into_iter()
+            .filter_map(|(p, files)| {
+                let m = moment(index, &cx, whole.track().commit(index, p)?);
+                Some(LaterCommit {
                     sha: m.sha,
                     time: m.time,
                     subject: m.subject,
                     person: m.person,
-                    files: same,
-                });
-            }
-        }
-        let files_total = files.len() as u32;
-        let hotspots = files.iter().filter(|f| f.hotspot).count() as u32;
-        files.truncate(COMMIT_FILES);
+                    files,
+                })
+            })
+            .collect();
         Some(CommitFacts {
             sha: c.id.to_hex(),
             files,
-            files_total,
+            files_total: changed.len() as u32,
             hotspots,
             test: if has(Role::Test) {
                 CommitTest::With
@@ -289,6 +304,7 @@ mod tests {
 
     use super::*;
     use crate::sections::scripted::{self, id_of, Script, ANCHOR, ANN, BOB, DAY};
+    use crate::sections::Fresh;
 
     fn index() -> Index {
         Script::new()
@@ -329,7 +345,7 @@ mod tests {
         };
         let a = Analysis::new(&index, Window::last(90, ANCHOR), Options::default());
         let ann = Some(id_of(&index, ANN));
-        let f = FileFacts::of(&input, &a, "90d", "src/a.rs", ann).unwrap();
+        let f = FileFacts::of(&input, &Fresh, &a, "90d", "src/a.rs", ann).unwrap();
         assert_eq!((f.lines, f.longer, f.files), (40, 1, 6));
         assert_eq!((f.churn_rank, f.changed), (Some(1), 4));
         assert_eq!((f.commits, f.fixes), (5, 2));
@@ -342,13 +358,16 @@ mod tests {
         );
         assert_eq!(f.last.unwrap().time, at(48));
         let held = |path: &str| {
-            let f = FileFacts::of(&input, &a, "90d", path, None).unwrap();
+            let f = FileFacts::of(&input, &Fresh, &a, "90d", path, None).unwrap();
             f.released.map(|r| (r.since, r.held, r.of))
         };
         assert_eq!(held("src/a.rs"), Some(("v1.0.0".into(), 3, 3)));
         assert_eq!(held("tests/b.rs"), Some(("v1.2.0".into(), 1, 3)));
         assert_eq!(held("README.md"), None);
-        assert_eq!(FileFacts::of(&input, &a, "90d", "gone.rs", None), None);
+        assert_eq!(
+            FileFacts::of(&input, &Fresh, &a, "90d", "gone.rs", None),
+            None
+        );
     }
 
     #[test]

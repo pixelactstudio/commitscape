@@ -1,15 +1,17 @@
-use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use commitscape_core::{AuthorId, FileId};
-use commitscape_metrics::{Analysis, Window};
+use commitscape_metrics::facts::{Tally, Track};
+use commitscape_metrics::{release_events, typical_gap_days, Analysis, Owner, Window};
+use rayon::prelude::*;
 use serde::Serialize;
 
-use super::ground::{counted, ratio, DAY};
+use super::ground::{ratio, DAY};
 use super::landscape::bus_factor;
-use super::releases::rhythm_of;
-use super::risk::summary;
+use super::releases::rhythm_tags;
+use super::risk::Code;
 use super::Input;
-use crate::presence::Presence;
+use crate::presence::ACTIVE_DAYS;
 
 pub const PATH: &str = "/api/signs";
 
@@ -35,35 +37,124 @@ pub struct SignPoint {
     pub without_active: Option<f64>,
 }
 
-#[derive(Default)]
+/// Commits counted by person as they come, and the person with the most so far, the lowest number among equals.
 struct Leading {
-    made: HashMap<(FileId, AuthorId), u32>,
-    main: HashMap<FileId, (AuthorId, u32)>,
+    made: Tally,
+    leader: Option<Owner>,
 }
 
 impl Leading {
-    fn add(&mut self, file: FileId, p: AuthorId) {
-        let n = self.made.entry((file, p)).or_default();
-        *n += 1;
-        let main = self.main.entry(file).or_insert((p, 0));
-        if *n > main.1 || *n == main.1 && p < main.0 {
-            *main = (p, *n);
+    fn new(people: usize) -> Leading {
+        Leading {
+            made: Tally::new(people),
+            leader: None,
         }
     }
-}
 
-#[derive(Default)]
-struct Knowing {
-    counted: Leading,
-    bulk: Leading,
-    last: HashMap<AuthorId, i64>,
-}
-
-impl Knowing {
-    fn main(&self, file: FileId) -> Option<AuthorId> {
-        let found = self.counted.main.get(&file);
-        found.or_else(|| self.bulk.main.get(&file)).map(|m| m.0)
+    fn add(&mut self, author: AuthorId) {
+        self.made.add(author);
+        let commits = self.made.of(author);
+        let leads = self
+            .leader
+            .is_none_or(|l| commits > l.commits || commits == l.commits && author < l.author);
+        if leads {
+            self.leader = Some(Owner { author, commits });
+        }
     }
+
+    fn clear(&mut self) {
+        self.made.clear();
+        self.leader = None;
+    }
+}
+
+/// A moment told, and where the commits up to it end and those of the year and of the last 180 days up to it start.
+struct Moment {
+    at: i64,
+    end: usize,
+    year: usize,
+    active: usize,
+}
+
+/// For each author, the moments they are Active at, as bits.
+fn active_at(a: &Analysis<'_>, moments: &[Moment]) -> Vec<u64> {
+    let mut out = vec![0u64; a.index().authors.len()];
+    for (n, m) in moments.iter().enumerate() {
+        for &who in a.track().who.get(m.active..m.end).unwrap_or_default() {
+            if let Some(bits) = Track::person(who).and_then(|p| out.get_mut(p.idx())) {
+                *bits |= 1 << n;
+            }
+        }
+    }
+    out
+}
+
+/// What the code files known by a moment come to in lines, and those of them whose main owner by then was not Active then.
+#[derive(Clone, Copy, Default)]
+struct Kept {
+    lines: u64,
+    without: u64,
+}
+
+struct Reader<'r> {
+    a: &'r Analysis<'r>,
+    moments: &'r [Moment],
+    active: &'r [u64],
+}
+
+impl Reader<'_> {
+    fn read(&self, files: &[(FileId, u32)]) -> Vec<Kept> {
+        let (track, people) = (self.a.track(), self.a.index().authors.len());
+        let mut out = vec![Kept::default(); self.moments.len()];
+        let (mut counted, mut bulk) = (Leading::new(people), Leading::new(people));
+        for &(file, loc) in files {
+            counted.clear();
+            bulk.clear();
+            let mut touched = self
+                .a
+                .by_file()
+                .within(file.idx(), self.a.span())
+                .iter()
+                .map(|&p| p as usize)
+                .peekable();
+            let mut there = false;
+            for (n, (m, kept)) in self.moments.iter().zip(&mut out).enumerate() {
+                while let Some(p) = touched.next_if(|&p| p < m.end) {
+                    there = true;
+                    let who = track.who.get(p).copied();
+                    if let Some(person) = who.and_then(Track::person) {
+                        if track.is_counted(p) {
+                            counted.add(person);
+                        } else {
+                            bulk.add(person);
+                        }
+                    }
+                }
+                if !there {
+                    continue;
+                }
+                let main = counted.leader.or(bulk.leader);
+                let bits = main.and_then(|o| self.active.get(o.author.idx()));
+                kept.lines += u64::from(loc);
+                if bits.is_none_or(|bits| (bits >> n) & 1 == 0) {
+                    kept.without += u64::from(loc);
+                }
+            }
+        }
+        out
+    }
+}
+
+fn year_of(a: &Analysis<'_>, year: Range<usize>, people: &mut Tally) -> (u32, Option<u32>) {
+    people.clear();
+    for &who in a.track().who.get(year).unwrap_or_default() {
+        if let Some(person) = Track::person(who) {
+            people.add(person);
+        }
+    }
+    let held: Vec<u32> = people.owners().iter().map(|o| o.commits).collect();
+    let set = bus_factor(&held).0;
+    (people.people() as u32, (set > 0).then_some(set))
 }
 
 impl Signs {
@@ -76,79 +167,66 @@ impl Signs {
             Window::all(input.anchor),
             input.options,
         );
-        let commits: Vec<_> = a.window_commits().filter(|c| !c.is_merge()).collect();
-        let Some(first) = commits.first().map(|c| c.time) else {
+        let times = a.track().time.get(a.span().clone()).unwrap_or_default();
+        let Some(&first) = times.first() else {
             return Signs {
                 points: Vec::new(),
                 before: None,
             };
         };
-        let code = summary::code_files(index);
-        let told: HashSet<FileId> = code.iter().map(|&(file, _)| file).collect();
-        let mut known = Knowing::default();
-        let mut there: HashSet<FileId> = HashSet::new();
-        let mut next = commits.iter().peekable();
-        let mut points = Vec::new();
-        for k in (0..POINTS).rev() {
-            let at = input.anchor - k * YEAR / 12;
-            if at < first {
-                continue;
-            }
-            while let Some(c) = next.next_if(|c| c.time <= at) {
-                let person = a.person_of(c);
-                if let Some(p) = person {
-                    known.last.insert(p, c.time);
-                }
-                let made = if counted(&a, c) {
-                    &mut known.counted
-                } else {
-                    &mut known.bulk
-                };
-                for ch in index.changes_of(c) {
-                    if !told.contains(&ch.file) {
-                        continue;
-                    }
-                    there.insert(ch.file);
-                    if let Some(p) = person {
-                        made.add(ch.file, p);
-                    }
-                }
-            }
-            let year = commits
-                .get(
-                    commits.partition_point(|c| c.time <= at - YEAR)
-                        ..commits.partition_point(|c| c.time <= at),
-                )
-                .unwrap_or(&[]);
-            let mut made: HashMap<AuthorId, u32> = HashMap::new();
-            for c in year {
-                if let Some(p) = a.person_of(c) {
-                    *made.entry(p).or_default() += 1;
-                }
-            }
-            let people = made.len() as u32;
-            let mut held: Vec<u32> = made.into_values().collect();
-            held.sort_unstable_by(|x, y| y.cmp(x));
-            let set = bus_factor(&held).0;
-            let (mut lines, mut without) = (0u64, 0u64);
-            for &(file, loc) in code.iter().filter(|(f, _)| there.contains(f)) {
-                let active = known.main(file).is_some_and(|p| {
-                    Presence::at(known.last.get(&p).copied(), at) == Presence::Active
-                });
-                lines += u64::from(loc);
-                if !active {
-                    without += u64::from(loc);
-                }
-            }
-            points.push(SignPoint {
+        let upto = |time: i64| times.partition_point(|&t| t <= time);
+        let moments: Vec<Moment> = (0..POINTS)
+            .rev()
+            .map(|k| input.anchor - k * YEAR / 12)
+            .filter(|&at| at >= first)
+            .map(|at| Moment {
                 at,
-                commits: year.len() as u32,
-                people,
-                release_gap_days: rhythm_of(input.releases, at).typical_gap_days,
-                bus_factor: (set > 0).then_some(set),
-                without_active: (lines > 0).then(|| ratio(without, lines)),
-            });
+                end: upto(at),
+                year: upto(at - YEAR),
+                active: upto(at - ACTIVE_DAYS * DAY - 1),
+            })
+            .collect();
+        let tags: Vec<i64> = rhythm_tags(input.releases).iter().map(|r| r.1).collect();
+        let events = release_events(&tags);
+        let code = Code::of(&a);
+        let reader = Reader {
+            a: &a,
+            moments: &moments,
+            active: &active_at(&a, &moments),
+        };
+        a.by_file();
+        let parts: Vec<Vec<Kept>> = code
+            .files
+            .par_chunks(512)
+            .map(|files| reader.read(files))
+            .collect();
+        let mut kept = vec![Kept::default(); moments.len()];
+        for part in parts {
+            for (all, own) in kept.iter_mut().zip(part) {
+                all.lines += own.lines;
+                all.without += own.without;
+            }
         }
+        let points: Vec<SignPoint> = moments
+            .par_iter()
+            .zip(kept)
+            .map_init(
+                || Tally::new(index.authors.len()),
+                |made, (m, kept)| {
+                    let (people, bus_factor) = year_of(&a, m.year..m.end, made);
+                    let in_year = |&t: &i64| t <= m.at && t > m.at - YEAR;
+                    let year: Vec<i64> = events.iter().copied().filter(in_year).collect();
+                    SignPoint {
+                        at: m.at,
+                        commits: (m.end - m.year) as u32,
+                        people,
+                        release_gap_days: typical_gap_days(&year),
+                        bus_factor,
+                        without_active: (kept.lines > 0).then(|| ratio(kept.without, kept.lines)),
+                    }
+                },
+            )
+            .collect();
         Signs {
             before: points.len().checked_sub(13).map(|n| n as u32),
             points,

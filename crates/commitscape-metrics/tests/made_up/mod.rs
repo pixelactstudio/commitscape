@@ -135,17 +135,18 @@ pub fn history(seed: u64, commits: usize) -> MadeUp {
             }
         })
         .collect();
-    let head: Vec<H<'_>> = paths
-        .iter()
-        .filter_map(|path| {
-            (!dice.one_in(4)).then(|| H {
-                path,
-                loc: dice.below(9) as u32 * 100,
-                indent: dice.below(50) as u32,
-                class: *dice.pick(&CLASSES),
-            })
-        })
-        .collect();
+    let mut head: Vec<H<'_>> = Vec::new();
+    for path in &paths {
+        if dice.one_in(4) {
+            continue;
+        }
+        head.push(H {
+            path,
+            loc: dice.below(9) as u32 * 100,
+            indent: dice.below(50) as u32,
+            class: *dice.pick(&CLASSES),
+        });
+    }
     let mut index = index(&made, &head);
     let signatures = index.authors.signature_count();
     let mut helped = Vec::new();

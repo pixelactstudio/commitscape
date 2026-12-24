@@ -1,8 +1,10 @@
-use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::cmp::Reverse;
+use std::sync::Arc;
 
-use commitscape_core::{FileId, Index};
-use commitscape_metrics::{compare_text, role_of, Analysis, CoupledPair, Coupling, Role};
+use commitscape_core::FileId;
+use commitscape_metrics::facts::{each_once, folder_part, Track};
+use commitscape_metrics::quick::QuickMap;
+use commitscape_metrics::{role_of, Analysis, CoupledPair, Coupling, Role};
 use serde::Serialize;
 
 use super::{rounded, share, Strength, COUPLED_WEAK};
@@ -53,7 +55,7 @@ pub struct CoupledFile {
 
 #[derive(Debug, Clone, Default)]
 pub struct Groups {
-    pub of: HashMap<FileId, usize>,
+    pub of: QuickMap<FileId, usize>,
     pub members: Vec<Vec<FileId>>,
 }
 
@@ -64,47 +66,41 @@ impl Groups {
     }
 }
 
-fn by_path(index: &Index, a: FileId, b: FileId) -> Ordering {
-    match (index.paths.path(a), index.paths.path(b)) {
-        (Some(a), Some(b)) => compare_text(a, b),
-        (a, b) => a.cmp(&b),
-    }
+/// The groups of files that all change together in the Window `a` is over, from the pairs its Change Coupling lists: sets of at least three files in which every two have a degree of 0.8 or more, found greedily from the file with the most such partners, each file in one group at most.
+pub fn groups_of(a: &Analysis<'_>, pairs: &[CoupledPair]) -> Arc<Groups> {
+    a.facts().for_span(a.span(), || grouped(a, pairs))
 }
 
-/// The groups of files that all change together: sets of at least three files in which every two have a Change Coupling degree of 0.8 or more, found greedily from the file with the most such partners, each file in one group at most.
-pub fn groups_of(index: &Index, pairs: &[CoupledPair]) -> Groups {
-    let mut next: HashMap<FileId, HashSet<FileId>> = HashMap::new();
+fn grouped(a: &Analysis<'_>, pairs: &[CoupledPair]) -> Groups {
+    let rank = &a.order().rank;
+    let mut next: QuickMap<FileId, Vec<FileId>> = QuickMap::default();
     for p in pairs.iter().filter(|p| p.jaccard >= GROUP_DEGREE) {
-        next.entry(p.first).or_default().insert(p.second);
-        next.entry(p.second).or_default().insert(p.first);
+        next.entry(p.first).or_default().push(p.second);
+        next.entry(p.second).or_default().push(p.first);
     }
-    let degree = |f: &FileId| next.get(f).map_or(0, HashSet::len);
-    let order = |a: &FileId, b: &FileId| {
-        degree(b)
-            .cmp(&degree(a))
-            .then_with(|| by_path(index, *a, *b))
-    };
+    for linked in next.values_mut() {
+        linked.sort_unstable();
+    }
+    let place = |f: &FileId| rank.get(f.idx()).copied();
+    let order = |f: &FileId| (Reverse(next.get(f).map_or(0, Vec::len)), place(f));
     let mut seeds: Vec<FileId> = next.keys().copied().collect();
-    seeds.sort_by(order);
+    seeds.sort_unstable_by_key(order);
     let mut out = Groups::default();
     for seed in seeds {
         if out.of.contains_key(&seed) {
             continue;
         }
-        let mut candidates: Vec<FileId> = next
-            .get(&seed)
-            .map(|n| {
-                n.iter()
-                    .filter(|f| !out.of.contains_key(f))
-                    .copied()
-                    .collect()
-            })
-            .unwrap_or_default();
-        candidates.sort_by(order);
+        let linked = next.get(&seed).map(Vec::as_slice).unwrap_or_default();
+        let mut candidates: Vec<FileId> = linked
+            .iter()
+            .filter(|f| !out.of.contains_key(f))
+            .copied()
+            .collect();
+        candidates.sort_unstable_by_key(order);
         let mut clique = vec![seed];
         for c in candidates {
-            let linked = next.get(&c);
-            if clique.iter().all(|m| linked.is_some_and(|l| l.contains(m))) {
+            let linked = next.get(&c).map(Vec::as_slice).unwrap_or_default();
+            if clique.iter().all(|m| linked.binary_search(m).is_ok()) {
                 clique.push(c);
             }
         }
@@ -113,7 +109,7 @@ pub fn groups_of(index: &Index, pairs: &[CoupledPair]) -> Groups {
             for &f in &clique {
                 out.of.insert(f, at);
             }
-            clique.sort_by(|a, b| by_path(index, *a, *b));
+            clique.sort_unstable_by_key(place);
             out.members.push(clique);
         }
     }
@@ -166,30 +162,22 @@ pub fn test_with_source(a: &[u8], b: &[u8]) -> bool {
 }
 
 /// The kind of a coupled pair: files of one group, a test with the source it tests, or a pair.
-pub fn kind_of(index: &Index, groups: &Groups, a: FileId, b: FileId) -> CouplingKind {
-    if groups.same(a, b) {
+pub fn kind_of(a: &Analysis<'_>, groups: &Groups, x: FileId, y: FileId) -> CouplingKind {
+    let is_test = |f: FileId| a.files().role_of(f) == Role::Test;
+    let path = |f: FileId| a.index().paths.path(f).unwrap_or_default();
+    if groups.same(x, y) {
         CouplingKind::SameGroup
-    } else if test_with_source(
-        index.paths.path(a).unwrap_or_default(),
-        index.paths.path(b).unwrap_or_default(),
-    ) {
+    } else if is_test(x) != is_test(y) && test_with_source(path(x), path(y)) {
         CouplingKind::TestWithSource
     } else {
         CouplingKind::Pair
     }
 }
 
-fn folder_of(path: &[u8]) -> &[u8] {
-    match path.iter().rposition(|&b| b == b'/') {
-        Some(i) => path.get(..=i).unwrap_or_default(),
-        None => &[],
-    }
-}
-
 fn common_folder<'p>(paths: impl Iterator<Item = &'p [u8]>) -> Vec<u8> {
     let mut common: Option<Vec<u8>> = None;
     for p in paths {
-        let dir = folder_of(p);
+        let dir = folder_part(p);
         common = Some(match common {
             None => dir.to_vec(),
             Some(c) => {
@@ -227,41 +215,29 @@ fn most_role(paths: &[&[u8]]) -> Role {
         .map_or(Role::Code, |(r, _)| r)
 }
 
+/// How many of the Window's counted commits by people touched every one of some files, and how many touched any.
+fn touched_by(a: &Analysis<'_>, files: &[FileId]) -> (u32, u32) {
+    let track = a.track();
+    let mut touched: Vec<u32> = Vec::new();
+    for f in files {
+        let theirs = |&p: &u32| {
+            let who = track.who.get(p as usize).copied();
+            track.is_counted(p as usize) && who.and_then(Track::person).is_some()
+        };
+        touched.extend(each_once(a.by_file().within(f.idx(), a.span())).filter(theirs));
+    }
+    touched.sort_unstable();
+    let (mut every, mut any) = (0u32, 0u32);
+    for same in touched.chunk_by(|x, y| x == y) {
+        any += 1;
+        every += u32::from(same.len() == files.len());
+    }
+    (every, any)
+}
+
 /// One row per group of files that all change together: its folder (the deepest one holding every file), the Role most of its files have, its files (the first 100), how many commits people made in the Window touched every one of them and how many touched any, and the lowest degree between two of them; most files first.
 pub fn group_rows(a: &Analysis<'_>, coupling: &Coupling, groups: &Groups) -> Vec<CoupledGroup> {
     let index = a.index();
-    let options = a.options();
-    let mut every = vec![0u32; groups.members.len()];
-    let mut any = vec![0u32; groups.members.len()];
-    let mut seen: Vec<u32> = vec![0; groups.members.len()];
-    for c in a.window_commits() {
-        if c.is_merge() || options.is_bulk(c) || a.person_of(c).is_none() {
-            continue;
-        }
-        seen.iter_mut().for_each(|n| *n = 0);
-        let mut files: Vec<FileId> = index.changes_of(c).iter().map(|ch| ch.file).collect();
-        files.sort_unstable();
-        files.dedup();
-        for f in files {
-            if let Some(slot) = groups.of.get(&f).and_then(|&g| seen.get_mut(g)) {
-                *slot += 1;
-            }
-        }
-        for (g, &n) in seen.iter().enumerate() {
-            if n == 0 {
-                continue;
-            }
-            if let Some(x) = any.get_mut(g) {
-                *x += 1;
-            }
-            let size = groups.members.get(g).map_or(0, Vec::len) as u32;
-            if n == size {
-                if let Some(x) = every.get_mut(g) {
-                    *x += 1;
-                }
-            }
-        }
-    }
     let mut lowest = vec![1.0f64; groups.members.len()];
     for p in &coupling.pairs {
         if let (Some(&g), true) = (groups.of.get(&p.first), groups.same(p.first, p.second)) {
@@ -279,6 +255,7 @@ pub fn group_rows(a: &Analysis<'_>, coupling: &Coupling, groups: &Groups) -> Vec
                 .iter()
                 .filter_map(|&f| index.paths.path(f))
                 .collect();
+            let (together, commits) = touched_by(a, members);
             CoupledGroup {
                 folder: String::from_utf8_lossy(&common_folder(paths.iter().copied())).into_owned(),
                 role: most_role(&paths).word().to_string(),
@@ -288,8 +265,8 @@ pub fn group_rows(a: &Analysis<'_>, coupling: &Coupling, groups: &Groups) -> Vec
                     .take(GROUP_FILES_SHOWN)
                     .map(|p| String::from_utf8_lossy(p).into_owned())
                     .collect(),
-                together: every.get(g).copied().unwrap_or(0),
-                commits: any.get(g).copied().unwrap_or(0),
+                together,
+                commits,
                 degree: rounded(lowest.get(g).copied().unwrap_or(0.0)),
             }
         })
@@ -304,14 +281,19 @@ pub fn group_rows(a: &Analysis<'_>, coupling: &Coupling, groups: &Groups) -> Vec
 }
 
 /// The files coupled to the most other files, pairs of one group aside: how many partners each has, how many strongly and across folders, and its strongest partner; most partners first.
-pub fn coupled_files(index: &Index, coupling: &Coupling, groups: &Groups) -> Vec<CoupledFile> {
+pub fn coupled_files(
+    a: &Analysis<'_>,
+    coupling: &Coupling,
+    groups: &Groups,
+) -> Vec<CoupledFile> {
     struct Tally {
         partners: u32,
         strong: u32,
         cross: u32,
         best: Option<(FileId, f64, u32)>,
     }
-    let mut by: HashMap<FileId, Tally> = HashMap::new();
+    let index = a.index();
+    let mut by: QuickMap<FileId, Tally> = QuickMap::default();
     for p in coupling
         .pairs
         .iter()
@@ -376,7 +358,7 @@ pub fn file_partners(
 ) -> (u32, Vec<api::Coupled>) {
     let index = a.index();
     let found = a.changes_with(file);
-    let groups = groups_of(index, &coupling.pairs);
+    let groups = groups_of(a, &coupling.pairs);
     let mut rows: Vec<api::Coupled> = found
         .partners
         .iter()
@@ -395,7 +377,7 @@ pub fn file_partners(
                 share: of_mine,
                 partner_share: share(p.together, p.commits),
                 strength: Strength::of(of_mine).unwrap_or(Strength::Weak),
-                kind: kind_of(index, &groups, file, p.file),
+                kind: kind_of(a, &groups, file, p.file),
             })
         })
         .collect();

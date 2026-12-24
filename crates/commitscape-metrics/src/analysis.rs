@@ -232,11 +232,13 @@ impl<'i> Analysis<'i> {
 
     /// What each author did in the Window.
     pub fn made(&self) -> &Made {
-        self.made.get_or_init(|| {
-            let span = self.span();
-            self.facts
-                .for_span(span, || Made::of(self.index, self.track(), span))
-        })
+        self.made
+            .get_or_init(|| self.facts.made(self.index, self.span()))
+    }
+
+    /// What each author did up to the Window's end, whatever its start.
+    pub fn made_until(&self) -> Arc<Made> {
+        self.facts.made(self.index, &self.until())
     }
 
     /// The Report clock's offset from UTC in minutes, as `report_offset` finds it over the whole Mainline.
@@ -334,9 +336,10 @@ impl<'i> Analysis<'i> {
 
     /// The ranked file with the most commits in the Window, the first by path among equals; None when no commit changed one.
     pub fn hottest(&self) -> Option<Churn> {
+        let churn = self.churned();
         let mut best: Option<Churn> = None;
         for h in self.ranked() {
-            let commits = self.churn_of(h.file);
+            let commits = churn.get(h.file.idx()).copied().unwrap_or(0);
             let better = match best {
                 _ if commits == 0 => false,
                 None => true,
@@ -507,8 +510,17 @@ impl<'i> Analysis<'i> {
         t
     }
 
+    /// How many of the Window's counted commits changed one file: from its own commits, unless every file's were counted already.
     pub fn churn_of(&self, file: FileId) -> u32 {
-        self.churned().get(file.idx()).copied().unwrap_or(0)
+        match self.churn.get() {
+            Some(all) => all.0.get(file.idx()).copied().unwrap_or(0),
+            None => {
+                let touched = self.by_file().within(file.idx(), self.span()).iter();
+                touched
+                    .filter(|&&p| self.track().is_counted(p as usize))
+                    .count() as u32
+            }
+        }
     }
 
     /// How many of the Window's counted commits changed each file, by FileId.

@@ -1,10 +1,15 @@
 use std::collections::HashSet;
 
-use commitscape_metrics::{Analysis, Window};
+use commitscape_core::HeadFile;
+use commitscape_metrics::facts::{Seen, NONE};
+use commitscape_metrics::spread::spans_of;
+use commitscape_metrics::Analysis;
+use rayon::prelude::*;
 use serde::Serialize;
 
-use super::ground::{written, Axis, Group, Groups, LandFile, TopFolders};
-use super::risk::summary::main_owners_counted;
+use super::dirs::Dirs;
+use super::ground::{add, first_few, Group, LandFile, TopFolders};
+use super::risk::MainOwners;
 use super::Input;
 use crate::api::PersonRef;
 use crate::presence::Lasts;
@@ -12,6 +17,8 @@ use crate::presence::Lasts;
 pub const PATH: &str = "/api/land";
 
 pub const FILES: usize = 400;
+
+const PIECE: usize = 10_000;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -34,36 +41,55 @@ pub struct LandRest {
     pub commits: u32,
 }
 
+/// How many of the Window's counted commits changed a file of each of some groups, `of` being each file's group (`NONE` for none).
+fn commits_in(a: &Analysis<'_>, of: &[u32], groups: usize) -> Vec<u32> {
+    let (index, track) = (a.index(), a.track());
+    let parts: Vec<Vec<u32>> = spans_of(a.span(), PIECE)
+        .into_par_iter()
+        .map(|span| {
+            let mut commits = vec![0u32; groups];
+            let mut seen = Seen::new(groups);
+            for p in span.filter(|&p| track.is_counted(p)) {
+                seen.clear();
+                for change in track.changes(index, p) {
+                    let group = of.get(change.file.idx()).copied().unwrap_or(NONE);
+                    if group != NONE && seen.add(group) {
+                        add(&mut commits, group as usize);
+                    }
+                }
+            }
+            commits
+        })
+        .collect();
+    let mut out = vec![0u32; groups];
+    for part in parts {
+        for (n, own) in out.iter_mut().zip(part) {
+            *n += own;
+        }
+    }
+    out
+}
+
 impl Land {
     /// The files people wrote at HEAD, small enough for a Card to draw: the 400 longest, each with its counted commits in the Window and its main owner's Presence, and the others together by Top folder (those outside every Top folder under an empty name).
     pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str) -> Land {
         let index = input.index;
         let cx = input.context(label);
-        let mut files: Vec<_> = written(index).collect();
-        files.sort_by(|x, y| {
-            y.loc
-                .cmp(&x.loc)
-                .then_with(|| index.paths.path(x.file).cmp(&index.paths.path(y.file)))
+        let dirs = Dirs::of(a);
+        let path = |h: &HeadFile| index.paths.path(h.file);
+        let mut files: Vec<&HeadFile> = dirs.written(index).collect();
+        first_few(&mut files, FILES, |x, y| {
+            y.loc.cmp(&x.loc).then_with(|| path(x).cmp(&path(y)))
         });
-        let lines = files
-            .iter()
-            .filter(|h| h.class.is_code())
-            .map(|h| u64::from(h.loc))
-            .sum();
-        let total = files.len() as u32;
-        let others = files.split_off(files.len().min(FILES));
-        let whole = Analysis::on(
-            index,
-            input.mainline,
-            Window::all(a.window().to),
-            input.options,
-        );
-        let owners = main_owners_counted(&whole, Some(&files.iter().map(|h| h.file).collect()));
-        let lasts = Lasts::of(index, input.mainline, a.window().to);
+        let mut longest = Seen::new(index.paths.len());
+        for h in &files {
+            longest.add(h.file.0);
+        }
+        let owners = MainOwners::of(a);
+        let lasts = Lasts::at_end(a);
         let tops = TopFolders::of(a, &HashSet::new());
         let outside = tops.groups.list.len();
-        let mut rest = Groups::new(index);
-        rest.list = tops
+        let mut rest: Vec<Group> = tops
             .groups
             .list
             .iter()
@@ -74,19 +100,26 @@ impl Land {
                 ..Group::default()
             })
             .collect();
-        for h in &others {
-            rest.put(h.file, tops.groups.of(h.file).next().unwrap_or(outside));
+        let mut group_of = vec![NONE; index.paths.len()];
+        for h in dirs.written(index).filter(|h| !longest.has(h.file.0)) {
+            let group = tops.top_of(h.file).unwrap_or(outside);
+            if let Some(slot) = group_of.get_mut(h.file.idx()) {
+                *slot = group as u32;
+            }
+            if let Some(g) = rest.get_mut(group) {
+                g.files += 1;
+                if h.class.is_code() {
+                    g.lines += u64::from(h.loc);
+                }
+            }
         }
-        rest.measure(a, &HashSet::new());
-        let found = rest.tally(a, &Axis::of(a), None);
+        let commits = commits_in(a, &group_of, rest.len());
         let mut people = Vec::new();
         let land = files
             .iter()
             .map(|h| {
-                let owner = owners.get(&h.file).map(|o| o.author);
-                if let Some(p) = owner {
-                    people.push(p);
-                }
+                let owner = owners.who(h.file);
+                people.extend(owner);
                 LandFile {
                     path: index.paths.path_lossy(h.file),
                     lines: h.loc,
@@ -98,22 +131,22 @@ impl Land {
             .collect();
         people.sort_unstable();
         people.dedup();
+        let held = dirs.held(0);
         Land {
             window: label.to_string(),
-            files: total,
-            lines,
-            commits: found.commits,
+            files: held.files,
+            lines: held.lines,
+            commits: a.commits().counted as u32,
             land,
             rest: rest
-                .list
                 .iter()
-                .zip(&found.groups)
+                .zip(commits)
                 .filter(|(g, _)| g.files > 0)
-                .map(|(g, t)| LandRest {
+                .map(|(g, commits)| LandRest {
                     folder: g.name(),
                     files: g.files,
                     lines: g.lines,
-                    commits: t.commits,
+                    commits,
                 })
                 .collect(),
             people: people.into_iter().map(|p| cx.person(index, p)).collect(),

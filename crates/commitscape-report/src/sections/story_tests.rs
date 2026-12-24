@@ -296,8 +296,11 @@ fn each_suspected_pair_says_why_and_how_many_commits_each_made() {
         .iter()
         .find(|s| s.reason == "same_name")
         .unwrap();
-    assert_eq!(
-        crate::story::suspect_reason(&index, &group.people, &logins),
-        "same_account"
-    );
+    let ids = group
+        .people
+        .iter()
+        .map(|p| commitscape_core::AuthorId(p.id))
+        .collect();
+    let suspected = crate::story::Suspected::of(&index, ids, group.commits.clone());
+    assert_eq!(suspected.reason(&logins), "same_account");
 }
