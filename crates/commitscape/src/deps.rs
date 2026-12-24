@@ -398,12 +398,7 @@ pub fn run(args: DepsArgs) -> anyhow::Result<()> {
     let repo = GixRepo::open(&path)?;
     let anchor = args.common.anchor();
     let files = manifest_files(&repo);
-    let changes = crate::manifest_history::changes(
-        &repo,
-        &own_names(&files),
-        args.common.offline,
-        &options,
-    );
+    let own = own_names(&files);
     let registries = (!args.common.offline).then(Registries::new);
     let client = if args.common.offline {
         Err("--offline was given".to_string())
@@ -414,7 +409,7 @@ pub fn run(args: DepsArgs) -> anyhow::Result<()> {
     };
     let (mut deps, asked) = dependencies(
         &files,
-        changes,
+        || crate::manifest_history::changes(&repo, &own, args.common.offline, &options),
         registries.as_ref(),
         client.as_ref().map_err(Clone::clone),
         anchor,

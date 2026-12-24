@@ -1,5 +1,6 @@
 #![allow(clippy::expect_used, clippy::indexing_slicing)]
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use commitscape_forge::depfacts::{
@@ -25,7 +26,7 @@ fn one_query_asks_for_each_repository_under_an_alias() {
     assert!(!q.contains("r3:"));
     assert!(q.contains("history(since: $since, first: 100)"));
     assert!(q.contains("latestRelease { publishedAt tagName }"));
-    assert_eq!(BATCH, 20);
+    assert_eq!(BATCH, 10);
 
     let repos = [
         remote("https://github.com/dtolnay/itoa"),
@@ -172,27 +173,32 @@ fn a_query_github_is_too_busy_for_is_asked_again_in_halves_and_only_the_rest_is_
             .collect();
         serde_json::json!({ "data": data }).to_string().into_bytes()
     };
-    let mut asked = Vec::new();
-    let (found, unanswered) = fetch_with(&repos, Duration::ZERO, |remotes| {
-        asked.push(remotes.len());
-        if remotes.iter().any(|r| r.name == "r07") {
-            return Err(ForgeError::Busy(502));
+    for at_once in [1, 4] {
+        let asked = Mutex::new(Vec::new());
+        let (found, unanswered) = fetch_with(&repos, Duration::ZERO, at_once, |remotes| {
+            asked.lock().expect("a count").push(remotes.len());
+            if remotes.iter().any(|r| r.name == "r07") {
+                return Err(ForgeError::Busy(502));
+            }
+            Ok(answer(remotes))
+        })
+        .expect("the rest is answered");
+        let asked = asked.into_inner().expect("a count");
+        if at_once == 1 {
+            assert_eq!(asked.get(..5), Some(&[10, 10, 10, 5, 5][..]));
         }
-        Ok(answer(remotes))
-    })
-    .expect("the rest is answered");
-    assert_eq!(asked.get(..4), Some(&[20, 10, 10, 10][..]));
-    assert!(asked.len() <= 2 + AGAIN);
-    assert_eq!(unanswered.into_iter().collect::<Vec<_>>(), ["acme/r07"]);
-    assert_eq!(found.len(), 29);
+        assert!(asked.len() <= 3 + AGAIN);
+        assert_eq!(unanswered.into_iter().collect::<Vec<_>>(), ["acme/r07"]);
+        assert_eq!(found.len(), 29);
 
-    let mut asked = 0;
-    let down = fetch_with(&repos, Duration::ZERO, |_| {
-        asked += 1;
-        Err(ForgeError::Busy(503))
-    });
-    assert!(matches!(down, Err(ForgeError::Busy(503))));
-    assert_eq!(asked, 2 + AGAIN);
+        let asked = Mutex::new(0);
+        let down = fetch_with(&repos, Duration::ZERO, at_once, |_| {
+            *asked.lock().expect("a count") += 1;
+            Err(ForgeError::Busy(503))
+        });
+        assert!(matches!(down, Err(ForgeError::Busy(503))));
+        assert_eq!(asked.into_inner().expect("a count"), 3 + AGAIN);
+    }
 }
 
 #[test]
@@ -209,25 +215,29 @@ fn one_failed_or_refused_query_keeps_what_the_others_answered() {
             .collect();
         serde_json::json!({ "data": data }).to_string().into_bytes()
     };
-    let mut asked = 0;
-    let (found, unanswered) = fetch_with(&repos, Duration::ZERO, |remotes| {
-        asked += 1;
-        if asked == 2 {
-            return Err(ForgeError::Failed("connection reset".into()));
-        }
-        Ok(empty(remotes))
-    })
-    .expect("the rest is answered");
-    assert_eq!((found.len(), unanswered.len()), (60, 0));
-
-    let mut asked = 0;
-    let (found, unanswered) = fetch_with(&repos, Duration::ZERO, |remotes| {
-        asked += 1;
-        if asked == 2 {
-            return Err(ForgeError::RateLimited { reset_at: None });
-        }
-        Ok(empty(remotes))
-    })
-    .expect("the first is answered");
-    assert_eq!((asked, found.len(), unanswered.len()), (2, 20, 40));
+    let second = |why: fn() -> ForgeError| {
+        let asked = Mutex::new(0);
+        let answer = fetch_with(&repos, Duration::ZERO, 1, |remotes| {
+            let mut asked = asked.lock().expect("a count");
+            *asked += 1;
+            if *asked == 2 {
+                return Err(why());
+            }
+            Ok(empty(remotes))
+        });
+        let (found, unanswered) = answer.expect("the rest is answered");
+        (
+            asked.into_inner().expect("a count"),
+            found.len(),
+            unanswered.len(),
+        )
+    };
+    assert_eq!(
+        second(|| ForgeError::Failed("connection reset".into())),
+        (8, 60, 0)
+    );
+    assert_eq!(
+        second(|| ForgeError::RateLimited { reset_at: None }),
+        (2, 10, 50)
+    );
 }

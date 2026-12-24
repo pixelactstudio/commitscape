@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::manifests::{compare_versions, python_name, Ecosystem};
@@ -14,7 +15,7 @@ pub struct Query {
     pub version: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Advisory {
     pub id: String,
     pub aliases: Vec<String>,
@@ -25,7 +26,7 @@ pub struct Advisory {
     pub affected: Vec<Affected>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Affected {
     pub ecosystem: String,
     pub name: String,
@@ -48,6 +49,17 @@ pub fn batch_body(queries: &[Query]) -> Value {
 
 /// The advisory ids an answer to `/v1/querybatch` gives for each query, in the order asked.
 pub fn batch_ids(body: &[u8], asked: usize) -> Result<Vec<Vec<String>>, RegistryError> {
+    Ok(batch_found(body, asked)?
+        .into_iter()
+        .map(|found| found.into_iter().map(|(id, _)| id).collect())
+        .collect())
+}
+
+/// The advisories an answer to `/v1/querybatch` gives for each query, in the order asked: each one's id and when it was last modified.
+pub fn batch_found(
+    body: &[u8],
+    asked: usize,
+) -> Result<Vec<Vec<(String, String)>>, RegistryError> {
     let answer: Value =
         serde_json::from_slice(body).map_err(|e| RegistryError::Unreadable(e.to_string()))?;
     let results = answer
@@ -62,7 +74,13 @@ pub fn batch_ids(body: &[u8], asked: usize) -> Result<Vec<Vec<String>>, Registry
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
-                .filter_map(|v| v.get("id")?.as_str().map(str::to_string))
+                .filter_map(|v| {
+                    let modified = v.get("modified").and_then(Value::as_str);
+                    Some((
+                        v.get("id")?.as_str()?.to_string(),
+                        modified.unwrap_or_default().to_string(),
+                    ))
+                })
                 .collect()
         })
         .collect())

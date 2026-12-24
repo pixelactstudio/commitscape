@@ -1,6 +1,7 @@
 use std::process::Command;
 use std::time::Duration;
 
+use crate::pace::{Api, Pace, AT_ONCE};
 use crate::{ForgeError, Remote};
 
 const ENDPOINT: &str = "https://api.github.com/graphql";
@@ -31,6 +32,7 @@ pub fn last_page(link: &str) -> Option<u64> {
 pub struct GitHubClient {
     token: String,
     agent: ureq::Agent,
+    pace: Pace,
 }
 
 impl std::fmt::Debug for GitHubClient {
@@ -95,9 +97,12 @@ impl GitHubClient {
             agent: ureq::Agent::config_builder()
                 .http_status_as_error(false)
                 .timeout_global(Some(Duration::from_secs(60)))
+                .max_idle_connections(AT_ONCE)
+                .max_idle_connections_per_host(AT_ONCE)
                 .user_agent(concat!("commitscape/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .into(),
+            pace: Pace::default(),
         }
     }
 
@@ -116,6 +121,15 @@ impl GitHubClient {
 
     /// Asks GitHub one GraphQL query with these variables and returns the answer's body.
     pub fn graphql(
+        &self,
+        query: &str,
+        variables: serde_json::Value,
+    ) -> Result<Vec<u8>, ForgeError> {
+        self.pace
+            .run(Api::GraphQl, || self.graphql_now(query, variables))
+    }
+
+    fn graphql_now(
         &self,
         query: &str,
         variables: serde_json::Value,
@@ -149,6 +163,10 @@ impl GitHubClient {
 impl GitHubClient {
     /// One GET of GitHub's REST API at `path` (from `/repos/…`) with `accept` as the media type: its status, body and the last page its `Link` header names. A refused token or a spent rate limit is an error; any other status is the caller's to read.
     pub fn rest(&self, path: &str, accept: &str) -> Result<Page, ForgeError> {
+        self.pace.run(Api::Rest, || self.rest_now(path, accept))
+    }
+
+    fn rest_now(&self, path: &str, accept: &str) -> Result<Page, ForgeError> {
         let mut response = self
             .agent
             .get(&format!("{REST}{path}"))

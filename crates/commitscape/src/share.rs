@@ -360,15 +360,11 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
         None if args.common.offline => {
             if let Ok(repo) = GixRepo::open(&args.repo) {
                 let files = manifest_files(&repo);
-                let changes = crate::manifest_history::changes(
-                    &repo,
-                    &own_names(&files),
-                    true,
-                    &args.common.cache(),
-                );
+                let own = own_names(&files);
+                let options = args.common.cache();
                 let (deps, _) = dependencies(
                     &files,
-                    changes,
+                    || crate::manifest_history::changes(&repo, &own, true, &options),
                     None,
                     Err("--offline was given".into()),
                     crate::now(),

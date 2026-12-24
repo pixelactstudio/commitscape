@@ -1,13 +1,14 @@
 use std::process::Command;
 
 use commitscape_core::parse_iso8601;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub mod client;
 pub mod depfacts;
 pub mod manifests;
 pub mod osv;
 pub mod owners;
+pub mod pace;
 pub mod registry;
 pub mod signals;
 
@@ -39,12 +40,12 @@ fn gh_graphql(remote: &Remote, query: &str, cache: &str) -> Result<Vec<u8>, Forg
     Ok(out.stdout)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Host {
     GitHub,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Remote {
     pub host: Host,
     pub owner: String,

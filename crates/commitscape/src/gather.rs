@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use clap::Args;
 use commitscape_core::Oid;
@@ -8,7 +9,7 @@ use commitscape_forge::registry::{Registries, RegistryError};
 use commitscape_forge::signals::Listed;
 use commitscape_forge::{depfacts, osv};
 use commitscape_forge::{GitHub, GitHubClient, Remote};
-use commitscape_index::{default_cache_root, CacheOptions, GixRepo, RepoSource};
+use commitscape_index::{default_cache_root, repo_dir, CacheOptions, GixRepo, RepoSource};
 use commitscape_report::sections::deps::{
     self, Declaration, Dependencies, DepsGitHub, Facts, History, ManifestChange, Registered,
 };
@@ -19,6 +20,10 @@ use commitscape_report::sections::signals::{
     SignalPart, Signals, StandardFile,
 };
 use serde_json::Value;
+
+use crate::manifest_history::{self, kept};
+
+const KEPT: &str = "registries";
 
 #[derive(Args)]
 pub struct GatherArgs {
@@ -99,14 +104,20 @@ pub fn responses(
     remote: Option<&Remote>,
     github: Option<&GitHubClient>,
 ) -> (Value, GitHubAsked) {
-    let found = remote.cloned().or_else(|| remote_of(repo));
-    match (found, github) {
+    responses_from(remote.cloned().or_else(|| remote_of(repo)).as_ref(), github)
+}
+
+fn responses_from(
+    remote: Option<&Remote>,
+    github: Option<&GitHubClient>,
+) -> (Value, GitHubAsked) {
+    match (remote, github) {
         (None, _) => (
             Value::Null,
             GitHubAsked::NotAsked("it has no GitHub remote".into()),
         ),
         (Some(_), None) => (Value::Null, GitHubAsked::NotAsked(NO_TOKEN.into())),
-        (Some(remote), Some(client)) => match GitHub::responses(client, &remote) {
+        (Some(remote), Some(client)) => match GitHub::responses(client, remote) {
             Ok(g) => (
                 serde_json::to_value(responses_of(&g, crate::now())).unwrap_or(Value::Null),
                 GitHubAsked::Read,
@@ -139,22 +150,47 @@ fn read_blob(repo: &GixRepo, id: Oid) -> Option<Vec<u8>> {
     })
 }
 
-/// Every manifest and lockfile at HEAD with its bytes, reading a blob a partial clone lacks with `git cat-file`, which fetches it.
+/// Every manifest and lockfile at HEAD with its bytes; those a partial clone lacks are fetched together, and one still missing is read with `git cat-file`, which fetches it.
 pub fn manifest_files(repo: &GixRepo) -> Vec<(String, Vec<u8>)> {
     let Ok(files) = repo.head_files() else {
         return Vec::new();
     };
-    files
+    let wanted: Vec<(String, Oid)> = files
         .into_iter()
         .filter(|f| !f.symlink)
         .filter_map(|f| {
             let path = String::from_utf8(f.path).ok()?;
             let wanted = (manifests::is_manifest(&path) || manifests::is_lockfile(&path))
                 && !path.split('/').any(|part| SKIPPED_PARTS.contains(&part));
-            if !wanted {
-                return None;
-            }
-            Some((path, read_blob(repo, f.blob)?))
+            wanted.then_some((path, f.blob))
+        })
+        .collect();
+    let blobs: Vec<Oid> = wanted.iter().map(|(_, blob)| *blob).collect();
+    let read: Mutex<BTreeMap<usize, Vec<u8>>> = Mutex::default();
+    let keep = |at: usize, bytes: &[u8]| {
+        read.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(at, bytes.to_vec());
+    };
+    let lacking = repo.blobs_held(&blobs, &keep);
+    if !lacking.is_empty() && repo.is_partial() {
+        let missing: Vec<Oid> = lacking.iter().filter_map(|&i| blobs.get(i)).copied().collect();
+        let names: Vec<String> = missing.iter().map(|id| id.to_hex()).collect();
+        manifest_history::fetch(repo.path(), &names);
+        if let Ok(repo) = GixRepo::open(repo.path()) {
+            repo.blobs_held(&missing, &|i, bytes| {
+                if let Some(&at) = lacking.get(i) {
+                    keep(at, bytes);
+                }
+            });
+        }
+    }
+    let mut read = read.into_inner().unwrap_or_else(|e| e.into_inner());
+    wanted
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, (path, blob))| {
+            Some((path, read.remove(&i).or_else(|| read_blob(repo, blob))?))
         })
         .collect()
 }
@@ -247,10 +283,150 @@ fn known_before(before: Option<&Value>) -> BTreeMap<(String, String), deps::Depe
         .collect()
 }
 
-/// The Section `/api/deps?` of a repository's manifests and lockfiles: asks the registries and OSV when `registries` is given, and GitHub about each dependency's repository when `github` holds a client (else it holds why GitHub is not asked); `changes` is the manifests' history, or why it was not read; `before` holds the answers of an earlier gather, for what nobody answers now.
+type Registry = BTreeMap<(String, String), Registered>;
+
+/// Temporary: says how long a part took when COMMITSCAPE_TIMINGS is set.
+fn timed<T>(what: &str, part: impl FnOnce() -> T) -> T {
+    let began = std::time::Instant::now();
+    let done = part();
+    if std::env::var_os("COMMITSCAPE_TIMINGS").is_some() {
+        eprintln!("timing {what}: {:.2} s", began.elapsed().as_secs_f64());
+    }
+    done
+}
+
+fn finished<T>(running: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    running
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+fn registered_of(
+    registries: Option<&Registries>,
+    asked: &[(Ecosystem, String, Option<String>)],
+    before: &BTreeMap<(String, String), deps::Dependency>,
+    remotes: &mut BTreeMap<String, Remote>,
+) -> (Registry, BTreeSet<(String, String)>) {
+    let mut registry = Registry::new();
+    let mut unanswered = BTreeSet::new();
+    let Some(registries) = registries else {
+        return (registry, unanswered);
+    };
+    for ((eco, name, _), found) in asked.iter().zip(registries.packages(asked)) {
+        let p = match found {
+            Ok(p) => p,
+            Err(RegistryError::NotFound(_)) => continue,
+            Err(_) => {
+                let key = named(*eco, name);
+                match before.get(&key).and_then(deps::Dependency::registered) {
+                    Some(known) => {
+                        if let Some(r) = known
+                            .repo
+                            .as_deref()
+                            .and_then(|r| Remote::parse(&format!("https://github.com/{r}")))
+                        {
+                            remotes.insert(depfacts::slug(&r), r);
+                        }
+                        registry.insert(key, known);
+                    }
+                    None => {
+                        unanswered.insert(key);
+                    }
+                }
+                continue;
+            }
+        };
+        if let Some(r) = &p.repo {
+            remotes.insert(depfacts::slug(r), r.clone());
+        }
+        registry.insert(
+            named(*eco, name),
+            Registered {
+                latest: p.latest,
+                latest_at: p.latest_at,
+                deprecated: p.deprecated,
+                deprecation: p.deprecation,
+                licence: p.licence,
+                downloads: p.downloads,
+                downloads_days: p.downloads_days,
+                versions: p.versions.into_iter().map(|v| (v.version, v.at)).collect(),
+                repo: p.repo.as_ref().map(slug_of),
+            },
+        );
+    }
+    (registry, unanswered)
+}
+
+fn advisories_of(
+    registries: Option<&Registries>,
+    used: &[(Ecosystem, String, String)],
+) -> (DepsGitHub, BTreeMap<(String, String), Vec<deps::Vuln>>) {
+    match registries.map(|r| vulns_of(r, used)) {
+        None => (DepsGitHub::NotAsked, BTreeMap::new()),
+        Some(Ok(found)) => (DepsGitHub::Read, found),
+        Some(Err(why)) => {
+            eprintln!("OSV did not answer: {why}");
+            (DepsGitHub::Failed, BTreeMap::new())
+        }
+    }
+}
+
+type Repositories = (
+    DepsGitHub,
+    BTreeMap<String, History>,
+    BTreeSet<String>,
+    GitHubAsked,
+);
+
+fn repositories_of(
+    github: Result<&GitHubClient, String>,
+    remotes: BTreeMap<String, Remote>,
+    now: i64,
+) -> Repositories {
+    let client = match github {
+        Ok(client) => client,
+        Err(why) => {
+            return (
+                DepsGitHub::NotAsked,
+                BTreeMap::new(),
+                BTreeSet::new(),
+                GitHubAsked::NotAsked(why),
+            )
+        }
+    };
+    let slugs: BTreeSet<String> = remotes.keys().cloned().collect();
+    let list: Vec<Remote> = remotes.into_values().collect();
+    match depfacts::fetch(client, &list, now) {
+        Ok((facts, unread)) => {
+            let histories = facts
+                .into_iter()
+                .map(|(slug, f)| {
+                    let commits = f.commits.iter().map(|c| (c.at, c.person())).collect();
+                    let history = History {
+                        archived: f.archived,
+                        latest_release: f.latest_release,
+                        latest_tag: f.latest_tag,
+                        commits,
+                        sampled: f.sampled,
+                    };
+                    (slug, history)
+                })
+                .collect();
+            (DepsGitHub::Read, histories, unread, GitHubAsked::Read)
+        }
+        Err(e) => (
+            DepsGitHub::Failed,
+            BTreeMap::new(),
+            slugs,
+            GitHubAsked::Failed(e.to_string()),
+        ),
+    }
+}
+
+/// The Section `/api/deps?` of a repository's manifests and lockfiles: asks the registries and OSV when `registries` is given, and GitHub about each dependency's repository when `github` holds a client (else it holds why GitHub is not asked); `changes` reads the manifests' history, or says why it was not read, while they are asked; `before` holds the answers of an earlier gather, for what nobody answers now.
 pub fn dependencies(
     files: &[(String, Vec<u8>)],
-    changes: Result<Vec<ManifestChange>, String>,
+    changes: impl FnOnce() -> Result<Vec<ManifestChange>, String>,
     registries: Option<&Registries>,
     github: Result<&GitHubClient, String>,
     now: i64,
@@ -330,103 +506,21 @@ pub fn dependencies(
             asked.push((e, name.clone(), version.map(str::to_string)));
         }
     }
-    let mut registry: BTreeMap<(String, String), Registered> = BTreeMap::new();
-    let mut unanswered: BTreeSet<(String, String)> = BTreeSet::new();
-    if let Some(registries) = registries {
-        for ((eco, name, _), found) in asked.iter().zip(registries.packages(&asked)) {
-            let p = match found {
-                Ok(p) => p,
-                Err(RegistryError::NotFound(_)) => continue,
-                Err(_) => {
-                    let key = named(*eco, name);
-                    match before.get(&key).and_then(deps::Dependency::registered) {
-                        Some(known) => {
-                            if let Some(r) = known
-                                .repo
-                                .as_deref()
-                                .and_then(|r| Remote::parse(&format!("https://github.com/{r}")))
-                            {
-                                remotes.insert(depfacts::slug(&r), r);
-                            }
-                            registry.insert(key, known);
-                        }
-                        None => {
-                            unanswered.insert(key);
-                        }
-                    }
-                    continue;
-                }
-            };
-            if let Some(r) = &p.repo {
-                remotes.insert(depfacts::slug(r), r.clone());
-            }
-            registry.insert(
-                named(*eco, name),
-                Registered {
-                    latest: p.latest,
-                    latest_at: p.latest_at,
-                    deprecated: p.deprecated,
-                    deprecation: p.deprecation,
-                    licence: p.licence,
-                    downloads: p.downloads,
-                    downloads_days: p.downloads_days,
-                    versions: p.versions.into_iter().map(|v| (v.version, v.at)).collect(),
-                    repo: p.repo.as_ref().map(slug_of),
-                },
-            );
-        }
-    }
-    let (osv_word, vulns) = match registries {
-        None => (DepsGitHub::NotAsked, BTreeMap::new()),
-        Some(registries) => match vulns_of(registries, &used) {
-            Ok(found) => (DepsGitHub::Read, found),
-            Err(why) => {
-                eprintln!("OSV did not answer: {why}");
-                (DepsGitHub::Failed, BTreeMap::new())
-            }
-        },
-    };
-    let (word, histories, unread, asked_github) = match github {
-        Err(why) => (
-            DepsGitHub::NotAsked,
-            BTreeMap::new(),
-            BTreeSet::new(),
-            GitHubAsked::NotAsked(why),
-        ),
-        Ok(client) => {
-            let slugs: BTreeSet<String> = remotes.keys().cloned().collect();
-            let list: Vec<Remote> = remotes.into_values().collect();
-            match depfacts::fetch(client, &list, now) {
-                Ok((facts, unread)) => (
-                    DepsGitHub::Read,
-                    facts
-                        .into_iter()
-                        .map(|(slug, f)| {
-                            let commits = f.commits.iter().map(|c| (c.at, c.person())).collect();
-                            (
-                                slug,
-                                History {
-                                    archived: f.archived,
-                                    latest_release: f.latest_release,
-                                    latest_tag: f.latest_tag,
-                                    commits,
-                                    sampled: f.sampled,
-                                },
-                            )
-                        })
-                        .collect(),
-                    unread,
-                    GitHubAsked::Read,
-                ),
-                Err(e) => (
-                    DepsGitHub::Failed,
-                    BTreeMap::new(),
-                    slugs,
-                    GitHubAsked::Failed(e.to_string()),
-                ),
-            }
-        }
-    };
+    let ((registered, repositories, (osv, vulns)), changes) = std::thread::scope(|scope| {
+        let asking = scope.spawn(|| {
+            std::thread::scope(|scope| {
+                let advisories = scope.spawn(|| timed("advisories", || advisories_of(registries, &used)));
+                let registered = timed("registries", || registered_of(registries, &asked, &before, &mut remotes));
+                if std::env::var_os("COMMITSCAPE_TIMINGS").is_some() { eprintln!("asked {} packages, {} repositories", asked.len(), remotes.len()); }
+                let repositories = timed("repositories", || repositories_of(github, remotes, now));
+                (registered, repositories, finished(advisories))
+            })
+        });
+        let changes = timed("history", changes);
+        (finished(asking), changes)
+    });
+    let (registry, unanswered) = registered;
+    let (word, histories, unread, asked_github) = repositories;
     let facts = Facts {
         resolved,
         registry,
@@ -434,7 +528,7 @@ pub fn dependencies(
         github: word,
         repos: histories,
         unread,
-        osv: osv_word,
+        osv,
         vulns,
         changes,
         before,
@@ -455,6 +549,21 @@ fn line_of(g: commitscape_forge::signals::Growth) -> GrowthLine {
     }
 }
 
+type Grown = Result<commitscape_forge::signals::Growth, String>;
+
+fn growths(client: &GitHubClient, remote: &Remote, now: i64) -> (Grown, Grown) {
+    use commitscape_forge::signals::{counts, growth};
+    let (stars, forks) = match counts(client, remote) {
+        Ok(counts) => counts,
+        Err(why) => return (Err(why.clone()), Err(why)),
+    };
+    std::thread::scope(|scope| {
+        let forks = scope.spawn(|| growth(client, remote, Listed::Forks, forks, now));
+        let stars = growth(client, remote, Listed::Stars, stars, now);
+        (stars, finished(forks))
+    })
+}
+
 /// The Section `/api/signals?` of a repository on GitHub, null when it has none: its OpenSSF Scorecard result and how many packages depend on the packages it publishes (deps.dev), and with a GitHub token its community standards and its stars and forks over time. Each part not read says why.
 pub fn signals(
     remote: Option<&Remote>,
@@ -468,7 +577,21 @@ pub fn signals(
         return Value::Null;
     };
     let mut s = Signals::of(now);
-    match outside::scorecard(registries, remote) {
+    let published: Vec<(Ecosystem, String)> = own
+        .iter()
+        .filter_map(|(eco, name)| Some((Ecosystem::of_word(eco)?, name.clone())))
+        .collect();
+    let (scored, dependents, hosted) = std::thread::scope(|scope| {
+        let scored = scope.spawn(|| outside::scorecard(registries, remote));
+        let dependents = scope.spawn(|| outside::dependents(registries, remote, &published));
+        let hosted = github.map(|client| {
+            let community = scope.spawn(move || outside::community(client, remote));
+            let (stars, forks) = growths(client, remote, now);
+            (finished(community), stars, forks)
+        });
+        (finished(scored), finished(dependents), hosted)
+    });
+    match scored {
         Ok(Some(score)) => {
             s.scorecard = Some(Scorecard {
                 date: score.date,
@@ -496,11 +619,7 @@ pub fn signals(
             format!("OpenSSF Scorecard could not be read: {e}"),
         ),
     }
-    let published: Vec<(Ecosystem, String)> = own
-        .iter()
-        .filter_map(|(eco, name)| Some((Ecosystem::of_word(eco)?, name.clone())))
-        .collect();
-    match outside::dependents(registries, remote, &published) {
+    match dependents {
         Ok(found) => {
             s.dependents = Some(
                 found
@@ -518,13 +637,13 @@ pub fn signals(
         }
         Err(why) => s.lacks(SignalPart::Dependents, why),
     }
-    let Some(client) = github else {
+    let Some((community, stars, forks)) = hosted else {
         for part in [SignalPart::Community, SignalPart::Stars, SignalPart::Forks] {
             s.lacks(part, NO_TOKEN);
         }
         return serde_json::to_value(s).unwrap_or(Value::Null);
     };
-    match outside::community(client, remote) {
+    match community {
         Ok(health) => {
             s.community = Some(CommunityStandards {
                 health: health.percentage,
@@ -541,21 +660,13 @@ pub fn signals(
         }
         Err(why) => s.lacks(SignalPart::Community, why),
     }
-    match outside::counts(client, remote) {
-        Ok((stars, forks)) => {
-            match outside::growth(client, remote, Listed::Stars, stars, now) {
-                Ok(g) => s.stars = Some(line_of(g)),
-                Err(why) => s.lacks(SignalPart::Stars, why),
-            }
-            match outside::growth(client, remote, Listed::Forks, forks, now) {
-                Ok(g) => s.forks = Some(line_of(g)),
-                Err(why) => s.lacks(SignalPart::Forks, why),
-            }
-        }
-        Err(why) => {
-            s.lacks(SignalPart::Stars, why.clone());
-            s.lacks(SignalPart::Forks, why);
-        }
+    match stars {
+        Ok(g) => s.stars = Some(line_of(g)),
+        Err(why) => s.lacks(SignalPart::Stars, why),
+    }
+    match forks {
+        Ok(g) => s.forks = Some(line_of(g)),
+        Err(why) => s.lacks(SignalPart::Forks, why),
     }
     serde_json::to_value(s).unwrap_or(Value::Null)
 }
@@ -568,19 +679,35 @@ pub fn gathered(
     before: Option<&Value>,
     options: &CacheOptions,
 ) -> Gathered {
-    let (answer, asked) = responses(repo, remote, github);
+    let found = remote.cloned().or_else(|| remote_of(repo));
     let files = manifest_files(repo);
     let own = own_names(&files);
-    let changes = crate::manifest_history::changes(repo, &own, false, options);
-    let registries = Registries::new();
-    let (deps, deps_asked) = dependencies(
-        &files,
-        changes,
-        Some(&registries),
-        github.ok_or_else(|| NO_TOKEN.to_string()),
-        crate::now(),
-        before,
-    );
+    let now = crate::now();
+    let file = repo
+        .identity()
+        .ok()
+        .and_then(|identity| repo_dir(options, &identity))
+        .map(|dir| dir.join(KEPT));
+    let registries =
+        Registries::knowing(file.as_deref().and_then(kept::unpacked).unwrap_or_default());
+    let ((answer, asked), signalled, (deps, deps_asked)) = std::thread::scope(|scope| {
+        let answered =
+            scope.spawn(|| timed("responses", || responses_from(found.as_ref(), github)));
+        let signalled =
+            scope.spawn(|| timed("signals", || signals(found.as_ref(), github, &own, &registries, now)));
+        let deps = dependencies(
+            &files,
+            || manifest_history::changes(repo, &own, false, options),
+            Some(&registries),
+            github.ok_or_else(|| NO_TOKEN.to_string()),
+            now,
+            before,
+        );
+        (finished(answered), finished(signalled), deps)
+    });
+    if let Some(file) = file {
+        let _ = kept::pack(&file, &registries.kept());
+    }
     let asked = match (asked, deps_asked) {
         (GitHubAsked::Read, GitHubAsked::Failed(why)) => GitHubAsked::Failed(why),
         (asked, _) => asked,
@@ -596,16 +723,7 @@ pub fn gathered(
                 owners_file::KEY.to_string(),
                 serde_json::to_value(owners_at_head(repo)).unwrap_or(Value::Null),
             ),
-            (
-                signals::KEY.to_string(),
-                signals(
-                    remote.cloned().or_else(|| remote_of(repo)).as_ref(),
-                    github,
-                    &own,
-                    &registries,
-                    crate::now(),
-                ),
-            ),
+            (signals::KEY.to_string(), signalled),
         ]),
         github: asked,
     }

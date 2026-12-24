@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use commitscape_core::civil_from_unix;
@@ -7,7 +8,8 @@ use serde_json::Value;
 use crate::registry::instant;
 use crate::{ForgeError, GitHubClient, Remote};
 
-pub const BATCH: usize = 20;
+pub const BATCH: usize = 10;
+pub const AT_ONCE: usize = 6;
 pub const SAMPLE: u64 = 100;
 pub const YEAR: i64 = 365 * 86_400;
 pub const AGAIN: usize = 12;
@@ -182,67 +184,130 @@ pub fn parse(
     Ok((facts, silent))
 }
 
-/// Asks GitHub about each repository's last year, twenty in a query, and keeps the facts by `slug`; repositories GitHub does not have are left out, and those it gave no whole answer for are named beside them.
+/// Asks GitHub about each repository's last year, ten in a query and six queries at a time, and keeps the facts by `slug`; repositories GitHub does not have are left out, and those it gave no whole answer for are named beside them.
 pub fn fetch(client: &GitHubClient, repos: &[Remote], now: i64) -> Result<Fetched, ForgeError> {
-    fetch_with(repos, PAUSE, |remotes| {
+    fetch_with(repos, PAUSE, AT_ONCE, |remotes| {
         client.graphql(&query(remotes.len()), variables(remotes, now - YEAR))
     })
 }
 
-/// `fetch` with the asking given: a query GitHub is too busy for, or that fails on the way, is asked again in halves after a pause, at most `AGAIN` more queries in all, and what still has no answer is named as unanswered. A spent rate limit or a refused token ends the asking and keeps what was answered; an error when nothing was.
-pub fn fetch_with(
-    repos: &[Remote],
-    pause: Duration,
-    mut ask: impl FnMut(&[Remote]) -> Result<Vec<u8>, ForgeError>,
-) -> Result<Fetched, ForgeError> {
-    let unique: BTreeMap<String, Remote> = repos.iter().map(|r| (slug(r), r.clone())).collect();
-    let (keys, remotes): (Vec<String>, Vec<Remote>) = unique.into_iter().unzip();
-    let mut found = BTreeMap::new();
-    let mut unanswered = BTreeSet::new();
-    let mut again = AGAIN;
-    let mut answered = false;
-    let mut why = None;
-    let mut asking: VecDeque<(&[String], &[Remote])> =
-        keys.chunks(BATCH).zip(remotes.chunks(BATCH)).collect();
-    while let Some((keys, remotes)) = asking.pop_front() {
-        let (answers, silent) = match ask(remotes).and_then(|b| parse(&b, remotes.len())) {
-            Ok(read) => read,
-            Err(e @ (ForgeError::RateLimited { .. } | ForgeError::BadToken)) => {
-                why = Some(e);
-                unanswered.extend(keys.iter().cloned());
-                unanswered.extend(asking.iter().flat_map(|(keys, _)| keys.iter().cloned()));
-                break;
-            }
-            Err(e) => {
-                why = Some(e);
-                let half = remotes.len() / 2;
-                let halves = [
-                    (keys.split_at(half).0, remotes.split_at(half).0),
-                    (keys.split_at(half).1, remotes.split_at(half).1),
-                ];
-                for (keys, remotes) in halves.into_iter().filter(|(k, _)| !k.is_empty()) {
-                    if again == 0 {
-                        unanswered.extend(keys.iter().cloned());
-                    } else {
-                        again -= 1;
-                        asking.push_back((keys, remotes));
-                    }
-                }
-                std::thread::sleep(pause);
-                continue;
-            }
-        };
-        answered = true;
+type Part<'a> = (&'a [String], &'a [Remote]);
+
+struct Asking<'a> {
+    parts: VecDeque<Part<'a>>,
+    running: usize,
+    again: usize,
+    over: bool,
+    answered: bool,
+    why: Option<ForgeError>,
+    found: BTreeMap<String, RepoFacts>,
+    unanswered: BTreeSet<String>,
+}
+
+impl<'a> Asking<'a> {
+    fn answered(
+        &mut self,
+        (keys, _): Part<'a>,
+        (answers, silent): (Vec<Option<RepoFacts>>, BTreeSet<usize>),
+    ) {
+        self.answered = true;
         for (i, (key, facts)) in keys.iter().zip(answers).enumerate() {
             if let Some(facts) = facts {
-                found.insert(key.clone(), facts);
+                self.found.insert(key.clone(), facts);
             } else if silent.contains(&i) {
-                unanswered.insert(key.clone());
+                self.unanswered.insert(key.clone());
             }
         }
     }
-    match why {
-        Some(e) if !answered => Err(e),
-        _ => Ok((found, unanswered)),
+
+    fn refused(&mut self, (keys, _): Part<'a>, why: ForgeError) {
+        self.why = Some(why);
+        self.over = true;
+        self.unanswered.extend(keys.iter().cloned());
+        for (keys, _) in std::mem::take(&mut self.parts) {
+            self.unanswered.extend(keys.iter().cloned());
+        }
+    }
+
+    fn failed(&mut self, (keys, remotes): Part<'a>, why: ForgeError) {
+        self.why = Some(why);
+        let half = remotes.len() / 2;
+        let (first, second) = (keys.split_at(half), remotes.split_at(half));
+        for (keys, remotes) in [(first.0, second.0), (first.1, second.1)] {
+            if keys.is_empty() {
+                continue;
+            }
+            if self.again == 0 || self.over {
+                self.unanswered.extend(keys.iter().cloned());
+            } else {
+                self.again -= 1;
+                self.parts.push_back((keys, remotes));
+            }
+        }
+    }
+}
+
+/// `fetch` with the asking given and at most `at_once` queries at a time: a query GitHub is too busy for, or that fails on the way, is asked again in halves after a pause, at most `AGAIN` more queries in all, and what still has no answer is named as unanswered. A spent rate limit or a refused token ends the asking and keeps what was answered; an error when nothing was.
+pub fn fetch_with(
+    repos: &[Remote],
+    pause: Duration,
+    at_once: usize,
+    ask: impl Fn(&[Remote]) -> Result<Vec<u8>, ForgeError> + Sync,
+) -> Result<Fetched, ForgeError> {
+    let unique: BTreeMap<String, Remote> = repos.iter().map(|r| (slug(r), r.clone())).collect();
+    let (keys, remotes): (Vec<String>, Vec<Remote>) = unique.into_iter().unzip();
+    let parts: VecDeque<Part<'_>> = keys.chunks(BATCH).zip(remotes.chunks(BATCH)).collect();
+    let workers = at_once.clamp(1, parts.len().max(1));
+    let asking = Mutex::new(Asking {
+        parts,
+        running: 0,
+        again: AGAIN,
+        over: false,
+        answered: false,
+        why: None,
+        found: BTreeMap::new(),
+        unanswered: BTreeSet::new(),
+    });
+    let changed = Condvar::new();
+    let work = || {
+        let mut state = asking.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            let Some(part) = state.parts.pop_front() else {
+                if state.running == 0 {
+                    return;
+                }
+                state = changed.wait(state).unwrap_or_else(|e| e.into_inner());
+                continue;
+            };
+            state.running += 1;
+            drop(state);
+            let answer = ask(part.1).and_then(|body| parse(&body, part.1.len()));
+            let failed = matches!(
+                &answer,
+                Err(e) if !matches!(e, ForgeError::RateLimited { .. } | ForgeError::BadToken)
+            );
+            if failed {
+                std::thread::sleep(pause);
+            }
+            state = asking.lock().unwrap_or_else(|e| e.into_inner());
+            state.running -= 1;
+            match answer {
+                Ok(read) => state.answered(part, read),
+                Err(e) if failed => state.failed(part, e),
+                Err(e) => state.refused(part, e),
+            }
+            changed.notify_all();
+        }
+    };
+    std::thread::scope(|scope| {
+        for _ in 1..workers {
+            scope.spawn(work);
+        }
+        work();
+    });
+    let asked = asking.into_inner().unwrap_or_else(|e| e.into_inner());
+    match asked.why {
+        Some(e) if !asked.answered => Err(e),
+        _ => Ok((asked.found, asked.unanswered)),
     }
 }

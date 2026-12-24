@@ -1,6 +1,7 @@
 use serde_json::Value;
 
 use crate::manifests::Ecosystem;
+use crate::pace::{each, AT_ONCE};
 use crate::registry::{instant, Registries, RegistryError};
 use crate::{GitHubClient, Remote};
 
@@ -175,21 +176,24 @@ const SECURITY: &str = "query($owner: String!, $name: String!) {
 
 /// GitHub's community standards for a repository: its community profile and whether it has a security policy.
 pub fn community(client: &GitHubClient, remote: &Remote) -> Result<Health, String> {
-    let page = client
-        .rest(
+    let (page, security) = std::thread::scope(|scope| {
+        let security = scope.spawn(|| client.repository_query(remote, SECURITY));
+        let page = client.rest(
             &format!("/repos/{}/{}/community/profile", remote.owner, remote.name),
             "application/vnd.github+json",
-        )
-        .map_err(|e| e.to_string())?;
+        );
+        (page, security.join())
+    });
+    let page = page.map_err(|e| e.to_string())?;
     if page.status != 200 {
         return Err(format!(
             "GitHub answered {} for its community profile",
             page.status
         ));
     }
-    let security = client
-        .repository_query(remote, SECURITY)
+    let security = security
         .ok()
+        .and_then(Result::ok)
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .and_then(|v| {
             let r = v.pointer("/data/repository")?;
@@ -305,8 +309,9 @@ pub fn growth(
     let whole = pages.len() as u64 == last;
     let mut points = page_points(1, &first_dates, whole, last == 1);
     let mut reached = first_dates.len() as u64;
-    for page in pages.into_iter().filter(|p| *p > 1) {
-        let Ok(read) = ask(page) else { break };
+    let more: Vec<u64> = pages.into_iter().filter(|p| *p > 1).collect();
+    for (page, read) in more.iter().copied().zip(each(&more, AT_ONCE, |&p| ask(p))) {
+        let Ok(read) = read else { break };
         if read.status != 200 {
             break;
         }
@@ -428,62 +433,21 @@ pub fn dependents(
     remote: &Remote,
     own: &[(Ecosystem, String)],
 ) -> Result<Vec<Used>, String> {
-    let mut found = Vec::new();
-    let mut failed: Option<String> = None;
-    let mut read = false;
-    for (ecosystem, name) in own
+    let asked: Vec<&(Ecosystem, String)> = own
         .iter()
         .filter(|(e, _)| deps_dev_system(*e).is_some())
         .take(PACKAGES_ASKED)
-    {
-        let Some(system) = deps_dev_system(*ecosystem) else {
-            continue;
-        };
-        let package = format!(
-            "{DEPS_DEV_API}/v3/systems/{system}/packages/{}",
-            escaped(name)
-        );
-        let version = match registries.json(name, &package) {
-            Ok(body) => {
-                read = true;
-                match default_version(&body) {
-                    Some(v) => v,
-                    None => continue,
-                }
-            }
-            Err(RegistryError::NotFound(_)) => {
-                read = true;
-                continue;
-            }
-            Err(e) => {
-                failed = Some(e.to_string());
-                continue;
-            }
-        };
-        let at = format!("{package}/versions/{}", escaped(&version));
-        match registries.json(name, &at) {
-            Ok(body) if comes_from(&body, remote) => {}
-            Ok(_) | Err(RegistryError::NotFound(_)) => continue,
-            Err(e) => {
-                failed = Some(e.to_string());
-                continue;
-            }
-        }
-        let counted = format!(
-            "{DEPS_DEV_API}/v3alpha/systems/{system}/packages/{}/versions/{}:dependents",
-            escaped(name),
-            escaped(&version)
-        );
-        match registries.json(name, &counted).map(|b| dependents_from(&b)) {
-            Ok(Some((total, direct, indirect))) => found.push(Used {
-                ecosystem: *ecosystem,
-                name: name.clone(),
-                version,
-                direct,
-                indirect,
-                total,
-            }),
-            Ok(None) | Err(RegistryError::NotFound(_)) => {}
+        .collect();
+    let answers = each(&asked, PACKAGES_ASKED, |(ecosystem, name)| {
+        used(registries, remote, *ecosystem, name)
+    });
+    let mut found = Vec::new();
+    let mut failed: Option<String> = None;
+    let mut read = false;
+    for (known, answer) in answers {
+        read |= known;
+        match answer {
+            Ok(used) => found.extend(used),
             Err(e) => failed = Some(e.to_string()),
         }
     }
@@ -491,6 +455,55 @@ pub fn dependents(
         Some(why) if !read && found.is_empty() => Err(format!("deps.dev could not be read: {why}")),
         _ => Ok(found),
     }
+}
+
+fn used(
+    registries: &Registries,
+    remote: &Remote,
+    ecosystem: Ecosystem,
+    name: &str,
+) -> (bool, Result<Option<Used>, RegistryError>) {
+    let Some(system) = deps_dev_system(ecosystem) else {
+        return (false, Ok(None));
+    };
+    let package = format!(
+        "{DEPS_DEV_API}/v3/systems/{system}/packages/{}",
+        escaped(name)
+    );
+    let version = match registries.json(name, &package) {
+        Ok(body) => match default_version(&body) {
+            Some(version) => version,
+            None => return (true, Ok(None)),
+        },
+        Err(RegistryError::NotFound(_)) => return (true, Ok(None)),
+        Err(e) => return (false, Err(e)),
+    };
+    let at = format!("{package}/versions/{}", escaped(&version));
+    match registries.json(name, &at) {
+        Ok(body) if comes_from(&body, remote) => {}
+        Ok(_) | Err(RegistryError::NotFound(_)) => return (true, Ok(None)),
+        Err(e) => return (true, Err(e)),
+    }
+    let counted = format!(
+        "{DEPS_DEV_API}/v3alpha/systems/{system}/packages/{}/versions/{}:dependents",
+        escaped(name),
+        escaped(&version)
+    );
+    let answer = match registries.json(name, &counted) {
+        Ok(body) => Ok(
+            dependents_from(&body).map(|(total, direct, indirect)| Used {
+                ecosystem,
+                name: name.to_string(),
+                version,
+                direct,
+                indirect,
+                total,
+            }),
+        ),
+        Err(RegistryError::NotFound(_)) => Ok(None),
+        Err(e) => Err(e),
+    };
+    (true, answer)
 }
 
 #[cfg(test)]

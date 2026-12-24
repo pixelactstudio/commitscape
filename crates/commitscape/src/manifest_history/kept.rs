@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::io::{BufReader, BufWriter, Write};
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
 use commitscape_forge::manifests;
@@ -7,6 +7,7 @@ use commitscape_report::sections::deps::Named;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::Compression;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::{Commit, Versions};
@@ -50,8 +51,7 @@ impl<T: Clone + Eq + std::hash::Hash> Places<T> {
 
 /// What the last reading of a repository's manifest history kept: its commits with the head they were read at, and what each version of a manifest declares.
 pub fn read(file: &Path) -> Option<Known> {
-    let input = BufReader::new(std::fs::File::open(file).ok()?);
-    let kept: Kept = serde_json::from_reader(BufReader::new(GzDecoder::new(input))).ok()?;
+    let kept: Kept = unpacked(file)?;
     if kept.layout != LAYOUT {
         return None;
     }
@@ -137,14 +137,32 @@ pub fn write(
         wanted: versions.wanted.clone(),
         read,
     };
+    pack(file, &kept)
+}
+
+/// The value a file holds as gzipped JSON, if it holds one.
+pub fn unpacked<T: DeserializeOwned>(file: &Path) -> Option<T> {
+    let mut text = Vec::new();
+    GzDecoder::new(BufReader::new(std::fs::File::open(file).ok()?))
+        .read_to_end(&mut text)
+        .ok()?;
+    serde_json::from_slice(&text).ok()
+}
+
+/// Writes a value to a file as gzipped JSON, whole or not at all.
+pub fn pack<T: Serialize>(file: &Path, value: &T) -> anyhow::Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let writing = file.with_extension("writing");
     let out = BufWriter::new(std::fs::File::create(&writing)?);
-    let mut packed = GzEncoder::new(out, Compression::fast());
-    serde_json::to_writer(&mut packed, &kept)?;
-    packed.finish()?.flush()?;
+    let mut packed = BufWriter::new(GzEncoder::new(out, Compression::fast()));
+    serde_json::to_writer(&mut packed, value)?;
+    packed
+        .into_inner()
+        .map_err(std::io::IntoInnerError::into_error)?
+        .finish()?
+        .flush()?;
     std::fs::rename(&writing, file)?;
     Ok(())
 }

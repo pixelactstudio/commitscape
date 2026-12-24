@@ -12,7 +12,7 @@ use commitscape_report::sections::deps::{is_bot, ManifestChange, Named};
 
 use crate::gather::SKIPPED_PARTS;
 
-mod kept;
+pub(crate) mod kept;
 mod walk;
 
 const KEPT: &str = "manifests";
@@ -118,7 +118,8 @@ pub fn read_log(text: &str) -> Vec<Commit> {
     commits
 }
 
-fn fetch(dir: &Path, oids: &[String]) {
+/// Fetches blobs a partial clone lacks from its remote, many in one go.
+pub fn fetch(dir: &Path, oids: &[String]) {
     for chunk in oids.chunks(FETCHED_AT_ONCE) {
         let input = format!("{}\n", chunk.join("\n")).into_bytes();
         let _ = git(
