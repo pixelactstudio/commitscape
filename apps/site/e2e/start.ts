@@ -138,6 +138,7 @@ children.push(
     env: {
       ...process.env,
       ...shared,
+      ...(process.env.E2E_SITE_GITHUB_TOKEN ? { GITHUB_API: "https://api.github.com" } : {}),
       PORT: String(port),
       HOST: "127.0.0.1",
       BETTER_AUTH_URL: `http://127.0.0.1:${port}`,
@@ -145,7 +146,7 @@ children.push(
       MCP_TOKEN: "e2e-mcp-token-e2e-mcp-token-e2e-mcp-token",
       ENGINE_URL: `http://127.0.0.1:${enginePort}`,
       ENGINE_TOKEN: engineToken,
-      GITHUB_TOKEN: "ghs_site",
+      GITHUB_TOKEN: process.env.E2E_SITE_GITHUB_TOKEN ?? "ghs_site",
       GITHUB_APP_CLIENT_ID: "Iv1.test",
       GITHUB_APP_CLIENT_SECRET: "test-client-secret",
     },

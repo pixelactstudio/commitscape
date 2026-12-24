@@ -4,6 +4,7 @@ import { Agent, request } from "node:http";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { chromium, type BrowserContext, type Page } from "@playwright/test";
+import { symmetricEncrypt } from "better-auth/crypto";
 import pg from "pg";
 import { signInAs } from "./accounts.ts";
 import { REMOTES } from "./github.ts";
@@ -1041,6 +1042,50 @@ function bundles(): void {
   }
 }
 
+async function github(token: string): Promise<void> {
+  await rows("UPDATE account SET access_token = $1 WHERE user_id = 'u-alice'", [
+    await symmetricEncrypt({ key: "e2e-secret-e2e-secret-e2e-secret-e2e", data: token }),
+  ]);
+  const html = { headers: { accept: "text/html" } };
+  const asked = async (op: string, how: () => Promise<Got>, about: Json = {}) => {
+    await measure("github", op, how, 4, about);
+  };
+  const month = "from=2026-12-01&to=2026-12-24";
+  for (const login of ["gaearon", "sophiebits", "sindresorhus"]) {
+    await asked(`profile page, ${login}`, () => ask(`/u/${login}`, html));
+    await asked(`getProfile, ${login}`, () => call("getProfile", "GET", { login }));
+    await asked(`getFullProfile, ${login}`, () => call("getFullProfile", "GET", { login }));
+    await asked(`getPersonDays, ${login}`, () => call("getPersonDays", "GET", { login }));
+    await asked(`getTraits, ${login}`, () => call("getTraits", "GET", { login }));
+    await asked(`getMergedLast, ${login}`, () => call("getMergedLast", "GET", { login }));
+    await asked(`getYouWindow, ${login}`, () => call("getYouWindow", "GET", { login, span: "1y" }));
+    await asked(`proof of work page, ${login}`, () => ask(`/u/${login}/work?${month}`, html));
+    await asked(`work/proof.pdf, ${login}`, () => ask(`/api/work/u/${login}/proof.pdf?${month}`));
+    await asked(`work, a file that is not there, ${login}`, () =>
+      ask(`/api/work/u/${login}/nothing.md?from=2026-11-01&to=2026-11-30`),
+    );
+    await asked(`cards page, ${login}`, () => ask(`/u/${login}/cards`, html));
+  }
+  await asked("versus page, two read before", () => ask("/vs/gaearon/sophiebits", html));
+  await asked("versus page, two never read", () => ask("/vs/tj/yyx990803", html));
+  await asked("getVersusFull", () => call("getVersusFull", "GET", { a: "gaearon", b: "sophiebits" }));
+  await asked("getTogether", () => call("getTogether", "GET", { a: "gaearon", b: "sophiebits" }));
+  for (const owner of ["sharkdp", "facebook"]) {
+    await asked(`organisation page, ${owner}`, () => ask(`/org/${owner}`, html));
+    await asked(`getProjects, ${owner}`, () => call("getProjects", "GET", { owner }));
+  }
+  await asked("search", () => call("search", "GET", { q: "react" }));
+  await asked("getLookup, a new repository", () =>
+    call("getLookup", "GET", { owner: "sharkdp", repo: "bat" }),
+  );
+  await asked("getAllowance", () => call("getAllowance", "GET"));
+}
+
+if (process.env.E2E_SITE_GITHUB_TOKEN) {
+  await github(process.env.E2E_SITE_GITHUB_TOKEN);
+  await db.end();
+  process.exit(0);
+}
 bundles();
 await phase("start of the Site", boots);
 for (const id of repos) {
