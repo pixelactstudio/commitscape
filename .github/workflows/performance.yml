@@ -33,7 +33,7 @@ jobs:
           /usr/bin/time -f '{"area":"compile","op":"commitscape-engine, after it","wall_s":%e,"user_s":%U,"rss_mb_kb":%M}' -a -o perf/compile.jsonl cargo build --release -p commitscape-engine
           touch crates/commitscape-report/src/lib.rs
           /usr/bin/time -f '{"area":"compile","op":"both again, one crate touched","wall_s":%e,"user_s":%U,"rss_mb_kb":%M}' -a -o perf/compile.jsonl cargo build --release -p commitscape -p commitscape-engine
-          ls -l target/release/commitscape target/release/commitscape-engine | tee perf/sizes.txt
+          stat -c '%s %n' target/release/commitscape target/release/commitscape-engine | tee perf/sizes.txt
           cp -r target/cargo-timings perf/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -157,7 +157,10 @@ jobs:
         run: |
           export PERF_OUT="$GITHUB_WORKSPACE/perf" PERF_LOG="$GITHUB_WORKSPACE/perf/stack.log"
           docs="$(find ../docs -maxdepth 4 -name index.html -not -path '*/node_modules/*' | head -1)"
-          if [ -n "$docs" ]; then export PERF_DOCS="apps/docs/$(dirname "${docs#../docs/}")"; fi
+          if [ -n "$docs" ]; then
+            PERF_DOCS="apps/docs/$(dirname "${docs#../docs/}")"
+            export PERF_DOCS
+          fi
           node e2e/start.ts > "$PERF_LOG" 2>&1 &
           for _ in $(seq 240); do curl -sf -o /dev/null http://127.0.0.1:8790/privacy && break; sleep 0.5; done
           sudo python3 "$GITHUB_WORKSPACE/.github/scripts/perf/sample.py" "$PERF_OUT/samples.jsonl" &

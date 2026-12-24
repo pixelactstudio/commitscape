@@ -209,8 +209,7 @@ const nameOf = new Map([...FUNCTIONS].map(([name, id]) => [id, name]));
 async function call(name: string, method: string, data?: unknown, as = cookie): Promise<Got> {
   const id = FUNCTIONS.get(name);
   if (!id) throw new Error("not in the built Site");
-  const payload =
-    data === undefined ? null : JSON.stringify(await seroval.toJSONAsync({ data }));
+  const payload = data === undefined ? null : JSON.stringify(await seroval.toJSONAsync({ data }));
   const headers = {
     "x-tsr-serverfn": "true",
     accept: "application/x-tss-framed, application/x-ndjson, application/json",
@@ -244,7 +243,11 @@ async function settled(id: string, since: number, minutes: number): Promise<Json
       "SELECT * FROM builds WHERE repo_id = $1 ORDER BY requested_at DESC LIMIT 1",
       [id],
     );
-    if (last && Number(last.requested_at) >= since && ["done", "failed"].includes(String(last.state)))
+    if (
+      last &&
+      Number(last.requested_at) >= since &&
+      ["done", "failed"].includes(String(last.state))
+    )
       return last;
     if (Date.now() > until) return { state: "not finished", ...last };
     await sleep(200);
@@ -418,9 +421,10 @@ async function knownOf(id: string): Promise<Known> {
     login: people.find((p) => p.person.login)?.person.login ?? "alice",
     sha: git("rev-parse", "HEAD"),
     tag: git("tag", "--sort=-creatordate").split("\n")[0] ?? "",
-    branch: git("for-each-ref", "--count=2", "--format=%(refname:short)", "refs/heads")
-      .split("\n")
-      .at(-1) ?? "main",
+    branch:
+      git("for-each-ref", "--count=2", "--format=%(refname:short)", "refs/heads")
+        .split("\n")
+        .at(-1) ?? "main",
     blob: git("rev-parse", `HEAD:${file}`),
     pull: Number(pull.number ?? 1),
     issue: Number(issue.number ?? 1),
@@ -467,7 +471,10 @@ const PAGES: [string, string][] = [
   ["proof of work", `/u/alice/work?from=${WORK.from}&to=${WORK.to}`],
   ["cards", "/u/alice/cards"],
   ["organisation", "/org/acme"],
-  ["compare", `/compare?repos=${repos.slice(0, 2).join(",")}${repos.length < 2 ? ",acme/ownership" : ""}`],
+  [
+    "compare",
+    `/compare?repos=${repos.slice(0, 2).join(",")}${repos.length < 2 ? ",acme/ownership" : ""}`,
+  ],
   ["you", "/you"],
   ["monday", "/monday"],
   ["welcome", "/welcome"],
@@ -509,21 +516,51 @@ async function reports(k: Known): Promise<void> {
     if (a.path.startsWith("/api/folder") && key.has("path")) key.set("path", k.folder);
     if (a.window) key.set("window", "1y");
     const whole = new URLSearchParams({ key: `${a.path}?${key}` });
-    await measure("api", `answer ${a.path}`, get(`/api/reports/${k.id}/answer?${whole}`), RUNS, about);
+    await measure(
+      "api",
+      `answer ${a.path}`,
+      get(`/api/reports/${k.id}/answer?${whole}`),
+      RUNS,
+      about,
+    );
     if (a.path === "/api/people") {
       q.set("window", "all");
       q.set("format", "csv");
-      await measure("api", "answer /api/people as CSV", get(`/api/reports/${k.id}/answer?${q}`), RUNS, about);
+      await measure(
+        "api",
+        "answer /api/people as CSV",
+        get(`/api/reports/${k.id}/answer?${q}`),
+        RUNS,
+        about,
+      );
     }
   }
   const files = ["tree", "coupling", "branches", "branch-1", "pulls", `pull-${k.pull}`];
   for (const f of files)
-    await measure("api", `git/${f.replace(/\d+/, "N")}.json`, get(`/api/reports/${k.id}/git/${f}.json`), RUNS, about);
+    await measure(
+      "api",
+      `git/${f.replace(/\d+/, "N")}.json`,
+      get(`/api/reports/${k.id}/git/${f}.json`),
+      RUNS,
+      about,
+    );
   for (const part of ["map", "names"])
-    await measure("api", `atlas ${part}`, get(`/api/reports/${k.id}/atlas?part=${part}`), RUNS, about);
+    await measure(
+      "api",
+      `atlas ${part}`,
+      get(`/api/reports/${k.id}/atlas?part=${part}`),
+      RUNS,
+      about,
+    );
   await measure("api", "commits", get(`/api/reports/${k.id}/commits`), RUNS, about);
   await measure("api", "commits, words", get(`/api/reports/${k.id}/commits?q=fix`), RUNS, about);
-  await measure("api", "commits, one person", get(`/api/reports/${k.id}/commits?person=${k.person}`), RUNS, about);
+  await measure(
+    "api",
+    "commits, one person",
+    get(`/api/reports/${k.id}/commits?person=${k.person}`),
+    RUNS,
+    about,
+  );
   await measure("api", "blob", get(`/api/reports/${k.id}/blob/${k.blob}`), RUNS, about);
   for (const card of [
     "repository",
@@ -539,7 +576,13 @@ async function reports(k: Known): Promise<void> {
     "badge-last-release",
   ])
     for (const format of ["svg", "png"])
-      await measure("card", `repository/${card}.${format}`, get(`/api/cards/gh/${k.id}/${card}.${format}`), 5, about);
+      await measure(
+        "card",
+        `repository/${card}.${format}`,
+        get(`/api/cards/gh/${k.id}/${card}.${format}`),
+        5,
+        about,
+      );
 }
 
 async function others(token: string): Promise<void> {
@@ -555,7 +598,11 @@ async function others(token: string): Promise<void> {
     }),
   );
   for (const file of ["proof.md", "proof.pdf"])
-    await measure("api", `work/${file}`, get(`/api/work/u/alice/${file}?from=${WORK.from}&to=${WORK.to}`));
+    await measure(
+      "api",
+      `work/${file}`,
+      get(`/api/work/u/alice/${file}?from=${WORK.from}&to=${WORK.to}`),
+    );
   for (const card of [
     "years",
     "year",
@@ -570,7 +617,12 @@ async function others(token: string): Promise<void> {
     "preview",
   ])
     for (const format of ["svg", "png"])
-      await measure("card", `person/${card}.${format}`, get(`/api/cards/u/alice/${card}.${format}`), 5);
+      await measure(
+        "card",
+        `person/${card}.${format}`,
+        get(`/api/cards/u/alice/${card}.${format}`),
+        5,
+      );
   await measure("card", "place/place.png", get("/api/cards/u/alice/acme/ownership/place.png"), 5);
   await measure("card", "versus/versus.png", get("/api/cards/vs/alice/bob/versus.png"), 5);
   await measure("card", "organisation/projects.png", get("/api/cards/org/acme/projects.png"), 5);
@@ -625,8 +677,16 @@ async function mcp(k: Known, token: string): Promise<void> {
     if (t.name === "read_answer") args.path = "/api/risk";
     if (t.name === "read_issue") args.number = k.issue;
     if (t.name === "read_org") args.owner = "acme";
-    const got = await measure("mcp", t.name, () => tool("tools/call", { name: t.name, arguments: args }), 6, { repo: k.id });
-    const result = json(got).result as { isError?: boolean; content?: { text: string }[] } | undefined;
+    const got = await measure(
+      "mcp",
+      t.name,
+      () => tool("tools/call", { name: t.name, arguments: args }),
+      6,
+      { repo: k.id },
+    );
+    const result = json(got).result as
+      | { isError?: boolean; content?: { text: string }[] }
+      | undefined;
     if (result?.isError)
       add("mcp-error", t.name, { repo: k.id, error: result.content?.[0]?.text.slice(0, 200) });
   }
@@ -713,7 +773,13 @@ async function functions(k: Known, writes: boolean): Promise<Set<string>> {
   for (const [name, data] of [...asks, ...(writes ? people : [])]) {
     seen.add(name);
     const scoped = asks.some(([n]) => n === name);
-    await measure("function", `${name}${name === "searchContents" ? ((data as Json).repo ? " (one repository)" : " (all)") : ""}`, () => call(name, "GET", data), RUNS, { repo: scoped ? k.id : null });
+    await measure(
+      "function",
+      `${name}${name === "searchContents" ? ((data as Json).repo ? " (one repository)" : " (all)") : ""}`,
+      () => call(name, "GET", data),
+      RUNS,
+      { repo: scoped ? k.id : null },
+    );
   }
   if (!writes) return seen;
   const post: [string, unknown?][] = [
@@ -745,20 +811,37 @@ async function functions(k: Known, writes: boolean): Promise<Set<string>> {
     { kind: "work", ...WORK },
     { kind: "org", owner: "acme" },
   ]) {
-    const made = await measure("function", `shareCopy, ${kind.kind} (write)`, () => call("shareCopy", "POST", kind), 3);
-    const link = /\/copy\/([A-Za-z0-9_-]+)|"s":"([A-Za-z0-9_-]{10,40})"/.exec(made?.body.toString("utf8") ?? "");
+    const made = await measure(
+      "function",
+      `shareCopy, ${kind.kind} (write)`,
+      () => call("shareCopy", "POST", kind),
+      3,
+    );
+    const link = /\/copy\/([A-Za-z0-9_-]+)|"s":"([A-Za-z0-9_-]{10,40})"/.exec(
+      made?.body.toString("utf8") ?? "",
+    );
     const id = link?.[1] ?? link?.[2];
     if (!id) continue;
     await measure("function", `getCopy, ${kind.kind}`, () => call("getCopy", "GET", { id }));
     if (kind.kind === "work")
       await measure("function", "getSharedWork", () => call("getSharedWork", "GET", { id }));
     if (kind.kind === "org")
-      await measure("function", "deleteMyCopy (write)", () => call("deleteMyCopy", "POST", { id }), 1);
+      await measure(
+        "function",
+        "deleteMyCopy (write)",
+        () => call("deleteMyCopy", "POST", { id }),
+        1,
+      );
   }
   for (const name of ["shareCopy", "getCopy", "getSharedWork", "deleteMyCopy", "makeMyToken"])
     seen.add(name);
   const bob = await cookieOf("bob");
-  await measure("function", "revokeMyToken (write)", () => call("revokeMyToken", "POST", { id: "none" }, bob), 3);
+  await measure(
+    "function",
+    "revokeMyToken (write)",
+    () => call("revokeMyToken", "POST", { id: "none" }, bob),
+    3,
+  );
   await measure("function", "deleteMe (write)", () => call("deleteMe", "POST", undefined, bob), 1);
   seen.add("revokeMyToken").add("deleteMe");
   add("coverage", "server functions", {
@@ -845,10 +928,7 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
   const executablePath = process.env.CHROMIUM || undefined;
   const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
   const targets: [string, string][] =
-    list ??
-    (k
-      ? screensOf(k).map(([name, q]) => [name, `/gh/${k.id}${q ? `?${q}` : ""}`])
-      : PAGES);
+    list ?? (k ? screensOf(k).map(([name, q]) => [name, `/gh/${k.id}${q ? `?${q}` : ""}`]) : PAGES);
   const functionsSeen = new Map<string, number[]>();
   for (const [name, path] of targets) {
     const runs: Json[] = [];
@@ -860,10 +940,15 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
       ]);
       const page = await context.newPage();
       await page.addInitScript(() => {
-        const w = window as unknown as { perf: { lcp: number; cls: number; long: number; n: number } };
+        const w = window as unknown as {
+          perf: { lcp: number; cls: number; long: number; n: number };
+        };
         w.perf = { lcp: 0, cls: 0, long: 0, n: 0 };
         const watch = (type: string, fn: (e: PerformanceEntry) => void) =>
-          new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({ type, buffered: true });
+          new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({
+            type,
+            buffered: true,
+          });
         watch("largest-contentful-paint", (e) => (w.perf.lcp = e.startTime));
         watch("layout-shift", (e) => {
           const s = e as unknown as { value: number; hadRecentInput: boolean };
@@ -926,7 +1011,14 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
       });
       await context.close();
     }
-    const of = (key: string, d = 0) => round(at(runs.map((r) => Number(r[key] ?? 0)), 0.5), d);
+    const of = (key: string, d = 0) =>
+      round(
+        at(
+          runs.map((r) => Number(r[key] ?? 0)),
+          0.5,
+        ),
+        d,
+      );
     add("browser", name, {
       repo: k?.id ?? null,
       ttfb_ms: of("ttfb"),
@@ -955,7 +1047,18 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
       { name: cookie.slice(0, split), value: cookie.slice(split + 1), url: site },
     ]);
     const page = await context.newPage();
-    for (const screen of ["people", "activity", "commits", "risk", "releases", "code", "pulls", "issues", "deps", "vitals"]) {
+    for (const screen of [
+      "people",
+      "activity",
+      "commits",
+      "risk",
+      "releases",
+      "code",
+      "pulls",
+      "issues",
+      "deps",
+      "vitals",
+    ]) {
       const times: number[] = [];
       for (let i = 0; i < 3; i++) {
         await page.goto(`${site}/gh/${k.id}`, { waitUntil: "load" });
@@ -964,21 +1067,39 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
         if ((await link.count()) === 0) break;
         const started = performance.now();
         const moved = await link.click({ timeout: 5_000 }).then(
-          () => page.waitForURL(new RegExp(`screen=${screen}`), { timeout: 15_000 }).then(() => true, () => false),
+          () =>
+            page.waitForURL(new RegExp(`screen=${screen}`), { timeout: 15_000 }).then(
+              () => true,
+              () => false,
+            ),
           () => false,
         );
         if (!moved) break;
         await page
-          .waitForFunction((s) => document.querySelectorAll(s).length === 0, LOADING, { timeout: 20_000, polling: 16 })
+          .waitForFunction((s) => document.querySelectorAll(s).length === 0, LOADING, {
+            timeout: 20_000,
+            polling: 16,
+          })
           .catch(() => undefined);
         times.push(performance.now() - started);
       }
-      add("click", `overview to ${screen}`, times.length ? { repo: k.id, p50_ms: round(at(times, 0.5)), wall_ms: times.map((t) => round(t)) } : { repo: k.id, failed: "no link to it" });
+      add(
+        "click",
+        `overview to ${screen}`,
+        times.length
+          ? { repo: k.id, p50_ms: round(at(times, 0.5)), wall_ms: times.map((t) => round(t)) }
+          : { repo: k.id, failed: "no link to it" },
+      );
     }
     await context.close();
   }
   for (const [name, times] of functionsSeen)
-    add("browser-fn", name, { repo: k?.id ?? null, n: times.length, p50_ms: round(at(times, 0.5)), p95_ms: round(at(times, 0.95)) });
+    add("browser-fn", name, {
+      repo: k?.id ?? null,
+      n: times.length,
+      p50_ms: round(at(times, 0.5)),
+      p95_ms: round(at(times, 0.95)),
+    });
   await browser.close();
 }
 
@@ -1003,7 +1124,11 @@ async function queues(): Promise<void> {
     `SELECT name, state::text, data->>'repoId' AS repo, extract(epoch FROM started_on - greatest(created_on, start_after))::float AS wait_s, extract(epoch FROM completed_on - started_on)::float AS run_s FROM pgboss.job WHERE name = ANY($1) ORDER BY created_on`,
     [QUEUES],
   ))
-    add("job", String(j.name), { ...j, wait_s: round(Number(j.wait_s), 2), run_s: round(Number(j.run_s), 2) });
+    add("job", String(j.name), {
+      ...j,
+      wait_s: round(Number(j.wait_s), 2),
+      run_s: round(Number(j.run_s), 2),
+    });
 }
 
 function bundles(): void {
@@ -1011,7 +1136,9 @@ function bundles(): void {
     readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
     );
-  const { gzipSync, brotliCompressSync } = createRequire(import.meta.url)("node:zlib") as typeof import("node:zlib");
+  const { gzipSync, brotliCompressSync } = createRequire(import.meta.url)(
+    "node:zlib",
+  ) as typeof import("node:zlib");
   for (const [name, dir] of [
     ["site, browser", "apps/site/.output/public"],
     ["site, server", "apps/site/.output/server"],
@@ -1025,7 +1152,8 @@ function bundles(): void {
     } catch {
       continue;
     }
-    const kinds: Record<string, { files: number; kb: number; gzip_kb: number; brotli_kb: number }> = {};
+    const kinds: Record<string, { files: number; kb: number; gzip_kb: number; brotli_kb: number }> =
+      {};
     const largest: { file: string; kb: number; gzip_kb: number }[] = [];
     for (const f of files) {
       const size = statSync(f).size;
@@ -1038,11 +1166,24 @@ function bundles(): void {
       k.kb += size / 1000;
       k.gzip_kb += gzip / 1000;
       k.brotli_kb += body ? brotliCompressSync(body).length / 1000 : 0;
-      if (kind !== "map") largest.push({ file: f.slice(root.length + 1), kb: round(size / 1000), gzip_kb: round(gzip / 1000) });
+      if (kind !== "map")
+        largest.push({
+          file: f.slice(root.length + 1),
+          kb: round(size / 1000),
+          gzip_kb: round(gzip / 1000),
+        });
     }
     for (const k of Object.values(kinds))
-      Object.assign(k, { kb: round(k.kb), gzip_kb: round(k.gzip_kb), brotli_kb: round(k.brotli_kb) });
-    add("bundle", name, { files: files.length, kinds, largest: largest.sort((a, b) => b.kb - a.kb).slice(0, 12) });
+      Object.assign(k, {
+        kb: round(k.kb),
+        gzip_kb: round(k.gzip_kb),
+        brotli_kb: round(k.brotli_kb),
+      });
+    add("bundle", name, {
+      files: files.length,
+      kinds,
+      largest: largest.sort((a, b) => b.kb - a.kb).slice(0, 12),
+    });
   }
 }
 
@@ -1072,7 +1213,9 @@ async function github(token: string): Promise<void> {
   }
   await asked("versus page, two read before", () => ask("/vs/gaearon/sophiebits", html));
   await asked("versus page, two never read", () => ask("/vs/tj/yyx990803", html));
-  await asked("getVersusFull", () => call("getVersusFull", "GET", { a: "gaearon", b: "sophiebits" }));
+  await asked("getVersusFull", () =>
+    call("getVersusFull", "GET", { a: "gaearon", b: "sophiebits" }),
+  );
   await asked("getTogether", () => call("getTogether", "GET", { a: "gaearon", b: "sophiebits" }));
   for (const owner of ["sharkdp", "facebook"]) {
     await asked(`organisation page, ${owner}`, () => ask(`/org/${owner}`, html));
@@ -1094,7 +1237,8 @@ bundles();
 await phase("start of the Site", boots);
 for (const id of repos) {
   const dir = REMOTES[id] ?? "";
-  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
   const ref = git("symbolic-ref", "HEAD");
   const tip = git("rev-parse", "HEAD");
   const [owner = "", repo = ""] = id.split("/");
@@ -1104,7 +1248,10 @@ for (const id of repos) {
   git("update-ref", ref, git("rev-parse", `HEAD~${BEHIND}`));
   await buildOnce(id, "cold Build", 60);
   const aged = () =>
-    rows("UPDATE repositories SET report_at = report_at - 200000, checked_at = checked_at - 200000 WHERE id = $1", [id]).then(() =>
+    rows(
+      "UPDATE repositories SET report_at = report_at - 200000, checked_at = checked_at - 200000 WHERE id = $1",
+      [id],
+    ).then(() =>
       rows("UPDATE builds SET requested_at = requested_at - 200000 WHERE repo_id = $1", [id]),
     );
   await aged();
@@ -1141,17 +1288,33 @@ await phase("browser", async () => {
   await browse(null);
   for (const [name, port_, list] of [
     ["landing", 8890, [["landing: home", "/"]]],
-    ["docs", 8891, [["docs: home", "/"], ["docs: a page", "/docs"]]],
+    [
+      "docs",
+      8891,
+      [
+        ["docs: home", "/"],
+        ["docs: a page", "/docs"],
+      ],
+    ],
   ] as [string, number, [string, string][]][]) {
-    const dir = name === "landing" ? "apps/landing/dist" : (process.env.PERF_DOCS ?? "apps/docs/dist/client");
-    const child = spawn("python3", ["-m", "http.server", String(port_), "--bind", "127.0.0.1", "--directory", join(root, dir)], { stdio: "ignore" });
+    const dir =
+      name === "landing" ? "apps/landing/dist" : (process.env.PERF_DOCS ?? "apps/docs/dist/client");
+    const child = spawn(
+      "python3",
+      ["-m", "http.server", String(port_), "--bind", "127.0.0.1", "--directory", join(root, dir)],
+      { stdio: "ignore" },
+    );
     await sleep(1000);
     await browse(null, `http://127.0.0.1:${port_}`, list).catch((e: unknown) => console.log(e));
     child.kill();
   }
 });
 await database();
-add("engine", "in the stack, at the end", json(await ask("/healthz", { base: `http://127.0.0.1:${port + 2}` })));
+add(
+  "engine",
+  "in the stack, at the end",
+  json(await ask("/healthz", { base: `http://127.0.0.1:${port + 2}` })),
+);
 spawnSync("sync");
 await db.end();
 agent.destroy();
