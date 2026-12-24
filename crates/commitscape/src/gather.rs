@@ -386,6 +386,7 @@ type Repositories = (
 
 fn repositories_of(
     github: Result<&GitHubClient, String>,
+    registries: Option<&Registries>,
     remotes: BTreeMap<String, Remote>,
     now: i64,
 ) -> Repositories {
@@ -402,8 +403,17 @@ fn repositories_of(
     };
     let slugs: BTreeSet<String> = remotes.keys().cloned().collect();
     let list: Vec<Remote> = remotes.into_values().collect();
-    match depfacts::fetch(client, &list, now) {
+    let none = BTreeMap::new();
+    let known = registries.map_or(&none, Registries::repositories);
+    match depfacts::fetch(client, &list, now, known) {
         Ok((facts, unread)) => {
+            if let Some(registries) = registries {
+                let keep = |slug: &String| {
+                    let facts = facts.get(slug).or_else(|| known.get(slug))?;
+                    Some((slug.clone(), facts.clone()))
+                };
+                registries.keep_repositories(slugs.iter().filter_map(keep).collect());
+            }
             let histories = facts
                 .into_iter()
                 .map(|(slug, f)| {
@@ -527,7 +537,9 @@ pub fn dependencies(
                         remotes.len()
                     );
                 }
-                let repositories = timed("repositories", || repositories_of(github, remotes, now));
+                let repositories = timed("repositories", || {
+                    repositories_of(github, registries, remotes, now)
+                });
                 (registered, repositories, finished(advisories))
             })
         });

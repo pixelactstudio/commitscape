@@ -1,10 +1,12 @@
 #![allow(clippy::expect_used, clippy::indexing_slicing)]
 
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
 use commitscape_forge::depfacts::{
-    fetch_with, parse, query, slug, variables, DepCommit, AGAIN, BATCH, SAMPLE,
+    fetch_known, fetch_with, parse, query, slug, variables, DepCommit, RepoFacts, AGAIN, BATCH,
+    SAMPLE,
 };
 use commitscape_forge::registry::instant;
 use commitscape_forge::{ForgeError, Remote};
@@ -175,7 +177,7 @@ fn a_query_github_is_too_busy_for_is_asked_again_in_halves_and_only_the_rest_is_
     };
     for (at_once, parts) in [(1, 3), (4, 4)] {
         let asked = Mutex::new(Vec::new());
-        let (found, unanswered) = fetch_with(&repos, Duration::ZERO, at_once, |remotes| {
+        let (found, unanswered) = fetch_with(&repos, BATCH, Duration::ZERO, at_once, |remotes| {
             asked.lock().expect("a count").push(remotes.len());
             if remotes.iter().any(|r| r.name == "r07") {
                 return Err(ForgeError::Busy(502));
@@ -192,13 +194,94 @@ fn a_query_github_is_too_busy_for_is_asked_again_in_halves_and_only_the_rest_is_
         assert_eq!(found.len(), 29);
 
         let asked = Mutex::new(0);
-        let down = fetch_with(&repos, Duration::ZERO, at_once, |_| {
+        let down = fetch_with(&repos, BATCH, Duration::ZERO, at_once, |_| {
             *asked.lock().expect("a count") += 1;
             Err(ForgeError::Busy(503))
         });
         assert!(matches!(down, Err(ForgeError::Busy(503))));
         assert_eq!(asked.into_inner().expect("a count"), parts + AGAIN);
     }
+}
+
+#[test]
+fn a_repository_whose_head_did_not_move_is_answered_from_what_was_kept() {
+    let names = ["same", "moved", "aged", "new", "busy"];
+    let repos: Vec<Remote> = names
+        .iter()
+        .map(|n| remote(&format!("https://github.com/acme/{n}")))
+        .collect();
+    let whole = |name: &str, head: &str, days: &[u32]| {
+        let nodes: Vec<serde_json::Value> = days
+            .iter()
+            .map(|d| {
+                serde_json::json!({
+                    "committedDate": format!("2026-01-{d:02}T00:00:00Z"),
+                    "author": { "email": "ada@example.com", "user": { "login": "ada" } }
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "nameWithOwner": format!("acme/{name}"), "isArchived": false,
+            "defaultBranchRef": { "target": {
+                "oid": head, "history": { "totalCount": days.len(), "nodes": nodes }
+            } }
+        })
+    };
+    let head = |name: &str, head: &str, total: u64| {
+        serde_json::json!({
+            "nameWithOwner": format!("acme/{name}"), "isArchived": true,
+            "defaultBranchRef": { "target": { "oid": head, "history": { "totalCount": total } } }
+        })
+    };
+    let asked = Mutex::new(Vec::new());
+    let ask = |is_whole: bool, remotes: &[Remote]| {
+        for r in remotes {
+            asked.lock().expect("a list").push((is_whole, r.name.clone()));
+        }
+        let data: serde_json::Map<String, serde_json::Value> = remotes
+            .iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let facts = match (is_whole, r.name.as_str()) {
+                    (true, name) => whole(name, "b", &[20]),
+                    (false, "same") => head("same", "a", 2),
+                    (false, "aged") => head("aged", "a", 1),
+                    (false, "busy") => head("busy", "a", 3),
+                    (false, name) => head(name, "b", 3),
+                };
+                (format!("r{i}"), facts)
+            })
+            .collect();
+        Ok(serde_json::json!({ "data": data }).to_string().into_bytes())
+    };
+    let known: BTreeMap<String, RepoFacts> = ["same", "moved", "aged", "busy"]
+        .iter()
+        .map(|name| {
+            let days: &[u32] = if *name == "aged" { &[8, 2] } else { &[9, 8] };
+            let body = serde_json::json!({ "data": { "r0": whole(name, "a", days) } }).to_string();
+            let (facts, _) = parse(body.as_bytes(), 1).expect("an answer");
+            (format!("acme/{name}"), facts[0].clone().expect("facts"))
+        })
+        .collect();
+    let since = 1_767_571_200;
+    let (found, unread) = fetch_known(&repos, &known, since, ask).expect("an answer");
+    assert!(unread.is_empty());
+    let mut asked = asked.into_inner().expect("a list");
+    asked.sort();
+    let of = |whole: bool, names: &[&str]| -> Vec<(bool, String)> {
+        names.iter().map(|n| (whole, n.to_string())).collect()
+    };
+    assert_eq!(
+        asked,
+        [
+            of(false, &["aged", "busy", "moved", "same"]),
+            of(true, &["busy", "moved", "new"])
+        ]
+        .concat()
+    );
+    let commits = |name: &str| found[&format!("acme/{name}")].commits.len();
+    assert_eq!(names.map(commits), [2, 1, 1, 1, 1]);
+    assert!(found["acme/same"].archived, "the rest is as it is now");
 }
 
 #[test]
@@ -217,7 +300,7 @@ fn one_failed_or_refused_query_keeps_what_the_others_answered() {
     };
     let second = |why: fn() -> ForgeError| {
         let asked = Mutex::new(0);
-        let answer = fetch_with(&repos, Duration::ZERO, 1, |remotes| {
+        let answer = fetch_with(&repos, BATCH, Duration::ZERO, 1, |remotes| {
             let mut asked = asked.lock().expect("a count");
             *asked += 1;
             if *asked == 2 {

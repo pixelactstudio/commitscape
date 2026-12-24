@@ -3,12 +3,14 @@ use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use commitscape_core::civil_from_unix;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::registry::instant;
 use crate::{ForgeError, GitHubClient, Remote};
 
 pub const BATCH: usize = 10;
+pub const HEADS: usize = 25;
 pub const AT_ONCE: usize = 6;
 pub const SAMPLE: u64 = 100;
 pub const YEAR: i64 = 365 * 86_400;
@@ -17,7 +19,7 @@ const PAUSE: Duration = Duration::from_secs(1);
 
 pub type Fetched = (BTreeMap<String, RepoFacts>, BTreeSet<String>);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DepCommit {
     pub at: i64,
     pub login: Option<String>,
@@ -33,8 +35,9 @@ impl DepCommit {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoFacts {
+    pub head: Option<String>,
     pub repo: String,
     pub archived: bool,
     pub pushed_at: Option<i64>,
@@ -63,13 +66,27 @@ fn iso(unix: i64) -> String {
 
 const FACTS: &str = "fragment facts on Repository {
   nameWithOwner isArchived pushedAt latestRelease { publishedAt tagName }
-  defaultBranchRef { target { ... on Commit {
+  defaultBranchRef { target { oid ... on Commit {
     history(since: $since, first: 100) { totalCount nodes { committedDate author { email user { login } } } }
   } } }
 }";
 
+const HEAD_FACTS: &str = "fragment facts on Repository {
+  nameWithOwner isArchived pushedAt latestRelease { publishedAt tagName }
+  defaultBranchRef { target { oid ... on Commit { history(since: $since) { totalCount } } } }
+}";
+
 /// The GraphQL query for `count` repositories at once, aliased `r0`, `r1`, …, with owner and name variables `o<i>` and `n<i>` and `$since`.
 pub fn query(count: usize) -> String {
+    query_for(count, FACTS)
+}
+
+/// `query` without the commits themselves: enough to tell whether a repository's head moved.
+pub fn heads_query(count: usize) -> String {
+    query_for(count, HEAD_FACTS)
+}
+
+fn query_for(count: usize, facts: &str) -> String {
     let declared: Vec<String> = (0..count)
         .map(|i| format!("$o{i}: String!, $n{i}: String!"))
         .collect();
@@ -77,7 +94,7 @@ pub fn query(count: usize) -> String {
         .map(|i| format!("r{i}: repository(owner: $o{i}, name: $n{i}) {{ ...facts }}"))
         .collect();
     format!(
-        "query($since: GitTimestamp!, {}) {{ {} }}\n{FACTS}",
+        "query($since: GitTimestamp!, {}) {{ {} }}\n{facts}",
         declared.join(", "),
         fields.join(" ")
     )
@@ -124,6 +141,7 @@ fn facts_of(repo: &Value) -> Option<RepoFacts> {
         })
         .collect();
     Some(RepoFacts {
+        head: str_at(repo, "/defaultBranchRef/target/oid"),
         repo: str_at(repo, "/nameWithOwner")?,
         archived: repo.get("isArchived").and_then(Value::as_bool)?,
         pushed_at: str_at(repo, "/pushedAt").as_deref().and_then(instant),
@@ -184,11 +202,74 @@ pub fn parse(
     Ok((facts, silent))
 }
 
-/// Asks GitHub about each repository's last year, at most ten in a query and six queries at a time, and keeps the facts by `slug`; repositories GitHub does not have are left out, and those it gave no whole answer for are named beside them.
-pub fn fetch(client: &GitHubClient, repos: &[Remote], now: i64) -> Result<Fetched, ForgeError> {
-    fetch_with(repos, PAUSE, AT_ONCE, |remotes| {
-        client.graphql(&query(remotes.len()), variables(remotes, now - YEAR))
+/// Asks GitHub about each repository's last year, at most ten in a query and six queries at a time, and keeps the facts by `slug`; repositories GitHub does not have are left out, and those it gave no whole answer for are named beside them. Those in `known` are first asked only for their head, and answered from there when it has not moved.
+pub fn fetch(
+    client: &GitHubClient,
+    repos: &[Remote],
+    now: i64,
+    known: &BTreeMap<String, RepoFacts>,
+) -> Result<Fetched, ForgeError> {
+    let since = now - YEAR;
+    fetch_known(repos, known, since, |whole, remotes| {
+        let query = if whole {
+            query(remotes.len())
+        } else {
+            heads_query(remotes.len())
+        };
+        client.graphql(&query, variables(remotes, since))
     })
+}
+
+fn unmoved(before: &RepoFacts, now: &RepoFacts, since: i64) -> Option<RepoFacts> {
+    let commits: Vec<DepCommit> = before
+        .commits
+        .iter()
+        .filter(|c| c.at >= since)
+        .cloned()
+        .collect();
+    let same = now.head.is_some()
+        && now.head == before.head
+        && commits.len() as u64 == now.total_commits.min(SAMPLE);
+    same.then(|| RepoFacts {
+        commits,
+        ..now.clone()
+    })
+}
+
+/// `fetch` with the asking given, told whether the whole of the facts is asked for or only the heads.
+pub fn fetch_known(
+    repos: &[Remote],
+    known: &BTreeMap<String, RepoFacts>,
+    since: i64,
+    ask: impl Fn(bool, &[Remote]) -> Result<Vec<u8>, ForgeError> + Sync,
+) -> Result<Fetched, ForgeError> {
+    let seen: Vec<Remote> = repos
+        .iter()
+        .filter(|r| known.contains_key(&slug(r)))
+        .cloned()
+        .collect();
+    let mut found = BTreeMap::new();
+    if !seen.is_empty() {
+        let heads = fetch_with(&seen, HEADS, PAUSE, AT_ONCE, |part| ask(false, part));
+        for (slug, now) in heads.map(|(heads, _)| heads).unwrap_or_default() {
+            if let Some(facts) = known.get(&slug).and_then(|k| unmoved(k, &now, since)) {
+                found.insert(slug, facts);
+            }
+        }
+    }
+    let rest: Vec<Remote> = repos
+        .iter()
+        .filter(|r| !found.contains_key(&slug(r)))
+        .cloned()
+        .collect();
+    match fetch_with(&rest, BATCH, PAUSE, AT_ONCE, |part| ask(true, part)) {
+        Ok((new, unread)) => {
+            found.extend(new);
+            Ok((found, unread))
+        }
+        Err(_) if !found.is_empty() => Ok((found, rest.iter().map(slug).collect())),
+        Err(e) => Err(e),
+    }
 }
 
 type Part<'a> = (&'a [String], &'a [Remote]);
@@ -247,16 +328,17 @@ impl<'a> Asking<'a> {
     }
 }
 
-/// `fetch` with the asking given and at most `at_once` queries at a time: a query GitHub is too busy for, or that fails on the way, is asked again in halves after a pause, at most `AGAIN` more queries in all, and what still has no answer is named as unanswered. A spent rate limit or a refused token ends the asking and keeps what was answered; an error when nothing was.
+/// Asks about repositories, at most `batch` in a query and `at_once` queries at a time: a query GitHub is too busy for, or that fails on the way, is asked again in halves after a pause, at most `AGAIN` more queries in all, and what still has no answer is named as unanswered. A spent rate limit or a refused token ends the asking and keeps what was answered; an error when nothing was.
 pub fn fetch_with(
     repos: &[Remote],
+    batch: usize,
     pause: Duration,
     at_once: usize,
     ask: impl Fn(&[Remote]) -> Result<Vec<u8>, ForgeError> + Sync,
 ) -> Result<Fetched, ForgeError> {
     let unique: BTreeMap<String, Remote> = repos.iter().map(|r| (slug(r), r.clone())).collect();
     let (keys, remotes): (Vec<String>, Vec<Remote>) = unique.into_iter().unzip();
-    let size = keys.len().div_ceil(at_once.max(1)).clamp(1, BATCH);
+    let size = keys.len().div_ceil(at_once.max(1)).clamp(1, batch.max(1));
     let parts: VecDeque<Part<'_>> = keys.chunks(size).zip(remotes.chunks(size)).collect();
     let workers = at_once.clamp(1, parts.len().max(1));
     let asking = Mutex::new(Asking {

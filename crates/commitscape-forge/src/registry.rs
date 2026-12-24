@@ -9,6 +9,7 @@ use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::depfacts::RepoFacts;
 use crate::manifests::Ecosystem;
 use crate::osv::{self, advisory_from, batch_body, batch_found, Advisory, Query};
 use crate::pace::each;
@@ -962,7 +963,7 @@ fn go_escape(module: &str) -> String {
         .collect()
 }
 
-/// The registries' and OSV's answers a client read, to go on from in the next one: each package with the ETag it came with, which the registry is asked to answer only if it changed, and what never changes, a version's licence and an advisory as last modified.
+/// The registries' and OSV's answers a client read, to go on from in the next one: each package with the ETag it came with, which the registry is asked to answer only if it changed, and what never changes, a version's licence and an advisory as last modified; and the facts GitHub gave about dependencies' repositories.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Kept {
@@ -970,6 +971,7 @@ pub struct Kept {
     crates: BTreeMap<String, (String, Vec<Listed>)>,
     licences: BTreeMap<String, Option<String>>,
     advisories: BTreeMap<String, (String, Advisory)>,
+    repositories: BTreeMap<String, RepoFacts>,
 }
 
 pub struct Registries {
@@ -1026,6 +1028,21 @@ impl Registries {
     /// The answers this client read or found unchanged, for the next one.
     pub fn kept(&self) -> Kept {
         self.reading().clone()
+    }
+
+    /// What was kept of GitHub's answers about dependencies' repositories.
+    pub fn repositories(&self) -> &BTreeMap<String, RepoFacts> {
+        &self.known.repositories
+    }
+
+    /// Keeps facts about dependencies' repositories for the next client, an email only of whom GitHub gave no login for.
+    pub fn keep_repositories(&self, mut facts: BTreeMap<String, RepoFacts>) {
+        for commit in facts.values_mut().flat_map(|f| &mut f.commits) {
+            if commit.login.is_some() {
+                commit.email = None;
+            }
+        }
+        self.reading().repositories = facts;
     }
 
     fn reading(&self) -> std::sync::MutexGuard<'_, Kept> {
