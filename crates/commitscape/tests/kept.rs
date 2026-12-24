@@ -181,7 +181,12 @@ fn whatever_a_kept_report_depends_on_makes_it_unused_when_it_changes() {
         ),
         (
             "a mailmap",
-            Box::new(|| write(".mailmap", "Ada Lovelace <ada@example.com> <bob@example.com>\n")),
+            Box::new(|| {
+                write(
+                    ".mailmap",
+                    "Ada Lovelace <ada@example.com> <bob@example.com>\n",
+                )
+            }),
         ),
         (
             "another mailmap",
@@ -205,7 +210,12 @@ fn whatever_a_kept_report_depends_on_makes_it_unused_when_it_changes() {
         assert_eq!(file_of(&report(&cache)), before, "nothing changed: {what}");
         change();
         let accounts = what.contains("account");
-        for answer in ["stats", "people?window=all", "releases", "overview?window=all"] {
+        for answer in [
+            "stats",
+            "people?window=all",
+            "releases",
+            "overview?window=all",
+        ] {
             let found = get(answer, &repo, &cache);
             if !accounts {
                 assert_eq!(found, afresh(answer, &repo), "after {what}: {answer}");
@@ -316,9 +326,7 @@ fn runs_at_once_all_give_the_answer_and_leave_one_whole_file() {
             let runs: Vec<_> = (0..6)
                 .map(|_| s.spawn(|| get("people?window=all", &repo, &cache)))
                 .collect();
-            runs.into_iter()
-                .map(|r| r.join().expect("a run"))
-                .collect()
+            runs.into_iter().map(|r| r.join().expect("a run")).collect()
         });
         assert!(found.iter().all(|f| f == &want), "round {round}");
         let mut names: Vec<String> = std::fs::read_dir(folder(&cache).join("kept"))

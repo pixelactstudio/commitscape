@@ -138,7 +138,8 @@ mod tests {
     fn an_answer_is_found_by_its_question_as_it_was_stored() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.answers");
-        let text = r#"{"/api/stats?":{"n":1.0},"/api/map?window=all&path=src%2Fa":[1,2],"/api/no?":null}"#;
+        let text =
+            r#"{"/api/stats?":{"n":1.0},"/api/map?window=all&path=src%2Fa":[1,2],"/api/no?":null}"#;
         let kept = Stored::keep(&gzipped(text), &path).unwrap();
         for stored in [kept, Stored::open(&path).unwrap()] {
             let said = |question: &str| {

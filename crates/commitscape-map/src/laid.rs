@@ -207,7 +207,10 @@ impl Laid {
         }
         let mut placed = Vec::new();
         for i in 0..count as usize {
-            let (at, len) = (number(&head, FIXED + 16 * i)?, number(&head, FIXED + 16 * i + 8)?);
+            let (at, len) = (
+                number(&head, FIXED + 16 * i)?,
+                number(&head, FIXED + 16 * i + 8)?,
+            );
             if at % PAGE != 0 || at.checked_add(len).is_none_or(|to| to > end) {
                 return Err(invalid("a section lies outside the file"));
             }

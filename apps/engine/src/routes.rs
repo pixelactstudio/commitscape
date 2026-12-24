@@ -200,9 +200,9 @@ impl Engine {
                 let held = self.pack(pack).await?;
                 let (at, ask) = (path.clone(), uncut);
                 self.made(whole_key, held, move |held| {
-                    held.screens.get(&params::key(&at, &ask)).or_else(|| {
-                        serde_json::to_vec(&answer::whole(held, &at, &ask)?).ok()
-                    })
+                    held.screens
+                        .get(&params::key(&at, &ask))
+                        .or_else(|| serde_json::to_vec(&answer::whole(held, &at, &ask)?).ok())
                 })
                 .await?
             }

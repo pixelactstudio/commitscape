@@ -313,11 +313,8 @@ fn report_of(pack: Pack, repo: &GixRepo, args: &ExportArgs, anchor: i64) -> Repo
 }
 
 fn write_sections(report: &Report, out: &Path) -> anyhow::Result<()> {
-    let head = commitscape_report::sections::head::of(
-        &report.index,
-        &report.mainline,
-        report.anchor,
-    );
+    let head =
+        commitscape_report::sections::head::of(&report.index, &report.mainline, report.anchor);
     std::fs::write(out.join(SECTIONS), serde_json::to_vec(&head)?)?;
     Ok(())
 }

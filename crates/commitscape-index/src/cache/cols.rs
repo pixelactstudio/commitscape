@@ -410,8 +410,7 @@ fn place<T: Record>(
     stamp: &Stamp,
     held: &Held,
 ) -> Option<Column<T>> {
-    let records =
-        Records::<T>::open_stamped(file, at, usize::try_from(count).ok()?, stamp).ok()?;
+    let records = Records::<T>::open_stamped(file, at, usize::try_from(count).ok()?, stamp).ok()?;
     Some(Column::mapped(Box::new(records.holding(held.clone()))))
 }
 

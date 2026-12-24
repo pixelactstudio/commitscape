@@ -78,7 +78,10 @@ const COMMITS: Shape = Shape::steps(
         (offset_of!(CommitMeta, subject_start), 4),
     ],
 )
-.plain(offset_of!(CommitMeta, id), offset_of!(CommitMeta, id) + Oid::SIZE);
+.plain(
+    offset_of!(CommitMeta, id),
+    offset_of!(CommitMeta, id) + Oid::SIZE,
+);
 
 const CHANGES: Shape = Shape::steps(FileChange::SIZE, &[(offset_of!(FileChange, file), 4)]);
 

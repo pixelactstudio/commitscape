@@ -111,7 +111,7 @@ pub struct Records<T: Record> {
     map: Option<MmapMut>,
     len: usize,
     kind: PhantomData<T>,
-    held: Option<Held>,
+    _held: Option<Held>,
 }
 
 /// Something that must outlive the records read under it, such as a lock on their file.
@@ -125,7 +125,7 @@ impl<T: Record> Records<T> {
     /// The same records, keeping `held` for as long as they are read.
     pub fn holding(self, held: Held) -> Records<T> {
         Records {
-            held: Some(held),
+            _held: Some(held),
             ..self
         }
     }
@@ -155,7 +155,7 @@ impl<T: Record> Records<T> {
                 map: None,
                 len: 0,
                 kind: PhantomData,
-                held: None,
+                _held: None,
             });
         }
         let bytes = len
@@ -172,7 +172,7 @@ impl<T: Record> Records<T> {
             map: Some(map),
             len,
             kind: PhantomData,
-            held: None,
+            _held: None,
         })
     }
 }
@@ -189,7 +189,7 @@ impl<T: Record> Records<T> {
                 map: None,
                 len: 0,
                 kind: PhantomData,
-                held: None,
+                _held: None,
             });
         }
         let mut map = MmapMut::map_anon(bytes.len())?;
@@ -204,7 +204,7 @@ impl<T: Record> Records<T> {
             map: Some(map),
             len,
             kind: PhantomData,
-            held: None,
+            _held: None,
         })
     }
 }

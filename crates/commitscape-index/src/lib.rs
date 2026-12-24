@@ -23,7 +23,8 @@ mod threads;
 pub use build::IndexBuilder;
 pub use cache::{
     cache_generations, current, default_cache_root, load, reading, repo_dir, BlameStore,
-    CacheOptions, Current, Freshness, IdentityStore, LineStore, Loaded, LogMark, Progress, RebuildReason,
+    CacheOptions, Current, Freshness, IdentityStore, LineStore, Loaded, LogMark, Progress,
+    RebuildReason,
 };
 pub use commitscape_core::LinePass;
 pub use gix_source::{GixError, GixRepo, GixThreads, TreeChange};

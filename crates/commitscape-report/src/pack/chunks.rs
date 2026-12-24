@@ -128,9 +128,10 @@ fn table_of(from: &impl Source) -> Result<Table, PackError> {
             .all(|(s, (len, chunks))| {
                 len.is_multiple_of(stride_of(s) as u64)
                     && chunks.len() as u64 == len.div_ceil(chunk_bytes(s))
-                    && chunks
-                        .iter()
-                        .all(|c| c.at.checked_add(u64::from(c.len)).is_some_and(|to| to <= at))
+                    && chunks.iter().all(|c| {
+                        c.at.checked_add(u64::from(c.len))
+                            .is_some_and(|to| to <= at)
+                    })
             });
     if !adds_up {
         return Err(bad("the table does not add up"));
@@ -378,9 +379,7 @@ fn packed(
     chunk: usize,
     before: Option<&Previous>,
 ) -> Result<Made, PackError> {
-    let shape = SHAPES
-        .get(section)
-        .ok_or_else(|| bad("no such section"))?;
+    let shape = SHAPES.get(section).ok_or_else(|| bad("no such section"))?;
     let each = records_in(section);
     let from = chunk * each;
     let to = (from + each).min(row.count());
@@ -416,9 +415,7 @@ fn unpacked<'w>(
     section: usize,
     chunk: usize,
 ) -> Result<(u64, &'w mut Vec<u8>), PackError> {
-    let shape = SHAPES
-        .get(section)
-        .ok_or_else(|| bad("no such section"))?;
+    let shape = SHAPES.get(section).ok_or_else(|| bad("no such section"))?;
     let (Some(&length), Some(&held)) = (
         table.lengths.get(section),
         table.chunks.get(section).and_then(|c| c.get(chunk)),

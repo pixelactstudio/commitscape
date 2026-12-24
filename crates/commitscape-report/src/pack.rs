@@ -756,10 +756,7 @@ mod tests {
         let (packed, unpacked) = (dir.path().join("a.pack"), dir.path().join("a.unpacked"));
         std::fs::write(&packed, &bytes).expect("a pack file");
         let written = unpack(&packed, &unpacked).expect("unpacked");
-        assert_eq!(
-            written,
-            std::fs::metadata(&unpacked).expect("a file").len()
-        );
+        assert_eq!(written, std::fs::metadata(&unpacked).expect("a file").len());
         sync_unpacked(&unpacked).expect("on the disk");
         let mapped = open_unpacked(&unpacked).expect("opened");
         assert!(mapped.index.commits.is_mapped() && mapped.index.head.is_empty());
@@ -947,7 +944,12 @@ mod tests {
                 assert!(read == pack, "byte {at}");
             }
         }
-        for len in [MAGIC.len(), MAGIC.len() + 9, bytes.len() / 2, bytes.len() - 1] {
+        for len in [
+            MAGIC.len(),
+            MAGIC.len() + 9,
+            bytes.len() / 2,
+            bytes.len() - 1,
+        ] {
             assert!(read_pack(&bytes[..len]).is_err(), "{len} bytes");
             std::fs::write(&packed, &bytes[..len]).expect("a pack file");
             assert!(unpack(&packed, &unpacked).is_err(), "{len} bytes");

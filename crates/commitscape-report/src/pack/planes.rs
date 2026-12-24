@@ -228,15 +228,15 @@ impl Planes {
                 turned.resize(len, 0);
                 &mut turned
             };
-            planes
-                .chunks_exact_mut(len / shape.stride)
-                .all(|plane| match self.unpack_plane(packed, plane) {
+            planes.chunks_exact_mut(len / shape.stride).all(|plane| {
+                match self.unpack_plane(packed, plane) {
                     Some(rest) => {
                         packed = rest;
                         true
                     }
                     None => false,
-                })
+                }
+            })
         };
         if whole && shape.stride > 1 {
             join(&turned, shape.stride, records);

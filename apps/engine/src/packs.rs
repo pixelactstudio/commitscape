@@ -13,8 +13,8 @@ use commitscape_report::pack::{open_unpacked, sync_unpacked, unpack, PackError};
 
 use crate::loaded::LoadedPack;
 use crate::lru::SizedLru;
-use crate::screens::Stored;
 use crate::s3::{Fetched, S3Source};
+use crate::screens::Stored;
 use crate::work::{Work, WorkError};
 
 pub enum Fetcher {
@@ -250,8 +250,8 @@ impl Packs {
                     let opened = self.open_unpacked(key, &fresh).await?;
                     let disk = self.disk.clone();
                     tokio::task::spawn_blocking(move || {
-                        let kept = sync_unpacked(&fresh)
-                            .and_then(|()| std::fs::rename(&fresh, &mapped));
+                        let kept =
+                            sync_unpacked(&fresh).and_then(|()| std::fs::rename(&fresh, &mapped));
                         if let Err(e) = kept {
                             tracing::warn!(error = %e, "an unpacked pack was not kept");
                             let _ = std::fs::remove_file(&fresh);

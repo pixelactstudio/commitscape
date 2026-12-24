@@ -96,7 +96,7 @@ export type GitSettings = {
 export type Config = {
   bin: string;
   engineUrl?: string | undefined;
-  packFormat?: 2 | 3 | 4 | 5 | undefined;
+  packFormat?: 2 | 3 | 4 | 5 | 6 | undefined;
   threads: number | undefined;
   linesBudget: number;
   nice: number;
