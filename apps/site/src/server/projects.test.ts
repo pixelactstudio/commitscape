@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { expect, test, vi } from "vite-plus/test";
 import { schema, seedIndex, type Db } from "@commitscape/server";
 import { signedIn, testDeps, viewer } from "#/test/deps";
-import { graphqlOf, hub, type Hub } from "#/test/estate";
+import { graphqlOf, heldBack, hub, type Hub } from "#/test/estate";
 import { forgetBriefly } from "./briefly";
 import { allow, PROJECTS_LIMIT } from "./limits";
 import { projectsOf, projectUse, toAsk } from "./projects";
@@ -264,9 +264,11 @@ test("a reader who asks for the page more than three hundred times a minute is t
 });
 
 test("while GitHub is still being read it says how far, and a signed-out visitor is asked to sign in", async () => {
-  const deps = await setUp();
+  const { fetcher, go } = heldBack(graphqlOf(REPOS));
+  const deps = await setUp(REPOS, fetcher);
   const waiting = await projectsOf(deps, me(), "acme", AT, null, 0);
   expect(waiting).toEqual({ state: "reading", owner: "acme", done: 0, of: 0 });
+  go();
   expect(await projectsOf(deps, me(), "acme", AT)).toMatchObject({
     state: "ok",
     counts: { projects: 5 },
@@ -307,13 +309,15 @@ test("who wrote the most is asked only while they still commit somewhere, else w
 });
 
 test("which projects use another is known only among those that could be read, and once the account is read", async () => {
-  const deps = await setUp();
+  const { fetcher, go } = heldBack(graphqlOf(REPOS));
+  const deps = await setUp(REPOS, fetcher);
   expect(await projectUse(deps, me(), "acme", null, AT)).toEqual({
     usedBy: {},
     advisories: {},
     read: 0,
     of: 0,
   });
+  go();
   await projectsOf(deps, me(), "acme", AT);
   expect(await projectUse(deps, me(), "acme", null, AT)).toMatchObject({ usedBy: {}, of: 3 });
 });
