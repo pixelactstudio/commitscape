@@ -53,7 +53,7 @@ pub fn slug(remote: &Remote) -> String {
     format!("{}/{}", remote.owner, remote.name).to_ascii_lowercase()
 }
 
-fn iso(unix: i64) -> String {
+pub(crate) fn iso(unix: i64) -> String {
     let (year, month, day) = civil_from_unix(unix);
     let seconds = unix.rem_euclid(86_400);
     format!(

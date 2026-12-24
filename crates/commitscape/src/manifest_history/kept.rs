@@ -17,6 +17,7 @@ const LAYOUT: u32 = 1;
 pub type Known = (Option<(String, Vec<Commit>)>, Versions);
 
 type KeptCommit = (i64, u32, Vec<(u32, u32, u32)>);
+type KeptVersion = (u32, u32, Vec<(u32, u32)>);
 
 #[derive(Serialize, Deserialize)]
 struct Kept {
@@ -28,7 +29,7 @@ struct Kept {
     commits: Vec<KeptCommit>,
     names: Vec<Named>,
     wanted: Vec<String>,
-    read: Vec<(u32, u32, Vec<(u32, u32)>)>,
+    read: Vec<KeptVersion>,
 }
 
 #[derive(Default)]

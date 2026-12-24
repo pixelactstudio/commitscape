@@ -1,9 +1,10 @@
 use serde_json::Value;
 
+use crate::client::Page;
 use crate::manifests::Ecosystem;
 use crate::pace::{each, AT_ONCE};
 use crate::registry::{instant, Registries, RegistryError};
-use crate::{GitHubClient, Remote};
+use crate::{ForgeError, GitHubClient, Remote};
 
 pub const SCORECARD_API: &str = "https://api.securityscorecards.dev";
 pub const DEPS_DEV_API: &str = "https://api.deps.dev";
@@ -276,34 +277,36 @@ pub struct Listing {
     whole: bool,
 }
 
-/// GitHub's list of a repository's stars or forks, oldest first: at most 30 pages of 100 are read, spread evenly over the list when it is longer; GitHub lists only the first 400 pages.
+/// GitHub's list of a repository's stars or forks, oldest first: at most 30 pages of 100 are read, spread evenly over the list when it is longer; GitHub lists only the first 400 pages. Of a page of forks read as a sample only the first is asked for, which GitHub answers many times faster than a hundred whole repositories.
 pub fn listing(
     client: &GitHubClient,
     remote: &Remote,
     listed: Listed,
 ) -> Result<Listing, String> {
-    let (list, accept, field) = match listed {
-        Listed::Stars => (
-            "stargazers?",
-            "application/vnd.github.star+json",
-            "starred_at",
-        ),
-        Listed::Forks => (
-            "forks?sort=oldest&",
-            "application/vnd.github+json",
-            "created_at",
-        ),
+    let (list, accept) = match listed {
+        Listed::Stars => ("stargazers?", "application/vnd.github.star+json"),
+        Listed::Forks => ("forks?sort=oldest&", "application/vnd.github+json"),
     };
-    let ask = |page: u64| {
+    listing_with(listed, |page, per_page| {
         client.rest(
             &format!(
-                "/repos/{}/{}/{list}per_page={PER_PAGE}&page={page}",
+                "/repos/{}/{}/{list}per_page={per_page}&page={page}",
                 remote.owner, remote.name
             ),
             accept,
         )
+    })
+}
+
+fn listing_with(
+    listed: Listed,
+    ask: impl Fn(u64, u64) -> Result<Page, ForgeError> + Sync,
+) -> Result<Listing, String> {
+    let field = match listed {
+        Listed::Stars => "starred_at",
+        Listed::Forks => "created_at",
     };
-    let first = ask(1).map_err(|e| e.to_string())?;
+    let first = ask(1, PER_PAGE).map_err(|e| e.to_string())?;
     if first.status != 200 {
         return Err(refused(listed, first.status));
     }
@@ -314,7 +317,15 @@ pub fn listing(
     let mut points = page_points(1, &first_dates, whole, last == 1);
     let mut reached = first_dates.len() as u64;
     let more: Vec<u64> = pages.into_iter().filter(|p| *p > 1).collect();
-    for (page, read) in more.iter().copied().zip(each(&more, AT_ONCE, |&p| ask(p))) {
+    let alone = |page: u64| listed == Listed::Forks && !whole && page < last;
+    let answers = each(&more, AT_ONCE, |&page| {
+        if alone(page) {
+            ask((page - 1) * PER_PAGE + 1, 1)
+        } else {
+            ask(page, PER_PAGE)
+        }
+    });
+    for (page, read) in more.iter().copied().zip(answers) {
         let Ok(read) = read else { break };
         if read.status != 200 {
             break;
@@ -322,7 +333,11 @@ pub fn listing(
         let Some(found) = dates(&read.body, field) else {
             break;
         };
-        reached = (page - 1) * PER_PAGE + found.len() as u64;
+        let here = match found.len() as u64 {
+            1.. if alone(page) => PER_PAGE,
+            listed => listed,
+        };
+        reached = (page - 1) * PER_PAGE + here;
         points.extend(page_points(page, &found, whole, page == last));
     }
     points.sort_unstable();
@@ -559,6 +574,34 @@ mod tests {
         );
         assert_eq!(page_points(1, &[5, 6], true, true), vec![(5, 1), (6, 2)]);
         assert_eq!(page_points(2, &[7, 8, 9], false, false), vec![(7, 101)]);
+    }
+
+    #[test]
+    fn forks_read_one_a_page_draw_the_line_whole_pages_draw() {
+        for count in [1u64, 100, 101, 2950, 3000, 3001, 12_345, 40_000] {
+            let asked = std::sync::atomic::AtomicU64::new(0);
+            let ask = |page: u64, per_page: u64| {
+                asked.fetch_add(per_page, std::sync::atomic::Ordering::Relaxed);
+                let nodes: Vec<Value> = ((page - 1) * per_page..(page * per_page).min(count))
+                    .map(|i| crate::depfacts::iso(1_600_000_000 + i as i64 * 977))
+                    .map(|at| serde_json::json!({ "starred_at": at, "created_at": at }))
+                    .collect();
+                Ok(Page {
+                    status: 200,
+                    body: serde_json::to_vec(&nodes).unwrap_or_default(),
+                    last: (count > per_page).then(|| count.div_ceil(per_page)),
+                })
+            };
+            let line = |listed| {
+                listing_with(listed, ask).and_then(|list| list.growth(count + 7, 1_800_000_000))
+            };
+            let whole = line(Listed::Stars);
+            let read = asked.swap(0, std::sync::atomic::Ordering::Relaxed);
+            assert_eq!(line(Listed::Forks), whole, "{count} forks");
+            if count > 3000 {
+                assert!(asked.into_inner() * 10 < read);
+            }
+        }
     }
 
     #[test]

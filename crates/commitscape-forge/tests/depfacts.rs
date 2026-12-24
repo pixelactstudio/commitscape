@@ -236,7 +236,10 @@ fn a_repository_whose_head_did_not_move_is_answered_from_what_was_kept() {
     let asked = Mutex::new(Vec::new());
     let ask = |is_whole: bool, remotes: &[Remote]| {
         for r in remotes {
-            asked.lock().expect("a list").push((is_whole, r.name.clone()));
+            asked
+                .lock()
+                .expect("a list")
+                .push((is_whole, r.name.clone()));
         }
         let data: serde_json::Map<String, serde_json::Value> = remotes
             .iter()

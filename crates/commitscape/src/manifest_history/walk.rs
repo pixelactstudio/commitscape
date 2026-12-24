@@ -364,7 +364,10 @@ impl History<'_> {
     ) -> Option<Pass> {
         for round in 0..rounds {
             let mut pass = self.pass(names, None)?;
-            timing(&format!("walk round {round}, unsure of {}", pass.unsure.iter().map(|u| u.1.len()).sum::<usize>()));
+            timing(&format!(
+                "walk round {round}, unsure of {}",
+                pass.unsure.iter().map(|u| u.1.len()).sum::<usize>()
+            ));
             if pass.unsure.is_empty() {
                 return Some(pass);
             }
@@ -517,7 +520,12 @@ pub fn walk<E>(
         seen: HashMap::with_capacity(touched.len()),
         values: Values::default(),
     };
-    timing(&format!("walk: {} names, {} commits, {} touched", names.len(), history.order.len(), touched.len()));
+    timing(&format!(
+        "walk: {} names, {} commits, {} touched",
+        names.len(),
+        history.order.len(),
+        touched.len()
+    ));
     history.look_up(&names, touched, &mut look)?;
     timing("walk: looked up the touched");
     let pass = history.settled(&names, rounds, &mut look, &mut |names, lookup| {

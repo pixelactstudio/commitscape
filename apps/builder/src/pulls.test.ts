@@ -576,13 +576,7 @@ test("merged and closed ones older than a year are read with fewer fields, and k
 });
 
 const merged = (number: number, day: number, more: Partial<Node> = {}): Node => ({
-  ...node(
-    number,
-    `2026-03-0${day}T00:00:00Z`,
-    who("ada"),
-    ["bob"],
-    `2026-03-0${day}T00:00:00Z`,
-  ),
+  ...node(number, `2026-03-0${day}T00:00:00Z`, who("ada"), ["bob"], `2026-03-0${day}T00:00:00Z`),
   ...more,
 });
 
@@ -653,8 +647,7 @@ test("pages asked for ahead are kept in their order, and none after one that cou
 test("details GitHub takes too long over are asked for again in halves", async () => {
   const db = await database();
   const read = github([merged(3, 3), merged(2, 2), merged(1, 1)], {
-    details: (asked) =>
-      asked.numbers.length > 1 ? new Response("{}", { status: 502 }) : null,
+    details: (asked) => (asked.numbers.length > 1 ? new Response("{}", { status: 502 }) : null),
   });
   const quick = pace();
   expect(

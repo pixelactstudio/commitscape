@@ -1027,7 +1027,11 @@ impl Registries {
 
     /// The answers this client read or found unchanged, for the next one.
     pub fn kept(&self) -> Kept {
-        self.reading().clone()
+        let mut kept = self.reading().clone();
+        if kept.repositories.is_empty() {
+            kept.repositories.clone_from(&self.known.repositories);
+        }
+        kept
     }
 
     /// What was kept of GitHub's answers about dependencies' repositories.

@@ -175,6 +175,7 @@ test("what is ready early is stored over the answers of the gather before while 
   await db.update(schema.gathered).set({ state: "queued" });
   let seen: { row: Awaited<ReturnType<typeof row>>; answers: unknown } | null = null;
   ctx.run = async (cmd, args, env, t, o) => {
+    if (cmd !== "commitscape") return run(cmd, args, env, t, o);
     await writeFile(
       flagOf(args, "--early") ?? "",
       JSON.stringify({ "/api/signals?": { stars: 4 } }),

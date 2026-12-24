@@ -9,7 +9,9 @@ use commitscape_forge::manifests;
 use commitscape_index::{CacheOptions, GixRepo};
 use commitscape_report::sections::deps::{is_bot, ManifestChange, Named};
 
-use super::{by_index, by_index_in, by_log, changes, changes_of, read_log, versions_in, Commit, Versions};
+use super::{
+    by_index, by_index_in, by_log, changes, changes_of, read_log, versions_in, Commit, Versions,
+};
 
 fn named(eco: &str, name: &str) -> (String, String) {
     (eco.to_string(), name.to_string())

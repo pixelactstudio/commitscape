@@ -30,6 +30,12 @@ def compare(what, old, new, loose=()):
     found = differs(old, new)
     hard = [d for d in found if not any(w in d[0] for w in loose)]
     print(f"{what}: {len(found)} values differ, {len(hard)} of them should not", flush=True)
+    import re
+    kinds = {}
+    for p, x, y in found:
+        kinds.setdefault(re.sub(r"\[\d+\]", "[]", p), []).append((p, x, y))
+    for kind, some in kinds.items():
+        print("   kind", kind, len(some), "e.g.", json.dumps(some[0])[:200])
     for p, x, y in hard[:40]:
         print("  ", p, json.dumps(x)[:150], "->", json.dumps(y)[:150])
     wrong += bool(hard)
@@ -59,5 +65,8 @@ if "gather" in sys.argv[4]:
     moving = ("downloads", "stars", "forks", "total", ".at", "read_at", "points", "indirect", "direct")
     for key in said["old"]:
         compare(f"gather {key}", said["old"][key], said["new"][key], moving)
+    for side in ("old", "new"):
+        sig = said[side].get("/api/signals?") or {}
+        print(side, "stars", len((sig.get("stars") or {}).get("points", [])), "forks", len((sig.get("forks") or {}).get("points", [])), "lacks", json.dumps([v for k, v in sig.items() if "lack" in k.lower() or "miss" in k.lower() or k == "absent"])[:400])
     compare("gather, again", said["new"], json.load(open(at("again.json"))), moving)
 sys.exit(1 if wrong else 0)
