@@ -1,3 +1,5 @@
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
+
 /** What a piece of work gives when it is done within a time, else undefined while it goes on: a page is drawn without waiting for a slow read. */
 export async function soon<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -10,3 +12,21 @@ export async function soon<T>(work: Promise<T>, ms: number): Promise<T | undefin
 
 /** How long a page waits for who a person is before it is sent with their name to come, in milliseconds. */
 export const LOOKED_FOR = 800;
+
+/** How long a page waits for what is kept of the rest of it, in milliseconds. */
+export const SETTLE = 300;
+
+export type Asked = { queryKey: QueryKey; answer: Promise<unknown> };
+
+/** Waits for what a page asked for up to `ms` milliseconds. On the server what has not come by then is left for the browser to ask, so that the page is sent and done without it. */
+export async function within(
+  client: QueryClient,
+  ms: number,
+  asked: readonly Asked[],
+): Promise<void> {
+  await soon(Promise.all(asked.map(({ answer }) => answer)), ms);
+  if (typeof window !== "undefined") return;
+  for (const { queryKey } of asked)
+    if (client.getQueryState(queryKey)?.status === "pending")
+      client.removeQueries({ queryKey, exact: true });
+}

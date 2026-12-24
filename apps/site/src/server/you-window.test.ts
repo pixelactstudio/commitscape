@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import type { Profile } from "@commitscape/data";
-import { calendarSlice, youWindowOf } from "./you-window";
+import { testDb } from "#/test/deps";
+import { calendarSlice, youWindowNow, youWindowOf } from "./you-window";
 
 const DAY = 86_400;
 const days = Array.from({ length: 800 }, (_, i) => (i % 2 === 0 ? 1 : 0));
@@ -123,4 +124,42 @@ test("a refused token and a failing GitHub each say so, never as zero", async ()
     failed: "github",
   });
   expect((await youWindowOf(profile, "all", null)).failed).toBeNull();
+});
+
+test("a window GitHub was asked about once is not asked about again until the Profile is read anew, and a private one is kept apart", async () => {
+  const db = await testDb();
+  let asked = 0;
+  const gh = {
+    api: "http://github.test",
+    token: "t",
+    fetcher: (async () => {
+      asked++;
+      return Response.json({
+        data: {
+          user: { w: { totalCommitContributions: 12, totalPullRequestReviewContributions: 4 } },
+          opened: { issueCount: 5 },
+          merged: { issueCount: 2 },
+        },
+      });
+    }) as unknown as typeof fetch,
+  };
+  const open = { ...profile, scope: "public", prs: [], read: { complete: false } } as Profile;
+  const first = await youWindowNow(db, open, "1y", gh);
+  expect(first).toMatchObject({ commits: 12, prsMerged: 2, read: "github" });
+  expect(await youWindowNow(db, { ...open }, "1y", gh)).toEqual(first);
+  expect(asked).toBe(1);
+  const own = await youWindowNow(db, { ...profile, read: open.read }, "1y", gh);
+  expect(own.commits).toBe(12);
+  expect(asked).toBe(2);
+  await youWindowNow(db, { ...profile, read: open.read }, "1y", gh);
+  expect(asked).toBe(2);
+  await youWindowNow(db, { ...open, fetchedAt: open.fetchedAt + 1 }, "1y", gh);
+  expect(asked).toBe(3);
+  const reading = { ...open, fetchedAt: 1, read: { ...open.read, reading: true } };
+  expect(await youWindowNow(db, reading, "1y", gh)).toMatchObject({
+    commits: null,
+    failed: null,
+    reading: true,
+  });
+  expect(asked).toBe(3);
 });

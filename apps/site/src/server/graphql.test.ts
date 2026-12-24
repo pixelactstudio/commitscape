@@ -164,10 +164,13 @@ describe("graphql", () => {
     await expect(refused("0")).rejects.toThrow("rate limit");
   });
 
-  test("a token asks at most eight questions at once", async () => {
+  test("a token asks at most sixteen questions at once, those for later behind the others", async () => {
     let running = 0;
     let most = 0;
-    const fetcher = (async () => {
+    const order: string[] = [];
+    const fetcher = (async (_url: string, init: RequestInit) => {
+      const { variables } = JSON.parse(String(init.body)) as { variables: { login: string } };
+      order.push(variables.login);
       most = Math.max(most, ++running);
       await new Promise((go) => setTimeout(go, 5));
       running--;
@@ -175,9 +178,12 @@ describe("graphql", () => {
     }) as unknown as typeof fetch;
     const c = client(fetcher, { cache: undefined });
     await Promise.all(
-      Array.from({ length: 30 }, (_, i) => graphql(c, QUERY, { login: `person-${i}` })),
+      Array.from({ length: 60 }, (_, i) =>
+        graphql({ ...c, later: i < 30 }, QUERY, { login: `${i < 30 ? "later" : "now"}-${i}` }),
+      ),
     );
-    expect(most).toBe(8);
+    expect(most).toBe(16);
+    expect(order.slice(16, 46).every((login) => login.startsWith("now"))).toBe(true);
   });
 
   test("a missing token, an unaccepted one and a failure are SiteErrors", async () => {

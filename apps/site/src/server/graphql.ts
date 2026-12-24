@@ -10,6 +10,7 @@ export type GraphQL = {
   fetcher?: typeof fetch;
   count?: { requests: number };
   cache?: { db: Db; scope: string };
+  later?: boolean;
 };
 
 const LIMITED = "GitHub's rate limit is reached for now. Try again in a few minutes.";
@@ -17,7 +18,7 @@ const SLOWED = "GitHub asked commitscape to slow down. Try again in a minute.";
 const LATE = "GitHub did not answer in time. Try again in a few minutes.";
 const TRIES = 2;
 const WAIT = 500;
-const AT_ONCE = 8;
+const AT_ONCE = 16;
 const TOO_MUCH = /something went wrong|timed? ?out|timeout|resource limits/i;
 
 class Unanswered extends SiteError {}
@@ -26,24 +27,25 @@ class Unanswered extends SiteError {}
 export const unanswered = (e: unknown): boolean =>
   e instanceof Unanswered || (e instanceof Error && !(e instanceof SiteError));
 
-type Lane = { running: number; waiting: (() => void)[] };
+type Lane = { running: number; waiting: (() => void)[]; later: (() => void)[] };
 const lanes = new Map<string, Lane>();
 
-async function inLane<T>(token: string, run: () => Promise<T>): Promise<T> {
-  const lane = lanes.get(token) ?? { running: 0, waiting: [] };
+async function inLane<T>(token: string, later: boolean, run: () => Promise<T>): Promise<T> {
+  const lane = lanes.get(token) ?? { running: 0, waiting: [], later: [] };
   lanes.set(token, lane);
-  if (lane.running >= AT_ONCE) await new Promise<void>((go) => lane.waiting.push(go));
+  if (lane.running >= AT_ONCE)
+    await new Promise<void>((go) => (later ? lane.later : lane.waiting).push(go));
   else lane.running++;
   try {
     return await run();
   } finally {
-    const next = lane.waiting.shift();
+    const next = lane.waiting.shift() ?? lane.later.shift();
     if (next) next();
     else if (--lane.running === 0) lanes.delete(token);
   }
 }
 
-/** One question to GitHub's GraphQL API, counted when it reaches GitHub, at most eight at once for a token, and asked once more when GitHub does not answer it. Only public data under the Site's token may set `gh.cache`; a `ttl` of zero never touches it. A missing token or GitHub's refusal is a SiteError. */
+/** One question to GitHub's GraphQL API, counted when it reaches GitHub, at most sixteen at once for a token, those for `later` behind the others, and asked once more when GitHub does not answer it. Only public data under the Site's token may set `gh.cache`; a `ttl` of zero never touches it. A missing token or GitHub's refusal is a SiteError. */
 export async function graphql<T>(
   gh: GraphQL,
   query: string,
@@ -58,7 +60,7 @@ export async function graphql<T>(
     );
   for (let tried = 1; ; tried++) {
     try {
-      return await inLane(token, () => ask<T>(gh, token, query, variables, ttl));
+      return await inLane(token, gh.later === true, () => ask<T>(gh, token, query, variables, ttl));
     } catch (e) {
       if (tried >= TRIES || !unanswered(e)) throw e;
       await new Promise((go) => setTimeout(go, WAIT));

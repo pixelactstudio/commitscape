@@ -1,5 +1,6 @@
+import { eq } from "drizzle-orm";
 import { expect, test } from "vite-plus/test";
-import { noteClosed } from "@commitscape/server";
+import { noteClosed, schema } from "@commitscape/server";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { testDb } from "#/test/deps";
 import { mergedLastOf } from "./merged-last";
@@ -78,4 +79,32 @@ test("what is kept for everybody leaves out a repository that closed since, and 
   expect(gh.tokens).toHaveLength(1);
   expect(after.items.map((i) => i.repo)).toEqual(["acme/rocket"]);
   expect(after.total).toBe(3);
+});
+
+test("what somebody was told comes again at once, for them alone, and is read again behind it when it is an hour old", async () => {
+  const gh = fakeGitHub();
+  const db = await testDb();
+  const deps = { db, github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } };
+  const first = await mergedLastOf(deps, bob, "alice");
+  expect(await mergedLastOf(deps, bob, "Alice")).toEqual(first);
+  expect(gh.tokens).toHaveLength(1);
+  const cy: ProfileViewer = { ...bob, login: async () => "cy", token: async () => "ghu_cy" };
+  await mergedLastOf(deps, cy, "alice");
+  expect(gh.tokens).toEqual(["Bearer ghu_bob", "Bearer ghu_cy"]);
+  await noteClosed(db, [{ name: "acme/closing" }]);
+  expect((await mergedLastOf(deps, bob, "alice")).items.map((i) => i.repo)).toEqual([
+    "acme/rocket",
+  ]);
+  for (const row of await db.select().from(schema.githubCache)) {
+    const kept = JSON.parse(row.body ?? "{}") as { at: number };
+    await db
+      .update(schema.githubCache)
+      .set({ body: JSON.stringify({ ...kept, at: kept.at - 3601 }) })
+      .where(eq(schema.githubCache.key, row.key));
+  }
+  expect((await mergedLastOf(deps, bob, "alice")).reading).toBe(true);
+  await expect
+    .poll(async () => (await mergedLastOf(deps, bob, "alice")).reading)
+    .toBeUndefined();
+  expect(gh.tokens).toHaveLength(3);
 });
