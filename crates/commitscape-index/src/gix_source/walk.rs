@@ -1,7 +1,7 @@
 use std::ops::Range;
 use std::sync::{Mutex, MutexGuard};
 
-use commitscape_core::{kind_of_roles, role_of, CommitKind, Oid, Role};
+use commitscape_core::{kind_of_roles, role_of, CommitKind, Oid, Role, NO_PARENT};
 use gix::ObjectId;
 use xxhash_rust::xxh3::xxh3_64;
 
@@ -202,8 +202,8 @@ impl<'p> Teller<'p> {
         } = self;
         trees.clear();
         for parent in commit.parents() {
-            trees.push(match history.tree_of(parent) {
-                Some(tree) => Some(tree),
+            trees.push(match history.parent(parent) {
+                Some(commit) => Some(commit.tree),
                 None => gix.tree_of(parent.id)?,
             });
         }
@@ -353,6 +353,7 @@ fn hand_over(
     let mut changes: Vec<RawChange<'_>> = Vec::new();
     let mut paths: Vec<u32> = Vec::new();
     let mut co_authors: Vec<(&[u8], &[u8])> = Vec::new();
+    let mut outside: Vec<(Oid, Option<i64>)> = Vec::new();
     for (walked, (by, n)) in window.zip(told_by) {
         let (Some(commit), Some(teller)) = (history.commit(walked), tellers.get(by as usize))
         else {
@@ -379,6 +380,13 @@ fn hand_over(
         paths.extend(own.iter().map(|c| c.path));
         co_authors.clear();
         co_authors.extend(commit.co_authors().iter().map(|&n| commit.person(n)));
+        let parents = history.parents(walked);
+        outside.clear();
+        for (parent, &place) in commit.parents().iter().zip(parents) {
+            if place == NO_PARENT {
+                outside.push((parent.id, history.parent(parent).map(|c| c.time)));
+            }
+        }
         let (author_name, author_email) = commit.author();
         let raw = RawCommit {
             id: commit.commit.id,
@@ -398,7 +406,8 @@ fn hand_over(
                 told_by: by,
                 paths: &paths,
                 kind: told.kind,
-                parents: history.parents(walked),
+                parents,
+                outside: &outside,
             }),
         };
         stats.commits_visited += 1;
@@ -443,7 +452,7 @@ mod tests {
 
     use super::super::made::{git, history, Random};
     use super::*;
-    use crate::graph::CommitGraph;
+    use crate::graph::{CommitGraph, Kept as KeptGraph};
     use crate::message;
     use crate::source::RepoSource;
     use crate::{load, parent_table, CacheOptions, IdentityRules, IndexBuilder};
@@ -465,6 +474,7 @@ mod tests {
         seen: Vec<Seen>,
         most: Option<usize>,
         parents: Vec<Vec<u32>>,
+        outside: Vec<Vec<(Oid, Option<i64>)>>,
     }
 
     impl CommitSink for Kept {
@@ -497,6 +507,7 @@ mod tests {
             });
             let numbers = commit.numbers.expect("numbers");
             self.parents.push(numbers.parents.to_vec());
+            self.outside.push(numbers.outside.to_vec());
             match self.most {
                 Some(most) if self.seen.len() >= most => ControlFlow::Break(()),
                 _ => ControlFlow::Continue(()),
@@ -598,16 +609,27 @@ mod tests {
         if source.repo.is_shallow().expect("the shallow file") {
             return;
         }
-        for (seen, parents) in kept.seen.iter().zip(&kept.parents) {
-            let id = GixRepo::to_gix(seen.id).expect("an id");
-            let commit = source.repo.find_commit(id).expect("a commit");
-            let place = |id: gix::Id<'_>| {
-                let id = Oid::from_bytes(id.as_bytes()).expect("an id");
-                let place = kept.seen.iter().position(|c| c.id == id);
-                place.map_or(u32::MAX, |n| n as u32)
-            };
-            let named: Vec<u32> = commit.parent_ids().map(place).collect();
-            assert_eq!(*parents, named);
+        let of = |id: Oid| {
+            let id = GixRepo::to_gix(id).expect("an id");
+            source.repo.find_commit(id).expect("a commit")
+        };
+        for (n, seen) in kept.seen.iter().enumerate() {
+            let named: Vec<Oid> = of(seen.id)
+                .parent_ids()
+                .map(|id| Oid::from_bytes(id.as_bytes()).expect("an id"))
+                .collect();
+            let place = |id: &Oid| kept.seen.iter().position(|c| c.id == *id);
+            let places: Vec<u32> = named
+                .iter()
+                .map(|id| place(id).map_or(NO_PARENT, |n| n as u32))
+                .collect();
+            let outside: Vec<(Oid, Option<i64>)> = named
+                .iter()
+                .filter(|id| place(id).is_none())
+                .map(|id| (*id, Some(of(*id).time().expect("a time").seconds)))
+                .collect();
+            assert_eq!(kept.parents[n], places);
+            assert_eq!(kept.outside[n], outside);
         }
     }
 
@@ -850,6 +872,37 @@ mod tests {
         let graph = CommitGraph::of_loaded(&source, &options, &mut loaded).expect("a graph");
         assert_eq!(graph.parent_table(), told);
         assert!(told.known(loaded.index.commits.len()));
+    }
+
+    #[test]
+    fn the_graph_of_a_history_that_grew_is_the_graph_git_tells() {
+        let made = history(801, 250);
+        let whole = tempfile::tempdir().expect("a folder");
+        let clone = whole.path().join("clone");
+        let at = clone.to_str().expect("a path");
+        git(made.path(), &["init", "-q", "--bare", at]);
+        git(&clone, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+        let url = format!("file://{}", made.path().display());
+        let options = CacheOptions {
+            root: Some(whole.path().join("cache")),
+            key: None,
+        };
+        for (step, n) in [120, 150, 151, 249].into_iter().enumerate() {
+            let fetched = format!("+refs/made/{n}:refs/heads/main");
+            let side = format!("+refs/made/{}:refs/heads/b{n}", n - 7);
+            git(&clone, &["fetch", "-q", &url, &fetched, &side]);
+            let source = GixRepo::open(&clone).expect("a repository");
+            let mut loaded = load(&source, &options, &mut |_| {}).expect("loaded");
+            assert!(loaded.parents.is_some());
+            let git_tells = parent_table(&source, &loaded.index).expect("the parents");
+            let asked = CommitGraph::of(&source, &options, &loaded.index, loaded.lineage);
+            let mut graph =
+                CommitGraph::of_loaded(&source, &options, &mut loaded).expect("a graph");
+            assert_eq!(matches!(graph.kept, KeptGraph::Updated { .. }), step > 0);
+            assert_eq!(asked.expect("a graph").kept, graph.kept);
+            assert_eq!(graph.parent_table(), git_tells);
+            graph.keep(&loaded.index);
+        }
     }
 
     #[test]

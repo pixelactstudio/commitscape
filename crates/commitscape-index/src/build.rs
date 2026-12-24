@@ -6,6 +6,7 @@ use commitscape_core::{
     SignatureId, NO_PARENT,
 };
 
+use crate::graph::ids_hash;
 use crate::hash_index::HashIndex;
 use crate::identity::resolve_authors;
 use crate::identity::IdentityRules;
@@ -33,6 +34,17 @@ struct PendingCommit {
     subject_start: u32,
     subject_len: u8,
 }
+
+/// The parents of the commits a walk handed over, both by place among them in the order an Index holds them. A parent the walk did not hand over is `OUTSIDE` and its number in `outside`: the id, and the time when it was read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WalkedParents {
+    pub table: ParentTable,
+    pub outside: Vec<(Oid, Option<i64>)>,
+    /// What `ids_hash` makes of the commits, when the Index held others before.
+    pub ids: u64,
+}
+
+pub const OUTSIDE: u32 = 1 << 31;
 
 /// The ids of what the threads of a walk numbered, by thread and number.
 #[derive(Default)]
@@ -89,7 +101,7 @@ pub struct IndexBuilder {
     co_authors: Vec<CoAuthor>,
     numbered_paths: Ids,
     numbered_signatures: Ids,
-    walked_parents: ParentTable,
+    walked: WalkedParents,
 }
 
 impl IndexBuilder {
@@ -108,7 +120,7 @@ impl IndexBuilder {
             co_authors: Vec::new(),
             numbered_paths: Ids::default(),
             numbered_signatures: Ids::default(),
-            walked_parents: ParentTable::default(),
+            walked: WalkedParents::default(),
         }
     }
 
@@ -214,40 +226,36 @@ impl IndexBuilder {
         id
     }
 
+    /// The commits the walk stopped at, as the Index held them before.
+    pub fn stopped_at(&self) -> impl Iterator<Item = Oid> + '_ {
+        self.walked.outside.iter().map(|(id, _)| *id)
+    }
+
     pub fn finish(self, repo: RepoIdentity, frontier: Vec<Oid>, history_truncated: bool) -> Index {
         self.finish_merging(repo, frontier, history_truncated, &mut |_, _, _, _| None)
+            .0
     }
 
-    /// Finishes as `finish` does, and says where the parents of each commit are when the walk told that.
-    pub fn finish_with_parents(
-        self,
-        repo: RepoIdentity,
-        frontier: Vec<Oid>,
-        history_truncated: bool,
-    ) -> (Index, Option<ParentTable>) {
-        let order = self.in_index_order();
-        let known = self.base.is_none() && self.walked_parents.known(order.len());
-        let parents = known.then(|| placed(&self.walked_parents, &order));
-        let index = self.finished(
-            &order,
-            repo,
-            frontier,
-            history_truncated,
-            &mut |_, _, _, _| None,
-        );
-        (index, parents)
-    }
-
-    /// Finishes as `finish` does, handing the earlier Index and the new commits, changes and subjects to `merge` first: what it returns become the Index's columns, and when it returns none they are merged in memory.
+    /// Finishes as `finish` does, handing the earlier Index and the new commits, changes and subjects to `merge` first: what it returns become the Index's columns, and when it returns none they are merged in memory. The parents of the new commits come with it when the walk told them.
     pub fn finish_merging(
-        self,
+        mut self,
         repo: RepoIdentity,
         frontier: Vec<Oid>,
         history_truncated: bool,
         merge: &mut Merge<'_>,
-    ) -> Index {
+    ) -> (Index, Option<WalkedParents>) {
         let order = self.in_index_order();
-        self.finished(&order, repo, frontier, history_truncated, merge)
+        let mut walked = std::mem::take(&mut self.walked);
+        let parents = walked.table.known(order.len()).then(|| {
+            walked.table = placed(&walked.table, &order);
+            if self.base.is_some() {
+                let commits = order.iter().filter_map(|&n| self.commits.get(n as usize));
+                walked.ids = ids_hash(commits.map(|c| &c.id));
+            }
+            walked
+        });
+        let index = self.finished(&order, repo, frontier, history_truncated, merge);
+        (index, parents)
     }
 
     /// Which commit comes in each place of an Index, where they lie by time and then by id.
@@ -374,7 +382,7 @@ impl IndexBuilder {
     }
 }
 
-/// The parents of each commit in the order given, from those of the walk: which place each has in that order, in place of which it had in the walk.
+/// The parents of each commit in the order given, from those in the order of the walk, each by its place in the one instead of the other.
 fn placed(walked: &ParentTable, order: &[u32]) -> ParentTable {
     let mut places = vec![NO_PARENT; order.len()];
     for (place, &n) in (0u32..).zip(order) {
@@ -389,7 +397,7 @@ fn placed(walked: &ParentTable, order: &[u32]) -> ParentTable {
     for &n in order {
         let parents = walked.of(n as usize).iter();
         out.parents
-            .extend(parents.map(|&p| places.get(p as usize).copied().unwrap_or(NO_PARENT)));
+            .extend(parents.map(|&p| places.get(p as usize).copied().unwrap_or(p)));
         out.ends.push(out.parents.len() as u32);
     }
     out
@@ -519,9 +527,17 @@ impl CommitSink for IndexBuilder {
             flags = flags.with(CommitFlags::MERGE);
         }
         if let Some(numbers) = numbers {
-            let ParentTable { ends, parents } = &mut self.walked_parents;
-            parents.extend_from_slice(numbers.parents);
-            ends.push(parents.len() as u32);
+            let WalkedParents { table, outside, .. } = &mut self.walked;
+            let mut next = OUTSIDE | outside.len() as u32;
+            table.parents.extend(numbers.parents.iter().map(|&p| {
+                if p != NO_PARENT {
+                    return p;
+                }
+                next += 1;
+                next - 1
+            }));
+            table.ends.push(table.parents.len() as u32);
+            outside.extend_from_slice(numbers.outside);
         }
 
         self.commits.push(PendingCommit {

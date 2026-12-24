@@ -6,7 +6,8 @@ use foldhash::{HashMap, HashMapExt, HashSet};
 use tracing::field::Empty;
 use xxhash_rust::xxh3::{xxh3_64, Xxh3};
 
-use crate::cache::{repo_dir, CacheOptions, Loaded};
+use crate::build::{WalkedParents, OUTSIDE};
+use crate::cache::{repo_dir, CacheOptions, Freshness, Loaded};
 use crate::commit_at::CommitAt;
 use crate::mainline::{Mainline, FIRST_PARENT, REACHABLE};
 use crate::source::RepoSource;
@@ -17,6 +18,7 @@ const PAGE: u64 = 4096;
 const HEADER: usize = 69;
 const NONE: u32 = u32::MAX;
 const UPDATE_MAX: usize = 50_000;
+const HASHED_AT_ONCE: usize = 64 * 1024;
 
 struct Line {
     head: Oid,
@@ -46,11 +48,17 @@ fn short(id: &Oid) -> u32 {
     xxh3_64(&id.0) as u32
 }
 
-fn ids_hash<'a>(ids: impl Iterator<Item = &'a Oid>) -> u64 {
+pub(crate) fn ids_hash<'a>(ids: impl Iterator<Item = &'a Oid>) -> u64 {
     let mut h = Xxh3::new();
+    let mut together = Vec::with_capacity(HASHED_AT_ONCE);
     for id in ids {
-        h.update(&id.0);
+        together.extend_from_slice(&id.0);
+        if together.len() >= HASHED_AT_ONCE {
+            h.update(&together);
+            together.clear();
+        }
     }
+    h.update(&together);
     h.digest()
 }
 
@@ -81,6 +89,35 @@ impl CommitGraph {
         index: &Index,
         lineage: u64,
     ) -> Result<CommitGraph, S::Error> {
+        Self::found(source, options, index, lineage, None)
+    }
+
+    /// The graph of an Index as it was loaded, as `of` finds it, but with the parents the walk told in place of asking git: all of them when the whole history was just read, those of the new commits when it grew.
+    pub fn of_loaded<S: RepoSource>(
+        source: &S,
+        options: &CacheOptions,
+        loaded: &mut Loaded,
+    ) -> Result<CommitGraph, S::Error> {
+        let told = loaded.parents.take();
+        let index = &loaded.index;
+        match (told, loaded.freshness) {
+            (Some(told), Freshness::Built { .. }) if told.outside.is_empty() => {
+                let _span = tracing::info_span!("graph", kept = "made").entered();
+                let mut graph = Self::from_table(index, loaded.lineage, told.table);
+                graph.path = repo_dir(options, &index.repo).map(|d| d.join(FILE));
+                Ok(graph)
+            }
+            (told, _) => Self::found(source, options, index, loaded.lineage, told.as_ref()),
+        }
+    }
+
+    fn found<S: RepoSource>(
+        source: &S,
+        options: &CacheOptions,
+        index: &Index,
+        lineage: u64,
+        told: Option<&WalkedParents>,
+    ) -> Result<CommitGraph, S::Error> {
         let span = tracing::info_span!("graph", kept = Empty, added = Empty);
         let _entered = span.enter();
         let path = repo_dir(options, &index.repo).map(|d| d.join(FILE));
@@ -90,7 +127,7 @@ impl CommitGraph {
             .and_then(read)
             .filter(|g| g.lineage == lineage);
         let lined = match read {
-            Some(stored) => stored.lined_up(source, index)?,
+            Some(stored) => stored.lined_up(source, index, told)?,
             None => None,
         };
         let mut graph = match lined {
@@ -106,21 +143,6 @@ impl CommitGraph {
             }
             Kept::Made => span.record("kept", "made"),
         };
-        Ok(graph)
-    }
-
-    /// The graph of an Index as it was loaded: from the parents the walk told, when the whole history was just read, and else as `of` finds it.
-    pub fn of_loaded<S: RepoSource>(
-        source: &S,
-        options: &CacheOptions,
-        loaded: &mut Loaded,
-    ) -> Result<CommitGraph, S::Error> {
-        let Some(table) = loaded.parents.take() else {
-            return Self::of(source, options, &loaded.index, loaded.lineage);
-        };
-        let _span = tracing::info_span!("graph", kept = "made").entered();
-        let mut graph = Self::from_table(&loaded.index, loaded.lineage, table);
-        graph.path = repo_dir(options, &loaded.index.repo).map(|d| d.join(FILE));
         Ok(graph)
     }
 
@@ -429,19 +451,71 @@ struct Stored {
     line: Option<Line>,
 }
 
+/// The parents the walk told of the commits at `added`, by place in the Index; None when it told those of others.
+fn told_places(index: &Index, added: &[u32], told: &WalkedParents) -> Option<ParentTable> {
+    let id_at = |p: &u32| index.commits.get(*p as usize).map(|c| &c.id);
+    if told.table.ends.len() != added.len() || ids_hash(added.iter().filter_map(id_at)) != told.ids
+    {
+        return None;
+    }
+    let outside: Vec<u32> = told
+        .outside
+        .iter()
+        .map(|&(id, time)| place_of(index, id, time?))
+        .collect::<Option<_>>()?;
+    let place = |&p: &u32| match p & OUTSIDE {
+        0 => added.get(p as usize).copied(),
+        _ => outside.get((p & !OUTSIDE) as usize).copied(),
+    };
+    Some(ParentTable {
+        ends: told.table.ends.clone(),
+        parents: told.table.parents.iter().map(place).collect::<Option<_>>()?,
+    })
+}
+
+/// The parents git tells of the commits at `added`, by place in the Index; None when it, or the Index, does not hold one of them.
+fn asked_places<S: RepoSource>(
+    source: &S,
+    index: &Index,
+    added: &[u32],
+) -> Result<Option<ParentTable>, S::Error> {
+    let ids: Vec<Oid> = added
+        .iter()
+        .filter_map(|&p| index.commits.get(p as usize).map(|c| c.id))
+        .collect();
+    let mut places = ParentTable::default();
+    for found in source.parents_of(&ids)? {
+        let Some(found) = found else {
+            return Ok(None);
+        };
+        for (id, time) in found {
+            let Some(at) = place_of(index, id, time) else {
+                return Ok(None);
+            };
+            places.parents.push(at);
+        }
+        places.ends.push(places.parents.len() as u32);
+    }
+    Ok(Some(places))
+}
+
 impl Stored {
     fn lined_up<S: RepoSource>(
         self,
         source: &S,
         index: &Index,
+        told: Option<&WalkedParents>,
     ) -> Result<Option<CommitGraph>, S::Error> {
         let n = index.commits.len();
         let old = self.hashes.len();
+        let mut hashes: Vec<u32> = Vec::with_capacity(n);
         let mut new_of_old: Vec<u32> = Vec::with_capacity(old);
-        let mut added: Vec<usize> = Vec::new();
-        for (p, c) in index.commits.iter().enumerate() {
-            if self.hashes.get(new_of_old.len()) == Some(&short(&c.id)) {
-                new_of_old.push(p as u32);
+        let mut added: Vec<u32> = Vec::new();
+        for (p, c) in (0u32..).zip(index.commits.iter()) {
+            let hash = short(&c.id);
+            hashes.push(hash);
+            if self.hashes.get(new_of_old.len()) == Some(&hash) {
+                new_of_old.push(p);
             } else {
                 added.push(p);
             }
@@ -467,25 +541,13 @@ impl Stored {
                 kept: Kept::Same,
             }));
         }
-        let added_ids: Vec<Oid> = added
-            .iter()
-            .filter_map(|&p| index.commits.get(p).map(|c| c.id))
-            .collect();
-        let asked = source.parents_of(&added_ids)?;
-        let mut new_parents: HashMap<u32, Vec<u32>> = HashMap::with_capacity(added.len());
-        for (&p, found) in added.iter().zip(asked) {
-            let Some(found) = found else {
-                return Ok(None);
-            };
-            let mut places = Vec::with_capacity(found.len());
-            for (id, time) in found {
-                let Some(at) = place_of(index, id, time) else {
-                    return Ok(None);
-                };
-                places.push(at);
-            }
-            new_parents.insert(p as u32, places);
-        }
+        let places = match told.and_then(|told| told_places(index, &added, told)) {
+            Some(places) => places,
+            None => match asked_places(source, index, &added)? {
+                Some(places) => places,
+                None => return Ok(None),
+            },
+        };
         let move_place = |q: u32| {
             if q == NONE {
                 NONE
@@ -494,12 +556,15 @@ impl Stored {
             }
         };
         let mut ends = Vec::with_capacity(n);
-        let mut parents = Vec::with_capacity(self.parents.len() + added.len() * 2);
-        let mut o = 0usize;
+        let mut parents = Vec::with_capacity(self.parents.len() + places.parents.len());
+        let (mut o, mut new) = (0usize, 0usize);
         for p in 0..n as u32 {
-            match new_parents.get(&p) {
-                Some(found) => parents.extend_from_slice(found),
-                None => {
+            match added.get(new) {
+                Some(&at) if at == p => {
+                    parents.extend_from_slice(places.of(new));
+                    new += 1;
+                }
+                _ => {
                     let start = o
                         .checked_sub(1)
                         .and_then(|i| self.ends.get(i))
@@ -539,12 +604,7 @@ impl Stored {
         });
         Ok(Some(CommitGraph {
             lineage: self.lineage,
-            hashes: index
-                .commits
-                .iter()
-                .map(|c| short(&c.id))
-                .collect::<Vec<_>>()
-                .into(),
+            hashes: hashes.into(),
             ends: ends.into(),
             parents: parents.into(),
             line,
@@ -690,7 +750,6 @@ fn write(path: &Path, graph: &CommitGraph, index: &Index) -> std::io::Result<()>
     header.extend_from_slice(&line.map_or([0; 20], |l| l.head.0));
     commitscape_map::write_all_at(&file, &header, 0)?;
     file.set_len(end.max(PAGE))?;
-    file.sync_data()?;
     drop(file);
     std::fs::rename(&temp, path)
 }

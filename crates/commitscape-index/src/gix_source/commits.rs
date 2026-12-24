@@ -3,7 +3,7 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use commitscape_core::{CommitKind, Oid};
+use commitscape_core::{CommitKind, Oid, NO_PARENT};
 use foldhash::HashMap;
 use gix::bstr::ByteSlice;
 use gix::objs::{CommitRef, FindExt};
@@ -29,7 +29,7 @@ const UNSEEN: u32 = u32::MAX - 1;
 const NOT_READ: u32 = u32::MAX;
 
 /// The place in the walk of a commit it does not hand over.
-pub(super) const NOT_WALKED: u32 = u32::MAX;
+const NOT_WALKED: u32 = NO_PARENT;
 
 /// What a commit's text says, read as gix reads it.
 #[derive(Debug, PartialEq, Eq)]
@@ -428,11 +428,11 @@ impl History {
             .unwrap_or_default()
     }
 
-    /// The tree of a parent that was read, whether the walk hands it over or not.
-    pub fn tree_of(&self, parent: &Parent) -> Option<Oid> {
+    /// What a parent says, whether the walk hands it over or not; None when the repository does not hold it.
+    pub fn parent(&self, parent: &Parent) -> Option<&Commit> {
         let place = self.place(parent.id, parent.named)?;
         let piece = self.pieces.get(place.piece as usize)?;
-        piece.commits.get(place.n as usize).map(|c| c.tree)
+        piece.commits.get(place.n as usize)
     }
 
     fn place(&self, id: Oid, named: Named) -> Option<Place> {
@@ -716,7 +716,7 @@ impl Walk<'_> {
 
     /// Reads a commit the walk passes over, as what a child of it changed is told by its tree.
     fn learn(&mut self, parent: Parent) {
-        if matches!(parent.named, Named::Packed(_)) && self.history.tree_of(&parent).is_none() {
+        if self.history.parent(&parent).is_none() {
             if let Ok(place) = self.read_one(parent.id, parent.named) {
                 self.history.apart.insert(parent.id, place);
             }

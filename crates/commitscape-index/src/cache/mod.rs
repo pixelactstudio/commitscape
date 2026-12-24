@@ -5,13 +5,14 @@ mod identity_store;
 mod line_store;
 mod location;
 
+use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
-use commitscape_core::{Index, Month, ParentTable, RepoIdentity};
+use commitscape_core::{Index, Month, Oid, RepoIdentity};
 
-use crate::build::IndexBuilder;
+use crate::build::{IndexBuilder, WalkedParents};
 use crate::head_pass::{head_pass, ClassifyContext, Previous as PreviousHead};
 use crate::identity::IdentityRules;
 use crate::reresolve_authors;
@@ -85,8 +86,8 @@ pub struct Loaded {
     pub lineage: u64,
     pub kept: bool,
     pub columns: Columns,
-    /// The parents of each commit by place, when the whole history was read just now.
-    pub parents: Option<ParentTable>,
+    /// The parents of the commits read just now, when the walk told them.
+    pub parents: Option<WalkedParents>,
     held: Option<Arc<LoadLock>>,
 }
 
@@ -265,7 +266,7 @@ impl Context<'_> {
 struct Built {
     index: Index,
     classify: ClassifyContext,
-    parents: Option<ParentTable>,
+    parents: Option<WalkedParents>,
 }
 
 fn build<S: RepoSource>(
@@ -277,7 +278,7 @@ fn build<S: RepoSource>(
     let mut builder = IndexBuilder::new(rules);
     let walking = tracing::info_span!("walk").entered();
     let stats = source.walk_history(
-        &std::collections::HashSet::new(),
+        &HashSet::new(),
         &mut Reporting {
             builder: &mut builder,
             progress,
@@ -289,8 +290,9 @@ fn build<S: RepoSource>(
         source.tips()?
     };
     let finishing = tracing::info_span!("finish").entered();
+    let truncated = stats.history_truncated;
     let (mut index, parents) =
-        builder.finish_with_parents(identity, tips, stats.history_truncated);
+        builder.finish_merging(identity, tips, truncated, &mut |_, _, _, _| None);
     drop(finishing);
     progress(Progress::HeadFiles);
     let head = head_pass(source, &index.paths, None)?;
@@ -299,7 +301,7 @@ fn build<S: RepoSource>(
     Ok(Built {
         index,
         classify: head.context,
-        parents: parents.filter(|_| !stats.history_truncated),
+        parents: parents.filter(|_| !truncated),
     })
 }
 
@@ -455,13 +457,10 @@ fn resume<S: RepoSource>(
     progress: &mut dyn FnMut(Progress),
 ) -> Result<Loaded, S::Error> {
     let tips = source.tips()?;
-    if !source.all_reachable(&head.frontier, &tips)? {
-        return rebuild(source, ctx, RebuildReason::HistoryRewritten, progress);
-    }
-
     let data_file = head.data_file.clone();
     let old_blocks = head.blocks.clone();
     let id_runs = head.id_runs.clone();
+    let frontier = head.frontier.clone();
     let mut classify = head.classify.clone();
     let lineage = if reclassify {
         format::new_generation()
@@ -501,13 +500,21 @@ fn resume<S: RepoSource>(
         },
     )?;
     drop(walking);
+    let reached: HashSet<Oid> = builder.stopped_at().collect();
+    let unsure: Vec<Oid> = frontier
+        .into_iter()
+        .filter(|id| stats.history_truncated || !reached.contains(id))
+        .collect();
+    if !source.all_reachable(&unsure, &tips)? {
+        return rebuild(source, ctx, RebuildReason::HistoryRewritten, progress);
+    }
     let added = builder.commit_count() as u64;
     let changed_from = builder.oldest_pending_time().map(Month::of);
 
     let new_ids = SortedIds::run_of(builder.added_ids().into_iter());
     let mut merged: Option<cols::Kept> = None;
     let finishing = tracing::info_span!("finish").entered();
-    let mut index = match kept.take() {
+    let (mut index, parents) = match kept.take() {
         Some(base_kept) => {
             let dir = ctx.dir;
             builder.finish_merging(
@@ -530,7 +537,12 @@ fn resume<S: RepoSource>(
                 },
             )
         }
-        None => builder.finish(ctx.identity.clone(), tips, stats.history_truncated),
+        None => builder.finish_merging(
+            ctx.identity.clone(),
+            tips,
+            stats.history_truncated,
+            &mut |_, _, _, _| None,
+        ),
     };
     drop(finishing);
 
@@ -603,7 +615,7 @@ fn resume<S: RepoSource>(
             at: written.map(|g| (ctx.dir.to_path_buf(), g)),
             kept: merged.filter(|_| written.is_some()),
         },
-        parents: None,
+        parents: parents.filter(|_| !stats.history_truncated),
         held: None,
     })
 }
@@ -630,7 +642,6 @@ mod tests {
     use super::*;
     use crate::source::RawChangeKind::Added;
     use crate::ScriptedRepo;
-    use commitscape_core::Oid;
 
     fn load_in(repo: &ScriptedRepo, root: &Path) -> Loaded {
         let options = CacheOptions {
