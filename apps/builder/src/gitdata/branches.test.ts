@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { heldBy } from "@commitscape/data";
 import {
+  apartFrom,
   byLinesChanged,
   isVersionTag,
   keptTags,
@@ -177,6 +178,29 @@ test("a branch merged by squash counts as merged though the default branch lacks
   expect(by.apart).toMatchObject({ ahead: 1, merged: false, squashed: false });
   const details = await readBranchDetails(r.git, out, 10);
   expect([...details.values()].map((d) => d.name)).toEqual(["apart"]);
+});
+
+test("only a branch that changes a file the default branch left alone is told apart without a trial merge", async () => {
+  const r = repo();
+  const m0 = r.commit({ "a.txt": "1", "b.txt": "1", "gone.txt": "1" }, "m0", "Ada", 0);
+  const from = (name: string, files: Record<string, string | null>) => {
+    r.sh(r.origin, "checkout", "-q", "-b", name, m0);
+    return r.commit(files, name, "Bob", 1);
+  };
+  const edits = from("edits", { "a.txt": "2", "b.txt": "2" });
+  const deletes = from("deletes", { "gone.txt": null });
+  const adds = from("adds", { "c.txt": "1" });
+  const same = from("same", { "a.txt": "2" });
+  r.sh(r.origin, "checkout", "-q", "main");
+  r.commit({ "a.txt": "2" }, "m1", "Ada", 2);
+  r.sync();
+  const out = await readBranches(r.git, limits, 1);
+  const tips = [edits, deletes, adds, same].map((sha) => ({ sha, bases: [m0] }));
+  expect(await apartFrom(r.git, out.head, tips)).toEqual(new Set([edits, deletes]));
+  const crossed = tips.map((t) => ({ ...t, bases: [m0, out.head] }));
+  expect(await apartFrom(r.git, out.head, crossed)).toEqual(new Set());
+  const by = Object.fromEntries(out.branches.map((b) => [b.name, b.merged]));
+  expect(by).toEqual({ main: false, edits: false, deletes: false, adds: false, same: true });
 });
 
 test("a branch whose every commit stands on the default branch again is told apart from a squashed one", async () => {

@@ -69,7 +69,7 @@ export type Outcome = {
 export const BUILD_ATTEMPTS = 4;
 
 const CHECK_MS = 60_000;
-const BEHIND_READING = 15;
+export const BEHIND_READING = 15;
 
 const doubled = (base: number, attempt: number) =>
   base * 2 ** (Math.min(Math.max(attempt, 1), BUILD_ATTEMPTS) - 1);
@@ -126,7 +126,7 @@ export function passed(): NodeJS.ProcessEnv {
   );
 }
 
-function lowered(pid: number, nice: number): boolean {
+export function lowered(pid: number, nice: number): boolean {
   try {
     setPriority(pid, nice);
     return true;

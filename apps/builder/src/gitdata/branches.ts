@@ -7,6 +7,7 @@ import {
   type GitTag,
 } from "@commitscape/data";
 import { git, Late, pooled, text, type Git } from "./exec";
+import { eachLine } from "../lean";
 import { parseNumstat } from "./pulls";
 
 export type BranchLimits = { branches: number; tags: number; commits: number };
@@ -235,12 +236,45 @@ export function parentsOf(dag: Dag, tips: Ref[]): { parent: (string | null)[]; s
   return { parent, shared };
 }
 
-async function takenBy(g: Git, head: string, refs: Ref[]): Promise<Set<string>> {
+type Tip = { sha: string; bases: string[] };
+
+/** The branches that change a file the default branch still holds as their only merge base did. Merging one of these would change that file, so none is on the default branch already, and only the others need a trial merge to tell. */
+export async function apartFrom(g: Git, head: string, tips: Tip[]): Promise<Set<string>> {
+  const apart = new Set<string>();
+  const alone = tips.filter((t) => t.bases.length === 1);
+  if (alone.length === 0) return apart;
+  const held = new Map<string, string>();
+  await eachLine(g, ["ls-tree", "-r", "--full-tree", head], (line) => {
+    const [facts = "", path = ""] = line.split("\t");
+    const [mode = "", , oid = ""] = facts.split(" ");
+    held.set(path, `${mode} ${oid}`);
+  });
+  let tip = "";
+  await eachLine(
+    g,
+    ["diff-tree", "--stdin", "-r", "--no-renames", "--raw", "--no-abbrev"],
+    (line) => {
+      if (!line.startsWith(":")) {
+        tip = line;
+        return;
+      }
+      const [facts = "", path = ""] = line.slice(1).split("\t");
+      const [mode = "", , oid = ""] = facts.split(" ");
+      if (held.get(path) === `${mode} ${oid}`) apart.add(tip);
+    },
+    { input: alone.map((t) => `${t.sha} ${t.bases[0]}\n`).join("") },
+  );
+  return apart;
+}
+
+async function takenBy(g: Git, head: string, tips: Tip[]): Promise<Set<string>> {
   const taken = new Set<string>();
-  if (refs.length === 0) return taken;
+  const apart = await apartFrom(g, head, tips).catch(() => new Set<string>());
+  const unsure = tips.filter((t) => !apart.has(t.sha));
+  if (unsure.length === 0) return taken;
   const tree = (await text(g, ["rev-parse", `${head}^{tree}`]).catch(() => "")).trim();
   if (!tree) return taken;
-  await pooled(g, refs, AT_ONCE, async (r) => {
+  await pooled(g, unsure, AT_ONCE, async (r) => {
     const merged = await git(g, ["merge-tree", "--write-tree", "--no-messages", head, r.sha]).catch(
       () => null,
     );
@@ -321,6 +355,29 @@ export async function rebasedOnto(
   return new Set(tips.filter((t) => seen.get(t)?.whole && seen.get(t)?.any));
 }
 
+async function distancesOf(
+  g: Git,
+  head: string,
+  refs: Ref[],
+): Promise<Map<string, { ahead: number; behind: number }>> {
+  if (refs.length === 0) return new Map();
+  const out = await text(
+    g,
+    ["for-each-ref", "--stdin", `--format=%(objectname)${SEP}%(ahead-behind:${head})`],
+    { input: refs.map((r) => `refs/remotes/origin/${r.name}\n`).join("") },
+  );
+  return new Map(
+    out
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const [sha = "", counts = ""] = line.split(SEP);
+        const [ahead = 0, behind = 0] = counts.split(" ").map(Number);
+        return [sha, { ahead, behind }];
+      }),
+  );
+}
+
 /** Reads every branch on the remote, newest tip first and capped, with how far each is ahead of and behind the default branch, and the tags with their dates. */
 export async function readBranches(
   g: Git,
@@ -332,19 +389,20 @@ export async function readBranches(
   const root = refs.find((r) => r.name === name);
   const head = root?.sha ?? (await text(g, ["rev-parse", "HEAD"])).trim();
   const others = refs.filter((r) => r.name !== name).slice(0, Math.max(0, limits.branches - 1));
+  const distances = await distancesOf(g, head, others);
   const rows = await pooled(g, others, AT_ONCE, async (r) => {
-    const [counts, base] = await Promise.all([
-      text(g, ["rev-list", "--left-right", "--count", `${head}...${r.sha}`]).catch(() => ""),
-      text(g, ["merge-base", head, r.sha]).catch(() => ""),
-    ]);
-    const [behind = "0", ahead = "0"] = counts.trim().split(/\s+/);
-    return { behind: Number(behind), ahead: Number(ahead), base: base.trim() };
+    const bases = await text(g, ["merge-base", "--all", head, r.sha]).catch(() => "");
+    const distance = distances.get(r.sha) ?? { ahead: 0, behind: 0 };
+    return { ...distance, bases: bases.split("\n").filter(Boolean) };
   });
-  const dates = await datesOf(g, [...new Set(rows.flatMap((r) => (r?.base ? [r.base] : [])))]);
+  const dates = await datesOf(g, [...new Set(rows.flatMap((r) => r?.bases[0] ?? []))]);
   const taken = await takenBy(
     g,
     head,
-    others.filter((_, i) => (rows[i]?.ahead ?? 0) > 0),
+    others.flatMap((r, i) => {
+      const row = rows[i];
+      return row && row.ahead > 0 ? [{ sha: r.sha, bases: row.bases }] : [];
+    }),
   );
   const rebased = await rebasedOnto(
     g,
@@ -396,7 +454,7 @@ export async function readBranches(
   others.forEach((r, i) => {
     const row = rows[i];
     if (!row) return;
-    const base = row.base;
+    const base = row.bases[0] ?? "";
     const inference = parentOf.get(i);
     branches.push({
       name: r.name,

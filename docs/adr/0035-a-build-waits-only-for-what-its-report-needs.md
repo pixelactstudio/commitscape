@@ -20,6 +20,7 @@ Measured in the audit of 2026-12-24 on four cores: 100 new commits of rust-lang/
 - **Logins are asked for while the engine walks the history.** The names in `git log` are ready at once; the engine's own reading of signatures then finds most of them in the cache. GitHub is asked for 25 commits a query and up to 12 queries at once.
 - **Rows go straight in.** A whole export is copied into the tables with `COPY`, a range of the file to a connection, the rows given their Stored Index and their sums on the way. They are committed as they come, under a Stored Index no Report reads; a load that fails deletes them, and the Builder deletes at its start what a Builder that died left. What is new is still appended in one transaction, and only rows that differ are written.
 - **The rows a publish replaces are deleted after it,** not in its transaction.
+- **Git data is read behind the engine.** Its git processes had the usual priority while the engine runs at `ENGINE_NICE`, so they took the cores from what the Report waits for. They now run at a lower priority than the engine. How far each branch is from the default branch is told in one walk for all of them, and a trial merge is made only for a branch whose files alone do not show it is still apart.
 - **A job sent wakes its worker** through Postgres's `NOTIFY`; the poll stays for jobs with a start time and for a connection lost.
 
 ## Considered
