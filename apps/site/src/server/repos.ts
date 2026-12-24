@@ -11,10 +11,12 @@ import {
   type Lookup,
 } from "@commitscape/data";
 import {
+  aside,
   busy,
   cachedGet,
   closedAmong,
   currentAt,
+  holdsUntil,
   installationOf,
   noteClosed,
   noteSeenClosed,
@@ -242,7 +244,10 @@ export async function canSee(
   if (isTokenSession(sessionId)) {
     const at = `${sessionId}|${id}`;
     const hit = tokenAccess.get(at);
-    if (hit && hit.until > now()) return hit.allowed;
+    if (hit && hit.until > now()) {
+      holdsUntil(hit.until * 1000);
+      return hit.allowed;
+    }
     const allowed = await askAccess(deps, `session:${sessionId}`, token, owner, name, githubId);
     if (tokenAccess.size >= TOKEN_ACCESS_KEPT) tokenAccess.clear();
     tokenAccess.set(at, { allowed, until: now() + ACCESS_FOR });
@@ -252,7 +257,10 @@ export async function canSee(
     .select()
     .from(access)
     .where(and(eq(access.sessionId, sessionId), eq(access.repoId, id)));
-  if (kept && kept.until > now()) return kept.allowed;
+  if (kept && kept.until > now()) {
+    holdsUntil(kept.until * 1000);
+    return kept.allowed;
+  }
   const allowed = await askAccess(deps, `session:${sessionId}`, token, owner, name, githubId);
   const until = now() + ACCESS_FOR;
   await deps.db
@@ -479,7 +487,9 @@ async function sawView(deps: Deps, row: Row): Promise<void> {
     return;
   if (viewed.size >= VIEWED_KEPT) viewed.clear();
   viewed.set(row.id, at);
-  await deps.db.update(repositories).set({ viewedAt: at }).where(eq(repositories.id, row.id));
+  await aside(() =>
+    deps.db.update(repositories).set({ viewedAt: at }).where(eq(repositories.id, row.id)),
+  );
 }
 
 /** The row of a Report the viewer may read, or a 404 when there is none or they may not; GitHub's facts are asked again once an hour by one request while the others wait for it, unless `refresh` is false. */

@@ -11,7 +11,15 @@ import type {
   ProfileYear,
 } from "@commitscape/data";
 import { isLogin, PERSON_DAYS, repositoriesIn, withoutRepositories } from "@commitscape/data";
-import { closedAmong, noteSeenClosed, now, schema, type Db } from "@commitscape/server";
+import {
+  closedAmong,
+  GITHUB_LIVE_FOR,
+  holdsUntil,
+  noteSeenClosed,
+  now,
+  schema,
+  type Db,
+} from "@commitscape/server";
 import { graphql, unanswered, type GraphQL } from "./graphql";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
@@ -1148,6 +1156,7 @@ export async function profileNow(
   const { profile } = have;
   if (enough(have, full, since) || (wait && full && !keeps(profile, since))) return read();
   const failed = (failures.get(key) ?? 0) > now() - FAILED_FOR;
+  holdsUntil(Date.now() + GITHUB_LIVE_FOR);
   if (!failed)
     void readOne(deps, viewer, login, full, since)
       .then(async () => enough(await keptOf(deps.db, login, scope), full, since))

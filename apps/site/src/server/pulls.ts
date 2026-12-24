@@ -23,7 +23,7 @@ import {
   type PullSpan,
   type PullState,
 } from "@commitscape/data";
-import { cachedGet, gitFileKey, now, readGitJson, schema } from "@commitscape/server";
+import { cachedGet, gitFileKey, now, readGitJson, schema, scoped } from "@commitscape/server";
 import { apiOf, GITHUB_TTL } from "./github";
 import { pullFiles, unreadPull } from "./pull-github";
 import { pullsHave, pullsStateOf } from "./pull-reading";
@@ -315,8 +315,9 @@ export async function pullLabels(
   name: string,
 ): Promise<(PullLabel & { pulls: number })[]> {
   const row = await readable(deps, viewer, owner, name);
+  const own = scoped(deps.db, [row.id]);
   const rows = rowsOf<{ name: string; colour: string | null; pulls: number | string }>(
-    await deps.db.execute(sql`
+    await own.execute(sql`
       SELECT l->>'name' AS name, max(l->>'colour') AS colour, count(*)::int AS pulls
       FROM ${pullRequests}, jsonb_array_elements(coalesce(${pullRequests.labels}, '[]'::jsonb)) AS l
       WHERE ${pullRequests.repoId} = ${row.id}

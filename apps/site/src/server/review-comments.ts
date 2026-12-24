@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { sql, type SQL } from "drizzle-orm";
 import type { FileReviewers, ReviewedFiles } from "@commitscape/data";
-import { now, schema } from "@commitscape/server";
+import { now, schema, scoped } from "@commitscape/server";
 import { rowsOf } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 
@@ -41,12 +41,13 @@ export async function fileReviewers(
   at: number = now(),
 ): Promise<FileReviewers> {
   const row = await readable(deps, viewer, owner, name);
+  const own = scoped(deps.db, [row.id]);
   const since = at - REVIEWS_YEAR;
   const where = path.endsWith("/")
     ? sql`c.path like ${`${escaped(path)}%`}`
     : sql`c.path = ${path}`;
   const rows = rowsOf<Counted>(
-    await deps.db.execute(sql`
+    await own.execute(sql`
       select c.author as key, count(*)::int as comments, count(distinct c.number)::int as pulls, max(c.created_at) as last_at
       ${theirs(row.id, since, where)}
       group by 1 order by 2 desc, 1 limit ${REVIEWERS_SHOWN}`),
@@ -69,10 +70,11 @@ export async function reviewedFiles(
   at: number = now(),
 ): Promise<ReviewedFiles> {
   const row = await readable(deps, viewer, owner, name);
+  const own = scoped(deps.db, [row.id]);
   const since = at - REVIEWS_YEAR;
   const who = login.trim().replace(/^@/, "").toLowerCase();
   const rows = rowsOf<Counted>(
-    await deps.db.execute(sql`
+    await own.execute(sql`
       select c.path as key, count(*)::int as comments, count(distinct c.number)::int as pulls, max(c.created_at) as last_at
       ${theirs(row.id, since, sql`c.author = ${who}`)}
       group by 1 order by 2 desc, 1 limit ${FILES_SHOWN}`),

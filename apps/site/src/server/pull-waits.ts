@@ -12,7 +12,7 @@ import {
   type ReviewPairs,
   type ReviewTrend,
 } from "@commitscape/data";
-import { now, schema, type Db } from "@commitscape/server";
+import { aside, holdsUntil, now, schema, scoped, type Db } from "@commitscape/server";
 import { SiteError } from "./http";
 import { pullsStateOf } from "./pull-reading";
 import { firstReviews, human, inside, openedWaits, peopleReviews } from "./pull-reviews";
@@ -74,7 +74,7 @@ export async function firstReviewIn(db: Db, repoId: string, span: PullSpan): Pro
     median: number | null;
     waits: number[];
   }>(
-    await db.execute(sql`
+    await scoped(db, [repoId]).execute(sql`
       select w.n, w.opened as of, w.day, w.median, ${sampled(sql`w.waits`, sql`w.n`)} as waits
       from (
         select count(o.wait)::int as n, count(*)::int as opened,
@@ -247,14 +247,15 @@ function counted<T>(
     ask.to,
     Math.floor(at / KEPT_FOR),
   ]);
+  holdsUntil((Math.floor(at / KEPT_FOR) + 1) * KEPT_FOR * 1000);
   const known = held.get(key) as Promise<T> | undefined;
   if (known) return known;
-  const made = db
-    .transaction(async (tx) => {
+  const made = aside(() =>
+    db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('statement_timeout', ${String(WAITS_MS)}, true)`);
       return count(tx);
-    })
-    .catch((e: unknown) => {
+    }),
+  ).catch((e: unknown) => {
       held.delete(key);
       throw stopped(e) ? new SiteError(503, TOO_LONG) : e;
     });

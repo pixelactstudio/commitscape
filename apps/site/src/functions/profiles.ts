@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import type { Profile } from "@commitscape/data";
+import { eachTime } from "@commitscape/server";
 import { siteAnalytics } from "#/server/context";
 import { lookupProfile, profileNow } from "#/server/profiles";
 import { engineOf } from "#/server/engine";
@@ -34,11 +35,13 @@ export const getProfile = createServerFn({ method: "GET" })
     if (profile.scope === "self")
       void profileNow(profileDeps(), publicReader(request), data.login).catch(() => null);
     const s = await profileViewer(request).session();
-    siteAnalytics().capture(
-      "profile served",
-      { userId: s?.userId ?? null, headers: request.headers },
-      { cold: profile.read.requests > 0, own: profile.scope === "self" },
-      data.login.toLowerCase(),
+    eachTime(request, ({ headers }) =>
+      siteAnalytics().capture(
+        "profile served",
+        { userId: s?.userId ?? null, headers },
+        { cold: profile.read.requests > 0, own: profile.scope === "self" },
+        data.login.toLowerCase(),
+      ),
     );
     return withoutPrs(profile);
   });

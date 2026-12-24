@@ -9,8 +9,12 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 const IDLE_MS = 5 * 60_000;
 const KEEP_ALIVE_MS = 30_000;
 
-/** A Drizzle client on a pooled Postgres connection; no query is compiled first (Postgres's JIT takes seconds for one that runs in milliseconds), and idle connections are kept for minutes, with TCP keep-alive, rather than opened again for every burst of queries. */
-export function createDb(url: string, max = 10): { db: Db; pool: pg.Pool } {
+/** A Drizzle client on a pooled Postgres connection, telling `noted` of every query when given; no query is compiled first (Postgres's JIT takes seconds for one that runs in milliseconds), and idle connections are kept for minutes, with TCP keep-alive, rather than opened again for every burst of queries. */
+export function createDb(
+  url: string,
+  max = 10,
+  noted?: (text: string, params: unknown[]) => void,
+): { db: Db; pool: pg.Pool } {
   const pool = new pg.Pool({
     connectionString: url,
     max,
@@ -21,7 +25,7 @@ export function createDb(url: string, max = 10): { db: Db; pool: pg.Pool } {
     options: "-c jit=off",
   });
   pool.on("error", (e) => console.error("postgres:", e.message));
-  return { db: drizzle(pool, { schema }), pool };
+  return { db: drizzle(pool, { schema, logger: noted && { logQuery: noted } }), pool };
 }
 
 const ONE_BUILDER = 7_386_015_221;

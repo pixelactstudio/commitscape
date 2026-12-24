@@ -11,6 +11,7 @@ import {
   repositories,
   storedIndexes,
 } from "./db/schema";
+import { fillIndexDays } from "./index-days";
 import { now } from "./time";
 
 export type SeedCommit = {
@@ -173,6 +174,7 @@ export async function seedIndex(db: Db, repoId: string, seed: SeedIndex): Promis
         removed: total(c.removed ?? []),
       })),
     );
+  await fillIndexDays(db, si);
   await db.update(repositories).set({ indexId: si }).where(eq(repositories.id, repoId));
   return si;
 }

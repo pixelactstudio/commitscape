@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, count, desc, eq } from "drizzle-orm";
-import { now, schema, sha256, type Db } from "@commitscape/server";
+import { aside, moment, now, restsOn, schema, sha256, type Db } from "@commitscape/server";
 import { SiteError } from "./http";
 import type { Viewer } from "./repos";
 
@@ -89,14 +89,20 @@ export const isPersonalToken = (token: string): boolean =>
 /** The person a personal API token acts as, noting when it was used at most once a minute; null when it is not a token this Site holds. */
 export async function holderOf(db: Db, token: string): Promise<Holder | null> {
   if (!isPersonalToken(token)) return null;
-  const [row] = await db
-    .select({ id: apiTokens.id, userId: apiTokens.userId, usedAt: apiTokens.usedAt })
-    .from(apiTokens)
-    .where(eq(apiTokens.hash, sha256(token)));
+  const since = moment();
+  const [row] = await aside(() =>
+    db
+      .select({ id: apiTokens.id, userId: apiTokens.userId, usedAt: apiTokens.usedAt })
+      .from(apiTokens)
+      .where(eq(apiTokens.hash, sha256(token))),
+  );
+  restsOn("api_tokens", row?.userId ?? null, since);
   if (!row) return null;
   const at = now();
   if ((row.usedAt ?? 0) < at - USED_EVERY)
-    await db.update(apiTokens).set({ usedAt: at }).where(eq(apiTokens.id, row.id));
+    await aside(() =>
+      db.update(apiTokens).set({ usedAt: at }).where(eq(apiTokens.id, row.id)),
+    );
   return { tokenId: row.id, userId: row.userId };
 }
 

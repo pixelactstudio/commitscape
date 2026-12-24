@@ -2,6 +2,10 @@ import "@tanstack/react-start/server-only";
 import {
   bossQueue,
   createDb,
+  GITHUB_LIVE_FOR,
+  holdsUntil,
+  notAgain,
+  noteQuery,
   s3Storage,
   siteToken,
   startQueue,
@@ -25,19 +29,29 @@ let answering: EngineService | undefined;
 let counting: Analytics | undefined;
 
 export function db(): Db {
-  database ??= createDb(env.DATABASE_URL).db;
+  database ??= createDb(env.DATABASE_URL, undefined, noteQuery).db;
   return database;
 }
 
 export function reports(): Storage {
-  storage ??= s3Storage({
-    endpoint: env.S3_ENDPOINT,
-    bucket: env.S3_BUCKET,
-    accessKeyId: env.S3_ACCESS_KEY_ID,
-    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
-    region: env.S3_REGION,
-    forcePathStyle: env.S3_FORCE_PATH_STYLE,
-  });
+  if (!storage) {
+    const objects = s3Storage({
+      endpoint: env.S3_ENDPOINT,
+      bucket: env.S3_BUCKET,
+      accessKeyId: env.S3_ACCESS_KEY_ID,
+      secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+      region: env.S3_REGION,
+      forcePathStyle: env.S3_FORCE_PATH_STYLE,
+    });
+    storage = {
+      ...objects,
+      get: (key) =>
+        objects.get(key).catch((e: unknown) => {
+          notAgain();
+          throw e;
+        }),
+    };
+  }
   return storage;
 }
 
@@ -66,9 +80,14 @@ export function siteTokenOf(): SiteToken {
   return token;
 }
 
-/** GitHub as the Site itself reads it: public data under the Site's own token. */
-export function siteGitHub(): { api: string; token?: string } {
-  return { api: env.GITHUB_API, token: siteTokenOf().current() };
+const askingGitHub: typeof fetch = (input, init) => {
+  holdsUntil(Date.now() + GITHUB_LIVE_FOR);
+  return fetch(input, init);
+};
+
+/** GitHub as the Site itself reads it: public data under the Site's own token. An answer made with what GitHub says at that moment is kept for ten seconds at most. */
+export function siteGitHub(): { api: string; token?: string; fetcher: typeof fetch } {
+  return { api: env.GITHUB_API, token: siteTokenOf().current(), fetcher: askingGitHub };
 }
 
 /** The Site's one PostHog client, made on first use when a key is set and shut down when the process stops. */

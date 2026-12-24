@@ -6,7 +6,7 @@ import {
   type PullCycle,
   type PullStatsAsk,
 } from "@commitscape/data";
-import { now, schema } from "@commitscape/server";
+import { now, schema, scoped } from "@commitscape/server";
 import { firstReviews, inside, openedWaits } from "./pull-reviews";
 import { firstReviewIn } from "./pull-waits";
 import { rowsOf, spanOf } from "./pulls";
@@ -43,6 +43,7 @@ export async function pullCycle(
   at: number = now(),
 ): Promise<PullCycle> {
   const row = await readable(deps, viewer, owner, name);
+  const own = scoped(deps.db, [row.id]);
   const span = spanOf(ask, at);
   const month = (column: string) =>
     sql`extract(epoch from date_trunc('month', to_timestamp(${sql.raw(column)}) at time zone 'UTC'))::bigint`;
@@ -60,10 +61,10 @@ export async function pullCycle(
     percentile_cont(0.5) within group (order by review) as review, count(review)::int as review_n,
     percentile_cont(0.5) within group (order by merge) as merge, count(merge)::int as merge_n`;
   const [whole, monthly, first, reviewed] = await Promise.all([
-    deps.db.execute(sql`${stages} select ${measures} from s`),
-    deps.db.execute(sql`${stages} select m, ${measures} from s group by m order by m`),
+    own.execute(sql`${stages} select ${measures} from s`),
+    own.execute(sql`${stages} select m, ${measures} from s group by m order by m`),
     firstReviewIn(deps.db, row.id, span),
-    deps.db.execute(sql`
+    own.execute(sql`
       select ${month("o.created_at")} as m, percentile_cont(0.5) within group (order by o.wait) as pickup
       from ${openedWaits(row.id, span)} o where o.wait is not null group by 1 order by 1`),
   ]);

@@ -10,7 +10,7 @@ import type {
   PullSpan,
   PullState,
 } from "@commitscape/data";
-import { now, reportIndexOf, schema } from "@commitscape/server";
+import { now, reportIndexOf, schema, scoped } from "@commitscape/server";
 import { commitDetail } from "./commit";
 import { SiteError } from "./http";
 import { DAY, rowsOf, spanOf } from "./pulls";
@@ -204,6 +204,7 @@ export async function issueStats(
   at: number = now(),
 ): Promise<IssueStats> {
   const row = await readable(deps, viewer, owner, name);
+  const own = scoped(deps.db, [row.id]);
   const shift = await shiftOf(deps, row);
   const span = spanOn(ask, at, shift);
   const repo = sql`${issues.repoId} = ${row.id}`;
@@ -214,26 +215,26 @@ export async function issueStats(
   const opened = between(sql`${issues.createdAt}`, span);
   const closed = sql`${issues.closedAt} is not null and ${between(sql`${issues.closedAt}`, span)}`;
   const [totals, opens, closes, before, authors, closers] = await Promise.all([
-    deps.db.execute(sql`
+    own.execute(sql`
       select count(*)::int as total, (count(*) filter (where state = 'open'))::int as open,
         (count(*) filter (where ${opened}))::int as opened, (count(*) filter (where ${closed}))::int as closed
       from ${issues} where ${repo}`),
-    deps.db.execute(
+    own.execute(
       sql`select ${trunc(sql`${issues.createdAt}`)} as m, count(*)::int as n from ${issues} where ${repo} and ${opened} group by 1`,
     ),
-    deps.db.execute(
+    own.execute(
       sql`select ${trunc(sql`${issues.closedAt}`)} as m, count(*)::int as n from ${issues} where ${repo} and ${closed} group by 1`,
     ),
     span.since === null
       ? Promise.resolve(null)
-      : deps.db.execute(sql`
+      : own.execute(sql`
       select ((count(*) filter (where created_at < ${span.since})) - (count(*) filter (where closed_at is not null and closed_at < ${span.since})))::int as open
       from ${issues} where ${repo}`),
-    deps.db.execute(sql`
+    own.execute(sql`
       select author as login, count(*)::int as n from ${issues}
       where ${repo} and author is not null and ${opened}
       group by 1 order by 2 desc, 1 limit ${PEOPLE_SHOWN}`),
-    deps.db.execute(sql`
+    own.execute(sql`
       select p.author as login, count(distinct c.issue)::int as n
       from ${pullCloses} c join ${pullRequests} p on p.repo_id = c.repo_id and p.number = c.number
       where c.repo_id = ${row.id} and p.state = 'MERGED' and p.author is not null and ${between(sql`p.merged_at`, span)}
