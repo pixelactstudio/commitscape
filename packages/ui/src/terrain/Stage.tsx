@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent, type RefObject } from "react";
-import { WebGLRenderer } from "three";
 import type { Insets } from "./camera";
 import { Land, type Moves, type Place, type Shown, type Under } from "./land";
 import { Lettering, type Mark } from "./lettering";
 import type { Look } from "./look";
+import { hang, joinPress, type Press } from "./press";
 
 export type { Insets, Mark, Moves, Place, Shown, Under };
 
@@ -42,13 +42,6 @@ type Hold = {
 type Parts = { land: Land; names: Lettering };
 
 const WATER: Under = { rank: -1, island: -1 };
-
-const drawnBySoftware = (gl: WebGLRenderer): boolean => {
-  const context = gl.getContext();
-  const info = context.getExtension("WEBGL_debug_renderer_info");
-  const name = context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER);
-  return /swiftshader|llvmpipe|software/i.test(String(name));
-};
 
 function useHands(parts: RefObject<Parts | null>, props: RefObject<StageProps>) {
   const holds = useRef(new Map<number, Hold>());
@@ -159,6 +152,93 @@ function useHands(parts: RefObject<Parts | null>, props: RefObject<StageProps>) 
   };
 }
 
+/** Puts a land on a stage and lets it follow the page until the answer is called. */
+function stand(
+  el: HTMLElement,
+  over: HTMLElement,
+  press: Press,
+  latest: RefObject<StageProps>,
+  parts: RefObject<Parts | null>,
+): () => void {
+  const canvas = document.createElement("canvas");
+  canvas.setAttribute("aria-hidden", "true");
+  canvas.className = "absolute inset-0 block size-full";
+  let next = 0;
+  const run = (time: number) => {
+    next = 0;
+    if (land.frame(time)) wake();
+  };
+  const wake = () => {
+    if (!next) next = requestAnimationFrame(run);
+  };
+  const lettering = new Lettering(over, (island) => latest.current.onPick({ rank: -1, island }));
+  const land = new Land({
+    press,
+    calm: latest.current.calm,
+    quality: press.soft ? 0 : 2,
+    hooks: {
+      wake,
+      drawn: (d, drawing) => {
+        const { bottom, right } = latest.current.insets;
+        hang(canvas, drawing);
+        lettering.draw(d, land.travelling, bottom, right);
+        if (!canvas.isConnected) el.prepend(canvas);
+      },
+      pixels: (width, height, most) => {
+        const ratio = Math.min(window.devicePixelRatio || 1, most);
+        return [Math.floor(width * ratio), Math.floor(height * ratio)];
+      },
+    },
+  });
+  const size = () => {
+    const { width, height } = el.getBoundingClientRect();
+    if (width < 1 || height < 1) return;
+    land.setSize(width, height, latest.current.insets);
+    land.frame(performance.now(), 0);
+  };
+  land.setLook(latest.current.look);
+  lettering.set(latest.current.marks);
+  land.choose(latest.current.chosen);
+  parts.current = { land, names: lettering };
+  size();
+  const watch = new ResizeObserver(size);
+  watch.observe(el);
+  const wheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const r = el.getBoundingClientRect();
+    const amount = Math.max(-140, Math.min(140, e.deltaY * (e.deltaMode === 1 ? 16 : 1)));
+    land.zoom(
+      Math.exp(amount * (e.ctrlKey ? 0.008 : 0.0022)),
+      e.clientX - r.left,
+      e.clientY - r.top,
+    );
+  };
+  el.addEventListener("wheel", wheel, { passive: false });
+  latest.current.onReady({
+    lay: (place, shown, moves) => land.lay(place, shown, moves),
+    show: (shown, seconds, even) => land.show(shown, seconds, even),
+    home: () => land.home(),
+    zoom: (f) => land.zoom(f),
+    turn: (by) => land.turn(by, 0, "eased"),
+    point: (u) => {
+      lettering.hot = u;
+      land.point(u.rank, u.island);
+    },
+    stats: land.stats,
+    land,
+  });
+  return () => {
+    cancelAnimationFrame(next);
+    next = -1;
+    watch.disconnect();
+    el.removeEventListener("wheel", wheel);
+    land.dispose();
+    canvas.remove();
+    over.replaceChildren();
+    parts.current = null;
+  };
+}
+
 /** The canvas the land is drawn on, made once, with its names over it. A drag moves, a right drag turns, the wheel and a pinch come closer, a press picks. */
 export default function Stage(props: StageProps) {
   const latest = useRef(props);
@@ -174,99 +254,24 @@ export default function Stage(props: StageProps) {
     const el = box.current;
     const over = names.current;
     if (!el || !over) return;
-    const canvas = document.createElement("canvas");
-    canvas.setAttribute("aria-hidden", "true");
-    canvas.className = "absolute inset-0 block size-full";
-    const lost = () => latest.current.onLost();
-    let gl: WebGLRenderer;
-    try {
-      gl = new WebGLRenderer({
-        canvas,
-        antialias: true,
-        alpha: false,
-        stencil: false,
-        powerPreference: "high-performance",
-      });
-    } catch {
-      lost();
-      return;
-    }
-    canvas.addEventListener("webglcontextlost", lost);
-    let next = 0;
-    let before = 0;
-    const run = (time: number) => {
-      next = 0;
-      const dt = before ? Math.min(1, (time - before) / 1000) : 1 / 60;
-      before = time;
-      if (land.frame(dt)) wake();
-      else before = 0;
-    };
-    const wake = () => {
-      if (!next) next = requestAnimationFrame(run);
-    };
-    const lettering = new Lettering(over, (island) => latest.current.onPick({ rank: -1, island }));
-    const size = () => {
-      const { width, height } = el.getBoundingClientRect();
-      if (width < 1 || height < 1) return;
-      gl.setSize(width, height, false);
-      land.setSize(width, height, latest.current.insets);
-      land.frame(0);
-    };
-    const land = new Land({
-      gl,
-      calm: latest.current.calm,
-      quality: drawnBySoftware(gl) ? 0 : 2,
-      hooks: {
-        wake,
-        drawn: (d) => {
-          const { bottom, right } = latest.current.insets;
-          lettering.draw(d, land.travelling, bottom, right);
-          if (!canvas.isConnected) el.prepend(canvas);
-        },
-        ratio: (r) => gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, r)),
+    let gone = false;
+    let stop = () => {};
+    joinPress(() => latest.current.onLost()).then(
+      ({ press, leave }) => {
+        const end = gone ? () => {} : stand(el, over, press, latest, parts);
+        stop = () => {
+          end();
+          leave();
+        };
+        if (gone) stop();
       },
-    });
-    land.setLook(latest.current.look);
-    parts.current = { land, names: lettering };
-    size();
-    const watch = new ResizeObserver(size);
-    watch.observe(el);
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const r = el.getBoundingClientRect();
-      const amount = Math.max(-140, Math.min(140, e.deltaY * (e.deltaMode === 1 ? 16 : 1)));
-      land.zoom(
-        Math.exp(amount * (e.ctrlKey ? 0.008 : 0.0022)),
-        e.clientX - r.left,
-        e.clientY - r.top,
-      );
-    };
-    el.addEventListener("wheel", wheel, { passive: false });
-    latest.current.onReady({
-      lay: (place, shown, moves) => land.lay(place, shown, moves),
-      show: (shown, seconds, even) => land.show(shown, seconds, even),
-      home: () => land.home(),
-      zoom: (f) => land.zoom(f),
-      turn: (by) => land.turn(by, 0, "eased"),
-      point: (u) => {
-        lettering.hot = u;
-        land.point(u.rank, u.island);
+      () => {
+        if (!gone) latest.current.onLost();
       },
-      stats: land.stats,
-      land,
-    });
+    );
     return () => {
-      cancelAnimationFrame(next);
-      next = -1;
-      watch.disconnect();
-      el.removeEventListener("wheel", wheel);
-      canvas.removeEventListener("webglcontextlost", lost);
-      land.dispose();
-      gl.dispose();
-      gl.forceContextLoss();
-      canvas.remove();
-      over.replaceChildren();
-      parts.current = null;
+      gone = true;
+      stop();
     };
   }, []);
 

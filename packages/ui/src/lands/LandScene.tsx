@@ -298,29 +298,32 @@ export function LandScene(props: LandSceneProps) {
     if (!wanted) return;
     let made: SmallLand | null = null;
     let left = false;
-    studio().then(
-      ({ SmallLand }) => {
-        if (left || !canvas.current || !over.current) return;
-        try {
-          made = new SmallLand({
-            canvas: canvas.current,
-            over: over.current,
-            calm,
-            hooks: {
-              pick: (island) => latest.current.pick({ rank: -1, island }),
-              drawn: () => setReady(true),
-              lost: () => setLost(true),
-            },
-          });
-          setView(made);
-        } catch {
-          setLost(true);
-        }
-      },
-      () => {
-        if (!left) setLost(true);
-      },
-    );
+    const { current: page } = canvas;
+    const { current: names } = over;
+    if (!page || !names) return;
+    studio()
+      .then(({ SmallLand }) =>
+        SmallLand.on({
+          canvas: page,
+          over: names,
+          calm,
+          hooks: {
+            pick: (island) => latest.current.pick({ rank: -1, island }),
+            drawn: () => setReady(true),
+            lost: () => setLost(true),
+          },
+        }),
+      )
+      .then(
+        (land) => {
+          if (left) return land.dispose();
+          made = land;
+          setView(land);
+        },
+        () => {
+          if (!left) setLost(true);
+        },
+      );
     return () => {
       left = true;
       made?.dispose();

@@ -1,40 +1,16 @@
 import {
-  Color,
-  DataTexture,
-  FloatType,
-  GLSL3,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
-  LinearSRGBColorSpace,
-  LinearFilter,
-  Mesh,
-  NearestFilter,
-  PerspectiveCamera,
-  PlaneGeometry,
-  RawShaderMaterial,
-  RedFormat,
-  RGFormat,
-  RGBAFormat,
-  Scene,
-  UnsignedByteType,
-  Vector2,
-  Vector3,
-  Vector4,
-  type BufferGeometry,
-  type IUniform,
-  type WebGLRenderer,
-} from "three";
-import {
   fitted,
   FOV,
   frameOf,
   groundAt,
   kept,
   panned,
+  projectionOf,
   projector,
   rayAt,
   REST,
   Traveller,
+  viewOf,
   zoomed,
   type Bounds,
   type Cam,
@@ -43,15 +19,10 @@ import {
 } from "./camera";
 import { coastOf } from "./coast";
 import { EMPTY, gridOf, hitOf, type Grid, type Vec3 } from "./grid";
-import type { Look } from "./look";
-import { BEVEL, prism } from "./prism";
-import {
-  FLOOR_FRAGMENT,
-  LAND_FRAGMENT,
-  LAND_VERTEX,
-  WATER_FRAGMENT,
-  WATER_VERTEX,
-} from "./shaders";
+import type { Look, Rgb } from "./look";
+import type { Picture } from "./painter";
+import { numbered, type Drawing, type Press } from "./press";
+import { BEVEL } from "./prism";
 
 /** Where the columns of a land stand and which island each belongs to, one island after another, and the cells of the beach around and between them. */
 export type Place = {
@@ -88,8 +59,10 @@ export type Under = { rank: number; island: number };
 
 export type LandHooks = {
   wake: () => void;
-  drawn: (d: Drawn) => void;
-  ratio: (r: number) => void;
+  /** A picture is done; the canvas and what is written over it change together. */
+  drawn: (d: Drawn, drawing: Drawing) => void;
+  /** The pixels of a picture for a stage of this size, where `ratio` is the most of them that one of the page's may be cut into. */
+  pixels: (width: number, height: number, ratio: number) => readonly [number, number];
 };
 
 const SUN: Vec3 = [-0.7, 0.66, 0.24];
@@ -110,36 +83,43 @@ const OPEN = 0.95;
 const TALL = 2;
 const COLUMN_AT_MOST = 27;
 const SOUTH = 2.6;
-
-type Uniforms = Record<string, IUniform>;
+const TRIANGLES = 30;
+const WHITE: Rgb = [1, 1, 1];
 
 const packed = (c: Uint8Array, i: number): number =>
   (c[i * 4] as number) * 65536 + (c[i * 4 + 1] as number) * 256 + (c[i * 4 + 2] as number);
 
-type Coastline = { map: DataTexture; box: Vector4 };
+type Box4 = readonly [x: number, z: number, width: number, depth: number];
 
-/** One land on the graphics card: two small tables, one of heights and one of colours, that light, shadow and mirror images are read from, and one instanced column. */
+type Coastline = { id: number; box: Box4 };
+
+/** One land as the press keeps it: two small tables, one of heights and one of colours, that light, shadow and mirror images are read from, and one column drawn many times. */
 class Field {
+  readonly id = numbered();
   readonly place: Place;
   readonly grid: Grid;
   readonly now: Float32Array;
-  readonly mesh: Mesh<InstancedBufferGeometry, RawShaderMaterial>;
-  readonly uniforms: Uniforms;
   readonly sample: Float32Array;
-  readonly from: InstancedBufferAttribute;
-  readonly height: DataTexture;
-  readonly colour: DataTexture;
+  readonly from: Float32Array;
   readonly x: Float32Array;
   readonly z: Float32Array;
   readonly island: Int32Array;
   tallest = 1;
+  move = 1;
+  away = 0;
+  shift: readonly [number, number] = [0, 0];
   was: Shown | null = null;
   to: Shown | null = null;
-  coast: Coastline | null = null;
+  private readonly press: Press;
+  private readonly heights: Float32Array;
+  private readonly colours: Uint8Array;
+  private stale = true;
+  private coast: Coastline | null = null;
   private shored = "";
 
-  constructor(place: Place, base: BufferGeometry, material: RawShaderMaterial, shared: Uniforms) {
+  constructor(place: Place, press: Press) {
     this.place = place;
+    this.press = press;
     const { count, ground } = place;
     const n = count + ground.x.length;
     this.x = new Float32Array(n);
@@ -153,60 +133,26 @@ class Field {
     this.island.set(ground.island, count);
     const g = (this.grid = gridOf(this.x, this.z));
     this.now = new Float32Array(n).fill(EMPTY);
-    this.height = new DataTexture(
-      new Float32Array(g.cols * g.rows * 2).fill(EMPTY),
-      g.cols,
-      g.rows,
-      RGFormat,
-      FloatType,
-    );
-    this.colour = new DataTexture(
-      new Uint8Array(g.cols * g.rows * 4),
-      g.cols,
-      g.rows,
-      RGBAFormat,
-      UnsignedByteType,
-    );
-    for (const t of [this.height, this.colour]) {
-      t.minFilter = t.magFilter = NearestFilter;
-      t.unpackAlignment = 1;
-      t.needsUpdate = true;
-    }
-    this.uniforms = {
-      ...shared,
-      tHeight: { value: this.height },
-      tColour: { value: this.colour },
-      uGridMin: { value: new Vector2(g.col, g.row) },
-      uGridSize: { value: new Vector2(g.cols, g.rows) },
-      uTallest: { value: 1 },
-      uMove: { value: 1 },
-      uAway: { value: 0 },
-      uShift: { value: new Vector2() },
-    };
-    const own = material.clone();
-    own.uniforms = this.uniforms;
-    const geometry = new InstancedBufferGeometry();
-    for (const name of Object.keys(base.attributes))
-      geometry.setAttribute(name, base.getAttribute(name));
-    const cells = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++)
-      cells.set([this.x[i] as number, this.z[i] as number, i, this.island[i] as number], i * 4);
-    geometry.setAttribute("iCell", new InstancedBufferAttribute(cells, 4));
-    this.from = new InstancedBufferAttribute(new Float32Array(n * 4), 4);
-    geometry.setAttribute("iFrom", this.from);
-    geometry.instanceCount = n;
-    this.mesh = new Mesh(geometry, own);
-    this.mesh.frustumCulled = false;
+    this.heights = new Float32Array(g.cols * g.rows * 2).fill(EMPTY);
+    this.colours = new Uint8Array(g.cols * g.rows * 4);
+    this.from = new Float32Array(n * 4);
     const outer = place.islands.flatMap((i) => i.hull.flatMap((p) => [p[0], p[1]]));
     this.sample = Float32Array.from(outer.length ? outer : [0, 0]);
   }
 
-  /** Puts what is shown on the card, `k` of the way from what was. */
+  /** Gives the press the columns: where each stands and where it comes from. */
+  stand(): void {
+    const n = this.x.length;
+    const cells = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++)
+      cells.set([this.x[i] as number, this.z[i] as number, i, this.island[i] as number], i * 4);
+    this.press.take({ kind: "columns", id: this.id, cells, from: this.from });
+  }
+
+  /** Works out what is shown, `k` of the way from what was. */
   write(k: number, sand: readonly number[]): void {
-    const { to, was, grid, place } = this;
+    const { to, was, grid, place, heights, colours } = this;
     if (!to) return;
-    const heights = this.height.image.data as Float32Array;
-    const colours = this.colour.image.data as Uint8Array;
     const between = was !== null && k < 1;
     for (let i = 0; i < this.now.length; i++) {
       const cell = grid.cellOf[i] as number;
@@ -232,16 +178,22 @@ class Field {
         colours[cell * 4 + p] = a + (b - a) * k;
       }
     }
-    this.height.needsUpdate = true;
-    this.colour.needsUpdate = true;
-    (this.uniforms.uTallest as IUniform<number>).value = this.tallest;
+    this.stale = true;
+  }
+
+  /** Gives the press the tables, if they changed since. */
+  send(): void {
+    if (!this.stale) return;
+    this.stale = false;
+    const { id, grid, heights, colours } = this;
+    this.press.take({ kind: "tables", id, cols: grid.cols, rows: grid.rows, heights, colours });
   }
 
   current(): Shown | null {
     if (!this.to) return null;
     const n = this.place.count;
     const colour = new Uint8Array(n * 4);
-    const cells = this.colour.image.data as Uint8Array;
+    const cells = this.colours;
     for (let i = 0; i < n; i++) {
       const cell = (this.grid.cellOf[i] as number) * 4;
       for (let p = 0; p < 4; p++) colour[i * 4 + p] = cells[cell + p] as number;
@@ -255,21 +207,34 @@ class Field {
     if (this.coast && key === this.shored) return this.coast;
     this.shored = key;
     const c = coastOf(this.x, this.z, COAST_REACH, (i) => there[this.island[i] as number] === 1);
-    const map = new DataTexture(c.far, c.cols, c.rows, RedFormat, UnsignedByteType);
-    map.minFilter = map.magFilter = LinearFilter;
-    map.unpackAlignment = 1;
-    map.needsUpdate = true;
-    this.coast = { map, box: new Vector4(c.x, c.z, c.width, c.depth) };
+    this.coast = { id: numbered(), box: [c.x, c.z, c.width, c.depth] };
+    this.press.take({ kind: "coast", id: this.coast.id, cols: c.cols, rows: c.rows, far: c.far });
     return this.coast;
   }
 
+  get values() {
+    const { grid } = this;
+    return {
+      uGridMin: [grid.col, grid.row],
+      uGridSize: [grid.cols, grid.rows],
+      uTallest: this.tallest,
+      uMove: this.move,
+      uAway: this.away,
+      uShift: this.shift,
+    };
+  }
+
   dispose(): void {
-    this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
-    this.height.dispose();
-    this.colour.dispose();
+    this.press.take({ kind: "drop", ids: [this.id] });
   }
 }
+
+const unit = (v: Vec3): Vec3 => {
+  const long = Math.hypot(...v);
+  return [v[0] / long, v[1] / long, v[2] / long];
+};
+
+const NOWHERE: Coastline = { id: 0, box: [0, 0, 1, 1] };
 
 type Waiting = { place: Place; shown: Shown; moves: Moves };
 
@@ -277,17 +242,31 @@ type Waiting = { place: Place; shown: Shown; moves: Moves };
 export class Land {
   readonly travel: Traveller;
   readonly stats = { frames: 0, calls: 0, triangles: 0, milliseconds: 0 };
-  private readonly gl: WebGLRenderer;
-  private readonly camera = new PerspectiveCamera();
+  private readonly press: Press;
   private readonly hooks: LandHooks;
-  private readonly scene = new Scene();
-  private readonly shared: Uniforms;
-  private readonly sea: Uniforms;
-  private readonly materials: RawShaderMaterial[];
-  private readonly geometries: BufferGeometry[];
-  private readonly none = new DataTexture(new Uint8Array([255]), 1, 1, RedFormat, UnsignedByteType);
-  private readonly clear = new Color();
-  private sand: readonly number[] = [1, 1, 1];
+  private readonly shared = {
+    uSun: unit(SUN),
+    uNight: 0,
+    uSheet: WHITE,
+    uShallow: WHITE,
+    uDeep: WHITE,
+    uShade: [0.8, 0.85, 0.9] as Vec3,
+    uContour: WHITE,
+    uSpark: WHITE,
+    uInk: [0, 0, 0] as Vec3,
+    uSea: 1,
+    uTime: 0,
+    uBevel: BEVEL,
+    uPointed: -1,
+    uChosen: -1,
+    uHot: -1,
+    uLit: 1,
+    uCoastReach: COAST_REACH,
+    uCoastMix: 1,
+  };
+  private coast = NOWHERE;
+  private coastWas = NOWHERE;
+  private sand: readonly number[] = WHITE;
   private field: Field | null = null;
   private leaving: Field | null = null;
   private waiting: Waiting | null = null;
@@ -309,74 +288,14 @@ export class Land {
   private dirty = true;
   private quality: Quality = 2;
   private slow = 0;
+  private painting = false;
+  private late = false;
+  private gone = false;
+  private before: number | null = null;
 
-  constructor(o: { gl: WebGLRenderer; hooks: LandHooks; calm: boolean; quality?: Quality }) {
-    this.gl = o.gl;
-    this.gl.outputColorSpace = LinearSRGBColorSpace;
+  constructor(o: { press: Press; hooks: LandHooks; calm: boolean; quality?: Quality }) {
+    this.press = o.press;
     this.hooks = o.hooks;
-    this.none.needsUpdate = true;
-    this.shared = {
-      uSun: { value: new Vector3(...SUN).normalize() },
-      uNight: { value: 0 },
-      uSheet: { value: new Vector3(1, 1, 1) },
-      uShallow: { value: new Vector3(1, 1, 1) },
-      uDeep: { value: new Vector3(1, 1, 1) },
-      uShade: { value: new Vector3(0.8, 0.85, 0.9) },
-      uContour: { value: new Vector3(1, 1, 1) },
-      uSpark: { value: new Vector3(1, 1, 1) },
-      uInk: { value: new Vector3() },
-      uHaze: { value: new Vector2(1e5, 1e6) },
-      uSea: { value: 1 },
-      uEye: { value: new Vector3() },
-      uTime: { value: 0 },
-      uBevel: { value: BEVEL },
-      uPointed: { value: -1 },
-      uChosen: { value: -1 },
-      uHot: { value: -1 },
-      uLit: { value: 1 },
-      uReach: { value: new Vector4(0, 0, 1000, 0) },
-      uCoastReach: { value: COAST_REACH },
-      uCoastMix: { value: 1 },
-    };
-    const blank = new DataTexture(new Float32Array([EMPTY, -1]), 1, 1, RGFormat, FloatType);
-    blank.needsUpdate = true;
-    this.sea = {
-      ...this.shared,
-      tHeight: { value: blank },
-      tColour: { value: this.none },
-      uGridMin: { value: new Vector2() },
-      uGridSize: { value: new Vector2(1, 1) },
-      uTallest: { value: 1 },
-      tCoast: { value: this.none },
-      tCoastWas: { value: this.none },
-      uCoast: { value: new Vector4(0, 0, 1, 1) },
-      uCoastWas: { value: new Vector4(0, 0, 1, 1) },
-    };
-    const of = (vertexShader: string, fragmentShader: string, uniforms: Uniforms, more = {}) =>
-      new RawShaderMaterial({
-        glslVersion: GLSL3,
-        vertexShader,
-        fragmentShader,
-        uniforms,
-        ...more,
-      });
-    const land = of(LAND_VERTEX, LAND_FRAGMENT, this.shared);
-    const water = of(WATER_VERTEX, WATER_FRAGMENT, this.sea, {
-      transparent: true,
-      depthWrite: false,
-      defines: { LEVEL: "0.0" },
-    });
-    const floor = of(WATER_VERTEX, FLOOR_FRAGMENT, this.sea, { defines: { LEVEL: "-1.4" } });
-    this.materials = [land, water, floor];
-    const plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    this.geometries = [prism(true), plane];
-    for (const material of [floor, water]) {
-      const mesh = new Mesh(plane, material);
-      mesh.frustumCulled = false;
-      mesh.renderOrder = material === water ? 1 : 0;
-      this.scene.add(mesh);
-    }
-    this.scene.matrixWorldAutoUpdate = false;
     this.travel = new Traveller(this.rest, (cam) =>
       this.above(kept(cam, this.bounds, this.rest.dist * 1.35)),
     );
@@ -402,30 +321,19 @@ export class Land {
 
   setQuality(q: Quality): void {
     this.quality = q;
-    const t = TIERS[q];
-    const all = [...this.materials];
-    for (const f of [this.field, this.leaving]) if (f) all.push(f.mesh.material);
-    for (const m of all) {
-      m.defines = { ...m.defines, SUN_STEPS: t.sun, MIRROR_STEPS: t.mirror };
-      m.needsUpdate = true;
-    }
-    this.hooks.ratio(t.ratio);
     this.wake();
   }
 
   setLook(look: Look): void {
     const u = this.shared;
-    const put = (name: string, c: readonly number[]) =>
-      (u[name] as IUniform<Vector3>).value.set(c[0] ?? 0, c[1] ?? 0, c[2] ?? 0);
-    put("uSheet", look.sheet);
-    put("uShallow", look.shallow);
-    put("uDeep", look.deep);
-    put("uShade", look.shade);
-    put("uContour", look.contour);
-    put("uSpark", look.spark);
-    put("uInk", look.ink);
-    (u.uNight as IUniform<number>).value = look.night ? 1 : 0;
-    this.clear.setRGB(...look.sheet);
+    u.uSheet = look.sheet;
+    u.uShallow = look.shallow;
+    u.uDeep = look.deep;
+    u.uShade = look.shade;
+    u.uContour = look.contour;
+    u.uSpark = look.spark;
+    u.uInk = look.ink;
+    u.uNight = look.night ? 1 : 0;
     this.sand = look.beach;
     if (this.field && this.mix >= 1) this.field.write(1, this.sand);
     this.wake();
@@ -458,7 +366,7 @@ export class Land {
     this.move = this.mix = this.coastMix = this.lit = 1;
     this.away();
     if (this.field) {
-      (this.field.uniforms.uMove as IUniform<number>).value = 1;
+      this.field.move = 1;
       this.field.was = null;
       this.field.write(1, this.sand);
     }
@@ -466,7 +374,6 @@ export class Land {
 
   private away(): void {
     if (!this.leaving) return;
-    this.scene.remove(this.leaving.mesh);
     this.leaving.dispose();
     this.leaving = null;
   }
@@ -474,14 +381,9 @@ export class Land {
   private swap({ place, shown, moves }: Waiting, first: boolean): void {
     const old = this.field;
     this.away();
-    const next = new Field(
-      place,
-      this.geometries[0] as BufferGeometry,
-      this.materials[0] as RawShaderMaterial,
-      this.shared,
-    );
+    const next = new Field(place, this.press);
     const [ox, oz] = moves.offset;
-    const from = next.from.array as Float32Array;
+    const { from } = next;
     const gone = new Set<number>();
     const oldColours = old?.current()?.colour;
     for (let i = 0; i < next.x.length; i++) {
@@ -500,42 +402,29 @@ export class Land {
         );
       } else from.set([next.x[i] as number, next.z[i] as number, SUNK, -1], i * 4);
     }
-    next.from.needsUpdate = true;
+    next.stand();
     next.to = shown;
     next.tallest = Math.max(
       1,
       shown.height.reduce((a, b) => Math.max(a, b), 0),
     );
     next.write(1, this.sand);
-    (next.uniforms.uMove as IUniform<number>).value = 0;
+    next.move = 0;
     if (old) {
-      const left = old.from.array as Float32Array;
-      for (let i = 0; i < old.x.length; i++) left[i * 4 + 3] = gone.has(i) ? -2 : -1;
-      old.from.needsUpdate = true;
-      (old.uniforms.uMove as IUniform<number>).value = 1;
-      (old.uniforms.uAway as IUniform<number>).value = 1e-3;
-      (old.uniforms.uShift as IUniform<Vector2>).value.set(ox, oz);
+      for (let i = 0; i < old.x.length; i++) old.from[i * 4 + 3] = gone.has(i) ? -2 : -1;
+      this.press.take({ kind: "from", id: old.id, from: old.from });
+      old.move = 1;
+      old.away = 1e-3;
+      old.shift = [ox, oz];
       this.leaving = old;
     }
     this.field = next;
-    this.scene.add(next.mesh);
-    const wasBox = (this.sea.uCoast as IUniform<Vector4>).value;
-    const wasMap = (this.sea.tCoast as IUniform<DataTexture>).value;
-    this.shore(
-      next.coastline(shown.there),
-      OPEN * 0.9,
-      wasMap,
-      new Vector4(wasBox.x + ox, wasBox.y + oz, wasBox.z, wasBox.w),
-    );
-    const u = this.sea;
-    (u.tHeight as IUniform).value = next.height;
-    (u.tColour as IUniform).value = next.colour;
-    (u.uGridMin as IUniform<Vector2>).value.set(next.grid.col, next.grid.row);
-    (u.uGridSize as IUniform<Vector2>).value.set(next.grid.cols, next.grid.rows);
-    (u.uTallest as IUniform<number>).value = next.tallest;
-    (this.shared.uPointed as IUniform<number>).value = -1;
-    (this.shared.uChosen as IUniform<number>).value = -1;
-    (this.shared.uHot as IUniform<number>).value = -1;
+    const { id, box } = this.coast;
+    this.shore(next.coastline(shown.there), OPEN * 0.9, {
+      id,
+      box: [box[0] + ox, box[1] + oz, box[2], box[3]],
+    });
+    this.shared.uPointed = this.shared.uChosen = this.shared.uHot = -1;
     this.mix = 1;
     this.move = 0;
     this.lit = 0;
@@ -546,14 +435,12 @@ export class Land {
     this.travel.fly(this.rest, OPEN);
   }
 
-  private shore(next: Coastline, seconds: number, map: DataTexture, box: Vector4): void {
-    const u = this.sea;
-    const before = (u.tCoastWas as IUniform<DataTexture>).value;
-    if (before !== map && before !== this.none) before.dispose();
-    (u.tCoastWas as IUniform).value = map;
-    (u.uCoastWas as IUniform<Vector4>).value.copy(box);
-    (u.tCoast as IUniform).value = next.map;
-    (u.uCoast as IUniform<Vector4>).value.copy(next.box);
+  private shore(next: Coastline, seconds: number, was: Coastline): void {
+    const before = this.coastWas.id;
+    if (before !== was.id && before !== NOWHERE.id)
+      this.press.take({ kind: "drop", ids: [before] });
+    this.coastWas = was;
+    this.coast = next;
     this.coastMix = 0;
     this.coastSeconds = seconds;
   }
@@ -585,16 +472,7 @@ export class Land {
       this.seconds = seconds;
       this.even = even;
     }
-    (this.sea.uTallest as IUniform<number>).value = f.tallest;
-    if (!same) {
-      const u = this.sea;
-      this.shore(
-        f.coastline(shown.there),
-        Math.max(seconds, 0.01),
-        (u.tCoast as IUniform<DataTexture>).value,
-        (u.uCoast as IUniform<Vector4>).value.clone(),
-      );
-    }
+    if (!same) this.shore(f.coastline(shown.there), Math.max(seconds, 0.01), this.coast);
     this.wake();
   }
 
@@ -690,18 +568,16 @@ export class Land {
 
   /** Marks the column and the island under the pointer. */
   point(rank: number, island: number): void {
-    const a = this.shared.uPointed as IUniform<number>;
-    const b = this.shared.uHot as IUniform<number>;
-    if (a.value === rank && b.value === island) return;
-    a.value = rank;
-    b.value = island;
+    const u = this.shared;
+    if (u.uPointed === rank && u.uHot === island) return;
+    u.uPointed = rank;
+    u.uHot = island;
     this.touch();
   }
 
   choose(rank: number): void {
-    const u = this.shared.uChosen as IUniform<number>;
-    if (u.value === rank) return;
-    u.value = rank;
+    if (this.shared.uChosen === rank) return;
+    this.shared.uChosen = rank;
     this.wake();
   }
 
@@ -730,7 +606,6 @@ export class Land {
   }
 
   private opening(step: number): boolean {
-    const u = this.shared.uLit as IUniform<number>;
     let busy = false;
     if (this.waiting) {
       this.lit = Math.max(0, this.lit - step / DIM);
@@ -743,27 +618,38 @@ export class Land {
     } else if (this.move < 1) {
       this.move = Math.min(1, this.move + step / OPEN);
       busy = true;
-      if (this.field) (this.field.uniforms.uMove as IUniform<number>).value = this.move;
+      if (this.field) this.field.move = this.move;
       if (this.leaving) {
         const away = Math.min(1, this.move * 2.2);
-        (this.leaving.uniforms.uAway as IUniform<number>).value = Math.max(1e-3, away);
+        this.leaving.away = Math.max(1e-3, away);
         if (away >= 1) this.away();
       }
     } else if (this.lit < 1) {
       this.lit = Math.min(1, this.lit + step / 0.3);
       busy = true;
     }
-    u.value = this.lit;
+    this.shared.uLit = this.lit;
     if (this.coastMix < 1) {
       this.coastMix = Math.min(1, this.coastMix + step / this.coastSeconds);
       busy = true;
     }
-    (this.shared.uCoastMix as IUniform<number>).value = this.coastMix;
+    this.shared.uCoastMix = this.coastMix;
     return busy;
   }
 
-  /** Draws one frame if anything moved since the last, and says whether another should follow. */
-  frame(dt: number): boolean {
+  /** Draws the next picture if anything moved since the last, `now` being the time in milliseconds, and says whether another should follow. While one is still being drawn it waits for that, and what passed meanwhile counts for the next. */
+  frame(now: number, seconds?: number): boolean {
+    if (this.painting) {
+      this.late = true;
+      return false;
+    }
+    const passed = this.before === null ? 1 / 60 : Math.min(1, (now - this.before) / 1000);
+    const more = this.step(seconds ?? passed);
+    this.before = more ? now : null;
+    return more;
+  }
+
+  private step(dt: number): boolean {
     const time = performance.now() / 1000;
     const step = Math.min(dt, 0.2);
     const moved = this.travel.step(step);
@@ -788,7 +674,7 @@ export class Land {
     this.dirty = false;
     this.lastDrawn = time;
     this.clock = (this.clock + step * this.flow) % 3600;
-    (this.shared.uTime as IUniform<number>).value = this.clock;
+    this.shared.uTime = this.clock;
     this.draw(!busy && !alive);
     return busy || alive;
   }
@@ -796,47 +682,72 @@ export class Land {
   private draw(resting: boolean): void {
     const started = performance.now();
     const cam = this.travel.cam;
-    const { at, up } = frameOf(cam);
-    const c = this.camera;
-    c.fov = cam.fov;
-    c.aspect = this.width / this.tall;
-    c.near = Math.max(0.3, cam.dist * 0.04);
-    c.far = cam.dist * 14 + 400;
-    c.position.set(...at);
-    c.up.set(...up);
-    c.lookAt(cam.x, cam.y, cam.z);
-    c.updateProjectionMatrix();
-    c.updateMatrixWorld();
-    const u = this.shared;
-    (u.uEye as IUniform<Vector3>).value.set(...at);
-    (u.uHaze as IUniform<Vector2>).value.set(cam.dist * 1.05, cam.dist * 1.75);
-    (u.uReach as IUniform<Vector4>).value.set(cam.x, cam.z, cam.dist * 9 + 200, 0);
-    this.gl.setClearColor(this.clear, 1);
-    this.gl.render(this.scene, c);
-    this.stats.frames++;
-    this.stats.calls = this.gl.info.render.calls;
-    this.stats.triangles = this.gl.info.render.triangles;
-    this.stats.milliseconds = performance.now() - started;
-    const f = this.field;
-    this.hooks.drawn({
-      at: projector(cam, this.width, this.tall),
+    const { width, tall, field: f } = this;
+    const tier = TIERS[this.quality];
+    const [across, down] = this.hooks.pixels(width, tall, tier.ratio);
+    const fields = [this.leaving, f].filter((x) => x !== null);
+    for (const x of fields) x.send();
+    const near = Math.max(0.3, cam.dist * 0.04);
+    const picture: Picture = {
+      width: Math.max(1, across),
+      height: Math.max(1, down),
+      sun: tier.sun,
+      mirror: tier.mirror,
+      clear: this.shared.uSheet,
+      shared: {
+        ...this.shared,
+        projectionMatrix: projectionOf(cam.fov, width / tall, near, cam.dist * 14 + 400),
+        viewMatrix: viewOf(cam),
+        uEye: frameOf(cam).at,
+        uHaze: [cam.dist * 1.05, cam.dist * 1.75],
+        uReach: [cam.x, cam.z, cam.dist * 9 + 200, 0],
+      },
+      fields: fields.map((x) => ({ id: x.id, values: x.values })),
+      sea: {
+        field: f?.id ?? null,
+        coast: this.coast.id || null,
+        was: this.coastWas.id || null,
+        values: {
+          uGridMin: [0, 0],
+          uGridSize: [1, 1],
+          uTallest: 1,
+          ...f?.values,
+          uCoast: this.coast.box,
+          uCoastWas: this.coastWas.box,
+        },
+      },
+    };
+    const drawn: Drawn = {
+      at: projector(cam, width, tall),
       cam,
-      width: this.width,
-      height: this.tall,
+      width,
+      height: tall,
       resting,
       heightOf: (rank) => f?.now[rank] ?? EMPTY,
       standing: (island) => f?.to?.there[island] === 1,
+    };
+    this.painting = true;
+    this.press.draw(picture, (drawing) => {
+      this.painting = false;
+      if (this.gone) return "close" in drawing ? drawing.close() : undefined;
+      this.hooks.drawn(drawn, drawing);
+      if (!this.late) return;
+      this.late = false;
+      this.hooks.wake();
     });
+    this.stats.frames++;
+    this.stats.calls = 2 + fields.length;
+    this.stats.triangles = 4 + fields.reduce((sum, x) => sum + x.x.length * TRIANGLES, 0);
+    this.stats.milliseconds = performance.now() - started;
   }
 
   dispose(): void {
+    this.gone = true;
     this.away();
     this.field?.dispose();
     this.field = null;
-    for (const g of this.geometries) g.dispose();
-    for (const m of this.materials) m.dispose();
-    for (const name of ["tCoast", "tCoastWas"])
-      (this.sea[name] as IUniform<DataTexture>).value.dispose();
+    const ids = [this.coast.id, this.coastWas.id].filter((id) => id !== NOWHERE.id);
+    this.press.take({ kind: "drop", ids });
   }
 }
 
