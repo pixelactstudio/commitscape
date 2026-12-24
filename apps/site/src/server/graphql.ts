@@ -11,6 +11,7 @@ export type GraphQL = {
   count?: { requests: number };
   cache?: { db: Db; scope: string };
   later?: boolean;
+  patient?: boolean;
 };
 
 const LIMITED = "GitHub's rate limit is reached for now. Try again in a few minutes.";
@@ -37,7 +38,7 @@ const slowed = new Map<string, number>();
 const pause = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
 
 const quietFor = (gh: GraphQL, token: string) =>
-  gh.later ? (slowed.get(token) ?? 0) - Date.now() : 0;
+  gh.patient ? (slowed.get(token) ?? 0) - Date.now() : 0;
 
 function slowDown(token: string): void {
   if (slowed.size > 500) slowed.clear();
@@ -59,7 +60,7 @@ async function inLane<T>(token: string, later: boolean, run: () => Promise<T>): 
   }
 }
 
-/** One question to GitHub's GraphQL API, counted when it reaches GitHub, at most sixteen at once for a token, those for `later` behind the others, and asked once more when GitHub does not answer it. When GitHub asks to slow down, one for `later` waits a minute and goes on, and any other is refused. Only public data under the Site's token may set `gh.cache`; a `ttl` of zero never touches it. A missing token or GitHub's refusal is a SiteError. */
+/** One question to GitHub's GraphQL API, counted when it reaches GitHub, at most sixteen at once for a token, those for `later` behind the others, and asked once more when GitHub does not answer it. When GitHub asks to slow down, a `patient` one, which nobody waits for, goes on a minute later, and any other is refused. Only public data under the Site's token may set `gh.cache`; a `ttl` of zero never touches it. A missing token or GitHub's refusal is a SiteError. */
 export async function graphql<T>(
   gh: GraphQL,
   query: string,
@@ -83,7 +84,7 @@ export async function graphql<T>(
     } catch (e) {
       if (e instanceof Slowed) {
         slowDown(token);
-        if (!gh.later || held++ >= SLOWED_TRIES) throw e;
+        if (!gh.patient || held++ >= SLOWED_TRIES) throw e;
         continue;
       }
       if (tried++ >= TRIES || !unanswered(e)) throw e;

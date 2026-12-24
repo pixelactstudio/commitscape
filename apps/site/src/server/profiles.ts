@@ -1096,7 +1096,7 @@ export async function profileNow(
   const job = `${key}:${full}:${since ?? ""}`;
   if (!failed && !behind.has(job)) {
     behind.add(job);
-    void readOne(deps, viewer, login, full, since)
+    void readOne(deps, viewer, login, full, since, true)
       .then(
         async () =>
           enough(await keptOf(deps.db, login, scope), full, since)
@@ -1163,6 +1163,7 @@ async function readOne(
   login: string,
   wanted: boolean,
   since?: number,
+  patient = false,
 ): Promise<Profile> {
   nameOf(login);
   const member = await isMember(viewer);
@@ -1180,6 +1181,7 @@ async function readOne(
   const client = async (later = false): Promise<GraphQL> => ({
     ...gh(deps, await viewer.token().catch(() => null), count),
     later,
+    patient,
   });
   const made = (raw: Raw, prs: PrRaw[] | null) =>
     assemble(

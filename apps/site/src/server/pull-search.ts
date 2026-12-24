@@ -2,7 +2,7 @@ import "@tanstack/react-start/server-only";
 import { graphql, unanswered, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
 
-export const PRS_READ = 3000;
+export const PRS_READ = 4000;
 const PAGE = 100;
 const PAGES_A_RANGE = 10;
 const SPLITS = 2;

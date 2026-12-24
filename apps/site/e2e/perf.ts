@@ -1191,6 +1191,8 @@ function bundles(): void {
   }
 }
 
+const GITHUB_REST = 70_000;
+
 async function github(token: string): Promise<void> {
   await rows("UPDATE account SET access_token = $1 WHERE user_id = 'u-alice'", [
     await symmetricEncrypt({ key: "e2e-secret-e2e-secret-e2e-secret-e2e", data: token }),
@@ -1209,7 +1211,16 @@ async function github(token: string): Promise<void> {
       Object.values(rest).some((v) => !Array.isArray(v) && isReading(v))
     );
   };
+  const readable = (got: Got): unknown => {
+    const text = got.body.toString("utf8");
+    try {
+      return seroval.fromCrossJSON(JSON.parse(text), { refs: new Map() });
+    } catch {
+      throw new Error(text.replace(/[^\x20-\x7e]/g, "").slice(0, 200));
+    }
+  };
   const page = async (name: string, path: string, of: string, data: Json) => {
+    await new Promise((go) => setTimeout(go, GITHUB_REST));
     let since: number | null = performance.now();
     await asked(name, () => ask(path, html));
     await asked(`all of it, from when it was first asked for: ${name}`, async () => {
@@ -1218,10 +1229,7 @@ async function github(token: string): Promise<void> {
       for (;;) {
         const got = await call(of, "GET", data);
         const ms = performance.now() - from;
-        const said =
-          got.status === 200 &&
-          seroval.fromCrossJSON(JSON.parse(got.body.toString("utf8")), { refs: new Map() });
-        if (ms > 180_000 || !isReading(said)) return { ...got, ms };
+        if (ms > 180_000 || !isReading(readable(got))) return { ...got, ms };
         await new Promise((go) => setTimeout(go, 100));
       }
     });
@@ -1243,7 +1251,7 @@ async function github(token: string): Promise<void> {
     await asked(`cards page, ${login}`, () => ask(`/u/${login}/cards`, html));
   }
   await asked("versus page, two read before", () => ask("/vs/gaearon/sophiebits", html));
-  await page("versus page, two never read", "/vs/tj/yyx990803", "getVersusFull", {
+  await page("versus page, two never read", "/vs/tj/yyx990803", "getVersus", {
     a: "tj",
     b: "yyx990803",
   });

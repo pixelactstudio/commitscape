@@ -323,7 +323,7 @@ const listKey = (scope: string, owner: string, after: string | null) =>
   keyOf(scope, "list", owner.toLowerCase(), after ?? "");
 
 function gqlOf(deps: Deps, as: Asking): GraphQL {
-  return { api: apiOf(deps.github), token: as.token, fetcher: deps.github.fetcher };
+  return { api: apiOf(deps.github), token: as.token, fetcher: deps.github.fetcher, patient: true };
 }
 
 function stub(n: Named): EstateRepo {
@@ -433,7 +433,7 @@ async function detailOf(
     ...(tier === "light" ? {} : Object.fromEntries(starts.map((s, i) => [`s${i}`, iso(s)]))),
   };
   try {
-    const gh = { ...gqlOf(deps, as), later: true };
+    const gh: GraphQL = { ...gqlOf(deps, as), later: true };
     const data = await graphql<DetailAnswer>(gh, DETAIL[tier], vars, 0);
     noted(as.userId, data.rateLimit);
     return batch.map((b, i) => {

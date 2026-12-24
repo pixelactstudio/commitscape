@@ -164,7 +164,7 @@ describe("graphql", () => {
     await expect(refused("0")).rejects.toThrow("rate limit");
   });
 
-  test("asked to slow down, a question for later waits a minute and goes on, and any other is refused at once", async () => {
+  test("asked to slow down, a patient question waits a minute and goes on, and any other is refused at once", async () => {
     vi.useFakeTimers();
     try {
       const slow = {
@@ -177,7 +177,7 @@ describe("graphql", () => {
         },
       };
       const gh = github([slow, { body: { data: { user: { login: "alice" } } } }]);
-      const c = client(gh.fetcher, { cache: undefined, token: "slowed", later: true });
+      const c = client(gh.fetcher, { cache: undefined, token: "slowed", patient: true });
       const waiting = graphql(c, QUERY, { login: "alice" });
       await vi.advanceTimersByTimeAsync(59_000);
       expect(gh.sent).toHaveLength(1);

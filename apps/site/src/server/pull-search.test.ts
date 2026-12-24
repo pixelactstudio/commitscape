@@ -117,7 +117,7 @@ describe("a person's pull requests by date", () => {
   test("are the newest when there are more than are read, and each page but the last is nearly full", async () => {
     const all = Array.from({ length: PRS_READ + 900 }, (_, number) => ({
       number,
-      createdAt: new Date(Date.UTC(2020, 0, 1) + number * 0.6 * DAY).toISOString(),
+      createdAt: new Date(Date.UTC(2020, 0, 1) + number * 0.5 * DAY).toISOString(),
       private: false,
     }));
     const { gh, pages } = github(all);
@@ -125,7 +125,7 @@ describe("a person's pull requests by date", () => {
     const found = numbers(await searchPrs(gh, "ada", years, undefined, true, all.length));
     expect(found.length).toBeGreaterThanOrEqual(PRS_READ);
     expect(found).toEqual(numbers(all).slice(-found.length));
-    expect(pages.length).toBeLessThan(45);
+    expect(pages.length).toBeLessThan(50);
   });
 
   test("a range GitHub does not answer for is halved, and what fits is still found", async () => {
