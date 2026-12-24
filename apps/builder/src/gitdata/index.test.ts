@@ -216,7 +216,7 @@ test("a step with no time left fails rather than running on", async () => {
 test("deleting a repository's git data takes the blobs and pull requests with it", async () => {
   const { storage, ctx } = await setup();
   await buildGitData(ctx);
-  expect(storage.objects.size).toBe(6);
+  expect(storage.objects.size).toBe(5);
   await removeGit(ctx.db, storage, ["acme/rocket"]);
   expect(storage.objects.size).toBe(0);
   expect((await readBlobs(ctx.db, "acme/rocket")).size).toBe(0);

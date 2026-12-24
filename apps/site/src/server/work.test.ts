@@ -459,7 +459,7 @@ describe("Proof of Work", () => {
   });
 
   test("a read too big for the Site's allowance is refused before reading, unless the visitor reads with their own token", async () => {
-    const prs: FakePr[] = Array.from({ length: 4200 }, (_, n) => ({
+    const prs: FakePr[] = Array.from({ length: 4015 }, (_, n) => ({
       number: n + 1,
       repo: "acme/rocket",
       private: false,
@@ -477,14 +477,14 @@ describe("Proof of Work", () => {
     const gate = (refused as WorkGateError).gate;
     expect(gate).toMatchObject({
       gate: "sign_in_for_work",
-      prs: 4200,
+      prs: 4015,
       commits: 1,
       budget: SITE_BUDGET,
       atLeast: false,
       signedIn: false,
       repositories: [{ repo: "acme/rocket", private: false, commits: 1 }],
     });
-    expect(gate.requests).toBe(2 + prRequests(4200) + 1);
+    expect(gate.requests).toBe(2 + prRequests(4015) + 1);
     expect(gate.requests).toBeGreaterThan(SITE_BUDGET);
     expect((refused as WorkGateError).status).toBe(401);
     expect(gh.asked.map((a) => a.kind).sort()).toEqual(["prs", "repositories"]);
@@ -498,7 +498,7 @@ describe("Proof of Work", () => {
     }).catch((e: unknown) => e);
     expect((stale as WorkGateError).gate.signedIn).toBe(true);
     const read = await workOf(d, signedIn, "frank", { from: "2025-01-01", to: "2025-12-31" });
-    expect(read.items).toHaveLength(4201);
+    expect(read.items).toHaveLength(4016);
     expect(gh.count("prs") + 1).toBeLessThanOrEqual(gate.requests);
   });
 
