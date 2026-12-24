@@ -1,5 +1,6 @@
 import { num } from "./format";
-import { clamp, crest, f1, hill, land, lift, peak, rests, samples, sum, type Point } from "./math";
+import { crest, land } from "./curve";
+import { clamp, f1, hill, lift, peak, rests, samples, sum, type Point } from "./math";
 
 export type HillRow = {
   id: string;

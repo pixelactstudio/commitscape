@@ -1,5 +1,6 @@
 import { cx } from "../../ds";
-import { mono, type Point } from "../../drawings/math";
+import { mono } from "../../drawings/curve";
+import type { Point } from "../../drawings/math";
 
 export const Bar = ({ className }: { className: string }) => (
   <span aria-hidden className={cx("block shrink-0 rounded-sm bg-data-track", className)} />

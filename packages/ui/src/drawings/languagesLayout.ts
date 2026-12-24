@@ -1,4 +1,5 @@
-import { band, mono, peak, spread, sum, type Point } from "./math";
+import { band, mono } from "./curve";
+import { peak, spread, sum, type Point } from "./math";
 
 export type Language = {
   name: string;

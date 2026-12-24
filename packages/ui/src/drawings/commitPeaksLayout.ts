@@ -1,4 +1,5 @@
-import { f1, land, mono, peak, type Point } from "./math";
+import { land, mono } from "./curve";
+import { f1, peak, type Point } from "./math";
 
 export type PeakCommit = {
   id: string;

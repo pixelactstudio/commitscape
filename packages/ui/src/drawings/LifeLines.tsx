@@ -2,7 +2,8 @@ import { memo, useId, useMemo } from "react";
 import { count, dayName, dayOf, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { lifeScale, thread, weekUnder, type Life, type Thread } from "./lifeLinesLayout";
-import { clamp, f1, heights, land, mono, paint, peak } from "./math";
+import { land, mono } from "./curve";
+import { clamp, f1, heights, paint, peak } from "./math";
 import { Label, Surface, type TipSpec } from "./surface";
 
 export type LifeTarget = { person: string; week?: number };

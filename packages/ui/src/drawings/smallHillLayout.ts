@@ -1,4 +1,5 @@
-import { crest, f1, hill, land, lift, peak, rests, samples, type Point } from "./math";
+import { crest, land } from "./curve";
+import { f1, hill, lift, peak, rests, samples, type Point } from "./math";
 
 export type Per = "day" | "week" | "month";
 

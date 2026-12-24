@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { day, month, short } from "../format";
+import { areaUnder } from "../drawings/curve";
 import { cx, ringInside } from "./cx";
-import { areaPath } from "./monotone";
 
 export type WindowSpan = { value: string; label: string; commits: number | null };
 
@@ -111,7 +111,7 @@ function Horizon({
   const id = useId();
   const weeks = weeksOf(history.days);
   const x = (at: number) => ((at - first) / Math.max(1, last - first)) * WIDE;
-  const area = areaPath(weeks, 0, WIDE, TALL - 0.5, (TALL - 6) / Math.max(1, ...weeks));
+  const area = areaUnder(weeks, 0, WIDE, TALL - 0.5, (TALL - 6) / Math.max(1, ...weeks));
   const commit = () => {
     if (start !== asked[0] || end !== asked[1]) onRange(start, end);
   };

@@ -1,4 +1,5 @@
-import { clamp, f1, hill, mono, peak, samples } from "./math";
+import { land, mono } from "./curve";
+import { clamp, hill, peak, samples } from "./math";
 
 /** Both sides of the spine on one scale, widest where the most was done in a week. */
 export function layoutBackToBack(
@@ -15,14 +16,10 @@ export function layoutBackToBack(
   const scale = (x1 - o.pad) / peak([...ha, ...hb], 0.5);
   const y = (day: number) => (o.height * day) / Math.max(1, n - 1);
   const side = (values: number[], sign: 1 | -1, from: number) => {
-    const points = values.map((v, i) => [y(at[i]!), v * sign * scale] as const);
-    const turned = mono(points).replace(
-      /(-?[\d.]+) (-?[\d.]+)/g,
-      (_, along: string, out: string) => `${f1(from - Number(out))} ${along}`,
-    );
+    const points = values.map((v, i) => [y(at[i]!), from - v * sign * scale] as const);
     return {
-      line: turned,
-      area: points.length ? `${turned}L${f1(from)} ${f1(o.height)}L${f1(from)} 0Z` : "",
+      line: mono(points, true),
+      area: land(points, from, true),
       edge: from - sign * peak(values) * scale,
     };
   };

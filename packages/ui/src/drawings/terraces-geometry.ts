@@ -1,3 +1,4 @@
+import { polygon } from "./curve";
 import { round, type Point } from "./land-curves";
 
 export type PackageLevel = "latest" | "patch" | "minor" | "major" | "majors";
@@ -62,9 +63,6 @@ const URGENCY: Record<PackagePriority, number> = { act: 0, plan: 1, watch: 2, fi
 const NARROW = 560;
 const NAME_ROOM = 84;
 const STEP_ROOM = 128;
-
-const pathOf = (points: readonly Point[]): string =>
-  `M${points.map((p) => `${round(p[0])} ${round(p[1])}`).join("L")}Z`;
 
 export const terraceNameWidth = (name: string): number => name.length * 5.8;
 
@@ -158,8 +156,8 @@ export function terraceLayout(
   const ground: { d: string; tone: string }[] = [];
   const ops: { d: string; tone: string }[] = [];
   const earth = (points: readonly Point[], tone: string) =>
-    ground.push({ d: pathOf(points), tone });
-  const face = (points: readonly Point[], tone: string) => ops.push({ d: pathOf(points), tone });
+    ground.push({ d: polygon(points), tone });
+  const face = (points: readonly Point[], tone: string) => ops.push({ d: polygon(points), tone });
   let edges = "";
   const places: TerraceLayout["steps"] = [];
   steps.forEach((step, i) => {
@@ -294,9 +292,9 @@ export function terraceLayout(
         const tone = q.p.production ? "data-amount-5" : "data-amount-3";
         const solid = boxAt(i, q.a, b, bz);
         const group = plain.get(tone) ?? { side: "", front: "", top: "" };
-        group.side += pathOf(solid.side);
-        group.front += pathOf(solid.front);
-        group.top += pathOf(solid.top);
+        group.side += polygon(solid.side);
+        group.front += polygon(solid.front);
+        group.top += polygon(solid.top);
         plain.set(tone, group);
         solids.push({ put: q, tone, solid });
       }
@@ -362,9 +360,9 @@ export function terraceLayout(
       index,
       tone,
       tall,
-      top: pathOf(solid.top),
-      front: pathOf(solid.front),
-      side: pathOf(solid.side),
+      top: polygon(solid.top),
+      front: polygon(solid.front),
+      side: polygon(solid.side),
       outline: solid.outline,
       mid: solid.mid,
       foot: solid.foot,

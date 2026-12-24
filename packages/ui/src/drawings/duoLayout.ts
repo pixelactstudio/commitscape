@@ -1,4 +1,5 @@
-import { clamp, heights, land, mono, peak, random, smooth, spot, sum, type Point } from "./math";
+import { land, mono, polygon, straight } from "./curve";
+import { clamp, heights, peak, random, smooth, spot, sum, type Point } from "./math";
 
 const smoothed = (values: readonly number[]) => smooth(smooth(values, 2), 1);
 
@@ -205,10 +206,7 @@ export function layoutIsle(
   };
 }
 
-export const shapePath = (shape: readonly Point[]): string =>
-  shape.length
-    ? `M${shape.map(([x, y]) => `${Math.round(x * 10) / 10} ${Math.round(y * 10) / 10}`).join("L")}Z`
-    : "";
+export const shapePath = (shape: readonly Point[]): string => polygon(shape);
 
 /** The code cut open: a layer a bin, the first on top, each as thick as its share of the lines. */
 export function layoutLayers(
@@ -302,19 +300,22 @@ export function layoutPile(
   const days = releases
     .map((r) => ({ ...r, day: Math.floor(r.at / 86_400) - firstDay }))
     .filter((r) => r.day >= 0 && r.day < n);
-  const stems: string[] = [];
-  let line = "";
+  let stems = "";
+  const points: Point[] = [];
   for (let day = 0; day < n; day++) {
     for (const r of days.filter((d) => d.day === day)) {
-      line += `${line ? "L" : "M"}${x(day)} ${y(r.waited)}L${x(day)} ${o.height}`;
-      stems.push(`M${x(day)} ${y(r.waited)}V${o.height}`);
+      points.push([x(day), y(r.waited)], [x(day), o.height]);
+      stems += straight([
+        [x(day), y(r.waited)],
+        [x(day), o.height],
+      ]);
     }
-    line += `${line ? "L" : "M"}${x(day)} ${y(waiting[day]!)}`;
+    points.push([x(day), y(waiting[day]!)]);
   }
   return {
-    line,
-    area: `${line}V${o.height}H0Z`,
-    stems: stems.join(""),
+    line: straight(points),
+    area: n ? polygon([...points, [x(n - 1), o.height], [0, o.height]]) : "",
+    stems,
     releases: days.map((r) => ({ ...r, x: x(r.day), y: y(r.waited) })),
     x,
   };

@@ -1,4 +1,5 @@
-import { round } from "./land-curves";
+import { loop, polygon } from "./curve";
+import { round, type Point } from "./land-curves";
 
 export type RingYear = { year: number; total: number; days: readonly number[] };
 
@@ -134,20 +135,6 @@ const toneAt = (tone: RingTone, t: number): { tone: string; opacity: number } =>
       ? { tone: "text-primary", opacity: 0.08 + t * 0.8 }
       : { tone: `data-amount-${1 + Math.min(6, Math.floor(t * 7))}`, opacity: 1 };
 
-const closed = (points: readonly (readonly [number, number])[]): string => {
-  const n = points.length;
-  const at = (i: number) => points[(i + n) % n]!;
-  let d = `M${round(at(0)[0])} ${round(at(0)[1])}`;
-  for (let i = 0; i < n; i++) {
-    const a = at(i - 1);
-    const b = at(i);
-    const c = at(i + 1);
-    const e = at(i + 2);
-    d += `C${round(b[0] + (c[0] - a[0]) / 6)} ${round(b[1] + (c[1] - a[1]) / 6)} ${round(c[0] - (e[0] - b[0]) / 6)} ${round(c[1] - (e[1] - b[1]) / 6)} ${round(c[0])} ${round(c[1])}`;
-  }
-  return `${d}Z`;
-};
-
 function firstRing(year: RingYear, size: number, tone: RingTone): RingLayout {
   const R = size / 2;
   const radius = R * 0.56;
@@ -172,17 +159,17 @@ function firstRing(year: RingYear, size: number, tone: RingTone): RingLayout {
   const unit = R - 4.5 - radius;
   const i0 = Math.floor((from / RING_DAYS) * FIRST_STEPS) - 6;
   const i1 = Math.min(FIRST_STEPS - 1, Math.ceil((last / RING_DAYS) * FIRST_STEPS) + 5);
-  const outer: string[] = [];
-  const inner: string[] = [];
+  const outer: Point[] = [];
+  const inner: Point[] = [];
   for (let i = i0; i <= i1; i++) {
     const t = angle(i, FIRST_STEPS);
     const ease = Math.min(1, (i - i0) / 4, (i1 - i) / 4);
     const share = peak > 0 ? Math.sqrt(widths[(i + FIRST_STEPS) % FIRST_STEPS]! / peak) : 0;
     const r = radius + (unit * (0.2 + 0.8 * share) + 2.5) * Math.max(0, ease);
-    outer.push(`${round(R + Math.cos(t) * r)} ${round(R + Math.sin(t) * r)}`);
-    inner.push(`${round(R + Math.cos(t) * radius)} ${round(R + Math.sin(t) * radius)}`);
+    outer.push([R + Math.cos(t) * r, R + Math.sin(t) * r]);
+    inner.push([R + Math.cos(t) * radius, R + Math.sin(t) * radius]);
   }
-  base.first!.d = `M${outer.join("L")}L${inner.reverse().join("L")}Z`;
+  base.first!.d = polygon([...outer, ...inner.reverse()]);
   return base;
 }
 
@@ -217,7 +204,7 @@ export function ringLayout(
   const rings: RingShape[] = [];
   for (let i = n - 1; i >= 0; i--) {
     if (few && (n - 1 - i) % 3) continue;
-    const d = closed(
+    const d = loop(
       radii[i]!.map((r, j) => {
         const a = angle(j, STEPS);
         return [centre[0] + Math.cos(a) * r, centre[1] + Math.sin(a) * r] as const;

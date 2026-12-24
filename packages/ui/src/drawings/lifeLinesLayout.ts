@@ -1,4 +1,5 @@
-import { band, clamp, peak, smooth, spot, type Point } from "./math";
+import { band } from "./curve";
+import { clamp, peak, smooth, spot, type Point } from "./math";
 
 export type Presence = "Active" | "Quiet" | "Gone";
 
