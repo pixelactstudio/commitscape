@@ -554,24 +554,46 @@ test("a server that keeps to the filter gives a blobless clone holding only HEAD
   expect(s.holds(join(s.home, "full"), s.old)).toBe(true);
 });
 
-test("a first Build asks for the logins of the authors git tells of while the engine walks the history, and then for what the engine says", async () => {
+test("a Build asks for the logins of the authors of new commits git tells of while the engine walks the history, and then for what the engine says", async () => {
   const s = await served(true);
   const order: string[] = [];
   const asked: string[][] = [];
-  const cold = s.building({}, async (c) => {
-    if (c.args[0] !== "signatures") return ok;
-    await pause(400);
-    order.push("walked");
-    return ok;
-  });
-  cold.f.deps.accounts = async (list) => {
-    asked.push(list.map((x) => `${x.email} ${x.commits}`));
-    order.push("asked");
-    return Object.fromEntries(list.map((x) => [x.email, "ada"]));
+  const building = (over: Partial<BuildTarget>) => {
+    const b = s.building(over, async (c) => {
+      if (c.args[0] !== "signatures") return ok;
+      await pause(400);
+      order.push("walked");
+      return ok;
+    });
+    b.f.deps.accounts = async (list) => {
+      asked.push(list.map((x) => `${x.email} ${x.commits}`));
+      order.push("asked");
+      return Object.fromEntries(list.map((x) => [x.email, "ada"]));
+    };
+    return b;
   };
-  expect(await cold.done).toMatchObject({ published: "full" });
+  expect(await building({}).done).toMatchObject({ published: "full" });
   expect(order).toEqual(["asked", "walked", "asked"]);
   expect(asked).toEqual([["a@x 2"], ["ada@example.com 3"]]);
+
+  const head = s.git(join(s.home, "full"), "rev-parse", "HEAD").trim();
+  await s.commit("three");
+  const warm = building({ id: "build-0002", hasLines: true });
+  warm.f.deps.index.live = async () => ({
+    id: 1,
+    lineage: "one",
+    kept: false,
+    frontier: [head],
+    lines: true,
+    linesLeft: 0,
+    head,
+    pack: null,
+    mark: null,
+    buildFormat: null,
+    commits: 2,
+  });
+  expect(await warm.done).toMatchObject({ published: "full", kind: "warm" });
+  expect(asked.slice(2)).toEqual([["a@x 1"], ["ada@example.com 3"]]);
 });
 
 test("a Build that died between its two clones is gone on from: the blobless clone it kept is used, and what it left half made is cleared", async () => {
