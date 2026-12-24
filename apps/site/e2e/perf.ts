@@ -1257,7 +1257,7 @@ for (const id of repos) {
   await buildOnce(id, "nothing new", 30);
   git("update-ref", ref, tip);
   await aged();
-  await buildOnce(id, `${BEHIND} commits behind`, 15);
+  await buildOnce(id, `${BEHIND} commits behind`, 45);
 }
 for (const id of ["acme/ownership"]) await buildOnce(id, "smallest fixture", 10);
 await queues();

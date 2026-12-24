@@ -97,6 +97,7 @@ jobs:
         include:
           - { name: react, clone: "sharkdp/hexyl facebook/react" }
           - { name: rust, clone: "rust-lang/rust" }
+          - { name: linux, clone: "torvalds/linux" }
           - { name: github, clone: "sharkdp/hexyl" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -151,6 +152,7 @@ jobs:
         working-directory: apps/site
         env:
           E2E_TIME_LIMIT_SECONDS: "900"
+          E2E_MAX_REPOSITORY_MB: "20000"
           E2E_BUILDER_GITHUB_TOKEN: ${{ github.token }}
           E2E_SITE_GITHUB_TOKEN: ${{ matrix.name == 'github' && github.token || '' }}
           PULLS_TIME_LIMIT_SECONDS: "600"

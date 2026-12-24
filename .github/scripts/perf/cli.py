@@ -101,7 +101,7 @@ fresh("moving-kept", "moving-cache", "moving-out", "step-out")
 pack = at("warm-out", "pack.bin")
 kept = ["--cache-dir", at("cache"), "--cache-key", a.name]
 repeat(rows, "builder", "signatures", [a.binary, "signatures", full, *kept, "--out", at("signatures.json")], MANY)
-repeat(rows, "builder", "surviving --everyone, 300 s budget", [a.binary, "surviving", "--everyone", "--partial", "--budget-seconds", "300", *kept, "--offline", "--max-changeset-size", "50", "--", full], out=at("surviving.json"), out_mb=lambda: size_mb(at("surviving.json")))
+counted = repeat(rows, "builder", "surviving --everyone, 300 s budget", [a.binary, "surviving", "--everyone", "--partial", "--budget-seconds", "300", *kept, "--offline", "--max-changeset-size", "50", "--", full], out=at("surviving.json"), out_mb=lambda: size_mb(at("surviving.json")))
 repeat(rows, "builder", "screens", [a.binary, "screens", pack, "--out", at("screens.json")], MANY, out_mb=lambda: size_mb(at("screens.json")))
 for quality in (5, 11):
     if quality == 5 or a.scale != "huge":
@@ -176,4 +176,19 @@ for q in questions:
         continue
     query = urllib.parse.urlencode(q["params"])
     repeat(rows, "get", q["path"], [a.binary, "get", q["path"] + (f"?{query}" if query else ""), *local], min(MANY, 3), out=at("said"), out_mb=lambda: size_mb(at("said")))
+
+
+def whole():
+    try:
+        return bool(json.load(open(at("surviving.json"))).get("complete"))
+    except (OSError, ValueError):
+        return False
+
+
+runs, done = [counted], whole()
+while not done and len(runs) < 4:
+    runs.append(repeat(rows, "builder", f"surviving --everyone, going on {len(runs)}, 1800 s budget", [a.binary, "surviving", "--everyone", "--partial", "--budget-seconds", "1800", *kept, "--offline", "--max-changeset-size", "50", "--", full], out=at("surviving.json")))
+    done = whole()
+total = sum(r["wall_ms"][0] for r in runs)
+rows.add("builder", "surviving --everyone, until everybody is counted", wall_ms=[round(total, 2)], rss_mb=max(r["rss_mb"] for r in runs), private_mb=max(r["private_mb"] for r in runs), cores=round(sum(r["user_s"] + r["sys_s"] for r in runs) / (total / 1000), 2), code=0 if done else 1, runs=len(runs), out_mb=size_mb(at("surviving.json")))
 fresh("full", "lean", "moving", "quick", "quick-cache", "full-out")
