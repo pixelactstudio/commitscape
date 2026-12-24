@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0](https://github.com/pixelactstudio/commitscape/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+
+### Features
+
+* build the v4 design into the app, with connected data and depth ([#87](https://github.com/pixelactstudio/commitscape/issues/87)) ([1e35940](https://github.com/pixelactstudio/commitscape/commit/1e3594071e0508c9cceaf0a5c345f1776d6fa864))
+* **docs:** add the docs app, Fumadocs on TanStack Start prerendered to static files ([#86](https://github.com/pixelactstudio/commitscape/issues/86)) ([dfe88cb](https://github.com/pixelactstudio/commitscape/commit/dfe88cb37d9b82e1f8196d50a16e468c64b97b81))
+* draw every page as a landscape, with the answers it needs ([#99](https://github.com/pixelactstudio/commitscape/issues/99)) ([0b87f07](https://github.com/pixelactstudio/commitscape/commit/0b87f0707f48fa6677c3fe4543f7f39978b602fa))
+
 ## [0.6.0](https://github.com/pixelactstudio/commitscape/compare/v0.5.0...v0.6.0) (2026-12-10)
 
 
