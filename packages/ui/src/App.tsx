@@ -335,9 +335,7 @@ function Shell({
 }
 
 const between = ({ from: start, days }: RecentDays, from: number, to: number) =>
-  days
-    .slice(Math.max(0, from - start), Math.max(0, to - start + 1))
-    .reduce((a, b) => a + b, 0);
+  days.slice(Math.max(0, from - start), Math.max(0, to - start + 1)).reduce((a, b) => a + b, 0);
 
 function weeksOf(history: RecentDays, last: number): number[] {
   return Array.from({ length: 52 }, (_, i) => {

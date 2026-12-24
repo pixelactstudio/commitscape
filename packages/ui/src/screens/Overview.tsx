@@ -1,12 +1,5 @@
 import { useQuery, useSuspenseQueries } from "@tanstack/react-query";
-import type {
-  Ages,
-  Days,
-  FileTable,
-  Landscape,
-  Outline,
-  Yours,
-} from "@commitscape/data";
+import type { Ages, Days, FileTable, Landscape, Outline, Yours } from "@commitscape/data";
 import { depsNeeds, historyDays, WHOLE } from "../briefs";
 import { dataQuery, sectionOf, useLazyBrief, useLazySection, useSource } from "../data";
 import { Notice, useReportClock } from "../ds";

@@ -68,8 +68,7 @@ export function siteGit(
 ): GitSource {
   const root = base(owner, repo);
   const fileAt = (file: string) => `${root}/git/${file}?v=${status.builtAt}`;
-  const json = async <T>(file: string) =>
-    (await (await read(fileAt(file))).json()) as T;
+  const json = async <T>(file: string) => (await (await read(fileAt(file))).json()) as T;
   return {
     id: gitId(owner, repo, status.builtAt),
     github: `https://github.com/${owner}/${repo}`,

@@ -523,23 +523,25 @@ export function FilesView(p: FilesViewProps) {
           <PhoneColumns columns={p.columns} />
           {p.instead ??
             (p.found
-              ? p.found.rows.slice(0, drawn).map((row, i) => (
-                  <FindRow
-                    key={row.path}
-                    row={row}
-                    i={i}
-                    cursor={i === cursor}
-                    onFocus={setAt}
-                    isYou={p.isYou}
-                    now={p.now}
-                    since={p.since}
-                    per={p.per}
-                    max={max}
-                    onFile={p.onFile}
-                    fileHref={p.fileHref}
-                    personHref={p.personHref}
-                  />
-                ))
+              ? p.found.rows
+                  .slice(0, drawn)
+                  .map((row, i) => (
+                    <FindRow
+                      key={row.path}
+                      row={row}
+                      i={i}
+                      cursor={i === cursor}
+                      onFocus={setAt}
+                      isYou={p.isYou}
+                      now={p.now}
+                      since={p.since}
+                      per={p.per}
+                      max={max}
+                      onFile={p.onFile}
+                      fileHref={p.fileHref}
+                      personHref={p.personHref}
+                    />
+                  ))
               : (tree ?? []).slice(0, drawn).map((row, i) => {
                   if (row.kind === "more")
                     return (

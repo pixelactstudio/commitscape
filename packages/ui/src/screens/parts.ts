@@ -7,7 +7,9 @@ import { viewOf } from "./pulls/links";
 
 type Own = Pick<ScreenProps, "meta" | "route" | "go">;
 
-export const Everyone = later<ScreenProps>(() => import("./people/Everyone").then((m) => m.Everyone));
+export const Everyone = later<ScreenProps>(() =>
+  import("./people/Everyone").then((m) => m.Everyone),
+);
 
 export const PersonScreen = later<ScreenProps & { id: number }>(() =>
   import("./Person").then((m) => m.PersonScreen),
@@ -17,7 +19,9 @@ export const PersonName = later<{ params: Params; id: number }>(() =>
   import("./Person").then((m) => m.PersonName),
 );
 
-export const CommitList = later<Own>(() => import("./commits/CommitList").then((m) => m.CommitList));
+export const CommitList = later<Own>(() =>
+  import("./commits/CommitList").then((m) => m.CommitList),
+);
 
 export const OneCommit = later<Own & { sha: string }>(() =>
   import("./commits/OneCommit").then((m) => m.OneCommit),
@@ -41,8 +45,6 @@ export function partsOf(route: Route): { load: () => Promise<void> }[] {
     return route.id === undefined ? [Everyone] : [PersonScreen, PersonName];
   if (route.screen === "commits") return [route.sha ? OneCommit : CommitList];
   if (route.screen === "pulls")
-    return [
-      route.pr !== undefined ? OnePull : viewOf(route) === "time" ? PullsTime : PullLists,
-    ];
+    return [route.pr !== undefined ? OnePull : viewOf(route) === "time" ? PullsTime : PullLists];
   return [];
 }

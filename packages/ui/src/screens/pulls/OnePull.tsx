@@ -10,7 +10,16 @@ import { filesOfPages, filesUnknown } from "../../pulls/changes";
 import { EmptyPulls } from "../../pulls/Empty";
 import type { PullLinks } from "../../pulls/links";
 import { OneView, PullSkeletonView } from "../../pulls/OneView";
-import { boardAboutQuery, changesQuery, headerQuery, insightQuery, keptQuery, liveQuery, pairsQuery, usualWaitsQuery } from "../../pulls/queries";
+import {
+  boardAboutQuery,
+  changesQuery,
+  headerQuery,
+  insightQuery,
+  keptQuery,
+  liveQuery,
+  pairsQuery,
+  usualWaitsQuery,
+} from "../../pulls/queries";
 import { screenRoute } from "../../route";
 import type { ScreenProps } from "../props";
 import { useLinks } from "./links";

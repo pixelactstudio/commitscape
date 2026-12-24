@@ -35,8 +35,7 @@ export function getRouter() {
   sendFirstView(router, queryClient);
   if (!router.isServer) {
     const { pathname, search } = window.location;
-    if (pathname.startsWith("/gh/"))
-      loadRoute(toRoute(parseSearch(search))).catch(() => undefined);
+    if (pathname.startsWith("/gh/")) loadRoute(toRoute(parseSearch(search))).catch(() => undefined);
     monitorRouter(router);
   }
   return router;

@@ -23,7 +23,9 @@ export interface UsedAstryxOptions {
 }
 
 const fileAt = (path: string) =>
-  [path, `${path}.js`, join(path, "index.js")].find((at) => existsSync(at) && statSync(at).isFile());
+  [path, `${path}.js`, join(path, "index.js")].find(
+    (at) => existsSync(at) && statSync(at).isFile(),
+  );
 
 /** The names of the classes that the Astryx components drawn in some folders can wear, read from those components and all that they import. */
 export function usedClasses({ app, sources }: UsedAstryxOptions): Set<string> {

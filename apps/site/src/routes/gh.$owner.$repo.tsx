@@ -323,12 +323,7 @@ async function warm(
     const source = siteSource(owner, repo, head.at, head.meta, head.ranges);
     const first: Asked[] = [[recentDays, WHOLE]];
     if (route.screen === "overview")
-      first.push(
-        [historyDays, WHOLE],
-        [depsNeeds, {}],
-        ["/api/outline", {}],
-        ["/api/ages", {}],
-      );
+      first.push([historyDays, WHOLE], [depsNeeds, {}], ["/api/outline", {}], ["/api/ages", {}]);
     const asking = Promise.all(first.map((asked) => askAhead(queryClient, source, asked)));
     if (typeof window === "undefined") await asking;
     const asked = primaryRequest(route, paramsOf(route, head.meta));
@@ -438,8 +433,7 @@ async function warmPulls(
     drawing && !whole && !route.id
       ? await queryClient.ensureQueryData(firstBoardQuery(git))
       : queryClient.getQueryData(firstBoardQuery(git).queryKey);
-  const board =
-    first && !whole ? first.board : await queryClient.ensureQueryData(boardQuery(git));
+  const board = first && !whole ? first.board : await queryClient.ensureQueryData(boardQuery(git));
   await Promise.all([counts, panel(chosenOpen(board, route))]);
 }
 

@@ -35,15 +35,7 @@ function EveryDay(props: ScreenProps) {
 
 function WithDays({ days, ...props }: ScreenProps & { days: Days }) {
   const week = useBrief(activityWeek, activityAsked(props.route, props.params)).data;
-  return (
-    <Page
-      {...props}
-      series={seriesOf(days, null)}
-      everyDay
-      week={week}
-      error={null}
-    />
-  );
+  return <Page {...props} series={seriesOf(days, null)} everyDay week={week} error={null} />;
 }
 
 function OnePerson(props: ScreenProps) {

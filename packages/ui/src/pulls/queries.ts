@@ -4,13 +4,7 @@ import {
   queryOptions,
   type QueryClient,
 } from "@tanstack/react-query";
-import type {
-  PullAsk,
-  PullBoard,
-  PullFiles,
-  PullList,
-  PullStatsAsk,
-} from "@commitscape/data";
+import type { PullAsk, PullBoard, PullFiles, PullList, PullStatsAsk } from "@commitscape/data";
 import { gitKey, type GitSource } from "../git/source";
 import { boardAbout, firstBoard, pairsOf, waitsInShort } from "./briefs";
 

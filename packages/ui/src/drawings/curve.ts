@@ -165,11 +165,7 @@ function follow(pen: Pen, points: readonly Point[]): void {
   const nodes = nodesOf(along);
   if (!back) return trace(pen, along, nodes);
   const last = along.length - 1;
-  trace(
-    pen,
-    points,
-    nodes.map(({ at, slope }) => ({ at: last - at, slope })).reverse(),
-  );
+  trace(pen, points, nodes.map(({ at, slope }) => ({ at: last - at, slope })).reverse());
 }
 
 /** A smooth path through the points that never overshoots them (monotone cubic). */

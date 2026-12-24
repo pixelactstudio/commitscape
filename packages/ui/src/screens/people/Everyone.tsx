@@ -1,5 +1,14 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { isGathering, type Crowd, type Life, type Lives, type Outline, type Params, type People as Directory, type Person as PersonAnswer } from "@commitscape/data";
+import {
+  isGathering,
+  type Crowd,
+  type Life,
+  type Lives,
+  type Outline,
+  type Params,
+  type People as Directory,
+  type Person as PersonAnswer,
+} from "@commitscape/data";
 import { useLazyData, useSection } from "../../data";
 import type { Route } from "../../route";
 import { PeopleView, type ReadLives } from "./PeopleView";

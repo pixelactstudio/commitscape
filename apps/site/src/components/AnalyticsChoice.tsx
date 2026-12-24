@@ -3,9 +3,7 @@ import type { SwitchProps } from "@astryxdesign/core/Switch";
 import { later } from "@commitscape/ui";
 import { useAnalytics } from "#/integrations/posthog";
 
-const Switch = later<SwitchProps>(() =>
-  import("@astryxdesign/core/Switch").then((m) => m.Switch),
-);
+const Switch = later<SwitchProps>(() => import("@astryxdesign/core/Switch").then((m) => m.Switch));
 
 /** A switch for the visitor's choice, for Settings and the privacy page. */
 export function AnalyticsChoice() {

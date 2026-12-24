@@ -1,10 +1,37 @@
 import { useCallback, useMemo, useRef, type ReactNode } from "react";
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { UNKNOWN_PERSON, type CommitPage, type CommitRow, type Folders, type Meta, type Outline, type People } from "@commitscape/data";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  UNKNOWN_PERSON,
+  type CommitPage,
+  type CommitRow,
+  type Folders,
+  type Meta,
+  type Outline,
+  type People,
+} from "@commitscape/data";
 import { botCommits, historyDays, WHOLE } from "../../briefs";
 import { CommitsView, type ListCommit, type ListDay } from "../../commits/CommitsView";
 import { Peek, type CommitFact } from "../../commits/Peek";
-import { commitQueryOf, dayGroups, dayRelease, dayTitle, filteredOf, inWords, kindLine, kindWord, listSub, listTitle, titleOf, toldByMessage, type Tag } from "../../commits/model";
+import {
+  commitQueryOf,
+  dayGroups,
+  dayRelease,
+  dayTitle,
+  filteredOf,
+  inWords,
+  kindLine,
+  kindWord,
+  listSub,
+  listTitle,
+  titleOf,
+  toldByMessage,
+  type Tag,
+} from "../../commits/model";
 import { commitListOptions, windowCountOptions } from "../../commits/queries";
 import { clock, DAY } from "../../commits/stream";
 import { useCommit, useReleases } from "../../commits/useCommit";

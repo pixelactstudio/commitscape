@@ -61,7 +61,8 @@ function OneBar({ route, board }: { route: Route; board: BoardAbout | undefined 
   const git = useGit();
   const number = route.pr as number;
   const found = neighbours(board, number);
-  const to = (r: { number: number } | undefined) => (r ? git.href({ ...route, pr: r.number }) : undefined);
+  const to = (r: { number: number } | undefined) =>
+    r ? git.href({ ...route, pr: r.number }) : undefined;
   const words: Record<string, string> = {
     you: "that wait for you",
     first_review: "that need a first review",

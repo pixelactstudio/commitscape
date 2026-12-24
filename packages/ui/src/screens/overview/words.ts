@@ -1,11 +1,4 @@
-import type {
-  Hills,
-  Outline,
-  PersonRef,
-  PullStats,
-  PullWaits,
-  River,
-} from "@commitscape/data";
+import type { Hills, Outline, PersonRef, PullStats, PullWaits, River } from "@commitscape/data";
 import type { ReleasedPackage } from "../../briefs";
 import { briefly } from "../../pulls/time";
 import { dayAt } from "../../format";

@@ -42,10 +42,7 @@ export function Avatar({ login, name, size = 24, className }: AvatarProps) {
         className,
       )}
     >
-      <span
-        data-letters={letters(name)}
-        className="avatar-letters"
-      />
+      <span data-letters={letters(name)} className="avatar-letters" />
       {login && broken !== login && (
         <img
           ref={image}
@@ -57,10 +54,7 @@ export function Avatar({ login, name, size = 24, className }: AvatarProps) {
           decoding="async"
           onLoad={() => setLoaded(login)}
           onError={() => setBroken(login)}
-          className={cx(
-            "avatar-image",
-            loaded === login ? "bg-data-track" : "opacity-0",
-          )}
+          className={cx("avatar-image", loaded === login ? "bg-data-track" : "opacity-0")}
         />
       )}
     </span>

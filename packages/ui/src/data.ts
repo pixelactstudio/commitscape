@@ -70,7 +70,10 @@ export function briefQuery<T, B>(source: DataSource, brief: Brief<T, B>, params:
           ? await whole.queryFn()
           : await client.fetchQuery({ ...whole, ...(isGathering(held?.data) && { staleTime: 0 }) });
       if (error !== null) return { data: null, error };
-      return { data: isGathering(data) ? (data as unknown as B) : await brief.of(data as T), error };
+      return {
+        data: isGathering(data) ? (data as unknown as B) : await brief.of(data as T),
+        error,
+      };
     },
     staleTime: Infinity,
     refetchOnWindowFocus: false,

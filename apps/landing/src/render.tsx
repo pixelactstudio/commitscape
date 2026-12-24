@@ -38,9 +38,7 @@ function asPictures(body: string): string {
         .slice(0, end)
         .replace(/<main\b(?![^>]*data-app)( id="main")?/g, "<div")
         .replaceAll("</main>", "</div>") + body.slice(end)
-    ).replace(/<(\/?)h1\b/g, (found, slash: string) =>
-      headings++ < 2 ? found : `<${slash}div`,
-    ),
+    ).replace(/<(\/?)h1\b/g, (found, slash: string) => (headings++ < 2 ? found : `<${slash}div`)),
   );
 }
 

@@ -20,7 +20,18 @@ import { ReadingLine } from "../../pulls/ReadingLine";
 import { useWhileReading } from "../../pulls/useReading";
 import { BoardSkeletonView } from "../../pulls/Skeleton";
 import { PullsPhoneTabs } from "../../pulls/PullsBar";
-import { authorsQuery, boardAboutQuery, boardQuery, firstBoardQuery, insightQuery, labelsQuery, listPagesQuery, listQuery, statsQuery, usualWaitsQuery } from "../../pulls/queries";
+import {
+  authorsQuery,
+  boardAboutQuery,
+  boardQuery,
+  firstBoardQuery,
+  insightQuery,
+  labelsQuery,
+  listPagesQuery,
+  listQuery,
+  statsQuery,
+  usualWaitsQuery,
+} from "../../pulls/queries";
 import { windowOf, type Route } from "../../route";
 import type { ScreenProps } from "../props";
 import { tabHrefs, useLinks } from "./links";

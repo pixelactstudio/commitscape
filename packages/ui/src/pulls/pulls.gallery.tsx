@@ -349,7 +349,10 @@ const time = (waits = ATLAS_WAITS) =>
       <CycleView
         waits={waits}
         window="1y"
-        board={boardAbout(ATLAS_BOARD, ATLAS_BOARD.rows.map((r) => r.number))}
+        board={boardAbout(
+          ATLAS_BOARD,
+          ATLAS_BOARD.rows.map((r) => r.number),
+        )}
         links={links}
         now={PULLS_NOW}
         allUnreviewed="#"

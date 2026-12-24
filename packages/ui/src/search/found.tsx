@@ -1,6 +1,25 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { FileCode01, Folder, GitBranch01, GitCommit, GitMerge, GitPullRequest, AlertCircle, Package, Tag01 } from "@untitledui/icons";
-import { isShaPrefix, TOP_MAX, type DataSource, type Dependencies, type MapBlock, type MapLevel, type People, type Releases } from "@commitscape/data";
+import {
+  FileCode01,
+  Folder,
+  GitBranch01,
+  GitCommit,
+  GitMerge,
+  GitPullRequest,
+  AlertCircle,
+  Package,
+  Tag01,
+} from "@untitledui/icons";
+import {
+  isShaPrefix,
+  TOP_MAX,
+  type DataSource,
+  type Dependencies,
+  type MapBlock,
+  type MapLevel,
+  type People,
+  type Releases,
+} from "@commitscape/data";
 import { copyText } from "../clipboard";
 import { treeQuery } from "../code/data";
 import { dataQuery } from "../data";

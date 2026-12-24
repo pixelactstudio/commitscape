@@ -10,7 +10,17 @@ import type { Go, Route } from "../../route";
 import * as to from "../../to";
 
 /** One commit on a page of its own. */
-export function OneCommit({ sha, meta, route, go }: { sha: string; meta: Meta; route: Route; go: Go }) {
+export function OneCommit({
+  sha,
+  meta,
+  route,
+  go,
+}: {
+  sha: string;
+  meta: Meta;
+  route: Route;
+  go: Go;
+}) {
   const link = useTo();
   const c = useCommit(sha, meta, undefined, true);
   const [shut, setShut] = useState(false);
