@@ -5,6 +5,7 @@ import { heard, heardDb, repoFacts, testDeps } from "#/test/deps";
 import { apiViewer, makeToken, revokeToken } from "./api-tokens";
 import { answer, json, SiteError } from "./http";
 import { isCall, keeping, keptCall, keptResponse, keptResult, keyOfRequest } from "./kept";
+import { pullLabels } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 import { kept, KEPT_MS, keptOf, Shelf, weigh } from "./shelf";
 
@@ -423,6 +424,25 @@ describe("what is worked out about a repository from its rows", () => {
     expect(await stars("acme/secret")).toBe(77);
     await stars("acme/other");
     expect(worked).toBe(4);
+  });
+
+  test("counts of a private repository kept for one who may read it are refused to everyone else", async () => {
+    const [alice, bob] = [await signIn("alice"), await signIn("bob")];
+    const labels = (headers: Record<string, string>) =>
+      send("/api/reports/acme/secret/labels", headers, (request) =>
+        answer(async () => json(await pullLabels(deps, browser(request), "acme", "secret"))),
+      );
+    expect((await labels(as(bob))).status).toBe(404);
+    for (const [who, status] of [
+      [as(alice), 200],
+      [as(bob), 404],
+      [{}, 404],
+      [as(alice), 200],
+    ] as const)
+      expect((await labels(who)).status).toBe(status);
+    await db.delete(session).where(eq(session.id, alice));
+    await heard();
+    expect((await labels(as(alice))).status).toBe(404);
   });
 
   test("whoever changes a row reads it anew in the same request, before the change is heard", async () => {
