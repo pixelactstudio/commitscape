@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import urllib.parse
@@ -113,8 +114,8 @@ CLI = {
     "health": ["health", *local],
     "risk": ["risk", *local],
     "codeowners": ["codeowners", *local],
-    "releases": ["releases", *local, "--partial"],
-    "release-notes": ["release-notes", *local, "--partial"],
+    "releases": ["releases", *local],
+    "release-notes": ["release-notes", *local],
     "review, 20 commits": ["review", *local, "--base", "HEAD~20"],
     "deps, offline": ["deps", full, *kept, "--offline"],
     "compare, two repositories": ["compare", full, moving, "--cache-dir", at("cache"), "--offline"],
@@ -154,18 +155,22 @@ paths = git("ls-files").split("\n")
 file = first(got("risk?top=1").get("hotspots"), "path") or next((q for q in paths if "/" in q), paths[0])
 tags = [t for t in git("tag", "--sort=-creatordate").split("\n") if t]
 given = {"id": ids[0] if ids else "0", "ids": ",".join(ids), "person": ids[0] if ids else "0", "path": file, "sha": tip, "tag": first(got("releases?top=1"), "tag") or (tags[0] if tags else "HEAD")}
-catalog = json.loads(subprocess.run([a.binary, "get", "list", "--json"], capture_output=True, text=True).stdout)
-catalog = catalog if isinstance(catalog, list) else catalog["answers"]
+told = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../crates/commitscape-report/src/catalog.rs")).read()
+told = told[told.index("pub const ANSWERS") :]
 questions = []
-for entry in catalog:
-    needs = {q["name"]: given.get(q["name"], "") for q in entry["params"] if q["required"]}
-    if entry["path"].startswith("/api/folder") and "path" in needs:
+for block in re.findall(r"\n    Answer \{(.*?)\n    \},", told, re.S):
+    path = re.search(r'path: "([^"]+)"', block)[1]
+    names = re.findall(r'needed\(\s*"(\w+)"', block) + (["id"] if "PERSON_ID" in block else [])
+    needs = {n: given.get(n, "") for n in names}
+    if path == "/api/released":
+        needs["sha"] = tip
+    if path == "/api/folder":
         needs["path"] = os.path.dirname(file) + "/"
-    if entry["path"] == "/api/codeowners/compare":
+    if path == "/api/codeowners/compare":
         needs["owners"] = "* @someone\n"
-    questions.append({"path": entry["path"], "kind": entry["kind"], "window": entry["window"], "params": needs})
+    questions.append({"path": path, "kind": re.search(r"Kind::(\w+)", block)[1].lower(), "window": "window: true" in block, "params": needs})
 json.dump({"questions": questions, **given, "file": file, "folder": os.path.dirname(file) + "/", "sha": tip, "branch": branch}, open(at("questions.json"), "w"))
-repeat(rows, "get", "(floor) list, no repository read", [a.binary, "get", "list", "--json"], 5)
+repeat(rows, "get", "(floor) list, no repository read", [a.binary, "get", "list"], 5)
 for q in questions:
     if q["kind"] == "gathered":
         continue
