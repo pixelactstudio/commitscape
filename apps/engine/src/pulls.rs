@@ -269,12 +269,12 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
     let mut bulk_people: HashMap<AuthorId, (u32, i64)> = HashMap::new();
     let mut bulk_file: HashMap<FileId, Vec<(AuthorId, u32)>> = HashMap::new();
     let mut together = 0u32;
-    let made = |by: &mut Vec<(AuthorId, u32)>, who: AuthorId| {
-        match by.iter_mut().find(|(p, _)| *p == who) {
+    let made =
+        |by: &mut Vec<(AuthorId, u32)>, who: AuthorId| match by.iter_mut().find(|(p, _)| *p == who)
+        {
             Some((_, n)) => *n += 1,
             None => by.push((who, 1)),
-        }
-    };
+        };
     for (at, c) in index.commits.iter().enumerate() {
         let on_mainline = pack.mainline.get(at).copied().unwrap_or(0) & MAINLINE != 0;
         if c.is_merge() || (view.mainline && !on_mainline) {

@@ -140,11 +140,7 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
     : !outline.isPending && first
       ? many(first.all, "commit", "commits")
       : null;
-  const title = !filtered
-    ? whole
-    : first
-      ? many(total, "commit matches", "commits match")
-      : null;
+  const title = !filtered ? whole : first ? many(total, "commit matches", "commits match") : null;
   const waiting = releases ? (releases.unreleased?.commits ?? 0) : null;
   const sub = !first
     ? null

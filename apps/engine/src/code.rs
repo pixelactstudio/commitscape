@@ -8,9 +8,7 @@ use crate::git::{FILE_BIG, FILE_BINARY, FILE_BYTES_MAX, FILE_LINK, FILE_STORED};
 use crate::languages::{is_binary_path, language_of};
 use crate::loaded::LoadedPack;
 use crate::pulls::pull_of;
-use crate::view::{
-    compare_text, counts, joined, kind_code, lines_of, person_of, Lines, OTHER,
-};
+use crate::view::{compare_text, counts, joined, kind_code, lines_of, person_of, Lines, OTHER};
 
 pub const CODE_LOG_PAGE: usize = 50;
 

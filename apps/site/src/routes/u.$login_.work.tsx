@@ -312,7 +312,11 @@ function Shown({ latest, stopped, ...controls }: Controls & { latest: Work; stop
     latest.reading && stopped ? (
       <>GitHub stopped answering before the end. {retry}</>
     ) : latest.reading ? (
-      empty ? "Reading GitHub." : "Still reading GitHub. This is what is read so far."
+      empty ? (
+        "Reading GitHub."
+      ) : (
+        "Still reading GitHub. This is what is read so far."
+      )
     ) : unread ? (
       <>
         {cappedWords({ prDays: [], repositoryDays: [], unread })} {retry}
@@ -462,9 +466,7 @@ function Choosing({
       }
       onPrivate={(v) => set({ show: v === "count" ? "counts" : undefined })}
       reviews={
-        user && work
-          ? { on: search.reviews !== 0, count: more ? more.reviews.pulls : null }
-          : null
+        user && work ? { on: search.reviews !== 0, count: more ? more.reviews.pulls : null } : null
       }
       onReviews={(on) => set({ reviews: on ? undefined : 0 })}
       commits={

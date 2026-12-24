@@ -168,9 +168,5 @@ test("a Focus on a folder narrows what falls and the land to it", () => {
   const people = narrowFalls({ ...falls, people: [fall(1, 26, { by_folder: [6, 20] })] }, "web/")!;
   expect([people.people[0]!.lines, people.people[0]!.nobody_after]).toEqual([20, 1]);
   const land = narrowLand(LAND, "web/");
-  expect([land.land.map((f) => f.path), land.files, land.lines]).toEqual([
-    ["web/ui/b.rs"],
-    61,
-    40,
-  ]);
+  expect([land.land.map((f) => f.path), land.files, land.lines]).toEqual([["web/ui/b.rs"], 61, 40]);
 });

@@ -274,8 +274,7 @@ async function pullsInto(db: Db, repoId: string, names: string[]) {
       .limit(1),
   ]);
   return {
-    read:
-      !!repo && repo.readAt !== null && repo.cursor === null && repo.version >= PULLS_VERSION,
+    read: !!repo && repo.readAt !== null && repo.cursor === null && repo.version >= PULLS_VERSION,
     merged: new Set(merged.map((p) => p.base)),
     open: new Set(
       open.flatMap((p) => [p.base, p.fork !== true || p.headOwner === owner ? p.head : null]),

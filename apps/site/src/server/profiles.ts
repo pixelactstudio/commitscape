@@ -302,7 +302,8 @@ export function promotionsAmong(prs: readonly PrRaw[]): Set<PrRaw> {
   );
 }
 
-const totalOf = (counts: readonly number[] | undefined) => (counts ?? []).reduce((a, b) => a + b, 0);
+const totalOf = (counts: readonly number[] | undefined) =>
+  (counts ?? []).reduce((a, b) => a + b, 0);
 
 /** What a calendar adds up to: its days with a contribution, its longest run of them, the run it ends on, today not needed for it, and all its contributions. */
 export function calendarTotals(
@@ -810,9 +811,7 @@ async function fetchMonths(gh: GraphQL, owner: Owner): Promise<Record<string, Mo
     (owner.contributionsCollection?.contributionYears ?? []).map((year) =>
       ask(
         year,
-        Array.from({ length: 12 }, (_, m) => m).filter(
-          (m) => Date.UTC(year, m, 1) / 1000 <= until,
-        ),
+        Array.from({ length: 12 }, (_, m) => m).filter((m) => Date.UTC(year, m, 1) / 1000 <= until),
       ),
     ),
   );
@@ -884,11 +883,7 @@ export async function searchPrs(
       q: `author:${login} is:pr ${open ? "is:public " : ""}created:${isoDay(from)}..${isoDay(to)}`,
       after,
     });
-  const pages = async (
-    from: number,
-    to: number,
-    first: number,
-  ): Promise<PrRaw[] | "too many"> => {
+  const pages = async (from: number, to: number, first: number): Promise<PrRaw[] | "too many"> => {
     const here: PrRaw[] = [];
     let page = await ask(from, to, null, first);
     if (page.search.issueCount > 100 && to > from) return "too many";

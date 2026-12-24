@@ -365,9 +365,7 @@ export function changedFiles(
   const unnamed: readonly { path: string }[] = patch?.files.length
     ? patch.files
     : (facts?.files ?? []);
-  const out = named
-    ? named.map((f) => changed(f.path, f))
-    : unnamed.map((f) => changed(f.path));
+  const out = named ? named.map((f) => changed(f.path, f)) : unnamed.map((f) => changed(f.path));
   if (named && detail && detail.filesTotal > named.length)
     for (const f of patch?.files ?? []) if (!used.has(f.path)) out.push(changed(f.path));
   return patch

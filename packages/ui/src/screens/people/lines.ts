@@ -59,7 +59,9 @@ export const lifeOf = (row: Row, weeks: number, offset = 0): Life => ({
   weeks: row.weeks ?? Array<number>(weeks).fill(0),
   you: row.you,
   state: STATES[row.state],
-  ...(row.state === "active" || row.weeks === null ? {} : { last: `Last ${date(row.last, offset)}` }),
+  ...(row.state === "active" || row.weeks === null
+    ? {}
+    : { last: `Last ${date(row.last, offset)}` }),
 });
 
 export type RowContext = {

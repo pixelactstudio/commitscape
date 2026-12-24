@@ -203,10 +203,7 @@ export function CycleView({
 
       {months.length > 1 && (
         <section className="flex flex-col gap-5 p-6 max-sm:hidden">
-          <PaneHeader
-            title={monthFinding(months)}
-            note={monthNote(waits, usual)}
-          />
+          <PaneHeader title={monthFinding(months)} note={monthNote(waits, usual)} />
           <Stems
             label="The wait for a first review, month by month"
             marks={months.map((m) => ({

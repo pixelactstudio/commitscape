@@ -8,9 +8,9 @@ test("a branch people still need is never offered for deletion", () => {
   const kept = (name: string, over: object = {}) => keptBack({ name, ...over }, read);
   expect(kept("main")).toBe("default");
   expect(kept("topic", { openPull: true })).toBe("open-pull");
-  expect(
-    kept("topic", { pull: { number: 1, state: "OPEN", title: "A", mergedAt: null } }),
-  ).toBe("open-pull");
+  expect(kept("topic", { pull: { number: 1, state: "OPEN", title: "A", mergedAt: null } })).toBe(
+    "open-pull",
+  );
   expect(kept("v2-api", { pulledInto: true })).toBe("base");
   for (const name of [
     "master",

@@ -203,11 +203,7 @@ function packageHref(d: Dependency, reportHref: DepsViewProps["reportHref"]) {
 
 const runsIn = (d: Dependency) => (d.dev ? "Development" : "Production");
 
-function Needs({
-  need,
-  reportHref,
-  managerFor,
-}: DepsViewProps & { need: readonly Dependency[] }) {
+function Needs({ need, reportHref, managerFor }: DepsViewProps & { need: readonly Dependency[] }) {
   return (
     <div
       className={cx(

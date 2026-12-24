@@ -59,10 +59,5 @@ export function copyReason(copy: Copy): string | undefined {
 /** The last twelve months of a copied Profile, as they were counted the day it was made. */
 export function copiedTwelve({ profile, windows, at }: CopyOf<"profile">): Twelve {
   const year = windows.find((w) => w.span === "1y");
-  return twelveMonths(
-    profile.calendar,
-    profile.months,
-    year ?? null,
-    at,
-  );
+  return twelveMonths(profile.calendar, profile.months, year ?? null, at);
 }

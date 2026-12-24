@@ -22,8 +22,7 @@ class Catch extends Component<
   }
 
   componentDidUpdate(before: { resetKey?: string }) {
-    if (this.state.error && before.resetKey !== this.props.resetKey)
-      this.setState({ error: null });
+    if (this.state.error && before.resetKey !== this.props.resetKey) this.setState({ error: null });
   }
 
   render() {

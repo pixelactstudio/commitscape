@@ -115,7 +115,11 @@ describe("a Card as a strip and as a link preview", () => {
       const seen = new Set<string>();
       for (const kind of KINDS.filter((k) => shapeOf(k) === "card")) {
         const card = await renderCard(kind, CARD_FIXTURE[kind] as never, context("light"));
-        const out = await renderCard(kind, CARD_FIXTURE[kind] as never, context("light", { shape }));
+        const out = await renderCard(
+          kind,
+          CARD_FIXTURE[kind] as never,
+          context("light", { shape }),
+        );
         expect(out.svg, kind).toContain(size);
         expect(out.alt, kind).toBe(card.alt);
         expect(out.still, kind).not.toContain("NaN");
@@ -183,7 +187,9 @@ describe("a Card's address", () => {
   test("carries its choices and leaves the defaults out", () => {
     expect(optionsQuery(DEFAULT_OPTIONS)).toBe("");
     const options = { colour: "ink", photo: false, shape: "strip", narrow: true } as const;
-    expect(optionsQuery(options, "dark")).toBe("theme=dark&colour=ink&photo=off&shape=strip&narrow");
+    expect(optionsQuery(options, "dark")).toBe(
+      "theme=dark&colour=ink&photo=off&shape=strip&narrow",
+    );
     expect(parseOptions(new URLSearchParams(optionsQuery(options, "dark")))).toEqual(options);
     expect(optionsKey(DEFAULT_OPTIONS)).toBe("");
     expect(optionsKey(options)).toBe("ink-nophoto-strip-narrow");

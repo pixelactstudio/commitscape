@@ -92,9 +92,7 @@ export async function pullCycle(
       medians: Object.fromEntries(
         CYCLE_STAGES.map(({ id }) => [
           id,
-          starts.map((s) =>
-            id === "pickup" ? (pickups.get(s) ?? null) : maybe(by.get(s)?.[id]),
-          ),
+          starts.map((s) => (id === "pickup" ? (pickups.get(s) ?? null) : maybe(by.get(s)?.[id]))),
         ]),
       ) as Record<CycleStage, (number | null)[]>,
     };

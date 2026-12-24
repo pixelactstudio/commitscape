@@ -656,15 +656,7 @@ function Merged({
   );
 }
 
-function MergedLine({
-  row: b,
-  now,
-  github,
-}: {
-  row: MergedRow;
-  now: number;
-  github: string;
-}) {
+function MergedLine({ row: b, now, github }: { row: MergedRow; now: number; github: string }) {
   const target = useOpenBranch()(b);
   return (
     <li data-row="" className="flex min-h-11 items-center gap-2.5 border-b border-line-subtle">

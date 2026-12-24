@@ -100,7 +100,8 @@ async function ask<T>(
   if (answer.status !== 200) throw new SiteError(502, `GitHub answered ${answer.status}.`);
   if (!body?.data) {
     const said = body?.errors?.[0]?.message;
-    if (!said || TOO_MUCH.test(said)) throw new Unanswered(502, said ?? "GitHub sent nothing back.");
+    if (!said || TOO_MUCH.test(said))
+      throw new Unanswered(502, said ?? "GitHub sent nothing back.");
     throw new SiteError(502, said);
   }
   return body.data;

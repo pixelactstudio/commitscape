@@ -8,7 +8,11 @@ use super::ground::{
     counted, inside_of, next_of, written, Axis, Counted, Group, Groups, Knower, LandFile, Nested,
     RowMain, Tally, TopFolders,
 };
-use super::risk::{self, hot, summary::{is_code_file, main_owners_counted}, Periods};
+use super::risk::{
+    self, hot,
+    summary::{is_code_file, main_owners_counted},
+    Periods,
+};
 use super::Input;
 use crate::api::{role_word, Context, PersonRef};
 use crate::presence::{Lasts, Presence};

@@ -402,10 +402,7 @@ async function steady(r: Reader, id: string, batch: Cursor[]): Promise<(History 
       if (batch.length > 1) {
         const half = Math.ceil(batch.length / 2);
         return (
-          await Promise.all([
-            steady(r, id, batch.slice(0, half)),
-            steady(r, id, batch.slice(half)),
-          ])
+          await Promise.all([steady(r, id, batch.slice(0, half)), steady(r, id, batch.slice(half))])
         ).flat();
       }
       const [one] = batch;
@@ -710,7 +707,9 @@ function readWork(
       if (!own && gate.requests > SITE_BUDGET) throw new WorkGateError(gate);
     };
     const wanted = (places: Iterable<Place>) =>
-      [...places].filter((p) => shown(p) && inFilter({ repo: p.repo }, ask.filter) && p.commits > 0);
+      [...places].filter(
+        (p) => shown(p) && inFilter({ repo: p.repo }, ask.filter) && p.commits > 0,
+      );
     const seen = new Map<string, Place>();
     const found = await placesIn(r, login, ask.from, ask.to, async (known) => {
       for (const p of known) if ((seen.get(p.repo)?.commits ?? -1) < p.commits) seen.set(p.repo, p);

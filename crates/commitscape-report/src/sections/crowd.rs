@@ -161,7 +161,10 @@ impl<'i> Everyone<'i> {
         }
         let first = made.values().map(|m| m.first).min().unwrap_or(window.to);
         let weeks_start = Step::Week.start(whole.clock(first));
-        let weeks = (whole.clock(window.to) - weeks_start).div_euclid(7 * DAY).max(0) as u32 + 1;
+        let weeks = (whole.clock(window.to) - weeks_start)
+            .div_euclid(7 * DAY)
+            .max(0) as u32
+            + 1;
         Everyone {
             lasts: Lasts::of(input.index, input.mainline, window.to),
             whole,

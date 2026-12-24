@@ -69,9 +69,7 @@ function Head(p: PersonViewProps) {
   const { now, offset } = useReportClock();
   const name = you ? "You" : parts.person.name;
   const last =
-    parts.last === null
-      ? ""
-      : `, last commit ${ago(parts.last, now, (at) => date(at, offset))}`;
+    parts.last === null ? "" : `, last commit ${ago(parts.last, now, (at) => date(at, offset))}`;
   return (
     <div className="flex flex-col gap-4 px-6 pt-7 max-lg:order-1 max-lg:px-4 max-lg:pt-4 max-lg:pb-4">
       <div className="flex flex-col gap-4 max-lg:flex-row max-lg:items-center">

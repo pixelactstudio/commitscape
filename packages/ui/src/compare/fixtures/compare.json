@@ -14,7 +14,8 @@
     "anchor": 1764547200,
     "history": "full",
     "lines": "counted",
-    "avatars": false
+    "avatars": false,
+    "offset": 0
    },
    "data": {
     "/api/stats?": {
@@ -254,7 +255,8 @@
     "anchor": 1764547200,
     "history": "full",
     "lines": "counted",
-    "avatars": false
+    "avatars": false,
+    "offset": 0
    },
    "data": {
     "/api/stats?": {

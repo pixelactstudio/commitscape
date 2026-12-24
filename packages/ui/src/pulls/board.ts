@@ -184,8 +184,7 @@ export function checksOf(row: {
     };
   if (row.checks === "pending" || row.checks === "expected")
     return { state: "running", failed: 0, words: "Checks still running" };
-  if (c)
-    return { state: "passed", failed: 0, words: `${many(c.total, "check", "checks")} passed` };
+  if (c) return { state: "passed", failed: 0, words: `${many(c.total, "check", "checks")} passed` };
   if (row.checks === "success") return { state: "passed", failed: 0, words: "Checks passed" };
   return { state: "none", failed: 0, words: "No checks" };
 }

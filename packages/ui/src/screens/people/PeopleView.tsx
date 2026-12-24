@@ -448,10 +448,7 @@ export function PeopleView(props: PeopleViewProps) {
               : "border-line-default max-lg:border-t lg:w-117 lg:shrink-0 lg:border-l",
           )}
         >
-          <JoinedPane
-            years={crowd.years}
-            anchorYear={yearAt(props.anchor, offset)}
-          />
+          <JoinedPane years={crowd.years} anchorYear={yearAt(props.anchor, offset)} />
         </section>
       </div>
 

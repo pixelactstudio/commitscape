@@ -101,7 +101,9 @@ describe("one commit", () => {
   test("says the other paths a file lived at, which GitHub may name it by", async () => {
     const deps = await stored();
     const [index] = await deps.db.select().from(schema.storedIndexes);
-    await deps.db.insert(schema.indexFilePaths).values({ si: index!.id, file: 0, path: "lib/a.ts" });
+    await deps.db
+      .insert(schema.indexFilePaths)
+      .values({ si: index!.id, file: 0, path: "lib/a.ts" });
     const found = await commitDetail(deps, viewer(), "acme", "rocket", one);
     expect(found.files[0]).toMatchObject({ path: "src/a.ts", was: ["lib/a.ts"] });
   });

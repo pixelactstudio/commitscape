@@ -55,9 +55,7 @@ export function youngWords(
   const who =
     outline.people === 1 && author ? namer(you)(author) : `${capital(word(outline.people))} people`;
   const since = dayAt(now, offset) - dayAt(first.at, offset);
-  const morning = oldestFirst.every(
-    (c) => (((c.at + offset * 60) % DAY) + DAY) % DAY < DAY / 2,
-  );
+  const morning = oldestFirst.every((c) => (((c.at + offset * 60) % DAY) + DAY) % DAY < DAY / 2);
   const when = since <= 0 ? (morning ? "this morning" : "today") : `in ${word(since + 1)} days`;
   if (outline.commits === 1)
     return { title: `${who} made the first commit ${agoInWords(now - first.at)}`, when };

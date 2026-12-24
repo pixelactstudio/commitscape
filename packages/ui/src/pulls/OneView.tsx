@@ -824,7 +824,9 @@ function Beside({
           )}
           {runs.length > RUNS_SHOWN && !allRuns && (
             <Button onClick={() => setAllRuns(true)} size="xs" className="self-start max-sm:h-11">
-              {runs.length < ran ? `${grouped(runs.length)} of ${grouped(ran)}` : `All ${grouped(ran)}`}{" "}
+              {runs.length < ran
+                ? `${grouped(runs.length)} of ${grouped(ran)}`
+                : `All ${grouped(ran)}`}{" "}
               checks
             </Button>
           )}

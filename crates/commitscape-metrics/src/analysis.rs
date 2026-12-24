@@ -97,11 +97,7 @@ pub struct Analysis<'i> {
 pub fn report_offset(index: &Index, mainline: Mainline<'_>) -> Option<i32> {
     let mut by: HashMap<i16, (u32, usize)> = HashMap::new();
     for (at, c) in index.commits.iter().enumerate() {
-        let person = || {
-            index
-                .author_of(c)
-                .is_some_and(|p| !index.authors.is_bot(p))
-        };
+        let person = || index.author_of(c).is_some_and(|p| !index.authors.is_bot(p));
         if mainline.holds(at) && !c.is_merge() && person() {
             let e = by.entry(c.offset_minutes).or_default();
             *e = (e.0 + 1, at);

@@ -196,10 +196,7 @@ export function SettingsScreen({
               trigger={{
                 kind: "window",
                 label: span.label,
-                since:
-                  span.days === null
-                    ? undefined
-                    : `since ${day(dayAt(now) - span.days + 1)}`,
+                since: span.days === null ? undefined : `since ${day(dayAt(now) - span.days + 1)}`,
               }}
             />
           </SettingsPick>
@@ -345,9 +342,7 @@ export function SettingsScreen({
         <SettingsLine
           title="Signed in with GitHub"
           note={`${account.login ? `@${account.login}` : account.name}${
-            account.joined
-              ? `, since ${month(dayAt(account.joined))}`
-              : ""
+            account.joined ? `, since ${month(dayAt(account.joined))}` : ""
           }.`}
         >
           <SettingsAction

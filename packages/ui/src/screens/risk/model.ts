@@ -265,8 +265,7 @@ export function bareGround(land: Land): Ground {
         .map((r) => ({
           path: r.folder,
           lines:
-            r.lines +
-            sum(land.land.filter((f) => f.path.startsWith(r.folder)).map((f) => f.lines)),
+            r.lines + sum(land.land.filter((f) => f.path.startsWith(r.folder)).map((f) => f.lines)),
           nobody: 0,
         })),
       people: [],

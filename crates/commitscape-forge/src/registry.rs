@@ -1097,16 +1097,15 @@ impl Registries {
             .collect::<std::collections::BTreeSet<String>>()
             .into_iter()
             .collect();
-        let found: HashMap<String, Advisory> =
-            ask_each(unique.len(), &ASK_AGAIN_AFTER, |i| {
-                let id = unique.get(i).map_or("", String::as_str);
-                self.get(id, &format!("https://api.osv.dev/v1/vulns/{id}"), None)
-                    .and_then(|b| advisory_from(&b))
-            })
-            .into_iter()
-            .flatten()
-            .map(|advisory| (advisory.id.clone(), advisory))
-            .collect();
+        let found: HashMap<String, Advisory> = ask_each(unique.len(), &ASK_AGAIN_AFTER, |i| {
+            let id = unique.get(i).map_or("", String::as_str);
+            self.get(id, &format!("https://api.osv.dev/v1/vulns/{id}"), None)
+                .and_then(|b| advisory_from(&b))
+        })
+        .into_iter()
+        .flatten()
+        .map(|advisory| (advisory.id.clone(), advisory))
+        .collect();
         Ok(ids
             .into_iter()
             .map(|list| {
@@ -1133,9 +1132,7 @@ impl Registries {
         asked: &[(Ecosystem, String, Option<String>)],
     ) -> Vec<Result<Package, RegistryError>> {
         ask_each(asked.len(), &ASK_AGAIN_AFTER, |i| match asked.get(i) {
-            Some((ecosystem, name, version)) => {
-                self.package(*ecosystem, name, version.as_deref())
-            }
+            Some((ecosystem, name, version)) => self.package(*ecosystem, name, version.as_deref()),
             None => Err(RegistryError::NotFound(String::new())),
         })
     }

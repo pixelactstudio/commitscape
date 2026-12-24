@@ -29,7 +29,7 @@ const ROUTED = [
 
 /** Whether something of the Site may answer this address, written any way the router reads it; one nothing has answers 404 to anyone, signed in or not. */
 export function isRouted(path: string): boolean {
-  let at = path;
+  let at: string;
   try {
     at = decodeURI(path);
   } catch {

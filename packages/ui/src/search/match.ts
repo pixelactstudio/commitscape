@@ -78,8 +78,7 @@ const LEADING: readonly SearchKindId[] = ["page", "repository", "person", "githu
 
 /** Whether a repository, a page or a person is called what was typed: 0 exactly, 1 by the start of its name, 9 not, or not one of them. */
 export function named(hit: SearchHit, q: string): number {
-  const thing =
-    hit.kind === "github" ? /^(repo|person):/.test(hit.id) : LEADING.includes(hit.kind);
+  const thing = hit.kind === "github" ? /^(repo|person):/.test(hit.id) : LEADING.includes(hit.kind);
   if (!q || !thing) return 9;
   const names = [
     hit.title,
@@ -101,10 +100,12 @@ export function holdAbove(
   const held = before[at];
   if (!held || !fresh.has(chosen)) return after;
   const row = held.hits.findIndex((h) => h.id === chosen);
-  const kept = [...before.slice(0, at), { ...held, hits: held.hits.slice(0, row + 1) }].map((g) => ({
-    ...g,
-    hits: g.hits.flatMap((h) => fresh.get(h.id) ?? []),
-  }));
+  const kept = [...before.slice(0, at), { ...held, hits: held.hits.slice(0, row + 1) }].map(
+    (g) => ({
+      ...g,
+      hits: g.hits.flatMap((h) => fresh.get(h.id) ?? []),
+    }),
+  );
   const shown = new Set(kept.flatMap((g) => g.hits.map((h) => h.id)));
   const rest = after.map((g) => ({ ...g, hits: g.hits.filter((h) => !shown.has(h.id)) }));
   const same = rest.find((g) => g.id === held.id);

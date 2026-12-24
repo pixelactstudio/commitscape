@@ -376,14 +376,14 @@ describe("a repository's and an organisation's Cards", () => {
 
   test("a Bot is neither drawn nor counted among the people of a repository", async () => {
     const deps = await cardDeps();
-    await builtRepo(deps, "acme/rocket", {
+    await builtRepo(deps, "acme/shuttle", {
       "/api/people?window=1y": {
         window: "1y",
         basis: { commits: 124, people: 3 },
         people: [person(1, "ada", 4), person(2, "renovate[bot]", 90), person(3, null, 30)],
       },
     });
-    const data = await peopleCardData(deps, "acme", "rocket");
+    const data = await peopleCardData(deps, "acme", "shuttle");
     expect(data?.people.map((p) => p.login)).toEqual([null, "ada"]);
     expect(data?.total).toBe(2);
   });

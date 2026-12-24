@@ -142,20 +142,16 @@ const gallery: Gallery = {
       name: "Still reading",
       width: 1440,
       height: 1827,
-      node: framed(<VersusView {...base} v={partly("reading")} you={null} together="loading" reading />),
+      node: framed(
+        <VersusView {...base} v={partly("reading")} you={null} together="loading" reading />,
+      ),
     },
     {
       name: "A part failed",
       width: 1440,
       height: 1827,
       node: framed(
-        <VersusView
-          {...base}
-          v={partly("failed")}
-          together="failed"
-          failed
-          onRetry={() => {}}
-        />,
+        <VersusView {...base} v={partly("failed")} together="failed" failed onRetry={() => {}} />,
       ),
     },
   ],

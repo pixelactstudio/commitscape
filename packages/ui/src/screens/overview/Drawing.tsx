@@ -36,12 +36,7 @@ export const NOT_COUNTED = "This Report was written before commitscape counted t
 type Placed = { base: number; length: number; from: number; to: number };
 
 /** Where the Window lies in a series that begins with the history, so two Windows share their days. `today` and `end` are the days of the anchor and of the Window's end. */
-function place(
-  landscape: Landscape,
-  history: History | null,
-  today: number,
-  end: number,
-): Placed {
+function place(landscape: Landscape, history: History | null, today: number, end: number): Placed {
   const base = history ? Math.min(history.firstDay, landscape.first_day) : landscape.first_day;
   const length = Math.max(1, Math.max(today, end) - base + 1);
   return {

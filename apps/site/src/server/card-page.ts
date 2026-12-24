@@ -114,14 +114,7 @@ async function repositoryEntries(deps: Deps, owner: string, repo: string): Promi
         sources[kind](deps, owner, repo),
       );
       if (!data) return null;
-      return entry(
-        kind,
-        data as never,
-        "A repository",
-        kind,
-        false,
-        `${base}/${addressOf(kind)}`,
-      );
+      return entry(kind, data as never, "A repository", kind, false, `${base}/${addressOf(kind)}`);
     }),
   );
   return found.filter((e) => e !== null);

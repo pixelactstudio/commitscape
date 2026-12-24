@@ -150,7 +150,9 @@ export function journeyOf({
                   : pickup === null
                     ? "It waits for a first review"
                     : `It waits for a first review, and is ${late ? "later than usual" : "not late"}`;
-  const note = waits ? "Under each step, how long it usually took here in 12 months." : "How far it has come.";
+  const note = waits
+    ? "Under each step, how long it usually took here in 12 months."
+    : "How far it has come.";
   const waiting =
     open && !h.draft && !failing && !wants && !approved && reviewedAt === null && pickup !== null;
   return {

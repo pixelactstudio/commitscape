@@ -419,8 +419,7 @@ export function FilesView(p: FilesViewProps) {
     ? p.found.rows.some((r) => onlyBigCommits(r.commits, r.last, p.since))
     : (tree ?? []).some(
         (r) =>
-          (r.kind === "folder" || r.kind === "file") &&
-          onlyBigCommits(r.commits, r.last, p.since),
+          (r.kind === "folder" || r.kind === "file") && onlyBigCommits(r.commits, r.last, p.since),
       );
   const press = (id: string) => {
     if (id !== OUTSIDE) return p.onOpenFolder(id.replace(/\*$/, ""), true);

@@ -225,10 +225,12 @@ function needsFor(requested: string) {
 
 type Recent = [kind: string, repo: string, ago: number, count: number];
 
-const FORTNIGHTLY = Array.from(
-  { length: 20 },
-  (_, i): Recent => ["commit", "acme/ownership", 60 + i * 14, 3],
-);
+const FORTNIGHTLY = Array.from({ length: 20 }, (_, i): Recent => [
+  "commit",
+  "acme/ownership",
+  60 + i * 14,
+  3,
+]);
 
 const RECENT: Record<string, Recent[]> = {
   alice: [

@@ -100,9 +100,9 @@ test("a week in a repository", () => {
     week: { commits: 2, bots: 0, people: 1, merged: 0, newcomers: 0 },
   } as unknown as MyRepository;
   expect(weekWords(repo)).toBe("2 commits, all yours");
-  expect(
-    weekWords({ ...repo, week: { ...repo.week!, commits: 9, people: 3, bots: 4 } }),
-  ).toBe("9 commits by 3 people, 4 by bots");
+  expect(weekWords({ ...repo, week: { ...repo.week!, commits: 9, people: 3, bots: 4 } })).toBe(
+    "9 commits by 3 people, 4 by bots",
+  );
   expect(weekWords({ ...repo, week: null })).toBe("Not read");
 });
 

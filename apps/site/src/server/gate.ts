@@ -1,13 +1,5 @@
 import "@tanstack/react-start/server-only";
-import {
-  HOME,
-  isLinkPage,
-  isOpenPage,
-  isRouted,
-  returnTo,
-  SIGN_IN,
-  signInFor,
-} from "#/lib/access";
+import { HOME, isLinkPage, isOpenPage, isRouted, returnTo, SIGN_IN, signInFor } from "#/lib/access";
 
 const OPEN_API = [
   /^\/api\/cards\//,

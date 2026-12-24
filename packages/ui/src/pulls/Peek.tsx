@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import { ArrowUpRight, ChevronDown, ChevronUp, XClose } from "@untitledui/icons";
-import type { CheckCounts, PullAsked, PullInsight, PullReviewState, PullRow } from "@commitscape/data";
+import type {
+  CheckCounts,
+  PullAsked,
+  PullInsight,
+  PullReviewState,
+  PullRow,
+} from "@commitscape/data";
 import { Avatar, Button, Checks, IconButton, Person, Presence, Size, SkeletonRow } from "../ds";
 import { grouped, many, tight } from "../format";
 import { checksOf } from "./board";

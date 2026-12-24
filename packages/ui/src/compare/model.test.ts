@@ -130,9 +130,7 @@ describe("what a comparison says", () => {
   });
 
   test("three name the smallest and the fastest, and how far the furthest stands", () => {
-    expect(leadOf([atlas, fenwick, kestrel])).toBe(
-      "atlas is the smallest and reviews the fastest",
-    );
+    expect(leadOf([atlas, fenwick, kestrel])).toBe("atlas is the smallest and reviews the fastest");
     expect(apartFinding([atlas, fenwick, kestrel])).toBe(
       "kestrel has 179 times the people of atlas and five times the wait",
     );

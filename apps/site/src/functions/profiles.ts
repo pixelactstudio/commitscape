@@ -47,9 +47,7 @@ export const getProfile = createServerFn({ method: "GET" })
 export const getFullProfile = createServerFn({ method: "GET" })
   .validator(seen)
   .handler(async ({ data }) =>
-    withoutPrs(
-      await profileNow(profileDeps(), viewerFor(data.public), data.login, { full: true }),
-    ),
+    withoutPrs(await profileNow(profileDeps(), viewerFor(data.public), data.login, { full: true })),
   );
 
 /** What the engine knows of a person in the repositories the Site has built, and which of the repositories they committed to wait to be read. */

@@ -42,9 +42,7 @@ export function RiskScreen({ route, params, go, viewer }: ScreenProps) {
     list: "coupling_same_folder",
   });
   const wanted =
-    route.held === "nobody"
-      ? null
-      : (route.id ?? person ?? counted?.people[0]?.person.id ?? null);
+    route.held === "nobody" ? null : (route.id ?? person ?? counted?.people[0]?.person.id ?? null);
   const listed = counted?.people.find((p) => p.person.id === wanted) ?? null;
   const other = useLazyData<Falls>(wanted !== null && falls.data && !listed ? "/api/falls" : null, {
     id: wanted ?? undefined,

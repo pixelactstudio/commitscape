@@ -149,7 +149,11 @@ export function OneFile({
   const total = lines.length;
   const painted = useMemo(
     () =>
-      ranges ? (mode === "who" ? byWho(ranges, total, isYou) : byYear(ranges, total, offset)) : null,
+      ranges
+        ? mode === "who"
+          ? byWho(ranges, total, isYou)
+          : byYear(ranges, total, offset)
+        : null,
     [ranges, total, mode, viewer, offset],
   );
   const notes = useMemo(

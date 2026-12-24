@@ -304,9 +304,7 @@ impl Tally {
             &self.people
         };
         let whole: u32 = made.values().sum();
-        let (&who, &commits) = made
-            .iter()
-            .max_by(|x, y| x.1.cmp(y.1).then(y.0.cmp(x.0)))?;
+        let (&who, &commits) = made.iter().max_by(|x, y| x.1.cmp(y.1).then(y.0.cmp(x.0)))?;
         Some(RowMain {
             person: cx.person(index, who),
             commits,

@@ -45,7 +45,10 @@ test("the state says why", () => {
 
 test("the last point has the trend's last wait, however old the Report is", () => {
   const month = (until: number, median: number | null) => ({ until, pulls: 1, median });
-  const trend = { read: true, months: [month(0, 60), month(330 * 86_400, 90), month(400 * 86_400, 30)] };
+  const trend = {
+    read: true,
+    months: [month(0, 60), month(330 * 86_400, 90), month(400 * 86_400, 30)],
+  };
   expect(reviewAt(signs.points, trend)).toEqual([60, 30]);
   expect(reviewAt(signs.points, null)).toEqual([null, null]);
 });

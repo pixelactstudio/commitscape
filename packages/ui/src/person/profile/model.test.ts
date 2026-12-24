@@ -55,9 +55,7 @@ test("which Archetype fits is not said before it is read", () => {
 test("the years GitHub did not answer for are named, the oldest first", () => {
   expect(missingWords(undefined)).toBe("");
   expect(missingWords([])).toBe("");
-  expect(missingWords([2024])).toBe(
-    " GitHub did not answer for 2024, so that year is left out.",
-  );
+  expect(missingWords([2024])).toBe(" GitHub did not answer for 2024, so that year is left out.");
   expect(missingWords([2024, 2021])).toBe(
     " GitHub did not answer for 2021 and 2024, so those years are left out.",
   );

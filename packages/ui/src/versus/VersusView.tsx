@@ -523,14 +523,7 @@ export function VersusView({
             />
           </div>
         )}
-        <ViewByView
-          rows={rows}
-          you={you}
-          a={a}
-          b={b}
-          settled={settled}
-          reading={!!reading}
-        />
+        <ViewByView rows={rows} you={you} a={a} b={b} settled={settled} reading={!!reading} />
         {gaps.length > 0 && (
           <p className="pt-3 text-center type-small-13 text-tertiary">{gaps.join(" ")}</p>
         )}

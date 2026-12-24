@@ -120,10 +120,12 @@ describe("how long pull requests take", () => {
 
   test("names the open ones past the usual wait, drafts aside, and the folder most of them are in", async () => {
     const deps = await stored();
-    await deps.db.insert(pullRequests).values([
-      pull(21, AT - 20 * DAY, { state: "CLOSED" }),
-      pull(22, AT - 20 * DAY, { state: "CLOSED" }),
-    ]);
+    await deps.db
+      .insert(pullRequests)
+      .values([
+        pull(21, AT - 20 * DAY, { state: "CLOSED" }),
+        pull(22, AT - 20 * DAY, { state: "CLOSED" }),
+      ]);
     await deps.db
       .insert(pullReviews)
       .values([review(21, "bo", AT - 20 * DAY), review(22, "bo", AT - 19 * DAY)]);

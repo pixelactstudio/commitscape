@@ -490,9 +490,7 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
         onShare={copy}
         onRetry={retry}
       />
-      {show === 1 && (
-        <HeldOut identity={identity} now={now} onDone={() => showing(false)} />
-      )}
+      {show === 1 && <HeldOut identity={identity} now={now} onDone={() => showing(false)} />}
     </>
   );
 }

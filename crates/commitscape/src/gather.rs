@@ -332,9 +332,11 @@ pub fn dependencies(
                     let key = named(*eco, name);
                     match before.get(&key).and_then(deps::Dependency::registered) {
                         Some(known) => {
-                            if let Some(r) = known.repo.as_deref().and_then(|r| {
-                                Remote::parse(&format!("https://github.com/{r}"))
-                            }) {
+                            if let Some(r) = known
+                                .repo
+                                .as_deref()
+                                .and_then(|r| Remote::parse(&format!("https://github.com/{r}")))
+                            {
                                 remotes.insert(depfacts::slug(&r), r);
                             }
                             registry.insert(key, known);

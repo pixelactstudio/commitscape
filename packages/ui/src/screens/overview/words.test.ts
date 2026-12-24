@@ -51,9 +51,7 @@ test("the first review is set against the days it was measured against", () => {
   expect(told("30d", 30)).toEqual(["It was 2h on the same days a year before."]);
   expect(told("1y", 365)).toEqual(["It was 2h in the 12 months before."]);
   expect(told("range", 500)).toEqual(["It was 2h in the same time before."]);
-  expect(told("all", null)).toEqual([
-    "By the median, of 4 pull requests somebody reviewed.",
-  ]);
+  expect(told("all", null)).toEqual(["By the median, of 4 pull requests somebody reviewed."]);
 });
 
 test("nothing is said of first reviews where only bots gave any", () => {

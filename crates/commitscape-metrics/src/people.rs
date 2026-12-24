@@ -223,7 +223,12 @@ impl Analysis<'_> {
                 made.push((author, c.time, false));
             }
             if !bots {
-                made.extend(index.co_authors_of(c).into_iter().map(|p| (p, c.time, true)));
+                made.extend(
+                    index
+                        .co_authors_of(c)
+                        .into_iter()
+                        .map(|p| (p, c.time, true)),
+                );
             }
         }
         let mut at: std::collections::HashMap<AuthorId, usize> = std::collections::HashMap::new();
@@ -317,9 +322,9 @@ impl Analysis<'_> {
             .collect();
         let touches = |c: &CommitMeta| self.index().changes_of(c).iter().any(|ch| ch.file == file);
         if authors.is_empty()
-            && !self.history_commits().any(|c| {
-                counts(c, &options) && self.person_of(c).is_some() && touches(c)
-            })
+            && !self
+                .history_commits()
+                .any(|c| counts(c, &options) && self.person_of(c).is_some() && touches(c))
         {
             authors = self
                 .window_commits()
