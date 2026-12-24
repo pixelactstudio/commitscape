@@ -18,6 +18,7 @@ import {
   currentAt,
   holdsUntil,
   installationOf,
+  moment,
   noteClosed,
   noteSeenClosed,
   now,
@@ -29,6 +30,7 @@ import {
   REPORT_FOR,
   repoId,
   repoNamed,
+  restsOn,
   schema,
   settleRepository,
   sha256,
@@ -59,6 +61,7 @@ import {
 } from "./answers";
 import { GATHERING, gatheredEntry } from "./gathered";
 import { DIGEST_PATH, digestOf } from "./digest";
+import { kept as keptIn, keptOf, Shelf } from "./shelf";
 import { PLACES_PATH, withPlaces } from "./places";
 import { answerTimed } from "./telemetry";
 import type { EngineService } from "./engine-service";
@@ -102,9 +105,11 @@ function idOf(owner: string, name: string): string {
   return id;
 }
 
+const namedRow = (db: Db, id: string) => keptOf("row", id, null, () => repoNamed(db, id));
+
 /** The row a name leads to, following a repository that moved to another name. */
 export async function rowOf(db: Db, id: string): Promise<Row | undefined> {
-  const row = await repoNamed(db, id);
+  const row = await namedRow(db, id);
   if (!row) return undefined;
   const { movedAt: _, ...kept } = row;
   return kept;
@@ -117,10 +122,14 @@ function nameOf(fullName: string | undefined): { owner: string; name: string } |
 
 async function settled(deps: Deps, row: Row): Promise<Row> {
   if (!row.githubId) return row;
-  const twins = await deps.db
-    .select()
-    .from(repositories)
-    .where(eq(repositories.githubId, row.githubId));
+  const since = moment();
+  const twins = await aside(() =>
+    deps.db
+      .select()
+      .from(repositories)
+      .where(eq(repositories.githubId, row.githubId ?? 0)),
+  );
+  for (const t of twins) restsOn("repositories", t.id, since);
   const informed = twins
     .filter((t) => t.facts)
     .sort((a, b) => (b.factsAt ?? 0) - (a.factsAt ?? 0))[0];
@@ -143,8 +152,9 @@ export async function known(
   reader?: Pick<Viewer, "session" | "token">,
 ): Promise<Row | null> {
   const id = idOf(owner, name);
-  const [own] = await deps.db.select().from(repositories).where(eq(repositories.id, id));
-  const moved = own ? undefined : await repoNamed(deps.db, id);
+  const named = await namedRow(deps.db, id);
+  const own = named?.movedAt === undefined ? named : undefined;
+  const moved = own ? undefined : named;
   if (moved && (moved.movedAt ?? 0) > now() - FACTS_FOR)
     return known(deps, moved.owner, moved.name, address, reader);
   const row: Row | undefined = own ?? moved;
@@ -231,8 +241,26 @@ async function askAccess(
   return allowed;
 }
 
+const seenBy = new Shelf<boolean>(8 * 1024 ** 2);
+
 /** Whether GitHub shows the signed-in person this repository, remembered for five minutes; for an API token in memory, as it has no session row. */
-export async function canSee(
+export function canSee(
+  deps: Deps,
+  sessionId: string,
+  token: string,
+  owner: string,
+  name: string,
+  githubId?: number | null,
+): Promise<boolean> {
+  return keptIn(
+    seenBy,
+    JSON.stringify([sessionId, owner, name, githubId ?? null]).toLowerCase(),
+    () => 256,
+    () => askedOrKept(deps, sessionId, token, owner, name, githubId),
+  );
+}
+
+async function askedOrKept(
   deps: Deps,
   sessionId: string,
   token: string,
@@ -251,6 +279,7 @@ export async function canSee(
     const allowed = await askAccess(deps, `session:${sessionId}`, token, owner, name, githubId);
     if (tokenAccess.size >= TOKEN_ACCESS_KEPT) tokenAccess.clear();
     tokenAccess.set(at, { allowed, until: now() + ACCESS_FOR });
+    holdsUntil((now() + ACCESS_FOR) * 1000);
     return allowed;
   }
   const [kept] = await deps.db
@@ -263,6 +292,7 @@ export async function canSee(
   }
   const allowed = await askAccess(deps, `session:${sessionId}`, token, owner, name, githubId);
   const until = now() + ACCESS_FOR;
+  holdsUntil(until * 1000);
   await deps.db
     .insert(access)
     .values({ sessionId, repoId: id, allowed, until })
@@ -278,6 +308,7 @@ async function connected(
   const { owner, name } = row;
   const open = row.status === "ok" && !row.isPrivate;
   const fresh = !!row.factsAt && row.factsAt > now() - FACTS_FOR;
+  if (fresh) holdsUntil(((row.factsAt ?? 0) + FACTS_FOR) * 1000);
   if (open && fresh) return { access: "public", row };
   const s = await viewer.session();
   const token = s ? await viewer.token() : null;
@@ -310,14 +341,16 @@ async function connected(
   return { access: isPrivate ? "allowed" : "public", row: updated ?? row };
 }
 
-export async function lastBuild(db: Db, id: string) {
-  const [build] = await db
-    .select()
-    .from(builds)
-    .where(eq(builds.repoId, id))
-    .orderBy(desc(builds.requestedAt))
-    .limit(1);
-  return build;
+export function lastBuild(db: Db, id: string) {
+  return keptOf("last build", id, null, async () => {
+    const [build] = await db
+      .select()
+      .from(builds)
+      .where(eq(builds.repoId, id))
+      .orderBy(desc(builds.requestedAt))
+      .limit(1);
+    return build;
+  });
 }
 
 export function lookupOf(

@@ -2,6 +2,7 @@ import "@tanstack/react-start/server-only";
 import { sql, type SQL } from "drizzle-orm";
 import type { FileReviewers, ReviewedFiles } from "@commitscape/data";
 import { now, schema, scoped } from "@commitscape/server";
+import { keptOf } from "./shelf";
 import { rowsOf } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 
@@ -41,6 +42,8 @@ export async function fileReviewers(
   at: number = now(),
 ): Promise<FileReviewers> {
   const row = await readable(deps, viewer, owner, name);
+  const read = row.reviewCommentsReadAt !== null;
+  return keptOf("file reviewers", row.id, [path, read], async () => {
   const own = scoped(deps.db, [row.id]);
   const since = at - REVIEWS_YEAR;
   const where = path.endsWith("/")
@@ -55,9 +58,10 @@ export async function fileReviewers(
   return {
     path,
     since,
-    read: row.reviewCommentsReadAt !== null,
+    read,
     reviewers: rows.map((r) => ({ login: r.key, ...counted(r) })),
   };
+  });
 }
 
 /** The files a GitHub login left review comments on over the last year, on other people's pull requests, the most first. */
@@ -70,6 +74,8 @@ export async function reviewedFiles(
   at: number = now(),
 ): Promise<ReviewedFiles> {
   const row = await readable(deps, viewer, owner, name);
+  const read = row.reviewCommentsReadAt !== null;
+  return keptOf("reviewed files", row.id, [login, read], async () => {
   const own = scoped(deps.db, [row.id]);
   const since = at - REVIEWS_YEAR;
   const who = login.trim().replace(/^@/, "").toLowerCase();
@@ -82,7 +88,8 @@ export async function reviewedFiles(
   return {
     login: who,
     since,
-    read: row.reviewCommentsReadAt !== null,
+    read,
     files: rows.map((r) => ({ path: r.key, ...counted(r) })),
   };
+  });
 }

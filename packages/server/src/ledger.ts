@@ -236,6 +236,7 @@ export async function about<T>(
   if (!on) return run();
   const own = new Ledger();
   own.about = { repos, indexes: indexes.filter((si) => si !== null) };
+  own.wrote = on.wrote;
   try {
     return await current.run(own, async () => await run());
   } finally {

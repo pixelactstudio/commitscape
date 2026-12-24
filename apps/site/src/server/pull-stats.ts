@@ -10,6 +10,7 @@ import {
   type PullStatsAsk,
 } from "@commitscape/data";
 import { now, schema, scoped } from "@commitscape/server";
+import { keptOf } from "./shelf";
 import { pullsStateOf } from "./pull-reading";
 import { inside, openedWaits, peopleReviews } from "./pull-reviews";
 import { closedOn, DAY, rowsOf, spanOf } from "./pulls";
@@ -62,6 +63,7 @@ export async function pullStats(
   at: number = now(),
 ): Promise<PullStats> {
   const row = await readable(deps, viewer, owner, name);
+  const counts = await keptOf("pull stats", row.id, ask, async () => {
   const own = scoped(deps.db, [row.id]);
   const span = spanOf(ask, at);
   const repo = sql`${pullRequests.repoId} = ${row.id}`;
@@ -198,10 +200,8 @@ export async function pullStats(
     }>(sizes).map((x) => [x.size, x]),
   );
   const everyone = rowsOf<Record<string, unknown>>(reviewersAll)[0] ?? {};
-  const state = await pullsStateOf(deps, viewer, row, num(t.total));
   return {
     span,
-    reading: state.reading,
     total: num(t.total),
     unread: num(t.unread),
     opened: num(c.opened),
@@ -247,4 +247,8 @@ export async function pullStats(
     })),
     reviewersTotal: { people: num(everyone.people), reviews: num(everyone.reviews) },
   };
+  });
+  const { reading } = await pullsStateOf(deps, viewer, row, counts.total);
+  const { span, ...rest } = counts;
+  return { span, reading, ...rest };
 }

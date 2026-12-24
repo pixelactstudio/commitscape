@@ -4,19 +4,9 @@ import { eachTime, hearing, now, schema, sha256, type Db } from "@commitscape/se
 import { heard, heardDb, repoFacts, testDeps } from "#/test/deps";
 import { apiViewer, makeToken, revokeToken } from "./api-tokens";
 import { answer, json, SiteError } from "./http";
-import {
-  isCall,
-  kept,
-  KEPT_MS,
-  keeping,
-  keptCall,
-  keptResponse,
-  keptResult,
-  keyOfRequest,
-  Shelf,
-  weigh,
-} from "./kept";
+import { isCall, keeping, keptCall, keptResponse, keptResult, keyOfRequest } from "./kept";
 import { readable, type Deps, type Viewer } from "./repos";
+import { kept, KEPT_MS, keptOf, Shelf, weigh } from "./shelf";
 
 vi.mock("./env", () => ({
   env: { BETTER_AUTH_URL: "http://site.test", COUNTRY_HEADER: "cf-ipcountry" },
@@ -407,6 +397,58 @@ describe("what is kept", () => {
     expect(slow.drawn()).toBe(2);
     await send("/monday", as("x"), how);
     expect(slow.drawn()).toBe(2);
+  });
+});
+
+describe("what is worked out about a repository from its rows", () => {
+  test("is worked out once for all who may read it, and anew once a row of its changes", async () => {
+    let worked = 0;
+    const stars = (id: string, ask: unknown = null) =>
+      keptOf("stars", id, ask, async () => {
+        worked += 1;
+        const [row] = await db
+          .select({ stars: repositories.stars })
+          .from(repositories)
+          .where(eq(repositories.id, id));
+        return row?.stars ?? null;
+      });
+    await stars("acme/secret");
+    await stars("acme/secret");
+    expect(worked).toBe(1);
+    await stars("acme/secret", { window: "1y" });
+    await stars("acme/other");
+    expect(worked).toBe(3);
+    await db.update(repositories).set({ stars: 77 }).where(eq(repositories.id, "acme/secret"));
+    await heard();
+    expect(await stars("acme/secret")).toBe(77);
+    await stars("acme/other");
+    expect(worked).toBe(4);
+  });
+
+  test("whoever changes a row reads it anew in the same request, before the change is heard", async () => {
+    const stars = () =>
+      keptOf("stars again", "acme/secret", null, async () => {
+        const [row] = await db
+          .select({ stars: repositories.stars })
+          .from(repositories)
+          .where(eq(repositories.id, "acme/secret"));
+        return row?.stars ?? null;
+      });
+    await stars();
+    const seen: unknown[] = [];
+    await send("/repositories", as("w"), async (request) => {
+      await keptResult(request, "change", null, async () => {
+        await db.update(repositories).set({ stars: 78 }).where(eq(repositories.id, "acme/secret"));
+        seen.push(await stars());
+        return { result: null };
+      });
+      await keptResult(request, "read", null, async () => {
+        seen.push(await stars());
+        return { result: null };
+      });
+      return json({});
+    });
+    expect(seen).toEqual([78, 78]);
   });
 });
 

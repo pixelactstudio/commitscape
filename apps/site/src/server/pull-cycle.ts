@@ -7,6 +7,7 @@ import {
   type PullStatsAsk,
 } from "@commitscape/data";
 import { now, schema, scoped } from "@commitscape/server";
+import { keptOf } from "./shelf";
 import { firstReviews, inside, openedWaits } from "./pull-reviews";
 import { firstReviewIn } from "./pull-waits";
 import { rowsOf, spanOf } from "./pulls";
@@ -43,6 +44,7 @@ export async function pullCycle(
   at: number = now(),
 ): Promise<PullCycle> {
   const row = await readable(deps, viewer, owner, name);
+  return keptOf("pull cycle", row.id, ask, async () => {
   const own = scoped(deps.db, [row.id]);
   const span = spanOf(ask, at);
   const month = (column: string) =>
@@ -108,4 +110,5 @@ export async function pullCycle(
     ),
     months: series,
   };
+  });
 }

@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { and, count, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
-import { aside, now, restsOn, schema, type Db } from "@commitscape/server";
+import { aside, moment, now, restsOn, schema, type Db } from "@commitscape/server";
 import { expectedSeconds, progressOf } from "./build-progress";
 import { apiOf, type GitHubDeps } from "./github";
 import type { Mine } from "./me";
@@ -186,13 +186,18 @@ async function rowsFor(
 ): Promise<(r: Installed) => string | null> {
   const names = installed.map((r) => r.name.toLowerCase());
   const githubIds = installed.flatMap((r) => (r.githubId === null ? [] : [r.githubId]));
+  const since = moment();
   const rows =
     installed.length === 0
       ? []
-      : await db
-          .select({ id: repositories.id, githubId: repositories.githubId })
-          .from(repositories)
-          .where(or(inArray(repositories.id, names), inArray(repositories.githubId, githubIds)));
+      : await aside(() =>
+          db
+            .select({ id: repositories.id, githubId: repositories.githubId })
+            .from(repositories)
+            .where(or(inArray(repositories.id, names), inArray(repositories.githubId, githubIds))),
+        );
+  for (const id of new Set([...names, ...rows.map((r) => r.id)]))
+    restsOn("repositories", id, since);
   const byGitHub = new Map(rows.flatMap((r) => (r.githubId ? [[r.githubId, r.id]] : [])));
   const byName = new Map(rows.map((r) => [r.id, r.githubId]));
   return (r) => {

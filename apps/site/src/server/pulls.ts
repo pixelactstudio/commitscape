@@ -25,6 +25,7 @@ import {
 } from "@commitscape/data";
 import { cachedGet, gitFileKey, now, readGitJson, schema, scoped } from "@commitscape/server";
 import { apiOf, GITHUB_TTL } from "./github";
+import { keptOf } from "./shelf";
 import { pullFiles, unreadPull } from "./pull-github";
 import { pullsHave, pullsStateOf } from "./pull-reading";
 import { byPeople, human } from "./pull-reviews";
@@ -287,6 +288,7 @@ export async function pullAuthors(
   q = "",
 ): Promise<PullAuthor[]> {
   const row = await readable(deps, viewer, owner, name);
+  return keptOf("pull authors", row.id, q, async () => {
   const word = q.trim().replace(/^@/, "").toLowerCase().slice(0, 60);
   const where = [
     eq(pullRequests.repoId, row.id),
@@ -305,6 +307,7 @@ export async function pullAuthors(
     )
     .limit(AUTHORS_SHOWN);
   return rows.flatMap((r) => (r.login ? [{ login: r.login, pulls: r.pulls }] : []));
+  });
 }
 
 /** The labels pull requests carry most, with how many carry each. */
@@ -315,6 +318,7 @@ export async function pullLabels(
   name: string,
 ): Promise<(PullLabel & { pulls: number })[]> {
   const row = await readable(deps, viewer, owner, name);
+  return keptOf("pull labels", row.id, null, async () => {
   const own = scoped(deps.db, [row.id]);
   const rows = rowsOf<{ name: string; colour: string | null; pulls: number | string }>(
     await own.execute(sql`
@@ -324,6 +328,7 @@ export async function pullLabels(
       GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT ${LABELS_SHOWN}`),
   );
   return rows.map((l) => ({ name: l.name, colour: l.colour ?? "", pulls: Number(l.pulls) }));
+  });
 }
 
 /** One pull request's header from Postgres with the reviews each person gave it, and whether its commits, files and diff were kept from git. */

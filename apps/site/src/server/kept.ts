@@ -2,11 +2,8 @@ import "@tanstack/react-start/server-only";
 import * as Sentry from "@sentry/tanstackstart-react";
 import {
   hearChanges,
-  holds,
   isHearing,
   Ledger,
-  ledger,
-  sealed,
   sha256,
   takesIn,
   within,
@@ -14,121 +11,9 @@ import {
 } from "@commitscape/server";
 import { isRouted } from "#/lib/access";
 import { env } from "./env";
-import { SiteError } from "./http";
-import { Sized } from "./sized";
+import { kept, RESULT_BYTES, Shelf, weigh, type Held } from "./shelf";
 
-export const KEPT_MS = 60_000;
 export const RESPONSE_BYTES = 96 * 1024 ** 2;
-export const RESULT_BYTES = 32 * 1024 ** 2;
-const REFUSED_MS = 10_000;
-const REFUSED_MOST = 10_000;
-const ONE_MOST = 8;
-
-export type Held<T> = { value: T; made: Ledger; at: number; bytes: number };
-
-/** Finished answers by key, within a budget of bytes. One is given again for a minute at most, and only while every row it was made from is as it was and nothing it was told by GitHub has run out; so whatever decided that somebody may read it is still so. The key says who asks. */
-export class Shelf<T> {
-  private readonly held: Sized<Held<T>>;
-  private readonly most: number;
-  private readonly making = new Map<string, Promise<unknown>>();
-  private readonly refused = new Map<string, number>();
-  constructor(budget: number) {
-    this.held = new Sized<Held<T>>(budget, (h) => h.bytes);
-    this.most = budget / ONE_MOST;
-  }
-  find(key: string): Held<T> | null {
-    const had = this.held.get(key);
-    if (!had) return null;
-    if (had.at > Date.now() - KEPT_MS && holds(had.made)) return had;
-    this.held.delete(key);
-    return null;
-  }
-  /** The answer under a key, waited for when it is just being made for somebody who asks the same; null when there is none to give. */
-  async coming(key: string): Promise<Held<T> | null> {
-    const had = this.find(key);
-    if (had) return had;
-    const making = this.making.get(key);
-    if (!making) return null;
-    await making;
-    return this.find(key);
-  }
-  /** Says that an answer is being made, for those who ask the same meanwhile to wait for; the returned function says it is done, kept or not. */
-  starts(key: string): () => void {
-    if (this.making.has(key) || (this.refused.get(key) ?? 0) > Date.now()) return () => undefined;
-    let done = () => undefined as void;
-    this.making.set(key, new Promise<void>((go) => (done = go)));
-    return () => {
-      this.making.delete(key);
-      if (!this.held.peek(key)) {
-        if (this.refused.size >= REFUSED_MOST) this.refused.clear();
-        this.refused.set(key, Date.now() + REFUSED_MS);
-      }
-      done();
-    };
-  }
-  put(key: string, value: T, bytes: number, at: number, made: Ledger): void {
-    if (bytes > this.most || made.open > 0 || !holds(made)) return;
-    this.held.set(key, { value, bytes, at, made: sealed(made) });
-  }
-  bytes(): number {
-    return this.held.bytes();
-  }
-}
-
-const isAnswer = (e: unknown) => e instanceof SiteError && e.status < 500 && e.status !== 429;
-
-/** Gives the answer kept under a key, or makes it and keeps it: what `size` says it weighs, null for one not to keep. Whatever it was made from counts for the answer being made with it, and `again` runs what is to be done each time it is given. */
-export async function kept<T>(
-  shelf: Shelf<T>,
-  key: string,
-  size: (value: T) => number | null,
-  run: () => Promise<T>,
-  again: (had: Held<T>) => void = () => undefined,
-): Promise<T> {
-  if (!isHearing()) return run();
-  const had = await shelf.coming(key);
-  if (had) {
-    takesIn(had.made);
-    again(had);
-    return had.value;
-  }
-  const on = ledger();
-  const own = new Ledger();
-  const done = shelf.starts(key);
-  const at = Date.now();
-  if (on) on.open += 1;
-  try {
-    const value = await within(own, run);
-    const bytes = size(value);
-    if (bytes !== null) shelf.put(key, value, bytes, at, own);
-    return value;
-  } catch (e) {
-    if (!isAnswer(e)) own.spoiled = true;
-    throw e;
-  } finally {
-    if (on) on.open -= 1;
-    takesIn(own);
-    done();
-  }
-}
-
-const SAMPLE = 32;
-
-/** About how many bytes a value takes in memory; long lists are measured by their first few. */
-export function weigh(value: unknown): number {
-  if (typeof value === "string") return 16 + value.length;
-  if (value === null || typeof value !== "object") return 8;
-  if (value instanceof Uint8Array) return value.byteLength;
-  if (Array.isArray(value)) {
-    let some = 0;
-    const n = Math.min(value.length, SAMPLE);
-    for (let i = 0; i < n; i++) some += weigh(value[i]);
-    return 16 + 8 * value.length + (n === 0 ? 0 : Math.round((some / n) * value.length));
-  }
-  let all = 32;
-  for (const one of Object.values(value)) all += 8 + weigh(one);
-  return all;
-}
 
 const WHO = ["authorization", "origin", "host", "dnt", "sec-gpc", env.COUNTRY_HEADER];
 const HOW = ["accept", "accept-encoding", "if-none-match", "x-tsr-serverfn", "sec-fetch-site"];

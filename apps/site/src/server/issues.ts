@@ -13,6 +13,7 @@ import type {
 import { now, reportIndexOf, schema, scoped } from "@commitscape/server";
 import { commitDetail } from "./commit";
 import { SiteError } from "./http";
+import { keptOf } from "./shelf";
 import { DAY, rowsOf, spanOf } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 
@@ -204,8 +205,10 @@ export async function issueStats(
   at: number = now(),
 ): Promise<IssueStats> {
   const row = await readable(deps, viewer, owner, name);
-  const own = scoped(deps.db, [row.id]);
   const shift = await shiftOf(deps, row);
+  const read = row.issuesReadAt !== null;
+  return keptOf("issue stats", row.id, [ask, shift, read], async () => {
+  const own = scoped(deps.db, [row.id]);
   const span = spanOn(ask, at, shift);
   const repo = sql`${issues.repoId} = ${row.id}`;
   const days = span.since === null ? Infinity : (span.until - span.since) / DAY;
@@ -271,7 +274,7 @@ export async function issueStats(
   }
   return {
     span,
-    read: row.issuesReadAt !== null,
+    read,
     total: Number(t.total ?? 0),
     open: Number(t.open ?? 0),
     opened: Number(t.opened ?? 0),
@@ -282,6 +285,7 @@ export async function issueStats(
         b.opened + b.closedByPulls - (a.opened + a.closedByPulls) || a.login.localeCompare(b.login),
     ),
   };
+  });
 }
 
 /** One issue from Postgres with the pull requests that say they close it and, for the first merged one, its merge commit with the files it changed and the release it first shipped in. */

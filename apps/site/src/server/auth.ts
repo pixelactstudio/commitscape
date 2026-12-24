@@ -3,7 +3,7 @@ import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { aside, holdsUntil, moment, notAgain, restsOn } from "@commitscape/server";
 import { db, siteAnalytics, siteGitHub } from "./context";
 import { env } from "./env";
-import { kept, Shelf } from "./kept";
+import { kept, Shelf } from "./shelf";
 import { syncLogin } from "./logins";
 import { createAuth, RENEWED_AFTER, SESSION_FOR, userTokenOf } from "./sign-in";
 
