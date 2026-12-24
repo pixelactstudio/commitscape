@@ -193,7 +193,10 @@ fn change(files: &mut Files, writing: &mut Writing, random: &mut Random) {
         5 => {
             let from = FOLDERS[random.below(FOLDERS.len())];
             let to = FOLDERS[random.below(FOLDERS.len())];
-            for path in known.iter().filter(|p| !from.is_empty() && p.starts_with(from)) {
+            for path in known
+                .iter()
+                .filter(|p| !from.is_empty() && p.starts_with(from))
+            {
                 if let Some(file) = files.remove(path) {
                     files.insert(format!("{to}{}", &path[from.len()..]), file);
                 }
@@ -207,7 +210,7 @@ fn change(files: &mut Files, writing: &mut Writing, random: &mut Random) {
         7 => {
             let path = &known[random.below(known.len())];
             let mode = ["100644", "100755", "120000"][random.below(3)];
-            if let Some(file) = files.get_mut(path) {
+            if let Some(file) = files.get_mut(path).filter(|f| f.0 != "160000") {
                 file.0 = mode;
             }
         }
@@ -240,7 +243,9 @@ pub(super) fn history(seed: u64, commits: usize) -> tempfile::TempDir {
         let parents: Vec<usize> = match random.below(24) {
             _ if n == 0 => Vec::new(),
             0 if !last => Vec::new(),
-            1 => (0..3 + random.below(4)).map(|_| near(&mut random)).collect(),
+            1 => (0..3 + random.below(4))
+                .map(|_| near(&mut random))
+                .collect(),
             2..=7 => vec![near(&mut random), near(&mut random)],
             _ => vec![near(&mut random)],
         };

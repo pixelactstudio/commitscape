@@ -1,375 +1,416 @@
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::sync_channel;
+use std::ops::Range;
+use std::sync::{Mutex, MutexGuard};
 
-use commitscape_core::Oid;
-use gix::objs::FindExt;
+use commitscape_core::{kind_of_roles, role_of, CommitKind, Oid, Role};
 use gix::ObjectId;
+use xxhash_rust::xxh3::xxh3_64;
 
+use super::commits::History;
+use super::folders::Folders;
+use super::objects::Packs;
 use super::tree_diff::{Changed, TreeDiffer};
-use super::{GixError, GixRepo};
+use super::{with_delta_cache, GixError, GixRepo};
 use crate::hash_index::HashIndex;
-use crate::message;
-use crate::source::{CommitSink, Indexed, RawChange, RawCommit, WalkStats};
+use crate::source::{
+    CommitSink, Indexed, Numbers, RawChange, RawChangeKind, RawCommit, WalkStats,
+};
+use crate::threads::{on_each, threads};
 
-const BATCH: usize = 64;
+const WINDOW: usize = 1 << 18;
 
-const CHUNK: usize = 32_768;
+const BATCH: usize = 32;
 
-const THREAD_OBJECT_CACHE_BYTES: usize = 1024 * 1024;
+const FOLDER_BYTES: usize = 32 * 1024 * 1024;
 
-const THREAD_DELTA_CACHE_BYTES: usize = 3 * 1024 * 1024;
+const MANY: usize = 64;
 
-const PROGRESS_EVERY: u64 = 4096;
-
-const AHEAD_PER_THREAD: usize = 4;
-
-struct Walked {
-    id: ObjectId,
-    time: i64,
-    signature: usize,
-    author_time: i64,
-    author_offset: i32,
-    kind: commitscape_core::CommitKind,
-    subject: Box<str>,
-    tree: ObjectId,
-    parents: Vec<ObjectId>,
-    co_authors: Vec<usize>,
-}
-
-type BatchResult = Result<Vec<Vec<Changed>>, GixError>;
-
-struct Signatures {
-    list: Vec<(Vec<u8>, Vec<u8>)>,
-    ids: HashIndex,
-}
-
-impl Signatures {
-    fn of(&mut self, name: &[u8], email: &[u8]) -> usize {
-        let hash = signature_hash(name, email);
-        let list = &self.list;
-        let found = self.ids.get(hash, |i| {
-            list.get(i as usize)
-                .is_some_and(|(n, e)| n.as_slice() == name && e.as_slice() == email)
-        });
-        match found {
-            Some(i) => i as usize,
-            None => {
-                self.list.push((name.to_vec(), email.to_vec()));
-                self.ids.insert(hash, (self.list.len() - 1) as u32);
-                self.list.len() - 1
-            }
-        }
-    }
-}
+const PROGRESS_EVERY: usize = 4096;
 
 pub(super) fn walk(
     source: &GixRepo,
     indexed: &dyn Indexed,
     sink: &mut dyn CommitSink,
 ) -> Result<WalkStats, GixError> {
-    walk_in(source, indexed, sink, CHUNK)
+    walk_in(source, indexed, sink, WINDOW)
 }
 
+/// Hands every commit the refs reach that is not indexed to the sink, in the order gix walks them. The commits are read first. What so many of them changed is then told on several threads at once, each going along lines of history, and handed over in the walk's order before the next so many.
 fn walk_in(
     source: &GixRepo,
     indexed: &dyn Indexed,
     sink: &mut dyn CommitSink,
-    chunk: usize,
+    window: usize,
 ) -> Result<WalkStats, GixError> {
-    let repo = &source.repo;
-    let tips: Vec<ObjectId> = source.tips_gix()?.into_iter().map(|(_, id)| id).collect();
-
     let mut stats = WalkStats {
-        history_truncated: git_ctx!(repo.is_shallow(), "reading the shallow file")?,
+        history_truncated: git_ctx!(source.repo.is_shallow(), "reading the shallow file")?,
         ..WalkStats::default()
     };
-
-    let mut walk = git_ctx!(
-        repo.rev_walk(tips).selected(|id| {
-            Oid::from_bytes(id.as_bytes()).is_none_or(|oid| !indexed.contains(&oid))
-        }),
-        "starting the history walk"
-    )?;
-    let mut signatures = Signatures {
-        list: Vec::new(),
-        ids: HashIndex::default(),
-    };
-    let mut buf = Vec::new();
-    let mut read =
-        |walked: &mut Vec<Walked>, signatures: &mut Signatures| -> Result<(), GixError> {
-            while walked.len() < chunk {
-                let Some(info) = walk.next() else {
-                    break;
-                };
-                let info = git_ctx!(info, "walking history")?;
-                let commit = git_ctx!(
-                    repo.objects.find_commit(&info.id, &mut buf),
-                    "reading a commit"
-                )?;
-                let author = git_ctx!(commit.author(), "reading an author")?;
-                let time = git_ctx!(commit.time(), "reading a commit time")?.seconds;
-                let written = author.time().unwrap_or(gix::date::Time {
-                    seconds: time,
-                    offset: 0,
-                });
-                walked.push(Walked {
-                    id: info.id,
-                    time,
-                    signature: signatures.of(author.name, author.email),
-                    author_time: written.seconds,
-                    author_offset: written.offset,
-                    kind: message::kind_of(commit.message),
-                    subject: message::subject_of(commit.message).into_boxed_str(),
-                    tree: commit.tree(),
-                    parents: commit.parents().collect(),
-                    co_authors: message::co_authors_of(commit.message)
-                        .iter()
-                        .map(|(n, e)| signatures.of(n, e))
-                        .collect(),
-                });
-            }
-            Ok(())
-        };
-
-    let mut current: Vec<Walked> = Vec::new();
-    {
+    let tips = source
+        .tips_gix()?
+        .into_iter()
+        .map(|(_, id)| GixRepo::to_oid(id.as_ref()))
+        .collect::<Result<Vec<Oid>, _>>()?;
+    let history = {
         let _span = tracing::info_span!("walk_commits").entered();
-        read(&mut current, &mut signatures)?;
+        History::read(source, &tips, indexed)?
+    };
+    let packs = source.packs();
+    if history.len() * MANY > packs.objects() {
+        packs.ready_for_many();
     }
-    let mut done = 0u64;
-    while !current.is_empty() {
-        let mut next: Vec<Walked> = Vec::new();
+    let tellers: Vec<Mutex<Teller<'_>>> = (0..threads(history.len().div_ceil(BATCH)))
+        .map(|_| Mutex::new(Teller::new(packs)))
+        .collect();
+    let mut from = 0;
+    while from < history.len() {
+        let upto = (from + window).min(history.len());
         {
-            let _span = tracing::info_span!("walk_commits").entered();
-            read(&mut next, &mut signatures)?;
+            let span = tracing::info_span!("walk_trees", apart = tracing::field::Empty);
+            let _entered = span.enter();
+            tell(source, &history, &tellers, from..upto)?;
+            let apart = tellers.iter().filter_map(|t| t.lock().ok()).map(|t| t.apart);
+            span.record("apart", apart.sum::<u64>());
         }
-        let tree_of: gix::hashtable::HashMap<ObjectId, ObjectId> = current
-            .iter()
-            .chain(&next)
-            .map(|w| (w.id, w.tree))
-            .collect();
-        let total = done + (current.len() + next.len()) as u64;
-        let delivered = deliver(
-            source,
-            &current,
-            &tree_of,
-            &signatures.list,
-            sink,
-            &mut stats,
-            (&mut done, total),
-        )?;
-        if !delivered {
+        if !hand_over(&history, &tellers, from..upto, sink, &mut stats) {
             break;
         }
-        current = next;
+        from = upto;
     }
     Ok(stats)
 }
 
-/// Diffs a chunk of walked commits on several threads and hands them to the sink in walk order; false when the sink asked to stop.
-fn deliver(
+/// Tells what each commit of a window changed.
+fn tell(
     source: &GixRepo,
-    walked: &[Walked],
-    tree_of: &gix::hashtable::HashMap<ObjectId, ObjectId>,
-    signatures: &[(Vec<u8>, Vec<u8>)],
-    sink: &mut dyn CommitSink,
-    stats: &mut WalkStats,
-    (done, total): (&mut u64, u64),
-) -> Result<bool, GixError> {
-    let span = tracing::info_span!(
-        "walk_trees",
-        waited_ms = tracing::field::Empty,
-        read_ms = tracing::field::Empty,
-        diff_ms = tracing::field::Empty,
-        trees = tracing::field::Empty
-    );
-    let _entered = span.enter();
-    static READING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    static DIFFING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    static TREES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    static WAITED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let (reading, diffing, trees) = (&READING, &DIFFING, &TREES);
-    let mut waited = std::time::Duration::ZERO;
-    let threads = crate::threads::threads(walked.len().div_ceil(BATCH));
-    let next_batch = AtomicUsize::new(0);
-    let delivered = AtomicUsize::new(0);
-    let stop = AtomicBool::new(false);
-    let ahead = threads * AHEAD_PER_THREAD;
-    let (tx, rx) = sync_channel::<(usize, BatchResult)>(ahead);
-    let mut broke = false;
-
-    std::thread::scope(|scope| -> Result<(), GixError> {
-        for _ in 0..threads {
-            let tx = tx.clone();
-            let (next_batch, delivered, stop) = (&next_batch, &delivered, &stop);
-            let sync = &source.sync;
-            scope.spawn(move || {
-                let mut repo = sync.to_thread_local();
-                repo.object_cache_size_if_unset(THREAD_OBJECT_CACHE_BYTES);
-                repo.objects.set_pack_cache(|| {
-                    Box::new(gix::odb::pack::cache::lru::MemoryCappedHashmap::new(
-                        THREAD_DELTA_CACHE_BYTES,
-                    ))
-                });
-                let mut differ = TreeDiffer::new(repo.object_hash());
-                loop {
-                    let batch = next_batch.fetch_add(1, Ordering::Relaxed);
-                    while batch >= delivered.load(Ordering::Acquire) + ahead {
-                        if stop.load(Ordering::Relaxed) {
-                            return;
-                        }
-                        std::thread::sleep(std::time::Duration::from_micros(200));
+    history: &History,
+    tellers: &[Mutex<Teller<'_>>],
+    window: Range<usize>,
+) -> Result<(), GixError> {
+    let order = history.line_by_line(window);
+    let shares = Shares::of(order.len(), tellers.len());
+    let failed: Mutex<Option<GixError>> = Mutex::new(None);
+    let sync = &source.sync;
+    on_each(tellers.len(), |number| {
+        let Some(Ok(mut teller)) = tellers.get(number).map(|t| t.lock()) else {
+            return;
+        };
+        teller.changes.clear();
+        teller.told.clear();
+        let mut gix = ThroughGix { sync, open: None };
+        while let Some(batch) = shares.next(number) {
+            for &walked in order.get(batch).unwrap_or_default() {
+                if let Err(e) = teller.tell(history, walked, &mut gix) {
+                    shares.end();
+                    if let Ok(mut failed) = failed.lock() {
+                        failed.get_or_insert(e);
                     }
-                    if stop.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    let start = batch * BATCH;
-                    let Some(chunk) = walked.get(start..(start + BATCH).min(walked.len())) else {
-                        break;
-                    };
-                    if chunk.is_empty() {
-                        break;
-                    }
-                    let began = std::time::Instant::now();
-                    let result = chunk
-                        .iter()
-                        .map(|w| diff_one(&repo, &mut differ, tree_of, w))
-                        .collect::<Result<Vec<_>, _>>();
-                    diffing.fetch_add(began.elapsed().as_nanos() as u64, Ordering::Relaxed);
-                    reading.fetch_add(
-                        std::mem::take(&mut differ.read).as_nanos() as u64,
-                        Ordering::Relaxed,
-                    );
-                    trees.fetch_add(std::mem::take(&mut differ.trees), Ordering::Relaxed);
-                    if tx.send((batch, result)).is_err() {
-                        break;
-                    }
+                    return;
                 }
-            });
-        }
-        drop(tx);
-
-        let mut waiting: BTreeMap<usize, BatchResult> = BTreeMap::new();
-        let mut want = 0usize;
-        let mut outcome = Ok(());
-        'receive: loop {
-            let began = std::time::Instant::now();
-            let Ok((batch, result)) = rx.recv() else {
-                break;
-            };
-            waited += began.elapsed();
-            waiting.insert(batch, result);
-            while let Some(result) = waiting.remove(&want) {
-                let changes = match result {
-                    Ok(c) => c,
-                    Err(e) => {
-                        outcome = Err(e);
-                        break 'receive;
-                    }
-                };
-                let chunk = walked.get(want * BATCH..).unwrap_or(&[]);
-                for (w, changed) in chunk.iter().zip(changes) {
-                    let raw_changes: Vec<RawChange<'_>> = changed
-                        .iter()
-                        .filter_map(|c| {
-                            Some(RawChange {
-                                path: &c.path,
-                                kind: c.kind,
-                                blob: Oid::from_bytes(c.blob.as_bytes())?,
-                            })
-                        })
-                        .collect();
-                    let (name, email) = signatures
-                        .get(w.signature)
-                        .map(|(n, e)| (n.as_slice(), e.as_slice()))
-                        .unwrap_or((&[], &[]));
-                    let co_authors: Vec<(&[u8], &[u8])> = w
-                        .co_authors
-                        .iter()
-                        .filter_map(|&i| signatures.get(i))
-                        .map(|(n, e)| (n.as_slice(), e.as_slice()))
-                        .collect();
-                    let id = match GixRepo::to_oid(w.id.as_ref()) {
-                        Ok(id) => id,
-                        Err(e) => {
-                            outcome = Err(e);
-                            break 'receive;
-                        }
-                    };
-                    let raw = RawCommit {
-                        id,
-                        time: w.time,
-                        author_name: name,
-                        author_email: email,
-                        author_time: w.author_time,
-                        author_offset: w.author_offset,
-                        kind: w.kind,
-                        subject: &w.subject,
-                        parent_count: w.parents.len(),
-                        co_authors: &co_authors,
-                    };
-                    stats.commits_visited += 1;
-                    *done += 1;
-                    if done.is_multiple_of(PROGRESS_EVERY) || *done == total {
-                        sink.on_progress(*done, total);
-                    }
-                    if sink.on_commit(&raw, &raw_changes).is_break() {
-                        broke = true;
-                        break 'receive;
-                    }
-                }
-                want += 1;
-                delivered.store(want, Ordering::Release);
             }
         }
-        if broke || outcome.is_err() {
-            stop.store(true, Ordering::Relaxed);
-        }
-        drop(rx);
-        outcome
-    })?;
-    span.record(
-        "waited_ms",
-        (WAITED.fetch_add(waited.as_nanos() as u64, Ordering::Relaxed) + waited.as_nanos() as u64)
-            / 1_000_000,
-    );
-    span.record("read_ms", reading.load(Ordering::Relaxed) / 1_000_000);
-    span.record("diff_ms", diffing.load(Ordering::Relaxed) / 1_000_000);
-    span.record("trees", trees.load(Ordering::Relaxed));
-    Ok(!broke)
-}
-
-fn diff_one(
-    repo: &gix::Repository,
-    differ: &mut TreeDiffer,
-    tree_of: &gix::hashtable::HashMap<ObjectId, ObjectId>,
-    w: &Walked,
-) -> Result<Vec<Changed>, GixError> {
-    let mut parent_trees = Vec::with_capacity(w.parents.len());
-    for parent in &w.parents {
-        let tree = match tree_of.get(parent) {
-            Some(t) => Some(*t),
-            None => tree_of_commit(repo, *parent)?,
-        };
-        parent_trees.push(tree);
+    });
+    match failed.into_inner().ok().flatten() {
+        Some(e) => Err(e),
+        None => Ok(()),
     }
-    let mut out = Vec::new();
-    differ
-        .diff(&repo.objects, w.tree, &parent_trees, &mut out)
-        .map_err(|source| GixError::Git {
-            context: "diffing a commit against its parents",
-            source,
-        })?;
-    Ok(out)
 }
 
-fn signature_hash(name: &[u8], email: &[u8]) -> u64 {
-    let mut h = xxhash_rust::xxh3::Xxh3::new();
-    h.update(&(name.len() as u64).to_le_bytes());
-    h.update(name);
-    h.update(email);
-    h.digest()
+/// What is left to do for each thread: one run of the work, a few from its front at a time, and half of the longest run left once its own is done.
+struct Shares {
+    left: Mutex<Vec<Range<usize>>>,
+}
+
+impl Shares {
+    fn of(work: usize, threads: usize) -> Shares {
+        let from = |n: usize| work * n / threads.max(1);
+        Shares {
+            left: Mutex::new((0..threads).map(|n| from(n)..from(n + 1)).collect()),
+        }
+    }
+
+    fn next(&self, thread: usize) -> Option<Range<usize>> {
+        let mut left = self.left.lock().ok()?;
+        if left.get(thread)?.is_empty() {
+            let longest = left.iter_mut().max_by_key(|run| run.len())?;
+            let middle = longest.start + longest.len() / 2;
+            let taken = middle..std::mem::replace(&mut longest.end, middle);
+            *left.get_mut(thread)? = taken;
+        }
+        let own = left.get_mut(thread)?;
+        let batch = own.start..(own.start + BATCH).min(own.end);
+        own.start = batch.end;
+        (!batch.is_empty()).then_some(batch)
+    }
+
+    fn end(&self) {
+        if let Ok(mut left) = self.left.lock() {
+            left.fill(0..0);
+        }
+    }
+}
+
+struct Change {
+    path: u32,
+    kind: RawChangeKind,
+    blob: Oid,
+}
+
+/// A commit whose changes were told: its place in the walk, where its changes end, and its Commit Kind with its files read.
+struct Told {
+    walked: u32,
+    upto: u32,
+    kind: CommitKind,
+}
+
+struct Teller<'p> {
+    folders: Folders<'p>,
+    paths: Paths,
+    trees: Vec<Option<Oid>>,
+    changes: Vec<Change>,
+    told: Vec<Told>,
+    apart: u64,
+}
+
+impl<'p> Teller<'p> {
+    fn new(packs: &'p Packs) -> Teller<'p> {
+        Teller {
+            folders: Folders::new(packs, FOLDER_BYTES),
+            paths: Paths::default(),
+            trees: Vec::new(),
+            changes: Vec::new(),
+            told: Vec::new(),
+            apart: 0,
+        }
+    }
+
+    fn tell(
+        &mut self,
+        history: &History,
+        walked: u32,
+        gix: &mut ThroughGix<'_>,
+    ) -> Result<(), GixError> {
+        let Some(commit) = history.commit(walked as usize) else {
+            return Ok(());
+        };
+        let Teller {
+            folders,
+            paths,
+            trees,
+            changes,
+            told,
+            apart,
+        } = self;
+        trees.clear();
+        for parent in commit.parents() {
+            trees.push(match history.tree_of(parent) {
+                Some(tree) => Some(tree),
+                None => gix.tree_of(parent.id)?,
+            });
+        }
+        let from = changes.len();
+        let mut found = |path: &[u8], kind: RawChangeKind, blob: Oid| {
+            changes.push(Change {
+                path: paths.number(path),
+                kind,
+                blob,
+            });
+        };
+        let tree = commit.commit.tree;
+        if folders.changed(tree, trees, &mut found).is_none() {
+            changes.truncate(from);
+            *apart += 1;
+            for change in gix.changed(tree, trees)? {
+                changes.push(Change {
+                    path: paths.number(&change.path),
+                    kind: change.kind,
+                    blob: GixRepo::to_oid(change.blob.as_ref())?,
+                });
+            }
+        }
+        let mut kind = commit.commit.kind;
+        if kind == CommitKind::Other && trees.len() <= 1 {
+            let own = changes.get(from..).unwrap_or_default();
+            kind = kind_of_roles(own.iter().map(|c| paths.role(c.path))).unwrap_or(kind);
+        }
+        told.push(Told {
+            walked,
+            upto: changes.len() as u32,
+            kind,
+        });
+        Ok(())
+    }
+}
+
+/// The paths one thread met, each numbered when it was met first.
+#[derive(Default)]
+struct Paths {
+    bytes: Vec<u8>,
+    ends: Vec<u32>,
+    roles: Vec<Option<Role>>,
+    numbers: HashIndex,
+}
+
+impl Paths {
+    fn number(&mut self, path: &[u8]) -> u32 {
+        let hash = xxh3_64(path);
+        if let Some(n) = self.numbers.get(hash, |n| self.get(n) == path) {
+            return n;
+        }
+        let n = self.ends.len() as u32;
+        self.bytes.extend_from_slice(path);
+        self.ends.push(self.bytes.len() as u32);
+        self.roles.push(None);
+        self.numbers.insert(hash, n);
+        n
+    }
+
+    fn get(&self, n: u32) -> &[u8] {
+        let from = match n.checked_sub(1) {
+            Some(before) => self.ends.get(before as usize).copied().unwrap_or(0),
+            None => 0,
+        };
+        let upto = self.ends.get(n as usize).copied().unwrap_or(from);
+        self.bytes
+            .get(from as usize..upto as usize)
+            .unwrap_or_default()
+    }
+
+    fn role(&mut self, n: u32) -> Role {
+        if let Some(Some(role)) = self.roles.get(n as usize) {
+            return *role;
+        }
+        let role = role_of(self.get(n));
+        if let Some(slot) = self.roles.get_mut(n as usize) {
+            *slot = Some(role);
+        }
+        role
+    }
+}
+
+/// What the packs do not answer, asked of gix: objects that are loose or replaced, and trees that are not as git writes them.
+struct ThroughGix<'s> {
+    sync: &'s gix::ThreadSafeRepository,
+    open: Option<(gix::Repository, TreeDiffer)>,
+}
+
+impl ThroughGix<'_> {
+    fn open(&mut self) -> &mut (gix::Repository, TreeDiffer) {
+        self.open.get_or_insert_with(|| {
+            let mut repo = self.sync.to_thread_local();
+            with_delta_cache(&mut repo);
+            let differ = TreeDiffer::new(repo.object_hash());
+            (repo, differ)
+        })
+    }
+
+    fn tree_of(&mut self, commit: Oid) -> Result<Option<Oid>, GixError> {
+        let Some(id) = GixRepo::to_gix(commit) else {
+            return Ok(None);
+        };
+        let (repo, _) = self.open();
+        tree_of_commit(repo, id)?
+            .map(|tree| GixRepo::to_oid(tree.as_ref()))
+            .transpose()
+    }
+
+    fn changed(&mut self, tree: Oid, parents: &[Option<Oid>]) -> Result<Vec<Changed>, GixError> {
+        let tree = GixRepo::to_gix(tree).ok_or(GixError::UnsupportedHash)?;
+        let parents: Vec<Option<ObjectId>> = parents
+            .iter()
+            .map(|p| p.and_then(GixRepo::to_gix))
+            .collect();
+        let (repo, differ) = self.open();
+        let mut changed = Vec::new();
+        differ
+            .diff(&repo.objects, tree, &parents, &mut changed)
+            .map_err(|source| GixError::Git {
+                context: "diffing a commit against its parents",
+                source,
+            })?;
+        Ok(changed)
+    }
+}
+
+/// Hands the commits of a window to the sink in the walk's order; false when the sink asked to stop.
+fn hand_over(
+    history: &History,
+    tellers: &[Mutex<Teller<'_>>],
+    window: Range<usize>,
+    sink: &mut dyn CommitSink,
+    stats: &mut WalkStats,
+) -> bool {
+    let tellers: Vec<MutexGuard<'_, Teller<'_>>> =
+        tellers.iter().filter_map(|t| t.lock().ok()).collect();
+    let mut told_by = vec![(u32::MAX, 0); window.len()];
+    for (number, teller) in (0u32..).zip(&tellers) {
+        for (n, told) in teller.told.iter().enumerate() {
+            if let Some(by) = told_by.get_mut(told.walked as usize - window.start) {
+                *by = (number, n);
+            }
+        }
+    }
+    let total = history.len();
+    let mut changes: Vec<RawChange<'_>> = Vec::new();
+    let mut paths: Vec<u32> = Vec::new();
+    let mut co_authors: Vec<(&[u8], &[u8])> = Vec::new();
+    for (walked, (by, n)) in window.zip(told_by) {
+        let (Some(commit), Some(teller)) = (history.commit(walked), tellers.get(by as usize))
+        else {
+            continue;
+        };
+        let Some(told) = teller.told.get(n) else {
+            continue;
+        };
+        let from = match n.checked_sub(1) {
+            Some(before) => teller.told.get(before).map_or(0, |t| t.upto),
+            None => 0,
+        };
+        let own = teller
+            .changes
+            .get(from as usize..told.upto as usize)
+            .unwrap_or_default();
+        changes.clear();
+        changes.extend(own.iter().map(|c| RawChange {
+            path: teller.paths.get(c.path),
+            kind: c.kind,
+            blob: c.blob,
+        }));
+        paths.clear();
+        paths.extend(own.iter().map(|c| c.path));
+        co_authors.clear();
+        co_authors.extend(commit.co_authors().iter().map(|&n| commit.person(n)));
+        let (author_name, author_email) = commit.author();
+        let raw = RawCommit {
+            id: commit.commit.id,
+            time: commit.commit.time,
+            author_name,
+            author_email,
+            author_time: commit.commit.author_time,
+            author_offset: commit.commit.author_offset,
+            kind: commit.commit.kind,
+            subject: commit.subject(),
+            parent_count: commit.parents().len(),
+            co_authors: &co_authors,
+            numbers: Some(Numbers {
+                read_by: commit.reader(),
+                author: commit.commit.author,
+                co_authors: commit.co_authors(),
+                told_by: by,
+                paths: &paths,
+                kind: told.kind,
+                parents: history.parents(walked),
+            }),
+        };
+        stats.commits_visited += 1;
+        let done = walked + 1;
+        if done.is_multiple_of(PROGRESS_EVERY) || done == total {
+            sink.on_progress(done as u64, total as u64);
+        }
+        if sink.on_commit(&raw, &changes).is_break() {
+            return false;
+        }
+    }
+    true
 }
 
 pub(super) fn tree_of_commit(
@@ -392,44 +433,427 @@ pub(super) fn tree_of_commit(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::expect_used)]
+    #![allow(clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
     use std::collections::HashSet;
     use std::ops::ControlFlow;
     use std::path::Path;
 
-    use super::*;
+    use gix::objs::FindExt;
 
-    type Changes = Vec<(Vec<u8>, Oid)>;
+    use super::super::made::{git, history, Random};
+    use super::*;
+    use crate::message;
+    use crate::source::RepoSource;
+    use crate::{IdentityRules, IndexBuilder};
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct Seen {
+        id: Oid,
+        time: i64,
+        author: (Vec<u8>, Vec<u8>, i64, i32),
+        kind: CommitKind,
+        subject: String,
+        parents: usize,
+        co_authors: Vec<(Vec<u8>, Vec<u8>)>,
+        changes: Vec<(Vec<u8>, RawChangeKind, Oid)>,
+    }
 
     #[derive(Default)]
-    struct Seen(Vec<(Oid, String, Changes)>);
+    struct Kept {
+        seen: Vec<Seen>,
+        most: Option<usize>,
+        parents: Vec<Vec<u32>>,
+    }
 
-    impl CommitSink for Seen {
+    impl CommitSink for Kept {
         fn on_commit(
             &mut self,
             commit: &RawCommit<'_>,
             changes: &[RawChange<'_>],
         ) -> ControlFlow<()> {
-            self.0.push((
-                commit.id,
-                commit.subject.to_string(),
-                changes.iter().map(|c| (c.path.to_vec(), c.blob)).collect(),
-            ));
-            ControlFlow::Continue(())
+            self.seen.push(Seen {
+                id: commit.id,
+                time: commit.time,
+                author: (
+                    commit.author_name.to_vec(),
+                    commit.author_email.to_vec(),
+                    commit.author_time,
+                    commit.author_offset,
+                ),
+                kind: commit.kind,
+                subject: commit.subject.to_string(),
+                parents: commit.parent_count,
+                co_authors: commit
+                    .co_authors
+                    .iter()
+                    .map(|(n, e)| (n.to_vec(), e.to_vec()))
+                    .collect(),
+                changes: changes
+                    .iter()
+                    .map(|c| (c.path.to_vec(), c.kind, c.blob))
+                    .collect(),
+            });
+            let numbers = commit.numbers.expect("numbers");
+            self.parents.push(numbers.parents.to_vec());
+            match self.most {
+                Some(most) if self.seen.len() >= most => ControlFlow::Break(()),
+                _ => ControlFlow::Continue(()),
+            }
+        }
+    }
+
+    fn as_gix_walks_it(source: &GixRepo, indexed: &HashSet<Oid>) -> Vec<Seen> {
+        let repo = &source.repo;
+        let oid = |id: ObjectId| Oid::from_bytes(id.as_bytes()).expect("an id");
+        let tips: Vec<ObjectId> = source
+            .tips_gix()
+            .expect("tips")
+            .into_iter()
+            .map(|(_, id)| id)
+            .collect();
+        let walk = repo
+            .rev_walk(tips)
+            .selected(|id| !indexed.contains(&oid(id.to_owned())))
+            .expect("a walk");
+        let mut differ = TreeDiffer::new(repo.object_hash());
+        let mut buf = Vec::new();
+        walk.map(|info| {
+            let id = info.expect("a commit").id;
+            let commit = repo
+                .objects
+                .find_commit(&id, &mut buf)
+                .expect("a commit it holds");
+            let author = commit.author().expect("an author");
+            let time = commit.time().expect("a time").seconds;
+            let written = author.time().unwrap_or(gix::date::Time {
+                seconds: time,
+                offset: 0,
+            });
+            let parents: Vec<Option<ObjectId>> = commit
+                .parents()
+                .map(|p| tree_of_commit(repo, p).expect("a parent's tree"))
+                .collect();
+            let mut changed = Vec::new();
+            differ
+                .diff(&repo.objects, commit.tree(), &parents, &mut changed)
+                .expect("what it changed");
+            Seen {
+                id: oid(id),
+                time,
+                author: (
+                    author.name.to_vec(),
+                    author.email.to_vec(),
+                    written.seconds,
+                    written.offset,
+                ),
+                kind: message::kind_of(commit.message),
+                subject: message::subject_of(commit.message),
+                parents: parents.len(),
+                co_authors: message::co_authors_of(commit.message),
+                changes: changed
+                    .into_iter()
+                    .map(|c| (c.path, c.kind, oid(c.blob)))
+                    .collect(),
+            }
+        })
+        .collect()
+    }
+
+    fn walked_the_same(dir: &Path) -> usize {
+        let source = GixRepo::open(dir).expect("a repository");
+        let nothing = HashSet::new();
+        let expected = as_gix_walks_it(&source, &nothing);
+        for window in [WINDOW, 40, 1] {
+            let mut kept = Kept::default();
+            let stats = walk_in(&source, &nothing, &mut kept, window).expect("walked");
+            assert_eq!(stats.commits_visited as usize, expected.len());
+            assert_same(&kept.seen, &expected);
+            assert_parents_placed(&source, &kept);
+        }
+        let mut random = Random::new(31);
+        for share in [2, 5, 50] {
+            let indexed: HashSet<Oid> = expected
+                .iter()
+                .filter(|_| random.below(share) == 0)
+                .map(|c| c.id)
+                .collect();
+            let mut kept = Kept::default();
+            walk_in(&source, &indexed, &mut kept, 30).expect("walked");
+            assert_same(&kept.seen, &as_gix_walks_it(&source, &indexed));
+            assert_parents_placed(&source, &kept);
+        }
+        let half = expected.len().div_ceil(2);
+        let mut some = Kept {
+            most: Some(half),
+            ..Kept::default()
+        };
+        walk_in(&source, &nothing, &mut some, 7).expect("walked");
+        assert_same(&some.seen, &expected[..half]);
+        expected.len()
+    }
+
+    fn assert_parents_placed(source: &GixRepo, kept: &Kept) {
+        if source.repo.is_shallow().expect("the shallow file") {
+            return;
+        }
+        for (seen, parents) in kept.seen.iter().zip(&kept.parents) {
+            let id = GixRepo::to_gix(seen.id).expect("an id");
+            let commit = source.repo.find_commit(id).expect("a commit");
+            let place = |id: gix::Id<'_>| {
+                let id = Oid::from_bytes(id.as_bytes()).expect("an id");
+                let place = kept.seen.iter().position(|c| c.id == id);
+                place.map_or(u32::MAX, |n| n as u32)
+            };
+            let named: Vec<u32> = commit.parent_ids().map(place).collect();
+            assert_eq!(*parents, named);
+        }
+    }
+
+    fn assert_same(found: &[Seen], expected: &[Seen]) {
+        for (n, (a, b)) in found.iter().zip(expected).enumerate() {
+            assert_eq!(a, b, "commit {n}");
+        }
+        assert_eq!(found.len(), expected.len());
+    }
+
+    fn repacked(dir: &Path, more: &[&str]) {
+        let mut args = vec!["repack", "-q", "-a", "-d", "-f"];
+        args.extend(more);
+        git(dir, &args);
+    }
+
+    #[test]
+    fn a_history_is_walked_as_gix_walks_it() {
+        for seed in 100..106 {
+            let made = history(seed, 170);
+            let dir = made.path();
+            assert!(walked_the_same(dir) > 60);
+            repacked(dir, &["--window=30", "--depth=100"]);
+            walked_the_same(dir);
+            git(dir, &["commit-graph", "write", "--reachable"]);
+            walked_the_same(dir);
         }
     }
 
     #[test]
-    fn a_history_walked_a_few_commits_at_a_time_is_the_history_walked_at_once() {
-        let repo =
-            GixRepo::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/merges"))
-                .expect("the merges fixture");
-        let (mut whole, mut chunked) = (Seen::default(), Seen::default());
-        walk_in(&repo, &HashSet::new(), &mut whole, CHUNK).expect("walked");
-        walk_in(&repo, &HashSet::new(), &mut chunked, 3).expect("walked");
-        assert!(whole.0.len() > 6);
-        assert!(whole.0.iter().any(|c| !c.2.is_empty()));
-        assert_eq!(whole.0, chunked.0);
+    fn a_history_in_several_packs_and_loose_objects_is_walked_the_same() {
+        let made = history(200, 150);
+        let dir = made.path();
+        let whole = tempfile::tempdir().expect("a folder");
+        let clone = whole.path().join("clone");
+        let at = clone.to_str().expect("a path");
+        git(dir, &["init", "-q", "--bare", at]);
+        for n in [30, 60, 90, 120, 149] {
+            let from = format!("refs/made/{n}:refs/heads/b{n}");
+            let url = format!("file://{}", dir.display());
+            git(
+                &clone,
+                &["-c", "fetch.unpackLimit=1", "fetch", "-q", &url, &from],
+            );
+        }
+        git(&clone, &["symbolic-ref", "HEAD", "refs/heads/b149"]);
+        let count = walked_the_same(&clone);
+        assert!(count > 60);
+        git(&clone, &["multi-pack-index", "write"]);
+        walked_the_same(&clone);
+
+        let shared = whole.path().join("shared");
+        git(
+            &clone,
+            &["clone", "-q", "--bare", "--shared", ".", shared.to_str().expect("a path")],
+        );
+        assert_eq!(walked_the_same(&shared), count);
+
+        let pack = clone.join("objects/pack");
+        let loose = whole.path().join("loose");
+        git(&clone, &["init", "-q", "--bare", loose.to_str().expect("a path")]);
+        for entry in std::fs::read_dir(pack).expect("the packs").flatten() {
+            if entry.path().extension().is_some_and(|e| e == "pack") {
+                let pack = std::fs::File::open(entry.path()).expect("a pack");
+                let done = std::process::Command::new("git")
+                    .current_dir(&loose)
+                    .args(["unpack-objects", "-q"])
+                    .stdin(pack)
+                    .output()
+                    .expect("git");
+                assert!(done.status.success());
+            }
+        }
+        let refs = git(&clone, &["for-each-ref", "--format=%(objectname) %(refname)"]);
+        for line in refs.lines() {
+            let (id, name) = line.split_once(' ').expect("a ref");
+            git(&loose, &["update-ref", name, id]);
+        }
+        git(&loose, &["symbolic-ref", "HEAD", "refs/heads/b149"]);
+        assert_eq!(walked_the_same(&loose), count);
+    }
+
+    #[test]
+    fn a_shallow_history_is_walked_the_same() {
+        let made = history(300, 150);
+        let whole = tempfile::tempdir().expect("a folder");
+        let url = format!("file://{}", made.path().display());
+        for depth in ["1", "4", "12"] {
+            let clone = whole.path().join(depth);
+            git(
+                made.path(),
+                &[
+                    "clone",
+                    "-q",
+                    "--bare",
+                    "--no-single-branch",
+                    "--depth",
+                    depth,
+                    &url,
+                    clone.to_str().expect("a path"),
+                ],
+            );
+            assert!(walked_the_same(&clone) > 0);
+        }
+    }
+
+    #[test]
+    fn a_history_with_replaced_commits_is_walked_the_same() {
+        let made = history(400, 60);
+        let dir = made.path();
+        for (n, by) in [(50, 20), (30, 45), (12, 3)] {
+            let id = |n: usize| git(dir, &["rev-parse", &format!("refs/made/{n}")]);
+            git(dir, &["replace", "-f", id(n).trim(), id(by).trim()]);
+        }
+        walked_the_same(dir);
+    }
+
+    #[test]
+    fn trees_git_would_not_write_are_told_as_gix_tells_them() {
+        let made = history(500, 30);
+        let dir = made.path();
+        std::fs::write(dir.join("text"), "text\n").expect("written");
+        let id = |hex: String| Oid::from_hex(hex.trim()).expect("an id").0;
+        let blob = id(git(dir, &["hash-object", "-w", "text"]));
+        let folder = id(git(dir, &["rev-parse", "refs/made/29^{tree}"]));
+        let tree = |lines: &[(&str, &str)]| {
+            let mut bytes = Vec::new();
+            for (mode, name) in lines {
+                bytes.extend_from_slice(format!("{mode} {name}\0").as_bytes());
+                let is_folder = mode.ends_with("40000");
+                bytes.extend_from_slice(if is_folder { &folder } else { &blob });
+            }
+            let path = dir.join("tree");
+            std::fs::write(&path, bytes).expect("written");
+            git(
+                dir,
+                &["hash-object", "-t", "tree", "-w", "--literally", "tree"],
+            )
+        };
+        let mut before: Option<String> = None;
+        for lines in [
+            &[("100644", "b"), ("100644", "a")][..],
+            &[("100644", "a"), ("100644", "a"), ("100644", "c")],
+            &[("100664", "a"), ("40000", "folder"), ("100644", "z")],
+            &[("100644", "a"), ("040000", "folder"), ("100755", "z")],
+            &[("100600", "a"), ("160000", "folder"), ("120777", "z")],
+        ] {
+            let tree = tree(lines);
+            let mut args = vec!["commit-tree", tree.trim(), "-m", "odd"];
+            if let Some(before) = &before {
+                args.extend(["-p", before.trim()]);
+            }
+            let commit = git(
+                dir,
+                &[&["-c", "user.name=A", "-c", "user.email=a@b"][..], &args].concat(),
+            );
+            git(dir, &["update-ref", "refs/heads/odd", commit.trim()]);
+            before = Some(commit);
+        }
+        walked_the_same(dir);
+        git(dir, &["repack", "-q", "-a", "-d"]);
+        walked_the_same(dir);
+    }
+
+    #[test]
+    fn a_commit_that_is_gone_is_an_error() {
+        let made = history(600, 40);
+        let dir = made.path();
+        let gone = git(dir, &["rev-parse", "refs/made/39^"]);
+        let packs = dir.join(".git/objects/pack");
+        let away = tempfile::tempdir().expect("a folder");
+        for entry in std::fs::read_dir(packs).expect("the packs").flatten() {
+            let to = away.path().join(entry.file_name());
+            std::fs::copy(entry.path(), &to).expect("copied");
+            std::fs::remove_file(entry.path()).expect("removed");
+            if to.extension().is_some_and(|e| e == "pack") {
+                let pack = std::fs::File::open(to).expect("a pack");
+                let done = std::process::Command::new("git")
+                    .current_dir(dir)
+                    .args(["unpack-objects", "-q"])
+                    .stdin(pack)
+                    .output()
+                    .expect("git");
+                assert!(done.status.success());
+            }
+        }
+        walked_the_same(dir);
+        let (folder, file) = gone.trim().split_at(2);
+        std::fs::remove_file(dir.join(".git/objects").join(folder).join(file)).expect("removed");
+        let source = GixRepo::open(dir).expect("a repository");
+        let mut kept = Kept::default();
+        assert!(walk(&source, &HashSet::new(), &mut kept).is_err());
+        assert!(kept.seen.is_empty());
+    }
+
+    struct Unnumbered<'a>(&'a mut IndexBuilder);
+
+    impl CommitSink for Unnumbered<'_> {
+        fn on_commit(
+            &mut self,
+            commit: &RawCommit<'_>,
+            changes: &[RawChange<'_>],
+        ) -> ControlFlow<()> {
+            let commit = RawCommit {
+                numbers: None,
+                ..*commit
+            };
+            self.0.on_commit(&commit, changes)
+        }
+    }
+
+    #[test]
+    fn an_index_is_the_same_with_the_numbers_of_the_walk_and_without() {
+        let made = history(700, 250);
+        let source = GixRepo::open(made.path()).expect("a repository");
+        let built = |numbered: bool| {
+            let mut builder = IndexBuilder::new(IdentityRules::default());
+            let mut unnumbered = Unnumbered(&mut builder);
+            let sink: &mut dyn CommitSink = if numbered {
+                &mut *unnumbered.0
+            } else {
+                &mut unnumbered
+            };
+            walk_in(&source, &HashSet::new(), sink, 50).expect("walked");
+            builder.finish(source.identity().expect("an identity"), Vec::new(), false)
+        };
+        let index = built(true);
+        assert!(index.commits.len() > 100);
+        assert_eq!(index, built(false));
+    }
+
+    #[test]
+    fn work_is_shared_once_each() {
+        for (work, threads) in [(0, 3), (1, 4), (1000, 1), (5000, 4), (33, 16)] {
+            let shares = Shares::of(work, threads);
+            let mut random = Random::new(9);
+            let mut done = vec![0; work];
+            let mut idle = 0;
+            while idle < 100 {
+                match shares.next(random.below(threads)) {
+                    Some(batch) => batch.for_each(|n| done[n] += 1),
+                    None => idle += 1,
+                }
+            }
+            assert!(done.iter().all(|&n| n == 1));
+            shares.end();
+            assert_eq!(shares.next(0), None);
+        }
     }
 }

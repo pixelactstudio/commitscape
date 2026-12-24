@@ -324,6 +324,7 @@ impl RepoSource for ScriptedRepo {
                 subject: &crate::message::subject_of(&c.message),
                 parent_count: c.parents.len(),
                 co_authors: &co_authors,
+                numbers: None,
             };
             stats.commits_visited += 1;
             if sink.on_commit(&raw, &changes).is_break() {

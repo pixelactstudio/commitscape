@@ -15,7 +15,9 @@ const LONGEST_CHAIN: usize = 1 << 16;
 
 const IDS_A_BUCKET: usize = 8;
 
-const BUCKETS_A_THREAD: usize = 1 << 16;
+const BUCKETS_A_PART: usize = 1 << 16;
+
+const OFFSETS_A_PART: u32 = 1 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -43,6 +45,11 @@ impl At {
 
     fn offset(self) -> u64 {
         self.0 & ((1 << Self::OFFSET_BITS) - 1)
+    }
+
+    /// The pack it is in, and which of the stretches of `every` bytes of that pack.
+    pub fn stretch(self, every: u64) -> (usize, usize) {
+        (self.pack(), (self.offset() / every.max(1)) as usize)
     }
 }
 
@@ -105,6 +112,35 @@ impl Pack {
         low
     }
 
+    /// The offset of the first entry in each stretch of `every` bytes, where there is one.
+    fn stretches(&self, every: u64) -> Vec<Option<u64>> {
+        let count = self.index.num_objects();
+        let stretches = (self.data.pack_end() as u64 / every + 1) as usize;
+        let parts: Vec<Range<u32>> = (0..count.div_ceil(OFFSETS_A_PART))
+            .map(|n| n * OFFSETS_A_PART..((n + 1) * OFFSETS_A_PART).min(count))
+            .collect();
+        let found = of_each(parts, |part| {
+            let mut first = vec![u64::MAX; stretches];
+            for position in part {
+                let offset = self.index.pack_offset_at_index(position);
+                if let Some(first) = first.get_mut((offset / every) as usize) {
+                    *first = offset.min(*first);
+                }
+            }
+            first
+        });
+        let mut first = vec![u64::MAX; stretches];
+        for part in found {
+            for (first, offset) in first.iter_mut().zip(part) {
+                *first = offset.min(*first);
+            }
+        }
+        first
+            .into_iter()
+            .map(|offset| (offset != u64::MAX).then_some(offset))
+            .collect()
+    }
+
     fn spread(&self) -> Fan {
         let count = self.index.num_objects();
         let buckets = (count as usize / IDS_A_BUCKET)
@@ -113,9 +149,9 @@ impl Pack {
         let shift = 32 - buckets.trailing_zeros();
         let mut starts = vec![count; buckets + 1];
         let parts: Vec<(usize, &mut [u32])> = starts
-            .chunks_mut(BUCKETS_A_THREAD)
+            .chunks_mut(BUCKETS_A_PART)
             .enumerate()
-            .map(|(n, part)| (n * BUCKETS_A_THREAD, part))
+            .map(|(n, part)| (n * BUCKETS_A_PART, part))
             .collect();
         of_each(parts, |(first, part)| {
             let mut position = match u32::try_from(first) {
@@ -182,6 +218,24 @@ impl Packs {
             let position = pack.position(id)?;
             At::new(n, pack.index.pack_offset_at_index(position))
         })
+    }
+
+    /// The first entry in each stretch of `every` bytes of each pack, where there is one.
+    pub fn stretches(&self, every: u64) -> Vec<Vec<Option<At>>> {
+        self.packs
+            .iter()
+            .enumerate()
+            .map(|(n, pack)| {
+                let firsts = pack.stretches(every.max(1));
+                firsts.into_iter().map(|o| At::new(n, o?)).collect()
+            })
+            .collect()
+    }
+
+    fn after(&self, at: At, entry: &Entry<'_>, taken: usize) -> Option<At> {
+        let end = self.packs.get(at.pack())?.data.pack_end();
+        let next = end.checked_sub(entry.packed.len())? + taken;
+        At::new(at.pack(), next as u64).filter(|_| taken > 0)
     }
 
     pub fn entry(&self, at: At) -> Option<Entry<'_>> {
@@ -279,13 +333,14 @@ impl Scratch {
 pub(super) struct Inflater(Inflate);
 
 impl Inflater {
-    pub fn inflate(&mut self, entry: &Entry<'_>, out: &mut [u8]) -> Option<()> {
+    /// Fills `out`, which has the size of the entry, and says how many packed bytes that took: none for an empty entry, which is not read.
+    pub fn inflate(&mut self, entry: &Entry<'_>, out: &mut [u8]) -> Option<usize> {
         if entry.size == 0 {
-            return Some(());
+            return Some(0);
         }
         self.0.reset();
-        let (status, _, written) = self.0.once(entry.packed, out).ok()?;
-        (status == Status::StreamEnd && written == entry.size).then_some(())
+        let (status, taken, written) = self.0.once(entry.packed, out).ok()?;
+        (status == Status::StreamEnd && written == entry.size).then_some(taken)
     }
 }
 
@@ -373,6 +428,7 @@ impl<'d> Delta<'d> {
 
 struct Kept {
     at: At,
+    after: Option<At>,
     kind: Kind,
     bytes: Vec<u8>,
     used: bool,
@@ -415,6 +471,14 @@ impl<'p> Objects<'p> {
         self.kept.get(slot).map(|k| (k.kind, k.bytes.as_slice()))
     }
 
+    /// The object at a place in the packs, and the place of the one after it.
+    pub fn read_on(&mut self, at: At) -> Option<(Kind, &[u8], Option<At>)> {
+        let slot = self.resolve(at)?;
+        self.kept
+            .get(slot)
+            .map(|k| (k.kind, k.bytes.as_slice(), k.after))
+    }
+
     fn resolve(&mut self, at: At) -> Option<usize> {
         self.chain.clear();
         let mut next = at;
@@ -428,9 +492,10 @@ impl<'p> Objects<'p> {
             let entry = self.packs.entry(next)?;
             match entry.stored {
                 Stored::Whole(kind) => {
-                    let mut bytes = vec![0; entry.size];
-                    self.inflater.inflate(&entry, &mut bytes)?;
-                    break self.keep(next, kind, bytes);
+                    let mut bytes = vec![0u8; entry.size];
+                    let taken = self.inflater.inflate(&entry, &mut bytes)?;
+                    let after = self.packs.after(next, &entry, taken);
+                    break self.keep(next, after, kind, bytes);
                 }
                 Stored::Delta(base) => {
                     if self.chain.len() >= LONGEST_CHAIN {
@@ -442,17 +507,19 @@ impl<'p> Objects<'p> {
             }
         };
         while let Some((next, entry)) = self.chain.pop() {
-            self.inflater
+            let taken = self
+                .inflater
                 .inflate(&entry, self.inflated.room(entry.size))?;
+            let after = self.packs.after(next, &entry, taken);
             let base = self.kept.get(slot)?;
             let bytes = Delta::of(self.inflated.held())?.apply(&base.bytes)?;
             let kind = base.kind;
-            slot = self.keep(next, kind, bytes);
+            slot = self.keep(next, after, kind, bytes);
         }
         Some(slot)
     }
 
-    fn keep(&mut self, at: At, kind: Kind, bytes: Vec<u8>) -> usize {
+    fn keep(&mut self, at: At, after: Option<At>, kind: Kind, bytes: Vec<u8>) -> usize {
         self.held += bytes.len();
         while self.held > self.room && !self.place.is_empty() {
             self.hand = (self.hand + 1) % self.kept.len().max(1);
@@ -469,6 +536,7 @@ impl<'p> Objects<'p> {
         }
         let kept = Kept {
             at,
+            after,
             kind,
             bytes,
             used: false,
@@ -576,6 +644,28 @@ mod tests {
                         objects.held,
                         objects.kept.iter().map(|k| k.bytes.len()).sum::<usize>()
                     );
+                }
+            }
+        }
+        listed.sort_unstable();
+        let mut objects = Objects::new(&packs, 10_000);
+        for pair in listed.windows(2) {
+            let (_, bytes, after) = objects.read_on(pair[0].0).expect("an object");
+            if !bytes.is_empty() && pair[0].0.pack() == pair[1].0.pack() {
+                assert_eq!(after, Some(pair[1].0));
+            }
+        }
+        for every in [1, 100, 5000, 1 << 30] {
+            for (n, pack) in packs.stretches(every).into_iter().enumerate() {
+                let first = |stretch: usize| {
+                    listed
+                        .iter()
+                        .map(|(at, _)| *at)
+                        .find(|at| at.stretch(every) == (n, stretch))
+                };
+                if every > 1 || pack.len() < 3000 {
+                    let expected: Vec<Option<At>> = (0..pack.len()).map(first).collect();
+                    assert_eq!(pack, expected);
                 }
             }
         }
@@ -693,7 +783,9 @@ mod tests {
     #[test]
     fn a_delta_that_breaks_off_or_reaches_past_its_base_makes_nothing() {
         let base = b"the object it was made against";
-        let whole = [30, 12, 0x90, 4, 5, b'h', b'e', b'l', b'l', b'o', 0x91, 27, 3];
+        let whole = [
+            30, 12, 0x90, 4, 5, b'h', b'e', b'l', b'l', b'o', 0x91, 27, 3,
+        ];
         let made = Delta::of(&whole).and_then(|d| d.apply(base));
         assert_eq!(made.as_deref(), Some(b"the hellonst".as_slice()));
         for cut in 0..whole.len() {

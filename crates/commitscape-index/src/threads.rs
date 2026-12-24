@@ -17,9 +17,7 @@ pub fn threads(work: usize) -> usize {
 pub(crate) fn on_each<T: Send>(threads: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let work = &work;
     std::thread::scope(|scope| {
-        let others: Vec<_> = (1..threads)
-            .map(|n| scope.spawn(move || work(n)))
-            .collect();
+        let others: Vec<_> = (1..threads).map(|n| scope.spawn(move || work(n))).collect();
         let mut made = vec![work(0)];
         for other in others {
             match other.join() {
@@ -32,10 +30,7 @@ pub(crate) fn on_each<T: Send>(threads: usize, work: impl Fn(usize) -> T + Sync)
 }
 
 /// Runs `work` on each of the parts, as many at once as there are threads, and returns what each made in their order.
-pub(crate) fn of_each<P: Send, T: Send>(
-    parts: Vec<P>,
-    work: impl Fn(P) -> T + Sync,
-) -> Vec<T> {
+pub(crate) fn of_each<P: Send, T: Send>(parts: Vec<P>, work: impl Fn(P) -> T + Sync) -> Vec<T> {
     let threads = threads(parts.len());
     if threads == 1 {
         return parts.into_iter().map(work).collect();

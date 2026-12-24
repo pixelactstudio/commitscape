@@ -21,6 +21,8 @@ macro_rules! git_ctx {
 
 mod blame;
 mod blobs;
+mod commits;
+mod folders;
 mod lines;
 #[cfg(test)]
 mod made;

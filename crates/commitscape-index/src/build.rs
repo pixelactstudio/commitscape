@@ -14,7 +14,7 @@ use commitscape_map::Records;
 use crate::hash_index::HashIndex;
 use crate::identity::resolve_authors;
 use crate::identity::IdentityRules;
-use crate::source::{CommitSink, RawChange, RawChangeKind, RawCommit};
+use crate::source::{CommitSink, Numbers, RawChange, RawChangeKind, RawCommit};
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
@@ -149,6 +149,31 @@ struct PendingCommit {
     subject_len: u8,
 }
 
+/// The ids of what the threads of a walk numbered, by thread and number.
+#[derive(Default)]
+struct Ids(Vec<Vec<Option<u32>>>);
+
+impl Ids {
+    fn get(&self, (thread, number): (u32, u32)) -> Option<u32> {
+        *self.0.get(thread as usize)?.get(number as usize)?
+    }
+
+    fn set(&mut self, (thread, number): (u32, u32), id: u32) {
+        let (thread, number) = (thread as usize, number as usize);
+        if self.0.len() <= thread {
+            self.0.resize_with(thread + 1, Vec::new);
+        }
+        if let Some(ids) = self.0.get_mut(thread) {
+            if ids.len() <= number {
+                ids.resize(number + 1, None);
+            }
+            if let Some(slot) = ids.get_mut(number) {
+                *slot = Some(id);
+            }
+        }
+    }
+}
+
 fn signature_hash(name: &[u8], email: &[u8]) -> u64 {
     let mut h = xxhash_rust::xxh3::Xxh3::new();
     h.update(&(name.len() as u64).to_le_bytes());
@@ -178,6 +203,8 @@ pub struct IndexBuilder {
     spill: Option<PathBuf>,
     base: Option<Index>,
     co_authors: Vec<CoAuthor>,
+    numbered_paths: Ids,
+    numbered_signatures: Ids,
 }
 
 impl IndexBuilder {
@@ -195,6 +222,8 @@ impl IndexBuilder {
             spill: None,
             base: None,
             co_authors: Vec::new(),
+            numbered_paths: Ids::default(),
+            numbered_signatures: Ids::default(),
         }
     }
 
@@ -235,6 +264,8 @@ impl IndexBuilder {
             spill: None,
             base: Some(index),
             co_authors: Vec::new(),
+            numbered_paths: Ids::default(),
+            numbered_signatures: Ids::default(),
         }
     }
 
@@ -261,6 +292,35 @@ impl IndexBuilder {
         }
         let id = self.paths.push_path(path);
         self.path_ids.insert(hash, id.0);
+        id
+    }
+
+    fn path_numbered(&mut self, number: Option<(u32, u32)>, path: &[u8]) -> PathId {
+        let Some(number) = number else {
+            return self.path_id(path);
+        };
+        if let Some(id) = self.numbered_paths.get(number) {
+            return PathId(id);
+        }
+        let id = self.path_id(path);
+        self.numbered_paths.set(number, id.0);
+        id
+    }
+
+    fn signature_numbered(
+        &mut self,
+        number: Option<(u32, u32)>,
+        name: &[u8],
+        email: &[u8],
+    ) -> SignatureId {
+        let Some(number) = number else {
+            return self.signature_id(name, email);
+        };
+        if let Some(id) = self.numbered_signatures.get(number) {
+            return SignatureId(id);
+        }
+        let id = self.signature_id(name, email);
+        self.numbered_signatures.set(number, id.0);
         id
     }
 
@@ -513,9 +573,12 @@ fn merge_history(
 
 impl CommitSink for IndexBuilder {
     fn on_commit(&mut self, commit: &RawCommit<'_>, changes: &[RawChange<'_>]) -> ControlFlow<()> {
-        let signature = self.signature_id(commit.author_name, commit.author_email);
-        for &(name, email) in commit.co_authors {
-            let co = self.signature_id(name, email);
+        let numbers = commit.numbers;
+        let author = numbers.map(|n| (n.read_by, n.author));
+        let signature = self.signature_numbered(author, commit.author_name, commit.author_email);
+        for (i, &(name, email)) in commit.co_authors.iter().enumerate() {
+            let number = numbers.and_then(|n| Some((n.read_by, *n.co_authors.get(i)?)));
+            let co = self.signature_numbered(number, name, email);
             if co != signature {
                 self.co_authors.push(CoAuthor {
                     commit: commit.id,
@@ -524,24 +587,31 @@ impl CommitSink for IndexBuilder {
             }
         }
         let start = self.pending.len() as u32;
-
-        for resolved in pair_exact_renames(changes) {
-            let change = match resolved {
-                Resolved::Rename { from, to } => PendingChange {
-                    path: self.path_id(to),
-                    kind: ChangeKind::Renamed,
-                    from: self.path_id(from),
-                },
-                Resolved::Plain { path, kind, .. } => {
-                    let path = self.path_id(path);
-                    PendingChange {
-                        path,
-                        kind,
-                        from: path,
+        let numbered = |i: usize| numbers.and_then(|n| Some((n.told_by, *n.paths.get(i)?)));
+        let plain = |path: PathId, kind: ChangeKind| PendingChange {
+            path,
+            kind,
+            from: path,
+        };
+        if may_hold_renames(changes) {
+            for resolved in pair_exact_renames(changes) {
+                let change = match resolved {
+                    Resolved::Rename { from, to } => PendingChange {
+                        path: self.path_id(to),
+                        kind: ChangeKind::Renamed,
+                        from: self.path_id(from),
+                    },
+                    Resolved::Plain { path, kind, raw } => {
+                        plain(self.path_numbered(numbered(raw), path), kind)
                     }
-                }
-            };
-            self.pending.push(change);
+                };
+                self.pending.push(change);
+            }
+        } else {
+            for (i, c) in changes.iter().enumerate() {
+                let path = self.path_numbered(numbered(i), c.path);
+                self.pending.push(plain(path, plain_kind(c.kind)));
+            }
         }
 
         let mut flags = CommitFlags::EMPTY;
@@ -560,13 +630,15 @@ impl CommitSink for IndexBuilder {
                 .clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16,
             author_delta: (commit.author_time - commit.time)
                 .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
-            kind: if commit.kind == CommitKind::Other && commit.parent_count <= 1 {
-                commitscape_core::kind_of_roles(
-                    changes.iter().map(|c| commitscape_core::role_of(c.path)),
-                )
-                .unwrap_or(CommitKind::Other)
-            } else {
-                commit.kind
+            kind: match numbers {
+                Some(Numbers { kind, .. }) => kind,
+                None if commit.kind == CommitKind::Other && commit.parent_count <= 1 => {
+                    commitscape_core::kind_of_roles(
+                        changes.iter().map(|c| commitscape_core::role_of(c.path)),
+                    )
+                    .unwrap_or(CommitKind::Other)
+                }
+                None => commit.kind,
             },
             subject_start: self.subjects.len() as u32,
             subject_len: commit.subject.len().min(commitscape_core::SUBJECT_CAP) as u8,
@@ -594,9 +666,13 @@ pub(crate) enum Resolved<'a> {
     },
 }
 
-pub(crate) fn pair_exact_renames<'a>(changes: &[RawChange<'a>]) -> Vec<Resolved<'a>> {
+fn may_hold_renames(changes: &[RawChange<'_>]) -> bool {
     let has = |kind| changes.iter().any(|c| c.kind == kind);
-    if !has(RawChangeKind::Added) || !has(RawChangeKind::Deleted) {
+    has(RawChangeKind::Added) && has(RawChangeKind::Deleted)
+}
+
+pub(crate) fn pair_exact_renames<'a>(changes: &[RawChange<'a>]) -> Vec<Resolved<'a>> {
+    if !may_hold_renames(changes) {
         return changes
             .iter()
             .enumerate()

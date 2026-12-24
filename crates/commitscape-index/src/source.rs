@@ -31,6 +31,19 @@ pub struct RawCommit<'a> {
     pub subject: &'a str,
     pub parent_count: usize,
     pub co_authors: &'a [(&'a [u8], &'a [u8])],
+    pub numbers: Option<Numbers<'a>>,
+}
+
+/// What a walk on several threads worked out about a commit already: the numbers the thread `read_by` gave its author and co-authors, and `told_by` the path of each of its changes, so a sink looks each of them up once; the Commit Kind it has with its files read; and where in the walk each parent comes, `u32::MAX` for one it does not hand over.
+#[derive(Debug, Clone, Copy)]
+pub struct Numbers<'a> {
+    pub read_by: u32,
+    pub author: u32,
+    pub co_authors: &'a [u32],
+    pub told_by: u32,
+    pub paths: &'a [u32],
+    pub kind: CommitKind,
+    pub parents: &'a [u32],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

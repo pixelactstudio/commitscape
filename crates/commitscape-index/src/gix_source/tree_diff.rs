@@ -35,8 +35,6 @@ pub(super) struct TreeDiffer {
     buffers: Vec<Vec<Vec<u8>>>,
     prefix: Vec<u8>,
     empty_tree: ObjectId,
-    pub read: std::time::Duration,
-    pub trees: u64,
 }
 
 impl TreeDiffer {
@@ -45,8 +43,6 @@ impl TreeDiffer {
             buffers: Vec::new(),
             prefix: Vec::new(),
             empty_tree: ObjectId::empty_tree(hash),
-            read: std::time::Duration::ZERO,
-            trees: 0,
         }
     }
 
@@ -88,11 +84,7 @@ impl TreeDiffer {
             let ids = std::iter::once(tree).chain(parents.iter().copied());
             let mut lists = Vec::with_capacity(parents.len() + 1);
             for (buf, id) in bufs.iter_mut().zip(ids) {
-                let began = std::time::Instant::now();
-                let found = read_entries(objects, id, self.empty_tree, buf);
-                self.read += began.elapsed();
-                self.trees += 1;
-                match found {
+                match read_entries(objects, id, self.empty_tree, buf) {
                     Ok(list) => lists.push(list),
                     Err(e) => {
                         failure = Some(e);
