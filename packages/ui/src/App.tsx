@@ -3,34 +3,11 @@ import {
   useDeferredValue,
   useMemo,
   useRef,
-  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import {
-  Activity,
-  ActivityHeart,
-  AlertCircle,
-  CalendarCheck01,
-  Folder,
-  GitBranch01,
-  GitCommit,
-  GitPullRequest,
-  Hexagon01,
-  Map01,
-  Package,
-  ShieldTick,
-  Tag01,
-  Users01,
-} from "@untitledui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { OVERVIEW_TOP, type Dependencies, type Overview } from "@commitscape/data";
-import type { Icon } from "./ds/Button";
-import { Frame } from "./ds/frame/Frame";
-import type { FrameNav, ReadModel, Visitor } from "./ds/frame/model";
-import { PageBar } from "./ds/frame/PageBar";
-import { PageBarContext } from "./pageBar";
-import { useSiteParts } from "./ds/frame/site";
 import { WindowControl } from "./ds/frame/WindowControl";
 import { WindowButton } from "./ds/WindowButton";
 import { Reading, Refreshing, useReading } from "./ds/waiting";
@@ -50,7 +27,6 @@ import {
   paramsOf,
   screenRoute,
   screensOf,
-  TITLES,
   UNWINDOWED,
   windowOf,
   type Go,
@@ -62,10 +38,10 @@ import { ReportHrefContext, type UseReportHref } from "./reportHref";
 import { codePath, isFolderPath } from "./code/address";
 import { LinkContext } from "./entityLink";
 import { FocusBar } from "./screens/FocusBar";
-import type { ScreenBar } from "./screens/props";
-import { SCREEN_VIEWS } from "./screens/registry";
+import { useScreen } from "./screens/registry";
 import { routeTo } from "./to";
 import { RepoContext } from "./repo";
+import { SCREEN_ICONS, Workspace, type WorkspaceSlots } from "./workspace";
 
 const WINDOW_BUTTONS: Record<string, string> = {
   "30d": "30 days",
@@ -78,41 +54,9 @@ const WINDOW_DAYS: Record<string, number> = { "30d": 30, "90d": 90, "1y": 365 };
 
 const noChange = () => () => {};
 
-export type BuildState = {
-  state: "built" | "failed" | "running" | "queued" | "none";
-  title: string;
-  detail?: string;
-  progress?: number | null;
-  at?: number | null;
-  onRebuild?: () => void;
-  rebuilding?: boolean;
-};
-
 const NO_LOGINS: ReadonlyMap<number, string> = new Map();
 
 export type Extras = Partial<Record<Screen, ReactNode>>;
-
-export type WorkspaceSlots = {
-  label: string;
-  owner: string;
-  ownerHref?: string;
-  name: string;
-  visibility?: string | null;
-  language?: string | null;
-  stars?: number | null;
-  license?: string | null;
-  archived?: boolean;
-  build?: BuildState | null;
-  head?: string | null;
-  actions?: ReactNode;
-  share?: ReactNode;
-  hero?: ReactNode;
-  about?: string | null;
-  viewer?: string | null;
-  visitor?: Partial<Visitor>;
-  link: (route: Route) => string;
-  counts?: Partial<Record<Screen, { n: number; noun: string }>>;
-};
 
 /** Every screen of a Report in its workspace: the sidebar with the repository, the Window and the screens, and the screen beside it; the page owns the route. */
 export default function App({
@@ -232,7 +176,7 @@ function Shell({
   const file =
     git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
   useFocusHeading(commit ?? (file ? `code:${file}` : route.screen));
-  const { Skeleton, View, ownBar, named } = SCREEN_VIEWS[shown.screen];
+  const { Skeleton, View, ownBar, named } = useScreen(shown.screen);
   const target = arriving ?? route.screen;
   const leaving = target !== shown.screen;
   const reading = leaving || deferredParams !== params || shown !== asked;
@@ -376,11 +320,6 @@ function Shell({
   );
 }
 
-/** The column a workspace screen reads in: the sheet's width, or the whole main area for the Universe and Code. */
-export function ScreenColumn({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
-  return <div className={wide ? "w-full" : "w-full pb-8"}>{children}</div>;
-}
-
 type History = { firstDay: number; days: readonly number[] };
 
 function historyOf(overview: Overview | undefined): History | null {
@@ -433,148 +372,4 @@ function windowOfPage({
       commits: history ? between(history, startOf(w) ?? history.firstDay, last) : null,
     })),
   };
-}
-
-const SCREEN_ICONS: Record<Screen, Icon> = {
-  overview: Map01,
-  universe: Hexagon01,
-  people: Users01,
-  activity: Activity,
-  pulls: GitPullRequest,
-  commits: GitCommit,
-  branches: GitBranch01,
-  releases: Tag01,
-  issues: AlertCircle,
-  digest: CalendarCheck01,
-  code: Folder,
-  risk: ShieldTick,
-  deps: Package,
-  vitals: ActivityHeart,
-};
-
-function readOf(
-  build: BuildState | null | undefined,
-  head: string | null | undefined,
-): ReadModel | null {
-  if (!build) return null;
-  const again = build.onRebuild
-    ? { label: "Read again", onClick: build.onRebuild, busy: build.rebuilding }
-    : undefined;
-  if (build.state === "running" || build.state === "queued")
-    return {
-      words: build.detail ? `${build.title}: ${build.detail}` : build.title,
-      progress: build.progress ?? 0,
-    };
-  return {
-    words: build.title,
-    sha: head,
-    failed: build.state === "failed",
-    ...(build.at == null ? {} : { at: build.at }),
-    again,
-  };
-}
-
-/** A Report's page in the frame: the repository in the sidebar with its pages and what was read, and the sheet with the page's name, the Window and the actions. */
-export function Workspace({
-  slots,
-  route,
-  current,
-  screens,
-  windowControl,
-  weeks,
-  onSearch,
-  named,
-  bar,
-  page,
-  children,
-}: {
-  slots: WorkspaceSlots;
-  route: Pick<Route, "screen"> & Partial<Route>;
-  /** The screen shown as current in the sidebar, when it is not the one on show yet. */
-  current?: Screen;
-  screens: readonly Screen[];
-  windowControl?: ReactNode;
-  weeks?: readonly number[] | null;
-  onSearch?: () => void;
-  /** What the screen itself puts in the page bar. */
-  named?: ScreenBar;
-  /** A page bar of the screen's own, in place of the screen's name and actions. */
-  bar?: ReactNode;
-  /** What the phone's bar names the page. */
-  page?: string;
-  children: ReactNode;
-}) {
-  const site = useSiteParts();
-  const [tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null);
-  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
-  const slotsOfBar = useMemo(
-    () => ({ tabs: tabsSlot, actions: actionsSlot }),
-    [tabsSlot, actionsSlot],
-  );
-  const groups = GROUPS.map((g) => ({
-    label: g.title === "Story" ? undefined : g.title,
-    items: g.screens
-      .filter((s) => screens.includes(s))
-      .map((s) => ({
-        id: s,
-        label: TITLES[s],
-        icon: SCREEN_ICONS[s],
-        href: slots.link(screenRoute({ ...route } as Route, s)),
-        current: (current ?? route.screen) === s,
-        count: slots.counts?.[s]?.n || null,
-      })),
-  })).filter((g) => g.items.length > 0);
-  const full = `${slots.owner}/${slots.name}`;
-  const nav: FrameNav = {
-    home: site.home,
-    onSearch: onSearch ?? site.onSearch,
-    top: site.top,
-    groups,
-    switcher: {
-      kind: "repository",
-      owner: slots.owner,
-      name: slots.name,
-      weeks: weeks === undefined ? [] : weeks,
-      choices: site.choices.map((c) => ({ ...c, current: c.id === full.toLowerCase() })),
-      organisations: site.organisations,
-      add: site.add,
-      all: site.all,
-      onUnpin: site.onUnpin,
-    },
-    account: site.account,
-    visitor: site.visitor && { ...site.visitor, repository: slots.name, ...slots.visitor },
-    read: readOf(slots.build, slots.head),
-    extra: site.extra,
-    place: full,
-    page: page ?? named?.title ?? TITLES[route.screen],
-    homeEntry: site.homeEntry,
-    others: site.others,
-  };
-  return (
-    <Frame nav={nav}>
-      {bar ?? (
-        <PageBar
-          title={named?.title ?? TITLES[route.screen]}
-          crumb={named?.crumb}
-          phoneActions={named?.phoneActions}
-          tabs={
-            SCREEN_VIEWS[route.screen].tabs ? (
-              <div ref={setTabsSlot} className="contents" />
-            ) : undefined
-          }
-          actions={
-            <>
-              {named?.actions}
-              <span ref={setActionsSlot} className="contents" />
-              {windowControl}
-              {named?.instead ?? slots.actions}
-            </>
-          }
-        />
-      )}
-      <div className="flex w-full flex-1 flex-col">
-        <PageBarContext value={slotsOfBar}>{children}</PageBarContext>
-      </div>
-    </Frame>
-  );
 }

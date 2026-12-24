@@ -18,7 +18,6 @@ import {
   Play,
   Plus,
 } from "@untitledui/icons";
-import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
 import { DAY_SECONDS, WEEK_SECONDS } from "@commitscape/data/universe";
 import { FilesLand } from "../drawings/FilesLand";
 import { HistoryStrip } from "../drawings/HistoryStrip";
@@ -26,7 +25,7 @@ import type { LandFile } from "../drawings/land";
 import { Button } from "../ds/Button";
 import { cx } from "../ds/cx";
 import { useReportClock } from "../ds/now";
-import { SHEET, VEIL } from "../ds/frame/PhoneNav";
+import { Sheet } from "../ds/Sheet";
 import { IconButton } from "../ds/IconButton";
 import { PhoneSheetHead } from "../ds/PhoneSheetHead";
 import { Spinner } from "../ds/Spinner";
@@ -863,21 +862,25 @@ export function TerrainPage(props: TerrainPageProps) {
             <ChevronRight size={20} className="text-tertiary" aria-hidden />
           </button>
         )}
-        <Drawer open={sheet && !!panel} onOpenChange={setSheet} driver="pointer">
-          <DrawerBackdrop className={VEIL} />
-          <DrawerContent className={SHEET}>
-            <DrawerTitle className="sr-only">{splitPath(view.path ?? folder)[1]}</DrawerTitle>
-            <PhoneSheetHead
-              title={
-                <span className="type-body-16 text-secondary">
-                  {splitPath(view.path ?? folder)[0] || `${name}/`}
-                </span>
-              }
-              onClose={() => setSheet(false)}
-            />
-            <div className="min-h-0 overflow-y-auto pb-4">{panel}</div>
-          </DrawerContent>
-        </Drawer>
+        <Sheet
+          open={sheet && !!panel}
+          onOpenChange={setSheet}
+          title={splitPath(view.path ?? folder)[1]}
+        >
+          {() => (
+            <>
+              <PhoneSheetHead
+                title={
+                  <span className="type-body-16 text-secondary">
+                    {splitPath(view.path ?? folder)[0] || `${name}/`}
+                  </span>
+                }
+                onClose={() => setSheet(false)}
+              />
+              <div className="min-h-0 overflow-y-auto pb-4">{panel}</div>
+            </>
+          )}
+        </Sheet>
         {live}
       </div>
     );

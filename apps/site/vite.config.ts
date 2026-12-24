@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { appendCss } from "@commitscape/vite-config/append-css";
 import { tanstackStartConfig } from "@commitscape/vite-config/tanstack-start";
 import { sentryTanstackStart } from "@sentry/tanstackstart-react/vite";
 import { devtools } from "@tanstack/devtools-vite";
@@ -12,8 +13,23 @@ const serverOnly = ["satori", "@resvg/resvg-js", "pdfkit"];
 
 export default tanstackStartConfig({
   plugins: () => ({
+    content: appendCss({
+      to: new URL("../../packages/ui/src/index.css", import.meta.url),
+      from: new URL("../../packages/ui/src/theme.ts", import.meta.url),
+      name: "themeCss",
+    }),
     devtools: devtools(),
-    tanstackStart: tanstackStart(),
+    tanstackStart: tanstackStart({
+      router: {
+        codeSplittingOptions: {
+          defaultBehavior: [
+            ["loader", "component", "pendingComponent"],
+            ["errorComponent"],
+            ["notFoundComponent"],
+          ],
+        },
+      },
+    }),
     monitoring: sentryTanstackStart({
       org: process.env.SENTRY_ORG,
       project: process.env.SENTRY_PROJECT,

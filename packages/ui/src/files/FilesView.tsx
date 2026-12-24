@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import { ChevronDown, ChevronRight, File02, Folder } from "@untitledui/icons";
-import { Menu, MenuContent, MenuItem as Item, MenuTrigger } from "@ui-sdk/react/menu";
 import type { PersonRef, RowMain } from "@commitscape/data";
 import { FolderStrip, SmallHill, smallScale, type StripFolder } from "../drawings";
 import { count, num } from "../drawings/format";
@@ -17,10 +16,10 @@ import { Button } from "../ds/Button";
 import { Choice } from "../ds/Choice";
 import { cx, ringInside } from "../ds/cx";
 import { Filter } from "../ds/Filter";
-import { MenuItem } from "../ds/MenuItem";
 import { Person } from "../ds/Person";
 import { useReportClock } from "../ds/now";
 import { PhoneChoice } from "../ds/PhoneChoice";
+import { PickMenu } from "../ds/PickMenu";
 import { Presence } from "../ds/Presence";
 import { Pressable } from "../ds/Pressable";
 import { SearchField } from "../ds/SearchField";
@@ -752,35 +751,20 @@ const countsOf = (row: Row): number[] =>
 
 function Narrow({ choice, onPick }: { choice: FilterChoice; onPick: (v: string | null) => void }) {
   return (
-    <Menu modal>
-      <MenuTrigger
-        render={
-          <Filter
-            name={choice.name}
-            value={choice.options.find((o) => o.value === choice.value)?.label ?? choice.value}
-            onClear={() => onPick(null)}
-          />
-        }
-      />
-      <MenuContent
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        className="z-60 flex max-h-80 w-56 flex-col overflow-y-auto rounded-lg border border-line-strong bg-surface-raised p-1.5 shadow-pop outline-none data-closed:hidden"
-      >
-        {choice.options.length === 0 && (
-          <span className="px-2.5 py-2 type-small-13 text-secondary">Nothing to choose yet</span>
-        )}
-        {choice.options.map((o) => (
-          <Item
-            key={o.value}
-            value={o.value}
-            onSelect={() => onPick(o.value)}
-            render={<MenuItem label={o.label} />}
-          />
-        ))}
-      </MenuContent>
-    </Menu>
+    <PickMenu
+      align="start"
+      className="z-60 flex max-h-80 w-56 flex-col overflow-y-auto rounded-lg border border-line-strong bg-surface-raised p-1.5 shadow-pop outline-none data-closed:hidden"
+      options={choice.options}
+      none="Nothing to choose yet"
+      onPick={onPick}
+      face={
+        <Filter
+          name={choice.name}
+          value={choice.options.find((o) => o.value === choice.value)?.label ?? choice.value}
+          onClear={() => onPick(null)}
+        />
+      }
+    />
   );
 }
 

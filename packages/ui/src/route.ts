@@ -2,10 +2,10 @@ import { TOP_MAX, type Params } from "@commitscape/data";
 import type { Meta } from "@commitscape/data";
 import { TERRAIN } from "./words";
 
-/** Every Report screen, one entry each, in the sidebar's order: its title, its group there, whether it needs the Site's git data or reads no Window, whether the sidebar leaves it out, and the Window it opens on when none is chosen. Its view, icon and skeleton go in `screens/registry.tsx`. */
+/** Every Report screen, one entry each, in the sidebar's order: its title, its group there, whether it needs the Site's git data or reads no Window, whether the sidebar leaves it out, whether it puts views of its own into the page bar, and the Window it opens on when none is chosen. Its view, icon and skeleton go in `screens/registry.tsx`. */
 export const SCREEN_LIST = [
   { screen: "overview", title: "Overview", group: "Story" },
-  { screen: "universe", title: TERRAIN, group: "Story", opens: "1y" },
+  { screen: "universe", title: TERRAIN, group: "Story", opens: "1y", tabs: true },
   { screen: "people", title: "People", group: "Story" },
   { screen: "activity", title: "Activity", group: "Story" },
   { screen: "pulls", title: "Pull requests", group: "Work", git: true },
@@ -35,6 +35,7 @@ type ScreenEntry = {
   unwindowed?: boolean;
   opens?: string;
   hidden?: boolean;
+  tabs?: boolean;
 };
 
 const GROUP_ORDER = ["Story", "Work", "Code"] as const;
@@ -66,6 +67,10 @@ export function screensOf(git: boolean): readonly Screen[] {
 
 export const UNWINDOWED: ReadonlySet<Screen> = new Set(
   ENTRIES.filter((e) => e.unwindowed).map((e) => e.screen),
+);
+
+export const TABBED: ReadonlySet<Screen> = new Set(
+  ENTRIES.filter((e) => e.tabs).map((e) => e.screen),
 );
 
 const OPENS: Partial<Record<Screen, string>> = Object.fromEntries(

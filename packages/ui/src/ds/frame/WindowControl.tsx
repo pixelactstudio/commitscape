@@ -1,11 +1,15 @@
 import { useState } from "react";
-import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
-import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
+import { later } from "../../later";
 import { Button } from "../Button";
 import { PhoneSheetHead } from "../PhoneSheetHead";
+import { Popped } from "../Popped";
+import { Sheet } from "../Sheet";
 import { WindowButton } from "../WindowButton";
-import { WindowMenu, type WindowMenuProps } from "../WindowMenu";
-import { SHEET, VEIL } from "./PhoneNav";
+import type { WindowMenuProps } from "../WindowMenu";
+
+const WindowMenu = later<WindowMenuProps>(() =>
+  import("../WindowMenu").then((m) => m.WindowMenu),
+);
 
 export type WindowControlProps = Omit<WindowMenuProps, "className"> & {
   label: string;
@@ -25,36 +29,36 @@ export function WindowControl({ label, since, ...menu }: WindowControlProps) {
   return (
     <>
       <span className="max-sm:hidden">
-        <Popover open={open} onOpenChange={setOpen} modal>
-          <PopoverTrigger render={<WindowButton label={label} since={since} />} />
-          <PopoverContent
-            align="end"
-            sideOffset={6}
-            className="z-50 outline-none data-closed:hidden"
-          >
-            <WindowMenu {...menu} onSpan={pick} />
-          </PopoverContent>
-        </Popover>
+        <Popped
+          open={open}
+          onOpenChange={setOpen}
+          align="end"
+          className="z-50 outline-none data-closed:hidden"
+          needs={WindowMenu.load}
+          face={<WindowButton label={label} since={since} />}
+        >
+          {() => <WindowMenu {...menu} onSpan={pick} />}
+        </Popped>
       </span>
       <span className="sm:hidden">
         <WindowButton label={label} data-open={sheet || undefined} onClick={() => setSheet(true)} />
       </span>
-      <Drawer open={sheet} onOpenChange={setSheet} driver="pointer">
-        <DrawerBackdrop className={VEIL} />
-        <DrawerContent className={SHEET}>
-          <DrawerTitle className="sr-only">Which time?</DrawerTitle>
-          <PhoneSheetHead title="Which time?" onClose={() => setSheet(false)} />
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-4">
-            <WindowMenu
-              {...menu}
-              className="w-full border-0 px-0 shadow-none [&_button]:min-h-13"
-            />
-            <Button variant="primary" size="lg" full onClick={() => setSheet(false)}>
-              Show it
-            </Button>
-          </div>
-        </DrawerContent>
-      </Drawer>
+      <Sheet open={sheet} onOpenChange={setSheet} title="Which time?">
+        {() => (
+          <>
+            <PhoneSheetHead title="Which time?" onClose={() => setSheet(false)} />
+            <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-4">
+              <WindowMenu
+                {...menu}
+                className="w-full border-0 px-0 shadow-none [&_button]:min-h-13"
+              />
+              <Button variant="primary" size="lg" full onClick={() => setSheet(false)}>
+                Show it
+              </Button>
+            </div>
+          </>
+        )}
+      </Sheet>
     </>
   );
 }

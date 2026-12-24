@@ -1,4 +1,3 @@
-import { createContext, useContext } from "react";
 import {
   dataTokenDefaults,
   defineTheme,
@@ -8,7 +7,7 @@ import {
 import { defineSyntaxTheme } from "@astryxdesign/core/theme/syntax";
 import { neutralTheme } from "@astryxdesign/theme-neutral";
 import { MOTION } from "./design/tokens";
-import type { Mode } from "./mode";
+import { THEME_NAME } from "./mode";
 
 const SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace";
@@ -39,7 +38,7 @@ const syntax = defineSyntaxTheme({
 });
 
 const defined = defineTheme({
-  name: "commitscape",
+  name: THEME_NAME,
   extends: neutralTheme,
   color: { accent: ["#1a1f1a", "#eef2ed"], neutralStyle: "cool" },
   typography: {
@@ -197,13 +196,4 @@ export function themeCss(): string {
   ]
     .filter(Boolean)
     .join("\n");
-}
-
-export { MODE_COOKIE, MODES, modeOf, type Mode } from "./mode";
-
-export const ModeContext = createContext<[Mode, (m: Mode) => void]>(["system", () => {}]);
-
-/** The colour mode chosen, kept in a cookie so the server draws the page in it. */
-export function useMode(): [Mode, (m: Mode) => void] {
-  return useContext(ModeContext);
 }

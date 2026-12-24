@@ -9,8 +9,7 @@ import { Pressable } from "../ds/Pressable";
 import { Swatch } from "../ds/Swatch";
 import { Switch } from "../ds/Switch";
 import { WaitingPane } from "../ds/waiting";
-import type { Mode } from "../mode";
-import { commitscapeTheme } from "../theme";
+import { THEME_NAME, type Mode } from "../mode";
 import { NARROW_SIZE, type CardShape, type CardSubject, type DrawnKind } from "./kinds";
 import { CARD_COLOURS, type CardColour } from "./palette";
 import { SteadyImage } from "./SteadyImage";
@@ -310,7 +309,7 @@ function Readme({
 }) {
   return (
     <figure
-      data-astryx-theme={commitscapeTheme.name}
+      data-astryx-theme={THEME_NAME}
       className={cx(
         "flex max-w-160 flex-col overflow-hidden rounded-lg border border-line-default bg-surface-sheet",
         theme === "dark" ? "scheme-dark" : "scheme-light",

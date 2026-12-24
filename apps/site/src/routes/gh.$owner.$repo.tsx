@@ -59,8 +59,9 @@ import {
   queryOf,
   screensOf,
   chosenOpen,
-  SCREEN_SKELETONS,
+  loadScreen,
   ScreenColumn,
+  ScreenSkeleton,
   SourceContext,
   TITLES,
   toRoute,
@@ -159,6 +160,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     was: search.was,
   }),
   loader: async ({ params, context, deps }) => {
+    const drawn = loadScreen(toRoute(deps).screen).catch(() => null);
     const lookup = await context.queryClient.ensureQueryData(
       lookupQuery(params.owner, params.repo),
     );
@@ -201,6 +203,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
       (await context.queryClient
         .ensureQueryData(lookupQuery(old.owner, old.name))
         .catch(() => null));
+    await drawn;
     return {
       was:
         old && same?.id === lookup.id && `${old.owner}/${old.name}`.toLowerCase() !== lookup.id
@@ -713,12 +716,11 @@ function RepositoryPending() {
         name: repo,
         link: (r) => `/gh/${owner}/${repo}${queryOf(r)}`,
       };
-  const Screen = SCREEN_SKELETONS[where.screen];
   return (
     <Workspace slots={slots} route={where} screens={screensOf(true)}>
       <div aria-busy="true" aria-label="Loading">
         <ScreenColumn wide={where.screen === "universe"}>
-          <Screen route={where} />
+          <ScreenSkeleton route={where} />
         </ScreenColumn>
       </div>
     </Workspace>
@@ -737,13 +739,12 @@ function ReportSkeleton({
   slots: WorkspaceSlots;
 }) {
   const where = toRoute(Route.useSearch());
-  const Screen = SCREEN_SKELETONS[where.screen];
   const { data: git } = useQuery(gitStatusQuery(owner, repo, at));
   return (
     <Workspace slots={slots} route={where} screens={screensOf(!!git)}>
       <div aria-busy="true" aria-label="Loading the Report">
         <ScreenColumn wide={where.screen === "universe"}>
-          <Screen route={where} />
+          <ScreenSkeleton route={where} />
         </ScreenColumn>
       </div>
     </Workspace>

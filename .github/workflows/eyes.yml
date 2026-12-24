@@ -5,7 +5,7 @@ on:
     branches: ["perf/browser"]
 
 concurrency:
-  group: eyes-${{ github.ref }}
+  group: eyes-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:

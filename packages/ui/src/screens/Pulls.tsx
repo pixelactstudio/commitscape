@@ -6,8 +6,6 @@ import { PageFailed, useReportClock, useSiteParts } from "../ds";
 import { grouped, within } from "../format";
 import {
   PULLS_A_PAGE,
-  pullReviewFilterOf,
-  pullSizeFilterOf,
   pullSortOf,
   pullStatsAskOf,
   pullTableAskOf,
@@ -16,9 +14,10 @@ import { useGit } from "../git/source";
 import { LoginsContext } from "../reader";
 import { treeQuery } from "../code/data";
 import { isFiltered, matches, groupsOf, type BoardFilter } from "../pulls/board";
-import { BoardView, firstShown } from "../pulls/BoardView";
+import { BoardView } from "../pulls/BoardView";
 import { ChangesView } from "../pulls/ChangesView";
 import { filesOfPages, filesUnknown } from "../pulls/changes";
+import { chosenOpen, filterOf } from "../pulls/chosen";
 import { usualWait } from "../pulls/cycle";
 import { CycleSkeletonView, CycleView } from "../pulls/CycleView";
 import { EmptyPulls } from "../pulls/Empty";
@@ -56,19 +55,6 @@ export function viewOf(route: Pick<Route, "tab" | "state">): PullsView {
   return route.state === "merged" || route.state === "closed" || route.state === "all"
     ? route.state
     : "open";
-}
-
-export function filterOf(route: Route): BoardFilter {
-  return {
-    q: route.q,
-    author: route.author,
-    reviewer: route.reviewer,
-    label: route.label,
-    size: pullSizeFilterOf(route.size),
-    review: pullReviewFilterOf(route.review),
-    stale: route.stale === "1" ? true : undefined,
-    draft: route.draft === "yes" ? true : route.draft === "no" ? false : undefined,
-  };
 }
 
 const routeOfFilter = (change: BoardFilter): Partial<Route> => ({
@@ -207,12 +193,6 @@ export function PullsScreen(props: ScreenProps) {
   if (view === "open") return <Open {...props} />;
   return <Listed {...props} state={view} />;
 }
-
-/** The open pull request the side panel shows: the one the address names, else the first of the list. */
-export const chosenOpen = (board: PullBoard, route: Route): number | null =>
-  route.id === 0
-    ? null
-    : (route.id ?? firstShown(board, filterOf(route), pullSortOf(route.by) ?? "acts"));
 
 function Open({ meta, route, go }: ScreenProps) {
   const git = useGit();

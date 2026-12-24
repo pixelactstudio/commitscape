@@ -1,8 +1,8 @@
-import * as Sentry from "@sentry/tanstackstart-react";
 import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { NotFound, PageError, PageSkeleton } from "./components/States";
+import { monitorRouter } from "./lib/monitoring";
 import { parseSearch } from "./lib/search-params";
 import { isTokenLost, TOKEN_LOST_KEY } from "./lib/token-lost";
 import { routeTree } from "./routeTree.gen";
@@ -32,8 +32,7 @@ export function getRouter() {
     defaultNotFoundComponent: NotFound,
   });
   setupRouterSsrQueryIntegration({ router, queryClient });
-  if (!router.isServer && Sentry.getClient())
-    Sentry.addIntegration(Sentry.tanstackRouterBrowserTracingIntegration(router));
+  if (!router.isServer) monitorRouter(router);
   return router;
 }
 
