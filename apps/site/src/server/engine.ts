@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import type { EngineRepo, EngineView } from "@commitscape/data";
+import type { EngineRepo, EngineView, LinesByYear } from "@commitscape/data";
 import { now, schema } from "@commitscape/server";
 import { allow } from "./limits";
 import { canSee, type Deps, type Viewer } from "./repos";
@@ -11,9 +11,9 @@ const { repoPeople, repositories, surviving } = schema;
 export const COUNT_LIMIT = { action: "surviving", max: 60, seconds: 3600 };
 export const LOST_AFTER = 30 * 60;
 const ASKED_AT_ONCE = 12;
-const ASKED_AGAIN = ["queued", "failed", "over_budget"];
+const ASKED_AGAIN = ["queued", "stale", "failed", "over_budget"];
 
-/** Whether a person's Surviving Lines in a repository should be asked for: never asked, lost or unfinished half an hour on, or left uncounted by a Report read without lines once the repository has been read with them. */
+/** Whether a person's Surviving Lines in a repository should be asked for: never asked, lost, unfinished or made when the clone was at another head half an hour on, or left uncounted by a Report read without lines once the repository has been read with them. */
 export function wantsCount(
   count: { status: string; askedAt: number } | undefined,
   reportLines: boolean | null,
@@ -64,7 +64,7 @@ export async function engineOf(
     .where(sql`lower(${repoPeople.login}) = ${login.toLowerCase()}`);
   const self = (await viewer.login().catch(() => null))?.toLowerCase() === login.toLowerCase();
   if (!self && (await isHidden(deps, login)))
-    return { repos: [], surviving: null, added: null, counting: 0 };
+    return { repos: [], surviving: null, added: null, years: null, counting: 0 };
   const visible: typeof rows = [];
   for (const r of rows) {
     if (!r.repo.isPrivate && r.repo.status === "ok") visible.push(r);
@@ -79,7 +79,8 @@ export async function engineOf(
         visible.push(r);
     }
   }
-  if (visible.length === 0) return { repos: [], surviving: null, added: null, counting: 0 };
+  if (visible.length === 0)
+    return { repos: [], surviving: null, added: null, years: null, counting: 0 };
   const newestOf = new Map<string, (typeof rows)[number]["repo"]>();
   const keyOf = (repo: (typeof rows)[number]["repo"]) => {
     const { owner, name } = currentName(repo);
@@ -141,6 +142,7 @@ export async function engineOf(
         status,
         lines: status === "counted" ? (c?.lines ?? null) : null,
         added: status === "counted" ? (c?.added ?? null) : null,
+        years: status === "counted" ? (c?.years ?? null) : null,
       },
     };
   });
@@ -204,9 +206,24 @@ export function mergeRepo(rows: EngineRepo[]): EngineRepo {
     last: max((r) => r.last),
     surviving:
       status === "counted"
-        ? { status, lines: sum((r) => r.surviving.lines), added: sum((r) => r.surviving.added) }
-        : { status, lines: null, added: null },
+        ? {
+            status,
+            lines: sum((r) => r.surviving.lines),
+            added: sum((r) => r.surviving.added),
+            years: yearsOf(rows),
+          }
+        : { status, lines: null, added: null, years: null },
   };
+}
+
+function yearsOf(rows: EngineRepo[]): LinesByYear | null {
+  const total = new Map<number, number>();
+  for (const { surviving: s } of rows) {
+    if (!s.lines) continue;
+    if (!s.years) return null;
+    for (const [year, lines] of s.years) total.set(year, (total.get(year) ?? 0) + lines);
+  }
+  return [...total].sort(([a], [b]) => a - b);
 }
 
 function totalsOf(repos: EngineRepo[]): EngineView {
@@ -221,6 +238,7 @@ function totalsOf(repos: EngineRepo[]): EngineView {
       counted.length > 0 && counted.every((r) => r.surviving.added !== null)
         ? counted.reduce((n, r) => n + (r.surviving.added ?? 0), 0)
         : null,
+    years: counted.length > 0 ? yearsOf(counted) : null,
     counting: repos.filter((r) => r.surviving.status === "counting").length,
   };
 }

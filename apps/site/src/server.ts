@@ -1,17 +1,20 @@
 import { wrapFetchWithSentry } from "@sentry/tanstackstart-react";
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { getViewer } from "./functions/account";
+import { getCopy } from "./functions/copies";
 import { getSharedWork } from "./functions/work";
 import { bearerOf, holderOf } from "./server/api-tokens";
 import { auth } from "./server/auth";
 import { db, engine, reports, siteTokenOf } from "./server/context";
 import { env } from "./server/env";
-import { gate } from "./server/gate";
+import { gate, unkept } from "./server/gate";
 import { workDigestHooks } from "./server/hook-worker";
-import { nameRequest } from "./server/telemetry";
+import { keepReportsPlain, nameRequest } from "./server/telemetry";
 import { warmSite } from "./server/warm";
 
-const openFns = new Set([getViewer.url, getSharedWork.url]);
+keepReportsPlain(new URL(env.BETTER_AUTH_URL).host);
+
+const openFns = new Set([getViewer.url, getCopy.url, getSharedWork.url]);
 const fnBase = process.env.TSS_SERVER_FN_BASE ?? "/_serverFn/";
 
 const signedIn = (request: Request) =>
@@ -39,7 +42,7 @@ export default createServerEntry(
         signedIn: () => signedIn(request),
         tokenHolder: () => tokenHolder(request),
       });
-      return stopped ?? handler.fetch(request);
+      return stopped ?? unkept(request, await handler.fetch(request), fnBase);
     },
   }),
 );

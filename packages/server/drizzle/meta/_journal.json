@@ -351,6 +351,41 @@
       "when": 1797383193821,
       "tag": "0049_normal_jimmy_woo",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797986220281,
+      "tag": "0050_busy_maddog",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797987865585,
+      "tag": "0051_solid_nemesis",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797990976102,
+      "tag": "0052_typical_krista_starr",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798013847910,
+      "tag": "0053_swift_absorbing_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798020550581,
+      "tag": "0054_complete_mister_sinister",
+      "breakpoints": true
     }
   ]
 }

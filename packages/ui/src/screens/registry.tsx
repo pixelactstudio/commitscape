@@ -1,62 +1,56 @@
-import type { ComponentType, ReactNode } from "react";
-import {
-  CircleDot,
-  FileCode,
-  HeartPulse,
-  Package,
-  GitBranch,
-  GitCommitHorizontal,
-  GitPullRequest,
-  LayoutGrid,
-  Orbit,
-  ShieldAlert,
-  Tag,
-  Users,
-  Activity as Pulse,
-  CalendarDays,
-  type LucideIcon,
-} from "lucide-react";
-import type { Screen } from "../route";
+import type { ComponentType } from "react";
+import type { Route, Screen } from "../route";
 import { Activity, ActivitySkeleton } from "./Activity";
-import { BranchesScreen, BranchesSkeleton } from "./Branches";
-import { CodeScreen, CodeSkeleton } from "./Code";
-import { Commits, CommitsLoading } from "./Commits";
+import type { BarProps, OwnBar } from "./bar";
+import { branchesBar, BranchesScreen, BranchesSkeleton } from "./Branches";
+import { codeBar, CodeScreen, CodeSkeleton } from "./Code";
+import { commitBar, Commits, CommitsLoading } from "./Commits";
 import { DepsScreen, DepsSkeleton } from "./Deps";
 import { IssuesScreen, IssuesSkeleton } from "./Issues";
 import { DigestScreen, DigestSkeleton } from "./Digest";
 import { Overview, OverviewSkeleton } from "./Overview";
-import { People, PeopleSkeleton } from "./People";
-import type { ScreenProps } from "./props";
-import { PullsScreen, PullsSkeleton } from "./Pulls";
-import { ReleasesScreen, ReleasesSkeleton } from "./Releases";
+import { People, peopleBar, PeopleSkeleton } from "./People";
+import type { NamedProps, ScreenBar, ScreenProps } from "./props";
+import { pullsBar, PullsScreen, PullsSkeleton } from "./Pulls";
+import { releasesBar, ReleasesScreen, ReleasesSkeleton } from "./Releases";
 import { RiskScreen, RiskSkeleton } from "./Risk";
-import { UniverseScreen, UniverseSkeleton } from "./Universe";
+import { TerrainScreen, TerrainSkeleton } from "./Terrain";
 import { VitalsScreen, VitalsSkeleton } from "./Vitals";
 
 export type ScreenView = {
-  icon: LucideIcon;
-  Skeleton: ComponentType;
-  View: ComponentType<ScreenProps & { extra?: ReactNode }> | null;
+  Skeleton: ComponentType<{ route?: Route }>;
+  View: ComponentType<ScreenProps> | null;
+  ownBar?: (props: BarProps) => OwnBar | null;
+  named?: (props: NamedProps) => ScreenBar;
+  tabs?: boolean;
 };
 
-/** How each screen in `SCREEN_LIST` is drawn: its sidebar icon, its loading skeleton and and its view. */
+/** How each screen in `SCREEN_LIST` is drawn: its loading skeleton, its view, and what its page bar holds. */
 export const SCREEN_VIEWS: Record<Screen, ScreenView> = {
-  overview: { icon: LayoutGrid, Skeleton: OverviewSkeleton, View: Overview },
-  people: { icon: Users, Skeleton: PeopleSkeleton, View: People },
-  activity: { icon: Pulse, Skeleton: ActivitySkeleton, View: Activity },
-  commits: { icon: GitCommitHorizontal, Skeleton: CommitsLoading, View: Commits },
-  risk: { icon: ShieldAlert, Skeleton: RiskSkeleton, View: RiskScreen },
-  releases: { icon: Tag, Skeleton: ReleasesSkeleton, View: ReleasesScreen },
-  digest: { icon: CalendarDays, Skeleton: DigestSkeleton, View: DigestScreen },
-  deps: { icon: Package, Skeleton: DepsSkeleton, View: DepsScreen },
-  vitals: { icon: HeartPulse, Skeleton: VitalsSkeleton, View: VitalsScreen },
-  universe: { icon: Orbit, Skeleton: UniverseSkeleton, View: UniverseScreen },
-  code: { icon: FileCode, Skeleton: CodeSkeleton, View: CodeScreen },
-  branches: { icon: GitBranch, Skeleton: BranchesSkeleton, View: BranchesScreen },
-  pulls: { icon: GitPullRequest, Skeleton: PullsSkeleton, View: PullsScreen },
-  issues: { icon: CircleDot, Skeleton: IssuesSkeleton, View: IssuesScreen },
+  overview: { Skeleton: OverviewSkeleton, View: Overview },
+  people: { Skeleton: PeopleSkeleton, View: People, named: peopleBar },
+  activity: { Skeleton: ActivitySkeleton, View: Activity },
+  commits: { Skeleton: CommitsLoading, View: Commits, ownBar: commitBar },
+  risk: { Skeleton: RiskSkeleton, View: RiskScreen },
+  releases: {
+    Skeleton: ReleasesSkeleton,
+    View: ReleasesScreen,
+    named: releasesBar,
+  },
+  digest: { Skeleton: DigestSkeleton, View: DigestScreen },
+  deps: { Skeleton: DepsSkeleton, View: DepsScreen },
+  vitals: { Skeleton: VitalsSkeleton, View: VitalsScreen },
+  universe: { Skeleton: TerrainSkeleton, View: TerrainScreen, tabs: true },
+  code: { Skeleton: CodeSkeleton, View: CodeScreen, ownBar: codeBar },
+  branches: {
+    Skeleton: BranchesSkeleton,
+    View: BranchesScreen,
+    named: branchesBar,
+  },
+  pulls: { Skeleton: PullsSkeleton, View: PullsScreen, ownBar: pullsBar },
+  issues: { Skeleton: IssuesSkeleton, View: IssuesScreen },
 };
 
 export const SCREEN_SKELETONS = Object.fromEntries(
   Object.entries(SCREEN_VIEWS).map(([screen, v]) => [screen, v.Skeleton]),
-) as Record<Screen, ComponentType>;
+) as Record<Screen, ScreenView["Skeleton"]>;

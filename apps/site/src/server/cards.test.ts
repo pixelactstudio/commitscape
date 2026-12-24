@@ -3,26 +3,26 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { Resvg } from "@resvg/resvg-js";
-import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import type { Profile } from "@commitscape/data";
 import { now, reportPrefix, schema, storeReport } from "@commitscape/server";
-import { CARDS, DEFAULT_STYLE } from "@commitscape/ui";
+import { CARD_DESIGN, CARDS, DEFAULT_OPTIONS, type DrawnKind } from "@commitscape/ui";
 import { renderCard } from "@commitscape/ui/cards/render";
-import {
-  ACHIEVEMENT,
-  ACTIVITY,
-  ARCHETYPE,
-  HALL,
-  PROFILE,
-  STANDING,
-  VERSUS,
-} from "../../../../packages/ui/src/cards/fixture";
+import { CARD_FIXTURE } from "../../../../packages/ui/src/cards/fixture";
 import { testDeps } from "#/test/deps";
-import { CARD_FOR, cardImage, profileCardData, repoActivityData, type CardDeps } from "./cards";
+import {
+  NO_CARDS,
+  organisationCardData,
+  peopleCardData,
+  personCardData,
+  storedProfile,
+} from "./card-data";
+import { CARD_FOR, cardImage, type CardDeps } from "./cards";
 import { saveChoices } from "./people";
 
 const { profiles } = schema;
+
+const FIRST_DAY = Math.floor(now() / 86_400) - 399;
 
 const profile: Profile = {
   identity: {
@@ -41,11 +41,27 @@ const profile: Profile = {
   },
   fetchedAt: 1,
   scope: "public",
-  totals: PROFILE.totals,
-  years: PROFILE.years,
+  totals: {
+    prsOpened: 40,
+    prsMerged: 120,
+    prsClosed: 3,
+    prsOpen: 1,
+    reviews: 90,
+    commits: 900,
+    issues: 4,
+    hidden: 0,
+    linesAdded: 9_000,
+    linesRemoved: 2_000,
+    hoursToMerge: 12,
+    activeDays: 200,
+    longestStreak: 12,
+    currentStreak: 2,
+    contributions: 1_200,
+  } as Profile["totals"],
+  years: [],
   months: [],
-  calendar: PROFILE.calendar,
-  repositories: PROFILE.repositories,
+  calendar: { firstDay: FIRST_DAY, days: Array.from({ length: 400 }, (_, i) => i % 4) },
+  repositories: [],
   partners: [],
   prs: [],
   read: { prs: 0, prsTotal: 0, requests: 0, complete: true },
@@ -72,140 +88,163 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+async function store(deps: Awaited<ReturnType<typeof cardDeps>>) {
+  await deps.db.insert(profiles).values({
+    login: "alice",
+    scope: "public",
+    identity: JSON.stringify(profile.identity),
+    identityAt: now(),
+    data: JSON.stringify(profile),
+    fetchedAt: now(),
+  });
+}
+
+const text = (body: Uint8Array) => new TextDecoder().decode(body);
+const alice = { login: "alice" };
+
 describe("a Card as an image", () => {
   test("drawn from the stored Profile, stored, then served as stored for six hours", async () => {
     const deps = await cardDeps();
-    await deps.db.insert(profiles).values({
-      login: "alice",
-      scope: "public",
-      identity: JSON.stringify(profile.identity),
-      identityAt: now(),
-      data: JSON.stringify(profile),
-      fetchedAt: now(),
-    });
-    const first = await cardImage(deps, "totals", { login: "alice" }, "dark", "svg");
+    await store(deps);
+    const first = await cardImage(deps, "numbers", alice, "dark", "svg");
     expect(first.type).toBe("image/svg+xml");
     expect(first.maxAge).toBe(CARD_FOR);
     expect(first.ms).not.toBeNull();
-    expect(new TextDecoder().decode(first.body)).toContain("@keyframes");
-    const png = await cardImage(deps, "totals", { login: "alice" }, "dark", "png");
+    expect(text(first.body)).toContain("@keyframes");
+    const png = await cardImage(deps, "numbers", alice, "dark", "png");
     expect(Array.from(png.body.subarray(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
     expect(png.ms).toBeNull();
-    const again = await cardImage(deps, "totals", { login: "alice" }, "dark", "svg");
-    expect(again.ms).toBeNull();
+    expect((await cardImage(deps, "numbers", alice, "dark", "svg")).ms).toBeNull();
     expect(deps.faces).toEqual(["alice"]);
   });
 
-  test("a colour outside the swatches is drawn once and kept in memory, never stored", async () => {
+  test("is drawn again without a repository that closed since, though the stored image is not six hours old", async () => {
     const deps = await cardDeps();
-    await deps.db.insert(profiles).values({
-      login: "alice",
-      scope: "public",
-      identity: JSON.stringify(profile.identity),
-      identityAt: now(),
-      data: JSON.stringify(profile),
-      fetchedAt: now(),
+    await store(deps);
+    const worked = (name: string): Profile["repositories"][number] => ({
+      owner: "acme",
+      name,
+      private: false,
+      stars: 0,
+      language: null,
+      colour: null,
+      commits: 3,
+      prsOpened: 0,
+      prsMerged: 0,
+      reviews: 0,
+      linesAdded: 0,
+      linesRemoved: 0,
+      first: null,
+      last: null,
     });
-    const style = { ...DEFAULT_STYLE, accent: "123457" };
-    const first = await cardImage(deps, "totals", { login: "alice" }, "dark", "png", style);
-    expect(first.ms).not.toBeNull();
-    const svg = await cardImage(deps, "totals", { login: "alice" }, "dark", "svg", style);
-    expect(svg.ms).toBeNull();
-    expect(new TextDecoder().decode(svg.body)).toContain("<svg");
-    expect([...deps.storage.objects.keys()]).toEqual([]);
+    const at = now() - 60;
+    await deps.db.update(profiles).set({
+      data: JSON.stringify({
+        ...profile,
+        fetchedAt: at,
+        repositories: [worked("rocket"), worked("engine")],
+      }),
+      fetchedAt: at,
+    });
+    const card = () => cardImage(deps, "where", alice, "light", "svg");
+    await card();
+    const later = (key: string) => deps.db.insert(schema.closings).values({ key, at: now() + 5 });
+    await later("name:else/where");
+    expect((await card()).ms).toBeNull();
+    await later("name:acme/rocket");
+    expect((await card()).ms).not.toBeNull();
+    expect((await storedProfile(deps, "alice"))?.repositories.map((r) => r.name)).toEqual([
+      "engine",
+    ]);
+    const project = (owner: string) => ({
+      id: `${owner}/engine`,
+      owner,
+      name: "engine",
+      status: "ok",
+      codeLines: 10,
+      commits30d: 1,
+      maintainers: 1,
+    });
+    await deps.db.insert(schema.repositories).values([project("acme"), project("umbrella")]);
+    const organisation = (owner: string) =>
+      cardImage(deps, "organisation", { owner }, "light", "svg");
+    await organisation("acme");
+    await organisation("umbrella");
+    expect((await organisation("acme")).ms).not.toBeNull();
+    expect((await organisation("umbrella")).ms).toBeNull();
   });
 
-  test("a stale one is served while a new one is drawn; with nothing stored, a pending card for a minute", async () => {
+  test("each choice is stored apart, a narrow one only for a Card that has a narrow form", async () => {
     const deps = await cardDeps();
-    await deps.db.insert(profiles).values({
-      login: "alice",
-      scope: "public",
-      identity: JSON.stringify(profile.identity),
-      identityAt: now(),
-      data: JSON.stringify(profile),
-      fetchedAt: now(),
+    await store(deps);
+    await cardImage(deps, "numbers", alice, "light", "svg", {
+      colour: "ink",
+      photo: false,
+      narrow: true,
     });
-    await cardImage(deps, "survival", { login: "alice" }, "light", "svg");
+    await cardImage(deps, "years", alice, "light", "svg", { ...DEFAULT_OPTIONS, narrow: true });
+    expect([...deps.storage.objects.keys()].filter((k) => k.endsWith(".svg")).sort()).toEqual([
+      `cards/u/alice/numbers-light-ink-nophoto-d${CARD_DESIGN}.svg`,
+      `cards/u/alice/years-light-narrow-d${CARD_DESIGN}.svg`,
+    ]);
+    expect(deps.faces).toEqual(["alice"]);
+  });
+
+  test("a stale one is served while a new one is drawn; with nothing stored, a Card that says so for a minute", async () => {
+    const deps = await cardDeps();
+    await store(deps);
+    await cardImage(deps, "still", alice, "light", "svg");
     const at = [...deps.storage.objects.keys()].find((k) => k.endsWith(".at")) ?? "";
     await deps.storage.put(at, String(now() - CARD_FOR - 10), { type: "text/plain" });
-    const stale = await cardImage(deps, "survival", { login: "alice" }, "light", "svg");
-    expect(stale.ms).toBeNull();
+    expect((await cardImage(deps, "still", alice, "light", "svg")).ms).toBeNull();
     await expect
-      .poll(async () => Number(new TextDecoder().decode((await deps.storage.get(at))?.body)))
+      .poll(async () => Number(text((await deps.storage.get(at))?.body ?? new Uint8Array())))
       .toBeGreaterThan(now() - 60);
-    const nobody = await cardImage(deps, "totals", { login: "nobody" }, "light", "svg");
+    const nobody = await cardImage(deps, "numbers", { login: "nobody" }, "light", "svg");
     expect(nobody.maxAge).toBe(60);
-    expect(new TextDecoder().decode(nobody.body)).toContain("<svg");
+    expect(nobody.ms).toBeNull();
   });
 
-  test("for nobody signed in a Card reads nothing from GitHub and starts no Build: someone not read yet gets the pending Card, in a Versus too", async () => {
+  test("for nobody signed in a Card reads nothing from GitHub and starts no Build", async () => {
     const deps = await cardDeps();
     const asked: string[] = [];
     vi.stubGlobal("fetch", async (input: string | URL | Request) => {
       asked.push(String(input instanceof Request ? input.url : input));
       return new Response("{}", { status: 500 });
     });
-    await deps.db.insert(profiles).values({
-      login: "alice",
-      scope: "public",
-      identity: JSON.stringify(profile.identity),
-      identityAt: now(),
-      data: JSON.stringify(profile),
-      fetchedAt: now(),
-    });
+    await store(deps);
     for (const [kind, subject] of [
-      ["totals", { login: "nobody" }],
-      ["archetype", { login: "nobody" }],
+      ["numbers", { login: "nobody" }],
+      ["works", { login: "nobody" }],
       ["versus", { login: "alice", versus: "nobody" }],
     ] as const) {
-      const card = await cardImage(deps, kind, subject, "light", "svg");
-      expect(card.maxAge).toBe(60);
+      expect((await cardImage(deps, kind, subject, "light", "svg")).maxAge).toBe(60);
     }
+    await cardImage(deps, "where", alice, "light", "svg");
     await new Promise((done) => setTimeout(done, 50));
     expect(asked).toEqual([]);
     expect(deps.sent).toEqual([]);
     expect(await deps.db.select().from(profiles)).toHaveLength(1);
   });
 
-  test("a Profile is read for the Cards only through the reader the signed-in gallery gives, and only when none is stored", async () => {
+  test("a Milestone not reached has no Card", async () => {
     const deps = await cardDeps();
-    let reads = 0;
-    const read = async () => void reads++;
-    expect(await profileCardData(deps, "alice")).toBeNull();
-    expect(await profileCardData(deps, "alice", read)).toBeNull();
-    expect(reads).toBe(1);
-    await deps.db.insert(profiles).values({
-      login: "alice",
-      scope: "public",
-      identity: JSON.stringify(profile.identity),
-      identityAt: now(),
-      data: JSON.stringify(profile),
-      fetchedAt: now(),
-    });
-    expect(await profileCardData(deps, "alice", read)).toMatchObject({
-      identity: { login: "alice" },
-    });
-    expect(reads).toBe(1);
+    await store(deps);
+    expect((await personCardData(deps, "alice"))?.milestone?.id).toBe("prs-100");
+    await expect(
+      cardImage(deps, "milestone", { ...alice, milestone: "star-10k" }, "light", "svg"),
+    ).rejects.toThrow("No such Achievement");
   });
 
   test("a hidden person has no Cards, stored or not", async () => {
     const deps = await cardDeps();
-    await deps.db.insert(profiles).values({
-      login: "alice",
-      scope: "public",
-      identity: JSON.stringify(profile.identity),
-      identityAt: now(),
-      data: JSON.stringify(profile),
-      fetchedAt: now(),
-    });
-    await cardImage(deps, "totals", { login: "alice" }, "light", "png");
+    await store(deps);
+    await cardImage(deps, "numbers", alice, "light", "png");
     await deps.db
       .insert(schema.user)
       .values({ id: "u", name: "Alice", email: "a@example.com", login: "alice" });
     await saveChoices(deps, "u", "alice", { hidden: true });
-    await expect(cardImage(deps, "totals", { login: "alice" }, "light", "png")).rejects.toThrow(
-      "no Cards",
-    );
+    await expect(cardImage(deps, "numbers", alice, "light", "png")).rejects.toThrow("no Cards");
   });
 });
 
@@ -293,77 +332,70 @@ describe("a repository's badges", () => {
   });
 });
 
-describe("a repository's activity Card", () => {
-  const DAY = 86_400;
-  const first = Date.UTC(2025, 0, 30) / 1000 / DAY;
-  const days = Array.from({ length: 365 }, (_, i) => [i % 3, i % 5 === 0 ? 2 : 0]);
+describe("a repository's and an organisation's Cards", () => {
   const person = (id: number, login: string | null, commits: number) => ({
     person: { id, name: `P${id}`, colour: 0, login },
     commits,
   });
-  const answers = {
-    "/api/activity?window=1y": { window: "1y", first_day: first, people: [], days },
-    "/api/people?window=1y": {
-      window: "1y",
-      people: [person(1, "ada", 4), person(2, "bo", 90), person(3, null, 30)],
-      bus_factor: {
-        line: 0.8,
-        commits: 124,
-        held: 120,
-        people: [person(2, "bo", 90), person(3, null, 30)],
-      },
-    },
-  };
 
-  test("adds up to the Activity answer's commits, month by month, and says when pull requests were not read", async () => {
+  test("the people of a repository, the most commits first", async () => {
     const deps = await cardDeps();
-    await builtRepo(deps, "acme/rocket", answers);
-    const d = await repoActivityData(deps, "acme", "rocket");
-    const total = days.reduce((s, day) => s + day.reduce((a, n) => a + n, 0), 0);
-    expect(d?.commits).toBe(total);
-    expect(d?.months.reduce((s, m) => s + m.commits, 0)).toBe(total);
-    expect(d?.months[0]?.start).toBe(Date.UTC(2025, 0, 1) / 1000);
-    expect(d?.months).toHaveLength(13);
-    expect(d?.merged).toBeNull();
-    expect(d?.months.every((m) => m.merged === null)).toBe(true);
-    expect(d?.issues).toBeNull();
-    expect(d?.people.map((p) => p.login)).toEqual(["bo", null, "ada"]);
-    expect(d?.busFactor).toBe(2);
-    expect(await repoActivityData(deps, "acme", "nothing")).toBeNull();
+    await builtRepo(deps, "acme/rocket", {
+      "/api/people?window=1y": {
+        window: "1y",
+        basis: { commits: 124, people: 3 },
+        people: [person(1, "ada", 4), person(2, "bo", 90), person(3, null, 30)],
+      },
+    });
+    const data = await peopleCardData(deps, "acme", "rocket");
+    expect(data?.people.map((p) => p.login)).toEqual(["bo", null, "ada"]);
+    expect(data?.total).toBe(3);
+    const card = await cardImage(deps, "people", { owner: "acme", repo: "rocket" }, "light", "svg");
+    expect(card.maxAge).toBe(CARD_FOR);
+    await expect(
+      cardImage(deps, "people", { owner: "acme", repo: "nothing" }, "light", "svg"),
+    ).rejects.toThrow("no Cards");
   });
 
-  test("counts merged pull requests by the month they were merged in, once they were read", async () => {
+  test("a repository held as private gets the same words and status as one with no Report or none at all", async () => {
     const deps = await cardDeps();
-    await builtRepo(deps, "acme/rocket", answers);
-    await deps.db
-      .update(schema.repositories)
-      .set({ pullsReadAt: now() })
-      .where(eq(schema.repositories.id, "acme/rocket"));
-    const pr = (number: number, mergedAt: number | null) => ({
-      repoId: "acme/rocket",
-      number,
-      author: "bo",
-      state: mergedAt === null ? "OPEN" : "MERGED",
-      title: `PR ${number}`,
-      createdAt: 1,
-      mergedAt,
-      updatedAt: 1,
-      additions: 1,
-      deletions: 1,
+    const row = { owner: "acme", status: "ok" };
+    await deps.db.insert(schema.repositories).values([
+      { ...row, id: "acme/secret", name: "secret", isPrivate: true },
+      { ...row, id: "acme/hidden", name: "hidden", isPrivate: true, reportKey: "reports/hidden" },
+      { ...row, id: "acme/unread", name: "unread" },
+    ]);
+    for (const repo of ["secret", "hidden", "unread", "nothing"]) {
+      const subject = { owner: "acme", repo };
+      await expect(cardImage(deps, "people", subject, "light", "svg")).rejects.toMatchObject({
+        status: 404,
+        message: NO_CARDS,
+      });
+      await expect(peopleCardData(deps, "acme", repo)).rejects.toMatchObject({
+        status: 404,
+        message: NO_CARDS,
+      });
+    }
+  });
+
+  test("an organisation's Card holds its public repositories only", async () => {
+    const deps = await cardDeps();
+    const row = (name: string, codeLines: number, isPrivate = false) => ({
+      id: `acme/${name}`,
+      owner: "acme",
+      name,
+      status: "ok",
+      codeLines,
+      commits30d: 3,
+      maintainers: 2,
+      isPrivate,
     });
     await deps.db
-      .insert(schema.pullRequests)
-      .values([
-        pr(1, Date.UTC(2025, 2, 3) / 1000),
-        pr(2, Date.UTC(2025, 2, 30) / 1000),
-        pr(3, Date.UTC(2025, 5, 1) / 1000),
-        pr(4, Date.UTC(2024, 5, 1) / 1000),
-        pr(5, null),
-      ]);
-    const d = await repoActivityData(deps, "acme", "rocket");
-    expect(d?.merged).toBe(3);
-    expect(d?.months.find((m) => m.start === Date.UTC(2025, 2, 1) / 1000)?.merged).toBe(2);
-    expect(d?.months.find((m) => m.start === Date.UTC(2025, 1, 1) / 1000)?.merged).toBe(0);
+      .insert(schema.repositories)
+      .values([row("small", 10), row("large", 90), row("secret", 500, true)]);
+    const data = await organisationCardData(deps, "ACME");
+    expect(data.projects.map((p) => p.name)).toEqual(["large", "small"]);
+    expect(data.lines).toBe(100);
   });
 });
 
@@ -372,39 +404,22 @@ const BUDGET_MS = Number(process.env.CARD_BUDGET_MS ?? 200);
 describe("every Card as a PNG", () => {
   const out = join(import.meta.dirname, "__snapshots__", "cards");
   mkdirSync(out, { recursive: true });
-  const data = {
-    totals: PROFILE,
-    survival: PROFILE,
-    repositories: PROFILE,
-    calendar: PROFILE,
-    languages: PROFILE,
-    preview: PROFILE,
-    standing: STANDING,
-    "hall-of-fame": HALL,
-    "repo-compact": HALL,
-    "repo-stats": HALL,
-    "repo-faces": HALL,
-    "repo-activity": ACTIVITY,
-    versus: VERSUS,
-    archetype: ARCHETYPE,
-    achievement: ACHIEVEMENT,
-  } as const;
-  for (const kind of Object.keys(CARDS) as (keyof typeof CARDS)[]) {
+  for (const kind of Object.keys(CARDS) as DrawnKind[]) {
     for (const theme of ["light", "dark"] as const) {
-      test(`${kind} in ${theme}, under 200 ms`, async () => {
-        const spec = CARDS[kind] as (typeof CARDS)["totals"];
-        await renderCard(spec, data[kind] as never, theme, {
-          images: {},
-          site: "commitscape.example",
-        });
+      test(`${kind} in ${theme}, in its time`, async () => {
+        const draw = () =>
+          renderCard(kind, CARD_FIXTURE[kind] as never, {
+            theme,
+            options: DEFAULT_OPTIONS,
+            images: {},
+            site: "commitscape.example",
+          });
+        await draw();
         let ms = Infinity;
         let png: Uint8Array = new Uint8Array();
         for (let i = 0; i < 3; i++) {
           const started = performance.now();
-          const drawn = await renderCard(spec, data[kind] as never, theme, {
-            images: {},
-            site: "commitscape.example",
-          });
+          const drawn = await draw();
           png = new Resvg(drawn.still, { fitTo: { mode: "zoom", value: 2 } }).render().asPng();
           ms = Math.min(ms, performance.now() - started);
         }

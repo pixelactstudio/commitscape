@@ -1,14 +1,14 @@
 import "@tanstack/react-start/server-only";
 import { eq } from "drizzle-orm";
 import { inFilter, isLogin, type Work, type WorkGate, type WorkItem } from "@commitscape/data";
-import { now, randomId, schema, type Db } from "@commitscape/server";
+import { closedAmong, noteSeenClosed, schema } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
 import { isHidden } from "./people";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import type { ProfileDeps, ProfileViewer } from "./profiles";
 
-const { proofs, profiles } = schema;
+const { profiles } = schema;
 
 const DAY = 86_400_000;
 const KEPT_FOR = 10 * 60_000;
@@ -33,6 +33,7 @@ type Pr = {
   mergedAt: string;
   additions: number;
   deletions: number;
+  mergeCommit?: { oid: string } | null;
   repository: { nameWithOwner: string; isPrivate: boolean };
 };
 type Search = {
@@ -63,7 +64,7 @@ type Repository = { defaultBranchRef: { target: { history?: History } | null } |
 type Place = { repo: string; private: boolean; commits: number };
 type Run = <T>(task: () => Promise<T>) => Promise<T>;
 
-const PR_FIELDS = `issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { number title url mergedAt additions deletions repository { nameWithOwner isPrivate } } }`;
+const PR_FIELDS = `issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { number title url mergedAt additions deletions mergeCommit { oid } repository { nameWithOwner isPrivate } } }`;
 const CONTRIBUTIONS = `user(login: $login) { id contributionsCollection(from: $from, to: $to) { commitContributionsByRepository(maxRepositories: ${REPOSITORY_CAP}) { repository { nameWithOwner isPrivate } contributions { totalCount } } } }`;
 const FIRST = `query($login: String!, $from: DateTime!, $to: DateTime!, $q: String!) { ${CONTRIBUTIONS} search(query: $q, type: ISSUE, first: 100) { ${PR_FIELDS} } }`;
 const REPOSITORIES = `query($login: String!, $from: DateTime!, $to: DateTime!) { ${CONTRIBUTIONS} }`;
@@ -96,11 +97,13 @@ export function checkAsk(ask: WorkAsk): Required<WorkAsk> {
   return { from: ask.from, to: ask.to, filter };
 }
 
-/** The commits that repeat a merged pull request listed beside them: a squash merge, by the "(#123)" GitHub puts at the end of its subject, or GitHub's own "Merge pull request #123". */
+/** The commits that repeat a merged pull request listed beside them: the one GitHub made when it merged it, or by its subject, the "(#123)" a squash merge ends with or "Merge pull request #123". */
 export function repeats(prs: WorkItem[], commit: WorkItem): boolean {
+  const here = prs.filter((p) => p.repo.toLowerCase() === commit.repo.toLowerCase());
+  if (commit.sha && here.some((p) => p.sha === commit.sha)) return true;
   const n =
-    /\(#(\d+)\)$/.exec(commit.title)?.[1] ?? /^Merge pull request #(\d+) /.exec(commit.title)?.[1];
-  return !!n && prs.some((p) => p.repo === commit.repo && p.number === Number(n));
+    /\(#(\d+)\)$/.exec(commit.title)?.[1] ?? /^Merge pull request #(\d+)\b/.exec(commit.title)?.[1];
+  return !!n && here.some((p) => p.number === Number(n));
 }
 
 const shift = (day: string, by: number) =>
@@ -133,7 +136,7 @@ const prItem = (n: Pr): WorkItem => ({
   url: n.url,
   at: n.mergedAt,
   number: n.number,
-  sha: null,
+  sha: n.mergeCommit?.oid ?? null,
   additions: n.additions,
   deletions: n.deletions,
 });
@@ -415,6 +418,19 @@ function keep<T>(store: Map<string, { at: number } & T>, key: string, value: T) 
   if (store.size > 500) store.delete(store.keys().next().value as string);
 }
 
+async function stillOpen(deps: ProfileDeps, work: Work): Promise<Work> {
+  if (work.scope === "self") return work;
+  const names = [...new Set(work.items.map((i) => i.repo))];
+  const closed = await closedAmong(
+    deps.db,
+    names.map((name) => ({ name, githubId: null })),
+    work.at,
+  );
+  return closed.size === 0
+    ? work
+    : { ...work, items: work.items.filter((i) => !closed.has(i.repo.toLowerCase())) };
+}
+
 /** Everything a person shipped in a period: merged pull requests and commits, their private work only for themselves. Someone signed in reads with their own GitHub token only; for someone signed out a read costing more than SITE_BUDGET requests under the Site's token is refused with a WorkGateError. */
 export async function workOf(
   deps: ProfileDeps,
@@ -439,16 +455,16 @@ export async function workOf(
   const past = ask.to < shift(new Date().toISOString().slice(0, 10), -2);
   const fresh = Date.now() - (past ? PAST_KEPT_FOR : KEPT_FOR);
   const hit = kept.get(key);
-  if (hit && hit.at > fresh) return hit.work;
+  if (hit && hit.at > fresh) return stillOpen(deps, hit.work);
   const whole = ask.filter
     ? kept.get(`${login.toLowerCase()}:${scope}:${ask.from}:${ask.to}:`)
     : undefined;
   if (whole && whole.at > fresh)
-    return {
+    return stillOpen(deps, {
       ...whole.work,
       filter: ask.filter,
       items: whole.work.items.filter((i) => inFilter(i, ask.filter)),
-    };
+    });
   const refused = own ? undefined : gates.get(key);
   if (refused && refused.at > fresh)
     throw new WorkGateError({ ...refused.gate, signedIn: who !== null });
@@ -545,6 +561,10 @@ async function readWork(
     ...prs.items.filter(shown).sort((x, y) => (x.at < y.at ? 1 : -1)),
     ...commits.filter((c) => !repeats(prs.items, c)),
   ];
+  await noteSeenClosed(
+    deps.db,
+    [...new Set(items.filter((i) => i.private).map((i) => i.repo))].map((name) => ({ name })),
+  );
   const [row] = await deps.db
     .select({ identity: profiles.identity })
     .from(profiles)
@@ -560,53 +580,4 @@ async function readWork(
     capped: { prDays: prs.capped, repositoryDays: found.capped },
     at: Math.floor(Date.now() / 1000),
   };
-}
-
-/** Keeps a person's Proof of Work as a link: their public items, and only the private repositories they chose. */
-export async function shareWork(
-  db: Db,
-  userId: string,
-  work: Work,
-  privateRepos: string[],
-  counts = false,
-): Promise<string> {
-  if (work.scope !== "self")
-    throw new SiteError(403, "Only the person themselves can share their Proof of Work.");
-  const chosen = new Set(privateRepos.map((r) => r.toLowerCase()));
-  const items = work.items.flatMap((i) =>
-    !i.private || chosen.has(i.repo.toLowerCase())
-      ? [i]
-      : counts
-        ? [{ ...i, repo: "", title: "", url: "", number: null, sha: null }]
-        : [],
-  );
-  const id = randomId();
-  await db.insert(proofs).values({
-    id,
-    login: work.login.toLowerCase(),
-    userId,
-    data: JSON.stringify({ ...work, items, scope: "public", shared: id }),
-    createdAt: now(),
-  });
-  return id;
-}
-
-/** A shared Proof of Work, as it was kept. */
-export async function sharedWork(db: Db, id: string): Promise<Work> {
-  const [row] = await db.select().from(proofs).where(eq(proofs.id, id));
-  if (!row)
-    throw new SiteError(
-      404,
-      "There is no shared Proof of Work here: it was deleted, or never made.",
-    );
-  const work = JSON.parse(row.data) as Work;
-  return { ...work, capped: work.capped ?? { prDays: [], repositoryDays: [] } };
-}
-
-/** Deletes a shared Proof of Work, by the person who shared it. */
-export async function unshareWork(db: Db, userId: string, id: string): Promise<void> {
-  const [row] = await db.select().from(proofs).where(eq(proofs.id, id));
-  if (!row || row.userId !== userId)
-    throw new SiteError(404, "There is no shared Proof of Work of yours here.");
-  await db.delete(proofs).where(eq(proofs.id, id));
 }

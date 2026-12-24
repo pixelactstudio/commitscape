@@ -31,6 +31,9 @@ export type DashboardRepo = {
   sources: RepoSource[];
   pinned: boolean;
   viewedAt: number | null;
+  followed: boolean | null;
+  left: boolean;
+  gone: boolean;
 };
 export type DashboardEvent = {
   id: string;
@@ -128,14 +131,84 @@ export async function pinRepository(
     });
 }
 
-/** Every repository a signed-in person can open: those connected through the GitHub App, those whose Report they opened, public ones with a Report they committed to, and those they pinned; each with where it comes from and its Build state, pinned first, then the most recently read. */
+/** Keeps what a person chose for some of their repositories: whether Home follows each, and whether it is left out of their lists; one the GitHub App lists that has no row yet gets one. */
+export async function chooseRepositories(
+  db: Db,
+  userId: string,
+  choices: readonly { id: string; followed?: boolean; left?: boolean }[],
+  mine?: Pick<Mine, "installations">,
+): Promise<void> {
+  if (choices.length === 0) return;
+  const asked = new Set(choices.map((c) => c.id));
+  const listed = (mine?.installations ?? [])
+    .flatMap((i) => i.repositories)
+    .flatMap((r) => {
+      const [owner, name] = r.name.split("/");
+      return owner && name && asked.has(r.name.toLowerCase())
+        ? [
+            {
+              id: r.name.toLowerCase(),
+              owner,
+              name,
+              githubId: r.githubId,
+              isPrivate: r.private,
+              status: r.private ? "private" : "ok",
+            },
+          ]
+        : [];
+    });
+  await db.transaction(async (tx) => {
+    if (listed.length > 0) await tx.insert(repositories).values(listed).onConflictDoNothing();
+    for (const c of choices) {
+      const set = {
+        ...(c.followed === undefined ? {} : { followed: c.followed }),
+        ...(c.left === undefined ? {} : { leftOut: c.left }),
+      };
+      if (Object.keys(set).length === 0) continue;
+      await tx
+        .insert(userRepositories)
+        .values({ userId, repoId: c.id, ...set })
+        .onConflictDoUpdate({
+          target: [userRepositories.userId, userRepositories.repoId],
+          set,
+        });
+    }
+  });
+}
+
+type Installed = Mine["installations"][number]["repositories"][number];
+
+async function rowsFor(
+  db: Db,
+  installed: readonly Installed[],
+): Promise<(r: Installed) => string | null> {
+  const names = installed.map((r) => r.name.toLowerCase());
+  const githubIds = installed.flatMap((r) => (r.githubId === null ? [] : [r.githubId]));
+  const rows =
+    installed.length === 0
+      ? []
+      : await db
+          .select({ id: repositories.id, githubId: repositories.githubId })
+          .from(repositories)
+          .where(or(inArray(repositories.id, names), inArray(repositories.githubId, githubIds)));
+  const byGitHub = new Map(rows.flatMap((r) => (r.githubId ? [[r.githubId, r.id]] : [])));
+  const byName = new Map(rows.map((r) => [r.id, r.githubId]));
+  return (r) => {
+    const name = r.name.toLowerCase();
+    const same = r.githubId === null ? undefined : byGitHub.get(r.githubId);
+    if (same) return same;
+    const held = byName.get(name);
+    return held && r.githubId !== null ? null : name;
+  };
+}
+
+/** Every repository a signed-in person can open: those connected through the GitHub App, those whose Report they opened (a private one only while the App still lists it for them), public ones with a Report they committed to, and those they pinned; each with where it comes from and its Build state, pinned first, then the most recently read. A connected one is the row with its GitHub id, whatever it was called when it was read; while another repository's row still holds its name it is left out, so nothing of that one is taken for it. */
 export async function repositoriesOf(
   db: Db,
   mine: Mine,
   userId: string | null,
 ): Promise<DashboardRepo[]> {
   const login = mine.user.login?.toLowerCase() ?? null;
-  type Installed = Mine["installations"][number]["repositories"][number];
   const sources = new Map<
     string,
     { sources: Set<RepoSource>; account: string; installed?: Installed }
@@ -146,8 +219,15 @@ export async function repositoriesOf(
     if (installed) at.installed = installed;
     sources.set(id, at);
   };
+  const rowFor = await rowsFor(
+    db,
+    mine.installations.flatMap((i) => i.repositories),
+  );
   for (const i of mine.installations)
-    for (const r of i.repositories) add(r.name.toLowerCase(), "installed", i.account, r);
+    for (const r of i.repositories) {
+      const id = rowFor(r);
+      if (id) add(id, "installed", i.account, r);
+    }
   const [kept, committed] = await Promise.all([
     userId
       ? db
@@ -174,7 +254,7 @@ export async function repositoriesOf(
   ]);
   const owner = (id: string) => id.split("/")[0] ?? "";
   for (const k of kept) {
-    if (k.viewedAt !== null) add(k.repoId, "viewed", owner(k.repoId));
+    if (k.viewedAt !== null || k.followed) add(k.repoId, "viewed", owner(k.repoId));
     if (k.pinned) add(k.repoId, "pinned", owner(k.repoId));
   }
   for (const c of committed) add(c.id, "committed", c.owner);
@@ -216,21 +296,23 @@ export async function repositoriesOf(
         }),
     ),
   );
-  const viewed = new Map(kept.map((k) => [k.repoId, k.viewedAt]));
+  const own = new Map(kept.map((k) => [k.repoId, k]));
   return ids
     .flatMap((id) => {
       const s = sources.get(id)!;
       const row = byId.get(id);
-      if (!row && !s.sources.has("installed")) return [];
-      const [o = "", n = ""] = id.split("/");
+      const gone = row?.status === "not_found";
+      if (!s.installed && (!row || (row.isPrivate && !gone))) return [];
+      const moved = !!s.installed && s.installed.name.toLowerCase() !== id;
+      const [o = "", n = ""] = (moved ? (s.installed?.name ?? id) : id).split("/");
       const run = going.get(id);
       const builtAt = row?.reportAt ?? null;
       return [
         {
           id,
-          owner: row?.owner ?? o,
-          name: row?.name ?? n,
-          private: s.installed?.private ?? row?.isPrivate ?? false,
+          owner: moved ? o : (row?.owner ?? o),
+          name: moved ? n : (row?.name ?? n),
+          private: s.installed?.private ?? false,
           stars: s.installed?.stars ?? row?.stars ?? null,
           description: s.installed?.description ?? null,
           language: s.installed?.language ?? row?.language ?? null,
@@ -251,7 +333,10 @@ export async function repositoriesOf(
             s.sources.has(x),
           ),
           pinned: s.sources.has("pinned"),
-          viewedAt: viewed.get(id) ?? null,
+          viewedAt: own.get(id)?.viewedAt ?? null,
+          followed: own.get(id)?.followed ?? null,
+          left: own.get(id)?.leftOut ?? false,
+          gone,
         },
       ];
     })
@@ -271,7 +356,7 @@ export async function dashboardOf(
   userId: string | null = null,
 ): Promise<Dashboard> {
   const repos = await repositoriesOf(deps.db, mine, userId);
-  const ids = repos.map((r) => r.id);
+  const ids = repos.flatMap((r) => (r.gone ? [] : [r.id]));
   const [events, privateWork, allowance] = await Promise.all([
     ids.length > 0
       ? deps.db

@@ -1,3 +1,4 @@
+import { isLinkPage } from "#/lib/access";
 import { PostHogProvider } from "@posthog/react";
 import posthog from "posthog-js";
 import {
@@ -10,14 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import {
-  applyLevel,
-  recording,
-  startAnalytics,
-  track,
-  UNRECORDED,
-  type Person,
-} from "#/lib/analytics";
+import { applyLevel, recording, startAnalytics, track, type Person } from "#/lib/analytics";
 import {
   consentCookie,
   levelOf,
@@ -44,7 +38,7 @@ export function useAnalytics(): AnalyticsState | null {
   return useContext(AnalyticsContext);
 }
 
-/** Runs PostHog for the visitor at the level their region and choice allow, and gives the page their choice. */
+/** Runs PostHog for the visitor at the level their region and choice allow, never on a page a link opens, and gives the page their choice. */
 export function Analytics({
   children,
   on,
@@ -63,16 +57,20 @@ export function Analytics({
   const region = regionById(regionId);
   const [choice, setChoice] = useState<Choice | null>(chosen ?? null);
   const level = choice ? levelOf(region, choice, false) : (first ?? region.before);
-  const path = useRouterState({ select: (s) => s.location.pathname });
+  const onLink = useRouterState({
+    select: (s) =>
+      isLinkPage(s.location.pathname) || isLinkPage(s.resolvedLocation?.pathname ?? ""),
+  });
   useEffect(() => {
+    if (onLink) return;
     startAnalytics(region, level, person !== null);
     applyLevel(level, person);
-  }, [region, level, person]);
+  }, [region, level, person, onLink]);
   useEffect(() => {
     if (!recording(level)) return;
-    if (UNRECORDED.test(path)) posthog.stopSessionRecording();
+    if (onLink) posthog.stopSessionRecording();
     else if (!posthog.sessionRecordingStarted()) posthog.startSessionRecording();
-  }, [path, level]);
+  }, [onLink, level]);
   const choose = useCallback(
     (c: Choice) => {
       const landing = publicEnv.PUBLIC_LANDING_URL

@@ -110,6 +110,18 @@ const failure = (p: Promise<unknown>) =>
   );
 
 describe("a Report's answers as plain JSON", () => {
+  test("say a repository is archived when GitHub does, whatever its history says", async () => {
+    const { deps } = await stored(({ body }) =>
+      body.path === "/api/vitals" ? { status: "active", bus_factor: 1 } : undefined,
+    );
+    const vitals = key("/api/vitals", {});
+    const status = async () =>
+      brotliJson(await reportAnswer(deps, viewer(), "acme", "rocket", vitals, 500));
+    expect(await status()).toEqual({ status: "active", bus_factor: 1 });
+    await deps.db.update(repositories).set({ facts: JSON.stringify({ archived: true }) });
+    expect(await status()).toEqual({ status: "archived", bus_factor: 1 });
+  });
+
   test("are asked of the engine service with the Stored Index's pack once, the same as the server's pages get, and kept for good when pinned to the Report", async () => {
     const { deps, pack, engine } = await stored();
     const sent = await reportAnswer(deps, viewer(), "acme", "rocket", overview, 500);
@@ -129,6 +141,37 @@ describe("a Report's answers as plain JSON", () => {
       sent.packed,
     );
     expect(engine.asked).toHaveLength(1);
+  });
+
+  test("of the age of the lines are the engine's by file until the Builder has counted them line by line, and never kept for good", async () => {
+    const ages = (by: "files" | "lines", total: number) => ({
+      by,
+      at: 1,
+      place: "",
+      years: [1970],
+      total,
+      before_year: 0,
+      median_days: null,
+      lines: [total],
+      months: [],
+      month_lines: [],
+      folders: [],
+      more: null,
+    });
+    const { deps } = await stored((asked) =>
+      asked.body.path === "/api/ages" ? ages("files", 5) : answering(asked),
+    );
+    const asked = key("/api/ages", {});
+    const first = await reportAnswer(deps, viewer(), "acme", "rocket", asked, 500);
+    expect(first.cacheControl).toBe("public, max-age=60");
+    expect(await brotliJson(first)).toEqual(ages("files", 5));
+    await deps.db.insert(schema.repoAges).values({
+      repoId: "acme/rocket",
+      head: "b".repeat(40),
+      ages: ages("lines", 7),
+      countedAt: now(),
+    });
+    expect(await reportEntry(deps, viewer(), "acme", "rocket", asked)).toEqual(ages("lines", 7));
   });
 
   test("of a pack published again at the same head under the same Report are the new pack's, with a new ETag", async () => {

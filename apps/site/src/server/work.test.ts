@@ -1,21 +1,25 @@
 import { describe, expect, test } from "vite-plus/test";
-import { schema } from "@commitscape/server";
-import { testDb } from "#/test/deps";
+import { noteClosed, schema } from "@commitscape/server";
+import { testDb, testDeps, viewer } from "#/test/deps";
+import { deleteCopy, makeCopy, readCopy, sharedWork } from "./copies";
 import {
   checkAsk,
   commitRequests,
   prRequests,
   repeats,
-  sharedWork,
-  shareWork,
   SITE_BUDGET,
-  unshareWork,
   windowsOf,
   WorkGateError,
   workOf,
 } from "./work";
 
-type FakePr = { number: number; repo: string; private: boolean; mergedAt: string };
+type FakePr = {
+  number: number;
+  repo: string;
+  private: boolean;
+  mergedAt: string;
+  mergeCommit?: string;
+};
 type FakeCommit = { sha: string; repo: string; private: boolean; message: string; date: string };
 
 const day = (start: string, n: number) =>
@@ -62,6 +66,7 @@ function github(
           mergedAt: p.mergedAt,
           additions: 10,
           deletions: 1,
+          mergeCommit: p.mergeCommit ? { oid: p.mergeCommit } : null,
           repository: { nameWithOwner: p.repo, isPrivate: p.private },
         })),
         {},
@@ -322,6 +327,18 @@ describe("Proof of Work", () => {
     expect(gh.asked.length - before).toBe(2);
   });
 
+  test("what is kept of a period names no repository that closed since it was read, with a filter or without", async () => {
+    const gh = small();
+    const d = await deps(gh.fetcher);
+    const ask = { from: "2026-08-30", to: "2026-09-26" };
+    const repos = async (filter?: string) =>
+      new Set((await workOf(d, anyone, "alice", { ...ask, filter })).items.map((i) => i.repo));
+    expect(await repos()).toContain("acme/rocket");
+    await noteClosed(d.db, [{ name: "acme/rocket" }]);
+    expect(await repos()).not.toContain("acme/rocket");
+    expect(await repos("acme/rocket")).toEqual(new Set());
+  });
+
   test("every commit in many repositories, a busy one read in stretches, page after page", async () => {
     const commits: FakeCommit[] = [];
     for (let r = 0; r < 25; r++)
@@ -498,37 +515,39 @@ describe("Proof of Work", () => {
     ).toBe(6);
   });
 
-  test("a shared link holds the public work and only the private repositories chosen, and its person can delete it", async () => {
+  test("a shared link holds the public work, how much private work there was only when asked for, and its person alone makes and deletes it", async () => {
     const gh = small();
-    const db = await testDb();
-    await db
-      .insert(schema.user)
-      .values({ id: "u-alice", name: "Alice", email: "a@example.com", login: "alice" });
-    const d = { db, github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } };
-    const own = await workOf(d, alice, "alice", { from: "2026-09-01", to: "2026-09-29" });
-    const plain = await sharedWork(db, await shareWork(db, "u-alice", own, []));
-    expect(plain.items.some((i) => i.private)).toBe(false);
-    expect(plain.scope).toBe("public");
-    const chosen = await sharedWork(db, await shareWork(db, "u-alice", own, ["ACME/secret"]));
-    expect(chosen.items.filter((i) => i.private)).toHaveLength(2);
-    const counted = await sharedWork(db, await shareWork(db, "u-alice", own, [], true));
-    expect(counted.items.filter((i) => i.private)).toHaveLength(2);
-    expect(
-      counted.items
-        .filter((i) => i.private)
-        .every((i) => i.repo === "" && i.title === "" && i.url === ""),
-    ).toBe(true);
-    const publicView = await workOf(d, anyone, "alice", { from: "2026-09-01", to: "2026-09-28" });
-    await expect(shareWork(db, "u-alice", publicView, ["acme/secret"])).rejects.toThrow(
-      "Only the person themselves",
-    );
-    await expect(unshareWork(db, "u-bob", chosen.shared ?? "")).rejects.toThrow(
-      "no shared Proof of Work of yours",
-    );
-    await unshareWork(db, "u-alice", chosen.shared ?? "");
-    await expect(sharedWork(db, chosen.shared ?? "")).rejects.toThrow(
-      "no shared Proof of Work here",
-    );
+    const d = await testDeps({
+      github: { api: "http://github.test", token: "site", fetcher: gh.fetcher },
+    });
+    await d.db.insert(schema.user).values([
+      { id: "u-alice", name: "Alice", email: "a@example.com", login: "alice" },
+      { id: "u-bob", name: "Bob", email: "b@example.com", login: "bob" },
+    ]);
+    const as = (userId: string, login: string) => ({
+      ...viewer({
+        session: async () => ({ id: `s-${userId}`, userId }),
+        token: async () => `ghu_${login}`,
+      }),
+      login: async () => login,
+    });
+    const ask = { kind: "work" as const, login: "alice", from: "2026-09-01", to: "2026-09-29" };
+    const plain = await makeCopy(d, as("u-alice", "alice"), ask);
+    expect(plain.path).toBe(`/u/alice/work/${plain.id}`);
+    const shown = await sharedWork(d, plain.id);
+    expect(shown.items.length).toBeGreaterThan(0);
+    expect(shown.items.some((i) => i.private)).toBe(false);
+    expect(shown.scope).toBe("public");
+    const counted = await makeCopy(d, as("u-alice", "alice"), { ...ask, counts: true });
+    const kept = await sharedWork(d, counted.id);
+    expect(kept.items.filter((i) => i.private)).toHaveLength(2);
+    for (const link of [plain.id, counted.id])
+      expect(JSON.stringify(await readCopy(d, link))).not.toMatch(/secret/i);
+    await expect(makeCopy(d, as("u-bob", "bob"), ask)).rejects.toMatchObject({ status: 403 });
+    await expect(deleteCopy(d, "u-bob", plain.id)).rejects.toMatchObject({ status: 404 });
+    expect((await sharedWork(d, plain.id)).shared).toBe(plain.id);
+    await deleteCopy(d, "u-alice", plain.id);
+    await expect(sharedWork(d, plain.id)).rejects.toMatchObject({ status: 404 });
   });
 
   test("someone signed in whose GitHub token is lost is asked to sign in again: the Site's token is not spent for them", async () => {
@@ -582,5 +601,71 @@ describe("Proof of Work", () => {
     expect(repeats(prs, item("commit", "a/c", "Do it (#5)"))).toBe(false);
     expect(repeats(prs, item("commit", "a/b", "Do it (#6)"))).toBe(false);
     expect(repeats(prs, item("commit", "a/b", "Mention (#5) in the middle"))).toBe(false);
+    expect(repeats(prs, item("commit", "a/b", "Merge pull request #5: sync dev into main"))).toBe(
+      true,
+    );
+    expect(repeats(prs, item("commit", "A/B", "Do it (#5)"))).toBe(true);
+    expect(repeats(prs, item("commit", "a/b", "Merge pull request #50 from a/branch"))).toBe(false);
+  });
+
+  test("the commit GitHub made when it merged a pull request repeats it, whatever its subject says", () => {
+    const item = (kind: "pr" | "commit", sha: string | null, title: string) => ({
+      kind,
+      repo: "a/b",
+      private: false,
+      title,
+      url: "",
+      at: "",
+      number: kind === "pr" ? 5 : null,
+      sha,
+      additions: null,
+      deletions: null,
+    });
+    const prs = [item("pr", "m5", "Turn on traces, logs and source maps for the landing Worker")];
+    expect(
+      repeats(prs, item("commit", "m5", "Turn on traces, logs and source maps for the…")),
+    ).toBe(true);
+    expect(
+      repeats(prs, item("commit", "m6", "Turn on traces, logs and source maps for the…")),
+    ).toBe(false);
+    expect(repeats(prs, item("commit", null, "Turn on traces"))).toBe(false);
+  });
+
+  test("a merged pull request and the commit that merged it are one piece of work", async () => {
+    const pr = (number: number, day: string) => ({
+      number,
+      repo: "acme/rocket",
+      private: false,
+      mergedAt: `${day}T00:00:00Z`,
+      mergeCommit: `m${number}`,
+    });
+    const commit = (sha: string, message: string, date: string) => ({
+      sha,
+      repo: "acme/rocket",
+      private: false,
+      message,
+      date,
+    });
+    const gh = github(
+      [pr(48, "2026-09-03"), pr(49, "2026-09-04")],
+      [
+        commit(
+          "m48",
+          "chore: turn on traces, invocation logs and source maps for the landin…",
+          "2026-09-03",
+        ),
+        commit("m49", "Merge pull request #49: sync dev into main", "2026-09-04"),
+        commit("z1", "Straight to main", "2026-09-05"),
+      ],
+    );
+    const work = await workOf(await deps(gh.fetcher), anyone, "ivan", {
+      from: "2026-09-01",
+      to: "2026-09-30",
+    });
+    expect(work.items.map((i) => `${i.kind}:${i.number ?? i.sha}`)).toEqual([
+      "pr:49",
+      "pr:48",
+      "commit:z1",
+    ]);
   });
 });

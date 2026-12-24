@@ -1,18 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { pullCycle } from "#/server/pull-cycle";
+import { pullBoard } from "#/server/pull-board";
+import { pullLive } from "#/server/pull-live";
+import { pullWaits, reviewPairs, reviewTrend } from "#/server/pull-waits";
 import { pullInsight } from "#/server/pull-insight";
 import { pullStats } from "#/server/pull-stats";
 import {
   listPulls,
   pullAuthors,
+  pullChanges,
   pullConversation,
   pullHeader,
   pullLabels,
-  pullWaiting,
 } from "#/server/pulls";
-import { deps, viewerOf } from "#/server/viewer";
+import { deps, profileViewer, viewerOf } from "#/server/viewer";
 
 const repo = z.object({ owner: z.string().min(1).max(100), repo: z.string().min(1).max(100) });
 
@@ -84,12 +86,41 @@ export const getPullConversation = createServerFn({ method: "GET" })
     pullConversation(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number),
   );
 
-/** Who is asked to review the open pull requests right now, read from GitHub with the signed-in person's own token. */
-export const getPullWaiting = createServerFn({ method: "GET" })
-  .validator(repo)
-  .handler(({ data }) => pullWaiting(deps(), viewerOf(getRequest()), data.owner, data.repo));
+/** The files one pull request changes with their patches and the review comments on their lines, a page at a time, read with the signed-in person's own token. */
+export const getPullChanges = createServerFn({ method: "GET" })
+  .validator(
+    repo.extend({
+      number: z.number().int().min(1).max(2_000_000_000),
+      page: z.number().int().min(1).max(100).optional(),
+    }),
+  )
+  .handler(({ data }) =>
+    pullChanges(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number, data.page),
+  );
 
-/** How long merged pull requests spent in each stage, from first commit to merge, over the Window and per month. */
-export const getPullCycle = createServerFn({ method: "GET" })
+/** Every open pull request by who acts next, from what is stored. */
+export const getPullBoard = createServerFn({ method: "GET" })
+  .validator(repo)
+  .handler(({ data }) => pullBoard(deps(), profileViewer(getRequest()), data.owner, data.repo));
+
+/** Every single wait of the merged pull requests, step by step, beside the year before. */
+export const getPullWaits = createServerFn({ method: "GET" })
   .validator(repo.extend(span))
-  .handler(({ data }) => pullCycle(deps(), viewerOf(getRequest()), data.owner, data.repo, data));
+  .handler(({ data }) => pullWaits(deps(), viewerOf(getRequest()), data.owner, data.repo, data));
+
+/** Who reviewed whose pull requests over the Window. */
+export const getReviewPairs = createServerFn({ method: "GET" })
+  .validator(repo.extend(span))
+  .handler(({ data }) => reviewPairs(deps(), viewerOf(getRequest()), data.owner, data.repo, data));
+
+/** The usual wait for a first review at the end of each of the last forty-nine months. */
+export const getReviewTrend = createServerFn({ method: "GET" })
+  .validator(repo)
+  .handler(({ data }) => reviewTrend(deps(), viewerOf(getRequest()), data.owner, data.repo));
+
+/** What only GitHub knows of a pull request right now, read with the signed-in person's own token. */
+export const getPullLive = createServerFn({ method: "GET" })
+  .validator(repo.extend({ number: z.number().int().min(1).max(2_000_000_000) }))
+  .handler(({ data }) =>
+    pullLive(deps(), viewerOf(getRequest()), data.owner, data.repo, data.number),
+  );

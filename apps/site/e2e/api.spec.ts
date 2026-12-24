@@ -6,13 +6,16 @@ test("a personal API token made on the account page reads Reports, CSV and MCP a
   playwright,
 }) => {
   await page.goto("/me#command-line");
-  const tokens = page.getByRole("region", { name: "Tokens" });
-  await tokens.getByRole("button", { name: "New token" }).click();
-  await tokens.getByLabel("The new token’s name").fill("e2e script");
-  await tokens.getByRole("button", { name: "Make token" }).click();
-  const shown = page.getByTestId("new-token").getByRole("textbox");
-  await expect(shown).toHaveValue(/^csp_[A-Za-z0-9_-]{40}$/);
-  const token = await shown.inputValue();
+  await page.waitForLoadState("networkidle");
+  const tokens = page.getByRole("region", { name: "Command line and tools" });
+  await tokens.getByRole("button", { name: "Make a token" }).click();
+  const naming = page.getByRole("dialog", { name: "Make a token" });
+  await naming.getByLabel("Name").fill("e2e script");
+  await naming.getByRole("button", { name: "Make the token" }).click();
+  const shown = page.getByTestId("new-token").locator("code");
+  await expect(shown).toHaveText(/^csp_[A-Za-z0-9_-]{40}$/);
+  const token = await shown.innerText();
+  await page.getByRole("button", { name: "I have it" }).click();
   await expect(tokens.getByText("e2e script", { exact: true })).toBeVisible();
 
   const api = await playwright.request.newContext({

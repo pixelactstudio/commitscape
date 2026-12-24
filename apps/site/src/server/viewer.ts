@@ -6,7 +6,7 @@ import { env } from "./env";
 import { clientAddress, sameOrigin } from "./http";
 import { loginOf } from "./logins";
 import type { ProfileDeps, ProfileViewer } from "./profiles";
-import type { Deps, Viewer } from "./repos";
+import { canSee, type Deps, type Viewer } from "./repos";
 
 export function deps(): Deps {
   return {
@@ -66,21 +66,21 @@ export function profileViewer(request: Request): ProfileViewer & Viewer {
     ...viewer,
     login: () => (login ??= viewer.session().then((s) => (s ? loginFor(request, s.userId) : null))),
     member: () => viewer.session().then((s) => s !== null),
+    sees: async (owner, name) => {
+      const s = await viewer.session();
+      const token = s ? await viewer.token() : null;
+      return !!s && !!token && canSee(deps(), s.id, token, owner, name);
+    },
   };
 }
 
 /** Reads someone's public Profile for the signed-in person, with their own GitHub token, as anyone else would see it. */
 export function publicReader(request: Request): ProfileViewer {
   const viewer = profileViewer(request);
-  return { login: async () => null, token: viewer.token, member: viewer.member };
-}
-
-/** The signed-in person's account id and GitHub login, or null. */
-export async function personOf(
-  request: Request,
-): Promise<{ userId: string; login: string } | null> {
-  const s = await auth.api.getSession({ headers: request.headers }).catch(() => null);
-  if (!s) return null;
-  const login = await loginFor(request, s.user.id);
-  return login ? { userId: s.user.id, login } : null;
+  return {
+    login: async () => null,
+    token: viewer.token,
+    member: viewer.member,
+    sees: viewer.sees,
+  };
 }

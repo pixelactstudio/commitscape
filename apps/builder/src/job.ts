@@ -4,6 +4,8 @@ import {
   besidePack,
   BUILD_FORMAT,
   type createDb,
+  dropIndexes,
+  dropPacks,
   liveIndex,
   LOADED,
   loadExport,
@@ -17,7 +19,6 @@ import {
   schema,
   packKey,
   screensKey,
-  sha256,
   type AtlasJob,
   type BuildJob,
   type Db,
@@ -30,6 +31,7 @@ import {
 import type { BuildFailure, Meta } from "@commitscape/data";
 import { accountsFor } from "./accounts";
 import { storeScreens } from "./screens";
+import { agesBeforeMonths } from "./survival";
 import { cloneUrl, gitEnv, remoteRefs, type RemoteRefs } from "./clone";
 import type { Config } from "./config";
 import type { SummaryPerson } from "./engine";
@@ -40,6 +42,7 @@ import { build, BUILD_ATTEMPTS, timeLimitOf, type Deps, type Made, type Outcome 
 import { Phases, type Telemetry } from "./telemetry";
 import { restoreState, saveState, stateKeys } from "./state";
 import { storeAtlas } from "./universe";
+import { checkVisibility } from "./visibility";
 
 const { builds, repoPeople, repositories, storedIndexes, surviving } = schema;
 
@@ -131,7 +134,7 @@ async function claimedJob(
   const more = asked.more ?? 0;
   const who = {
     userId: asked.userId,
-    repo: repo.isPrivate ? `private:${sha256(repo.id).slice(0, 16)}` : repo.id,
+    repo: repo.isPrivate ? `private:${buildId}` : repo.id,
   };
   const phases = new Phases();
   const about = {
@@ -184,7 +187,11 @@ async function claimedJob(
           HEAD_CHECK_MS,
         ).catch(() => null)
       : null;
-  if (remote && (await keptUnchanged(ctx, repo, remote))) {
+  if (
+    remote &&
+    !(await agesBeforeMonths(db, repo.id)) &&
+    (await keptUnchanged(ctx, repo, remote))
+  ) {
     const seconds = (Date.now() - started) / 1000;
     await end("done", { seconds, partial: false });
     ctx.telemetry?.capture("build unchanged", who, { ...about, seconds });
@@ -227,7 +234,7 @@ async function claimedJob(
       await ctx
         .queueGather?.(target.id)
         .catch((e: unknown) => log(`gather for ${target.id} not queued: ${(e as Error).message}`));
-    if (made.phase === "full" && target.fresh)
+    if (made.phase === "full" && (target.fresh || (await agesBeforeMonths(db, target.id))))
       await queueEveryone(ctx, target.id, target.prefix, target.people).catch((e: unknown) =>
         log(`counts for ${target.id} not queued: ${(e as Error).message}`),
       );
@@ -388,6 +395,10 @@ async function claimedJob(
     );
   } else {
     await end("failed", { reason: why?.reason ?? "error", detail: why?.detail ?? null });
+    if (!repo.isPrivate && ctx.github.token && ["not_found", "private"].includes(why?.reason ?? ""))
+      await checkVisibility(db, ctx.github, [{ name: repo.id, githubId: repo.githubId }]).catch(
+        (e: unknown) => log(`visibility of ${repo.id}: ${(e as Error).message}`),
+      );
   }
   ctx.telemetry?.capture("build failed", who, {
     ...summary,
@@ -634,9 +645,7 @@ async function publishBuild(
     ctx.log(`events of ${target.current.id}: ${(e as Error).message}`),
   );
   if (target.replaced && target.replaced !== pack) {
-    await storage.delete([target.replaced]).catch(() => undefined);
-    for (const beside of besidePack(si, target.replaced))
-      await storage.deletePrefix(beside).catch(() => undefined);
+    await dropPacks(db, storage, [{ si, pack: target.replaced }]).catch(() => undefined);
   }
   if (atlasPending)
     await ctx
@@ -644,10 +653,7 @@ async function publishBuild(
       .catch((e: unknown) =>
         ctx.log(`atlas of ${target.current.id} not queued: ${(e as Error).message}`),
       );
-  for (const old of target.dropped) {
-    if (old.pack) await storage.delete([old.pack, screensKey(old.pack)]).catch(() => undefined);
-    await storage.deletePrefix(`atlas/${old.id}/`).catch(() => undefined);
-  }
+  await dropIndexes(db, storage, target.dropped).catch(() => undefined);
   if (target.current.reportKey && target.current.reportKey !== prefix)
     await storage.deletePrefix(`${target.current.reportKey}/`).catch(() => undefined);
   return { id: target.current.id, prefix, people, fresh: target.current.reportKey !== prefix };

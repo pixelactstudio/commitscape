@@ -12,6 +12,7 @@ import {
   type Region,
 } from "@commitscape/data/analytics";
 import { INGEST } from "@commitscape/data/posthog";
+import { plainAddress, plainEvent, type Place } from "@commitscape/data/redact";
 import { APP_URL } from "../env";
 import { SETTINGS_GLOBAL, type LandingSettings } from "../settings";
 
@@ -30,11 +31,15 @@ const waiting: [string, Moment][] = [];
 
 const SECRET_HEADER = /^(authorization|cookie|set-cookie|x-posthog-.*)$/i;
 
+const here = (): Place => ({ host: window.location.host, routes: ["/"] });
+
 function gate(e: CaptureResult | null): CaptureResult | null {
-  if (!e || !region) return e;
+  if (!e || !region) return null;
   if (!eventAllowed(e.event, featuresAt(region, level), level)) return null;
-  e.properties = { ...e.properties, app: "landing", region: region.id, consent: level };
-  return e;
+  const plain = plainEvent(e, here(), () => false);
+  if (!plain) return null;
+  plain.properties = { ...plain.properties, app: "landing", region: region.id, consent: level };
+  return plain;
 }
 
 function scrub(r: CapturedNetworkRequest): CapturedNetworkRequest | null {
@@ -43,6 +48,7 @@ function scrub(r: CapturedNetworkRequest): CapturedNetworkRequest | null {
     h && Object.fromEntries(Object.entries(h).filter(([name]) => !SECRET_HEADER.test(name)));
   return {
     ...r,
+    name: plainAddress(r.name, here()),
     requestHeaders: keep(r.requestHeaders),
     responseHeaders: keep(r.responseHeaders),
     requestBody: null,
@@ -110,7 +116,8 @@ export async function startAnalytics(): Promise<void> {
     cookieless_mode: "on_reject",
     opt_out_capturing_by_default: true,
     respect_dnt: false,
-    autocapture: can.has("autocapture") ? { capture_copied_text: true } : false,
+    autocapture: can.has("autocapture"),
+    advanced_disable_feature_flags: true,
     rageclick: can.has("rageclicks"),
     capture_dead_clicks: can.has("deadclicks"),
     capture_heatmaps: can.has("heatmaps"),
@@ -120,7 +127,7 @@ export async function startAnalytics(): Promise<void> {
     },
     capture_exceptions: false,
     disable_session_recording: !can.has("replay"),
-    enable_recording_console_log: can.has("replayConsole"),
+    enable_recording_console_log: false,
     session_recording: {
       maskAllInputs: true,
       maskTextSelector: MASKED_TEXT,

@@ -1,12 +1,10 @@
 import posthog, { type CaptureResult, type CapturedNetworkRequest } from "posthog-js";
-import {
-  eventAllowed,
-  featuresAt,
-  MASKED_TEXT,
-  type Level,
-  type Region,
-} from "@commitscape/data/analytics";
+import { SCREENS } from "@commitscape/ui/route";
+import { eventAllowed, featuresAt, type Level, type Region } from "@commitscape/data/analytics";
+import { plainAddress, plainAttribute, plainEvent, type Place } from "@commitscape/data/redact";
+import { isLinkPage } from "#/lib/access";
 import { publicEnv } from "#/lib/env";
+import { ROUTES } from "#/lib/routes";
 import { INGEST, uiHostOf } from "@commitscape/data/posthog";
 
 export type Person = {
@@ -21,21 +19,24 @@ type Live = { region: Region; level: Level; signedIn: boolean };
 let live: Live | null = null;
 let identified: string | null = null;
 
-export const UNRECORDED = /^\/s\//;
 const SECRET_HEADER =
   /^(authorization|cookie|set-cookie|x-upload-token|x-delete-token|x-posthog-.*)$/i;
 
+const here = (): Place => ({ host: window.location.host, routes: ROUTES, screens: SCREENS });
+
 function gate(e: CaptureResult | null): CaptureResult | null {
-  if (!e || !live) return e;
+  if (!e || !live || isLinkPage(window.location.pathname)) return null;
   if (!eventAllowed(e.event, featuresAt(live.region, live.level), live.level)) return null;
-  e.properties = {
-    ...e.properties,
+  const plain = plainEvent(e, here(), isLinkPage);
+  if (!plain) return null;
+  plain.properties = {
+    ...plain.properties,
     app: "site",
     region: live.region.id,
     consent: live.level,
     signed_in: live.signedIn,
   };
-  return e;
+  return plain;
 }
 
 type Headers = NonNullable<CapturedNetworkRequest["requestHeaders"]>;
@@ -51,6 +52,7 @@ function scrub(r: CapturedNetworkRequest): CapturedNetworkRequest | null {
   if (r.name.includes(`${INGEST}/`)) return null;
   return {
     ...r,
+    name: plainAddress(r.name, here()),
     requestHeaders: scrubbed(r.requestHeaders),
     responseHeaders: scrubbed(r.responseHeaders),
     requestBody: null,
@@ -58,7 +60,7 @@ function scrub(r: CapturedNetworkRequest): CapturedNetworkRequest | null {
   };
 }
 
-/** Starts PostHog once, with every feature the region allows at full; what runs before the visitor allows it is held back by the consent state and `before_send`. */
+/** Starts PostHog once, with every feature the region allows at full; what runs before the visitor allows it is held back by the consent state and `before_send`. Nothing it sends names a repository, a person or a link: addresses go as their route's pattern, a click without its text, a recording with every word and every telling attribute hidden, and no request asks for feature flags, which would carry the first address as it was. */
 export function startAnalytics(region: Region, level: Level, signedIn: boolean): void {
   const key = publicEnv.PUBLIC_POSTHOG_KEY;
   if (!key || live) return;
@@ -74,7 +76,10 @@ export function startAnalytics(region: Region, level: Level, signedIn: boolean):
     cookieless_mode: "on_reject",
     opt_out_capturing_by_default: true,
     respect_dnt: false,
-    autocapture: can.has("autocapture") ? { capture_copied_text: true } : false,
+    autocapture: can.has("autocapture"),
+    mask_all_text: true,
+    mask_all_element_attributes: true,
+    advanced_disable_feature_flags: true,
     rageclick: can.has("rageclicks"),
     capture_dead_clicks: can.has("deadclicks"),
     capture_heatmaps: can.has("heatmaps"),
@@ -83,11 +88,12 @@ export function startAnalytics(region: Region, level: Level, signedIn: boolean):
       network_timing: can.has("replayNetwork"),
     },
     capture_exceptions: false,
-    disable_session_recording: !can.has("replay") || UNRECORDED.test(window.location.pathname),
-    enable_recording_console_log: can.has("replayConsole"),
+    disable_session_recording: !can.has("replay") || isLinkPage(window.location.pathname),
+    enable_recording_console_log: false,
     session_recording: {
       maskAllInputs: true,
-      maskTextSelector: MASKED_TEXT,
+      maskTextSelector: "*",
+      maskAttributeFn: (name, value) => plainAttribute(name, value, here()),
       recordHeaders: can.has("replayNetwork"),
       recordBody: false,
       maskCapturedNetworkRequestFn: scrub,

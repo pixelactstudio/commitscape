@@ -1,759 +1,1014 @@
-import { useMemo, useState, type CSSProperties } from "react";
-import { useQueries } from "@tanstack/react-query";
-import { Info, Lock } from "lucide-react";
+import { useMemo, type ReactNode } from "react";
+import { Plus, XClose } from "@untitledui/icons";
 import {
-  isGathering,
-  type Affiliation,
-  type Responses,
-  type Signals,
-  type Vitals,
-  type VitalsStatus,
-} from "@commitscape/data";
-import { dataQuery, GATHERING_POLL_MS, type Answer } from "../data";
-import { compact, grouped } from "../format";
-import { Language, Legend, Swatch, cx } from "../sheet/atoms";
-import { Segmented } from "../sheet/controls";
-import { Rows, SecHead, Section } from "../sheet/layout";
-import { Meter } from "../sheet/marks";
-import { SectionState, Skel } from "../sheet/states";
-import { useChartWidth } from "../sheet/chart";
-import { useChartTip } from "../charts/tip";
-import { Tooltip } from "../charts/Tip";
-import { fill, ink, type Mark, type Tone } from "../sheet/tones";
+  Button,
+  cx,
+  IconButton,
+  NotReadYet,
+  PaneHeader,
+  PhoneChoice,
+  Pressable,
+  RepositoryTile,
+  type NotReadShape,
+} from "../ds";
 import {
-  absentOf,
-  AFFILIATION,
-  COMPARED,
-  fillOf,
-  gotOf,
-  inWindow,
-  isReading,
-  measuresOf,
-  RESPONSES,
-  SIGNALS,
-  statusOf,
-  VITALS,
-  type Cell,
-  type Column,
-  type CompareEntry,
+  AgeLayers,
+  ApartMark,
+  ApartTracks,
+  CodeIsle,
+  HowFarApart,
+  PeopleCircles,
+  pilePeak,
+  ReleasePile,
+  waitDensity,
+  WaitSpread,
+  WeekHill,
+  weekPeak,
+} from "../drawings";
+import { grouped } from "../format";
+import {
+  ageBins,
+  ageFinding,
+  amount,
+  apartData,
+  apartFinding,
+  commitsFinding,
+  landFinding,
+  leadOf,
+  measures,
+  numberRows,
+  peopleFinding,
+  percent,
+  releaseFinding,
+  reviewFinding,
+  STATE_WORDS,
+  subOf,
+  valueWords,
+  wait,
+  wordRows,
   type Measure,
-  type MeasureGroup,
+  type NumberRow,
+  type Side,
+  type WordRow,
 } from "./model";
 
-export type CompareSpan = "30d" | "90d" | "1y" | "all";
-
-const SPAN_MONTHS: Record<CompareSpan, number> = { "30d": 1, "90d": 3, "1y": 12, all: 24 };
-
-const COLUMN_TONES: readonly Tone[] = ["violet", "pink", "teal", "orange", "blue", "slate"];
-
-const STATUS: Record<VitalsStatus, { word: string; tone: Mark }> = {
-  active: { word: "Active", tone: "active" },
-  quiet: { word: "Quiet", tone: "quiet" },
-  abandoned: { word: "Abandoned", tone: "gone" },
-  archived: { word: "Archived", tone: "nobody" },
+export type CompareViewProps = {
+  sides: Side[];
+  /** The moment the numbers are true for, in Unix seconds. */
+  at: number;
+  oldBefore: number;
+  onRemove?: (index: number) => void;
+  /** On a phone, which of the others stands beside the first when there are more than two. */
+  beside?: number;
+  onBeside?: (index: number) => void;
+  /** Stands at the foot of the page on a phone. */
+  footer?: ReactNode;
 };
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const SEEDS = [12, 21, 5, 33];
 
-/** Each repository's colour by its column, from one fixed order, so neighbours never share a hue or sit close to one. */
-function tonesOf(names: string[]): Tone[] {
-  return names.map((_, i) => COLUMN_TONES[i % COLUMN_TONES.length] ?? "violet");
+const pending = (side: Side) =>
+  side.state === "reading" || side.state === "queued" || side.state === "unread";
+
+function tileWeeks(side: Side): number[] | null {
+  if (side.state !== "ready" && side.state !== "reading") return null;
+  if (!side.series) return side.state === "ready" ? [] : null;
+  return side.series.step === "week"
+    ? side.series.values.slice(-52)
+    : side.series.values.slice(-12).flatMap((v) => [v / 4, v / 4, v / 4, v / 4]);
 }
 
-function grid(n: number): CSSProperties {
-  return {
-    gridTemplateColumns: `minmax(150px, 200px) repeat(${n}, minmax(190px, 1fr))`,
-    columnGap: 24,
-  };
-}
-
-function bounds(values: readonly number[]): { lo: number; hi: number; ticks: number[] } {
-  const shown = values.filter((v) => v > 0);
-  const lo = shown.length ? 10 ** Math.floor(Math.log10(Math.min(...shown))) : 1;
-  const hi = Math.max(lo * 10, 10 ** Math.ceil(Math.log10(Math.max(1, ...shown))));
-  const ticks: number[] = [];
-  for (let d = lo; d < hi; d *= 10) ticks.push(d, d * 3);
-  ticks.push(hi);
-  return { lo, hi, ticks: ticks.filter((t) => t <= hi) };
-}
-
-/** Commits or people a month for every repository on one log scale, a line each in its colour that ends at the last whole month; the month so far is a hollow point, and each line is named at its end. */
-function MonthLines({
-  entries,
-  columns,
-  tones,
-  measure,
-  solid,
-}: {
-  entries: CompareEntry[];
-  columns: Column[];
-  tones: Tone[];
-  measure: "commits" | "people";
-  solid: number;
-}) {
-  const [ref, width] = useChartWidth<HTMLDivElement>(900);
-  const series = columns.map((c) =>
-    c.vitals.state === "ok" ? c.vitals.data.months.slice(-24) : null,
-  );
-  const n = Math.max(0, ...series.map((s) => s?.length ?? 0));
-  const base = series.find((s) => s && s.length === n) ?? [];
-  const { lo, hi, ticks } = bounds(series.flatMap((s) => (s ?? []).map((m) => m[measure])));
-  const H = 232;
-  const top = 12;
-  const bottom = H - 26;
-  const gx = 40;
-  const right = 132;
-  const step = (width - gx - right) / Math.max(1, n - 1);
-  const xOf = (i: number) => gx + i * step;
-  const y = (v: number) =>
-    bottom -
-    ((Math.log10(Math.max(v, lo)) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo))) *
-      (bottom - top);
-  const at = (s: readonly Vitals["months"][number][], i: number) => s[i - (n - s.length)];
-  const label = (start: number, year = false) => {
-    const d = new Date(start * 1000);
-    return `${MONTHS[d.getUTCMonth()]}${year ? ` ${d.getUTCFullYear()}` : ""}`;
-  };
-  const tip = useChartTip(n, (i) => {
-    const m = base[i];
-    if (!m) return null;
-    return (
-      <Tooltip
-        title={`${label(m.start, true)}${i === n - 1 ? ", so far" : ""}`}
-        rows={series.flatMap((s, k) => {
-          const v = s ? at(s, i) : undefined;
-          return v
-            ? [
-                {
-                  label: entries[k]?.name ?? "",
-                  value: grouped(v[measure]),
-                  colour: fill(tones[k] ?? "violet"),
-                  shape: i === n - 1 ? ("hollow" as const) : ("line" as const),
-                },
-              ]
-            : [];
-        })}
-      />
-    );
-  });
-  const ends = series
-    .map((s, k) => {
-      const last = s?.at(-2);
-      return s && last ? { k, v: last[measure], y: y(last[measure]), start: last.start } : null;
-    })
-    .filter((e) => e !== null)
-    .sort((p, q) => p.y - q.y);
-  for (let i = 1; i < ends.length; i++) {
-    const prev = ends[i - 1];
-    const cur = ends[i];
-    if (prev && cur && cur.y - prev.y < 16) cur.y = prev.y + 16;
-  }
-  const from = Math.max(0, n - solid);
-  if (n < 2) return <Skel h={H} />;
-  return (
-    <div ref={ref} className="w-full">
-      <svg
-        width={width}
-        height={H}
-        role="group"
-        aria-label={`${measure === "commits" ? "Commits" : "People"} a month for each repository, on a log scale. Use the arrow keys to read each month.`}
-        className="focus-ring block overflow-visible rounded-sm"
-        {...tip.chart}
-      >
-        {solid < n && (
-          <>
-            <rect
-              x={xOf(from) - step / 2}
-              y={top - 6}
-              width={xOf(n - 1) - xOf(from) + step}
-              height={bottom - top + 6}
-              rx={4}
-              fill="var(--brand-50)"
-            />
-            <text
-              x={xOf(n - 1) + step / 2 - 6}
-              y={top + 6}
-              textAnchor="end"
-              className="t-tick"
-              fontWeight={500}
-              fill="var(--brand-600)"
-            >
-              The Window
-            </text>
-          </>
-        )}
-        {ticks.map((t) => (
-          <g key={t}>
-            <line
-              x1={gx}
-              x2={xOf(n - 1)}
-              y1={y(t)}
-              y2={y(t)}
-              stroke={t === lo ? "var(--chart-axis)" : "var(--chart-grid)"}
-            />
-            <text
-              x={gx - 8}
-              y={y(t) + 3.5}
-              textAnchor="end"
-              className="t-tick"
-              fill="var(--chart-tick)"
-            >
-              {compact(t)}
-            </text>
-          </g>
-        ))}
-        {tip.at !== null && (
-          <rect
-            x={xOf(tip.at) - step / 2}
-            y={top - 6}
-            width={step}
-            height={bottom - top + 6}
-            rx={2}
-            fill="var(--color-bg-hover)"
-          />
-        )}
-        {base.map((m, i) => {
-          const d = new Date(m.start * 1000);
-          if (d.getUTCMonth() % 3 !== 0) return null;
-          return (
-            <text
-              key={m.start}
-              x={xOf(i)}
-              y={bottom + 16}
-              textAnchor="middle"
-              className="t-tick"
-              fill="var(--chart-tick)"
-            >
-              {label(m.start, d.getUTCMonth() === 0)}
-            </text>
-          );
-        })}
-        {series.map((s, k) => {
-          if (!s || s.length < 2) return null;
-          const colour = fill(tones[k] ?? "violet");
-          const whole = s.slice(0, -1);
-          const off = n - s.length;
-          const last = s.at(-1);
-          return (
-            <g key={entries[k]?.name ?? k}>
-              <polyline
-                points={whole.map((m, i) => `${xOf(off + i)},${y(m[measure])}`).join(" ")}
-                fill="none"
-                stroke={colour}
-                strokeWidth={1.75}
-                strokeLinejoin="round"
-              />
-              {whole.length > 0 && (
-                <circle
-                  cx={xOf(n - 2)}
-                  cy={y(whole.at(-1)?.[measure] ?? 0)}
-                  r={2.5}
-                  fill={colour}
-                />
-              )}
-              {last && (
-                <circle
-                  cx={xOf(n - 1)}
-                  cy={y(last[measure])}
-                  r={3}
-                  fill="var(--color-canvas)"
-                  stroke={colour}
-                  strokeWidth={1.5}
-                />
-              )}
-            </g>
-          );
-        })}
-        {ends.map((e) => (
-          <text key={e.k} x={xOf(n - 1) + 14} y={e.y + 4} className="t-small">
-            <tspan fontWeight={600} fill="var(--color-text-primary)">
-              {(entries[e.k]?.name ?? "").split("/").pop()}
-            </tspan>
-            <tspan dx={6} fill="var(--chart-tick)">
-              {`${compact(e.v)} in ${label(e.start)}`}
-            </tspan>
-          </text>
-        ))}
-        {base.map((m, i) => (
-          <rect
-            key={`h${m.start}`}
-            x={xOf(i) - step / 2}
-            y={top - 6}
-            width={step}
-            height={bottom - top + 6}
-            fill="transparent"
-            {...tip.mark(i)}
-          />
-        ))}
-      </svg>
-    </div>
-  );
-}
-
-function Head({
-  entry,
-  column,
-  tone,
-  solid,
-  measure,
-  span,
-}: {
-  entry: CompareEntry;
-  column: Column;
-  tone: Tone;
-  solid: number;
-  measure: "commits" | "people";
-  span: CompareSpan;
-}) {
-  const [owner, name] = entry.name.includes("/")
-    ? [entry.name.slice(0, entry.name.indexOf("/")), entry.name.slice(entry.name.indexOf("/") + 1)]
-    : [null, entry.name];
-  const href =
-    entry.href ?? (entry.lookup ? `/gh/${entry.lookup.owner}/${entry.lookup.name}` : null);
-  const vitals = column.vitals.state === "ok" ? column.vitals.data : null;
-  const responses = column.responses.state === "ok" ? column.responses.data : null;
-  const facts = entry.lookup?.facts ?? null;
-  const language = facts?.languages[0]?.name ?? null;
-  const stars = responses?.stars ?? facts?.stars ?? null;
-  const status = vitals ? STATUS[statusOf(vitals, responses)] : null;
-  const figure = vitals ? inWindow(vitals, solid, measure) : null;
-  const words =
-    measure === "commits"
-      ? "commits in the Window"
-      : span === "90d"
-        ? "people in 90 days"
-        : "people in the busiest month";
-  const title = (
-    <span className="flex min-w-0 items-baseline gap-1 t-figure-m">
-      {owner && <span className="shrink-0 text-ink-3">{owner} /</span>}
-      <span className="truncate text-ink">{name}</span>
-    </span>
-  );
-  return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <span
-        aria-hidden
-        className="block h-1 w-full rounded-full"
-        style={{ background: fill(tone) }}
-      />
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <div className="flex min-w-0 items-center gap-1.5">
-          {href ? (
-            <a href={href} className="min-w-0 no-underline hover:underline">
-              {title}
-            </a>
-          ) : (
-            title
-          )}
-          {entry.lookup?.access === "allowed" && (
-            <Lock size={12} aria-label="Private" className="shrink-0 text-ink-3" />
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 t-small text-ink-3">
-          {(language || stars !== null) && (
-            <span className="inline-flex items-center gap-1">
-              {language && <Language name={language} />}
-              {language && stars !== null && ","}
-              {stars !== null && <span>{grouped(stars)} stars</span>}
-            </span>
-          )}
-          {status && (
-            <span className="inline-flex items-center gap-1.5">
-              <Swatch tone={status.tone} shape="dot" size={6} />
-              <span
-                style={{
-                  color:
-                    status.tone === "active" ? "var(--color-text-secondary)" : ink(status.tone),
-                }}
-              >
-                {status.word}
-              </span>
-            </span>
-          )}
-        </div>
-      </div>
-      <div className="flex items-baseline gap-1.5">
-        {column.absent ? (
-          <span className="t-small text-ink-3">{column.absent}</span>
-        ) : figure !== null ? (
-          <>
-            <span className="t-figure-l tabular-nums" style={{ color: fill(tone) }}>
-              {grouped(figure)}
-            </span>
-            <span className="t-small text-ink-3">{words}</span>
-          </>
-        ) : column.vitals.state === "loading" ? (
-          <Skel w={120} h={24} />
-        ) : (
-          <span className="t-small text-ink-3">
-            {column.reading ? "Reading it…" : "Not in this Report"}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function CellView({
-  cell,
-  measure,
-  i,
-  tone,
-}: {
-  cell: Cell;
-  measure: Measure;
-  i: number;
-  tone: Tone;
-}) {
-  if (cell.kind === "loading") return <Skel w={96} h={14} />;
-  if (cell.kind === "note") return <span className="t-small text-ink-3">{cell.words}</span>;
-  const share = fillOf(measure, i);
-  const values = measure.cells.filter((c) => c.kind === "value" && c.n !== null);
-  const most =
-    measure.flag === "gone" &&
-    cell.n !== null &&
-    values.length > 1 &&
-    cell.n === Math.max(...values.map((c) => (c.kind === "value" && c.n !== null ? c.n : -1)));
-  return (
-    <span className="flex min-w-0 items-center gap-2.5">
-      {share !== null && (
-        <Meter value={share} tone={most ? "gone" : tone} width={120} className="shrink-0" />
-      )}
-      <span className="flex min-w-0 items-baseline gap-1.5">
-        <span
-          className={cx(
-            "truncate tabular-nums",
-            cell.n === null && share === null && cell.text === "–"
-              ? "t-body text-ink-4"
-              : "t-body text-ink",
-            most && "text-presence-gone-ink",
-          )}
-        >
-          {cell.text}
-        </span>
-        {cell.aux && <span className="truncate t-small text-ink-3">{cell.aux}</span>}
-      </span>
-    </span>
-  );
-}
-
-function RepoName({ name, tone }: { name: string; tone: Tone }) {
-  const cut = name.indexOf("/");
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <Swatch tone={tone} />
-      <span className="min-w-0 truncate t-body">
-        {cut >= 0 && <span className="text-ink-3">{name.slice(0, cut)} / </span>}
-        <span className="text-ink">{cut >= 0 ? name.slice(cut + 1) : name}</span>
-      </span>
-    </span>
-  );
-}
-
-function tableGrid(n: number): CSSProperties {
-  return {
-    gridTemplateColumns: `minmax(150px, 190px) repeat(${n}, minmax(170px, 1fr))`,
-    columnGap: 24,
-  };
-}
-
-/** One group of measures as a small table: a row for each repository, a column for each measure, each value beside a bar against the row's largest or 100%. */
-function GroupTable({
-  group,
-  entries,
-  tones,
-}: {
-  group: MeasureGroup;
-  entries: CompareEntry[];
-  tones: Tone[];
-}) {
-  const style = tableGrid(group.measures.length);
-  return (
-    <div role="table" aria-label={group.title} className="flex flex-col">
-      <div role="row" className="grid h-7 items-center px-2 t-th text-ink-3" style={style}>
-        <span role="columnheader">Repository</span>
-        {group.measures.map((m) => (
-          <span key={m.key} role="columnheader" title={m.about} className="truncate">
-            {m.label}
-          </span>
-        ))}
-      </div>
-      <Rows className="border-t border-rule">
-        {entries.map((e, i) => (
-          <div
-            key={e.name}
-            role="row"
-            className="grid min-h-[37px] items-center px-2 py-1"
-            style={style}
-          >
-            <span role="rowheader" className="min-w-0">
-              <RepoName name={e.name} tone={tones[i] ?? "violet"} />
-            </span>
-            {group.measures.map((m) => (
-              <span key={m.key} role="cell" className="min-w-0">
-                <CellView
-                  cell={m.cells[i] ?? { kind: "loading" }}
-                  measure={m}
-                  i={i}
-                  tone={tones[i] ?? "violet"}
-                />
-              </span>
-            ))}
-          </div>
-        ))}
-      </Rows>
-    </div>
-  );
-}
-
-const HELD = [
-  { key: "active", label: "Active", tone: "active", pale: true },
-  { key: "quiet", label: "Quiet", tone: "quiet", pale: false },
-  { key: "gone", label: "Gone", tone: "gone", pale: false },
-  { key: "nobody", label: "Nobody", tone: "nobody", pale: false },
-] as const;
-
-/** Each repository's code lines by their main owner's Presence, one bar each: Active a pale tint with dark text, Quiet and Gone saturated, Nobody left empty. */
-function WhoHoldsIt({
-  entries,
-  columns,
-  tones,
-}: {
-  entries: CompareEntry[];
-  columns: Column[];
-  tones: Tone[];
-}) {
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="m-0 t-body-m text-ink">Who holds it</h3>
-        <Legend
-          items={HELD.map((h) => ({
-            label: h.label,
-            colour: h.pale ? "var(--color-presence-active-bg)" : undefined,
-            tone: h.pale ? undefined : h.tone,
-          }))}
-        />
-      </div>
-      {entries.map((e, i) => {
-        const c = columns[i];
-        const k = c?.vitals.state === "ok" ? c.vitals.data.knowledge : null;
-        return (
-          <div key={e.name} className="grid items-center gap-x-6" style={tableGrid(1)}>
-            <span className="flex min-w-0 items-center gap-2">
-              <span
-                aria-hidden
-                className="h-4 w-[3px] shrink-0 rounded-full"
-                style={{ background: fill(tones[i] ?? "violet") }}
-              />
-              <span className="truncate t-body text-ink">{e.name}</span>
-            </span>
-            {!k ? (
-              <Skel h={22} />
-            ) : k.lines === 0 ? (
-              <span className="t-small text-ink-3">No code lines at HEAD</span>
-            ) : (
-              <span
-                role="img"
-                aria-label={`${e.name}: ${HELD.map((h) => `${h.label} ${Math.round((k[h.key] * 100) / k.lines)}%`).join(", ")}`}
-                className="flex h-[22px] w-full gap-0.5 overflow-hidden rounded-[4px] bg-sunken"
-              >
-                {HELD.map((h) => {
-                  const part = k[h.key] / k.lines;
-                  if (h.key === "nobody" || part <= 0) return null;
-                  const pct = Math.round(part * 100);
-                  return (
-                    <span
-                      key={h.key}
-                      className="flex h-full items-center px-2 t-micro font-medium tabular-nums"
-                      style={{
-                        width: `${part * 100}%`,
-                        background: h.pale ? "var(--color-presence-active-bg)" : fill(h.tone),
-                        color: h.pale ? "var(--color-presence-active-ink)" : "white",
-                      }}
-                    >
-                      {pct >= 6 ? `${pct}%` : ""}
-                    </span>
-                  );
-                })}
-              </span>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Two to four repositories side by side, a column each in its own colour: who it is and its 24 months on its own scale, then the same measures row by row in groups, each with a Meter against the row. No winner, and nothing combined into a score. Each column reads its own Data Source; one without a source says why. */
-export function CompareView({
-  entries,
-  span = "1y",
-}: {
-  entries: CompareEntry[];
-  span?: CompareSpan;
-}) {
-  const [measure, setMeasure] = useState<"commits" | "people">("commits");
-  const asked = entries.flatMap(({ source }) =>
-    source ? COMPARED.map((path) => ({ source, path })) : [],
-  );
-  const results = useQueries({
-    queries: asked.map(({ source, path }) => ({
-      ...dataQuery<unknown>(source, path, {}),
-      refetchInterval:
-        path === RESPONSES || path === SIGNALS
-          ? (q: { state: { data?: Answer<unknown> } }) =>
-              isGathering(q.state.data?.data) ? GATHERING_POLL_MS : false
-          : false,
-    })),
-  });
-  const cycles = useQueries({
-    queries: entries.map((e) => ({
-      queryKey: ["compare-cycle", e.name],
-      queryFn: () => (e.cycle ? e.cycle() : Promise.reject(new Error("Not kept."))),
-      enabled: !!e.cycle,
-      staleTime: 5 * 60_000,
-      retry: 1,
-    })),
-  });
-  let at = 0;
-  const columns = entries.map((e, i): Column => {
-    const cycle = cycles[i];
-    const pulled: Column["cycle"] = !e.cycle
-      ? undefined
-      : cycle?.data
-        ? { state: "ok", data: cycle.data }
-        : cycle?.error
-          ? { state: "error", error: cycle.error.message }
-          : { state: "loading" };
-    if (!e.source)
-      return {
-        absent: absentOf(e.lookup),
-        vitals: { state: "loading" },
-        affiliation: { state: "loading" },
-        responses: { state: "loading" },
-        cycle: pulled,
-      };
-    const found: Record<string, Answer<unknown> | undefined> = {};
-    for (const path of COMPARED) found[path] = results[at++]?.data;
-    return {
-      absent: null,
-      reading: isReading(e.lookup),
-      vitals: gotOf(found[VITALS] as Answer<Vitals> | undefined),
-      affiliation: gotOf(found[AFFILIATION] as Answer<Affiliation> | undefined),
-      responses: gotOf(found[RESPONSES] as Answer<Responses> | undefined),
-      cycle: pulled,
-      signals: gotOf(found[SIGNALS] as Answer<Signals> | undefined),
-    };
-  });
-  const tones = useMemo(() => tonesOf(entries.map((e) => e.name)), [entries]);
-  const groups = measuresOf(columns);
-  const solid = SPAN_MONTHS[span];
-  const n = entries.length;
-  const min = 200 + n * 214;
-  if (n === 0)
-    return <SectionState title="Nothing to compare" text="Add two to four repositories." />;
-  const sub = (title: string) =>
-    title === "Is it kept?"
-      ? "Who works on each one, and how many it leans on."
-      : title === "Who holds the code"
-        ? "How much there is, how old it is, and who holds it."
-        : title === "How it ships"
-          ? "Releases in a year, how far apart, and how long since the last."
-          : "Issues and pull requests, from GitHub.";
-  const last = groups.length - 1;
-  const current = columns
-    .map((c) => (c.vitals.state === "ok" ? c.vitals.data.months.at(-1)?.start : undefined))
-    .find((t) => t !== undefined);
+function ByRoom({ wide, phone }: { wide: ReactNode; phone: ReactNode }) {
   return (
     <>
-      <Section className="lg:flex-col! lg:gap-5!" label="Side by side">
-        <div
-          className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
-          role="region"
-          aria-label="The repositories"
-          tabIndex={0}
-        >
-          <div className="grid px-2" style={{ ...grid(n), minWidth: min }}>
-            <SecHead
-              title="Side by side"
-              sub="The same measures, counted the same way. Each repository keeps its colour."
-            />
-            {entries.map((e, i) => (
-              <Head
-                key={e.name}
-                entry={e}
-                column={columns[i] as Column}
-                tone={tones[i] ?? "violet"}
-                solid={solid}
-                measure={measure}
-                span={span}
-              />
-            ))}
-          </div>
-        </div>
-      </Section>
-      <Section className="lg:flex-col! lg:gap-5!" label="Commits a month">
-        <SecHead
-          title={measure === "commits" ? "Commits a month" : "People a month"}
-          sub={`The last 24 months on one scale that grows tenfold at each step, so a small repository's rhythm shows beside a large one.${current ? ` ${MONTHS[new Date(current * 1000).getUTCMonth()]} so far is a hollow point.` : ""}`}
-          right={
-            <Segmented
-              label="Measure"
-              value={measure}
-              onChange={setMeasure}
-              options={[
-                { value: "commits", label: "Commits" },
-                { value: "people", label: "People" },
-              ]}
-            />
-          }
-        />
-        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-          <div style={{ minWidth: 640 }}>
-            <MonthLines
-              entries={entries}
-              columns={columns}
-              tones={tones}
-              measure={measure}
-              solid={solid}
-            />
-          </div>
-        </div>
-      </Section>
-      {groups.map((g, gi) => (
-        <Section
-          key={g.title}
-          last={gi === last}
-          className="lg:flex-col! lg:gap-5!"
-          label={g.title}
-        >
-          <SecHead title={g.title} sub={sub(g.title)} />
-          <div
-            className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
-            role="region"
-            aria-label={g.title}
-            tabIndex={0}
-          >
-            <div
-              className="flex flex-col gap-6"
-              style={{ minWidth: 200 + g.measures.length * 194 }}
+      <div className="max-sm:hidden">{wide}</div>
+      <div className="sm:hidden">{phone}</div>
+    </>
+  );
+}
+
+const noTide = (side: Side) =>
+  side.numbers.releases === null ? "Its releases were not read" : "No stable release yet";
+
+function Absent({ side, shape, words }: { side: Side; shape: NotReadShape; words: string }) {
+  if (pending(side)) return <NotReadYet shape={shape} />;
+  return (
+    <p className="flex h-30 items-center justify-center rounded-lg border border-line-default px-4 text-center type-small-13 text-tertiary">
+      {side.state === "ready" ? words : STATE_WORDS[side.state]}
+    </p>
+  );
+}
+
+function Lead({ sides, oldBefore }: { sides: Side[]; oldBefore: number }) {
+  return (
+    <div className="flex flex-col gap-1 border-b border-line-default px-6 pt-7 pb-6 max-sm:border-b-0 max-sm:px-4 max-sm:pt-2 max-sm:pb-4">
+      <h2 className="type-title-28 text-balance text-primary">{leadOf(sides, oldBefore)}</h2>
+      <p className="type-body-14 text-secondary max-sm:hidden">{subOf(sides)}</p>
+      <p className="type-body-14 text-secondary sm:hidden">{subOf(sides, true)}</p>
+    </div>
+  );
+}
+
+function Who({
+  side,
+  mark,
+  onRemove,
+  compact,
+}: {
+  side: Side;
+  mark?: number;
+  onRemove?: () => void;
+  compact?: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 items-start gap-2.5">
+      <RepositoryTile weeks={tileWeeks(side)} size={32} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        {!compact && side.owner && (
+          <span className="truncate type-small-13 text-tertiary">{side.owner}</span>
+        )}
+        <h3 className={cx("flex min-w-0 items-center gap-1.5", compact && "min-h-8")}>
+          {side.href ? (
+            <Pressable
+              href={side.href}
+              title={side.id}
+              className="min-w-0 rounded-sm type-heading-16 wrap-anywhere text-primary no-underline hov:underline focused:outline-2 focused:outline-offset-2 focused:outline-primary"
             >
-              <GroupTable group={g} entries={entries} tones={tones} />
-              {g.title === "Who holds the code" && (
-                <WhoHoldsIt entries={entries} columns={columns} tones={tones} />
-              )}
+              {side.name}
+            </Pressable>
+          ) : (
+            <span title={side.id} className="min-w-0 type-heading-16 wrap-anywhere text-primary">
+              {side.name}
+            </span>
+          )}
+          {mark !== undefined && <ApartMark mark={mark} />}
+        </h3>
+      </div>
+      {onRemove && (
+        <IconButton
+          icon={XClose}
+          label={`Take ${side.name} out`}
+          size="xs"
+          className="max-sm:size-11"
+          onClick={onRemove}
+        />
+      )}
+    </div>
+  );
+}
+
+function TakeOut({ side, onRemove }: { side: Side; onRemove?: () => void }) {
+  if (!onRemove) return null;
+  return (
+    <Button variant="tertiary" size="lg" className="-ml-4 max-w-full self-start" onClick={onRemove}>
+      <span className="block truncate">Take {side.name} out</span>
+    </Button>
+  );
+}
+
+/** The first is the line everything is measured from, so only the others can be taken out, and it when it cannot be read. */
+const removal = (
+  side: Side,
+  index: number,
+  onRemove: CompareViewProps["onRemove"],
+): (() => void) | undefined =>
+  onRemove && (index > 0 || side.state !== "ready") ? () => onRemove(index) : undefined;
+
+function Cell({
+  side,
+  value,
+  unit,
+  short,
+  children,
+}: {
+  side: Side;
+  value: string;
+  unit: string;
+  /** The unit as it is said on a phone. */
+  short: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2.5 max-sm:gap-2">
+      <p className="flex items-baseline gap-1.5 max-sm:hidden">
+        <span className="type-heading-20 text-primary tabular-nums">{value}</span>
+        <span className="truncate type-small-13 text-secondary">{unit}</span>
+      </p>
+      <p className="flex items-baseline gap-1.5 sm:hidden">
+        <span className="min-w-0 flex-1 truncate type-body-14-medium text-primary">
+          {side.name}
+        </span>
+        <span className="type-body-14-medium whitespace-nowrap text-primary tabular-nums">
+          {value}
+        </span>
+        <span className="type-body-14 whitespace-nowrap text-secondary">{short}</span>
+      </p>
+      {children}
+    </div>
+  );
+}
+
+function Band({
+  id,
+  title,
+  note,
+  phoneNote = note,
+  children,
+}: {
+  id: string;
+  title: string;
+  note: string;
+  phoneNote?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className="grid grid-cols-1 gap-x-8 gap-y-5 border-b border-line-default p-6 sm:grid-cols-2 lg:grid-cols-[262px_minmax(0,1fr)_minmax(0,1fr)] max-sm:gap-y-4 max-sm:p-4 max-sm:pb-6"
+    >
+      <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-1">
+        <h3 id={id} className="type-heading-16 text-balance text-primary">
+          {title}
+        </h3>
+        <p className="type-small-13 text-secondary max-sm:hidden">{note}</p>
+        <p className="type-body-14 text-secondary sm:hidden">{phoneNote}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A number of a side as the head of its cell, or why there is none. */
+const shown = (side: Side, key: Measure, oldBefore: number) =>
+  valueWords(
+    side,
+    measures(oldBefore).find((m) => m.key === key)!,
+  ).text;
+
+function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore: number }) {
+  const hill = Math.max(1, ...sides.map((s) => (s.series ? weekPeak(s.series.values) : 0)));
+  const peers = useMemo(() => sides.map((s) => s.people.map((p) => p.commits)), [sides]);
+  const commits = useMemo(
+    () => sides.map((s) => s.people.reduce((n, p) => n + p.commits, 0)),
+    [sides],
+  );
+  const lands = useMemo(
+    () =>
+      sides.flatMap((s, i) =>
+        s.numbers.lines ? [{ lines: s.numbers.lines, seed: SEEDS[i]! }] : [],
+      ),
+    [sides],
+  );
+  const bins = useMemo(() => sides.map((s) => ageBins(s.age, at)), [sides, at]);
+  const densities = useMemo(
+    () => sides.map((s) => (s.reviews?.waits.length ? waitDensity(s.reviews.waits) : null)),
+    [sides],
+  );
+  const densest = Math.max(0.001, ...densities.flatMap((d) => (d ? [Math.max(...d)] : [])));
+  const piled = Math.max(
+    1,
+    ...sides.map((s) => (s.tide ? pilePeak(s.tide.waiting, s.tide.releases) : 0)),
+  );
+  const mostCommits = Math.max(1, ...commits);
+
+  return (
+    <>
+      {sides.some((s) => s.series) && (
+        <Band id="compare-commits" {...commitsFinding(sides)} phoneNote="Each week of three years.">
+          {sides.map((s) => {
+            const draw = (height: number, width: number) =>
+              s.series ? (
+                <WeekHill
+                  values={s.series.values}
+                  from={s.series.from}
+                  step={s.series.step}
+                  max={hill}
+                  height={height}
+                  width={width}
+                  label={`${s.name}: ${shown(s, "commits", oldBefore)} commits in 12 months, ${s.series.step} by ${s.series.step}`}
+                />
+              ) : (
+                <Absent side={s} shape="hills" words="Its weeks were not read" />
+              );
+            return (
+              <Cell
+                key={s.id}
+                side={s}
+                value={shown(s, "commits", oldBefore)}
+                unit="commits in 12 months"
+                short="in 12 months"
+              >
+                <ByRoom wide={draw(120, 412)} phone={draw(84, 358)} />
+              </Cell>
+            );
+          })}
+        </Band>
+      )}
+      {sides.some((s) => s.people.length) && (
+        <Band id="compare-people" {...peopleFinding(sides)}>
+          {sides.map((s, i) => {
+            const mine = s.people.find((p) => p.you);
+            const faint = mine && mine.commits < 0.05 * commits[i]! ? ", you are the blue one" : "";
+            const draw = (height: number, width: number, trim: boolean) =>
+              s.people.length ? (
+                <PeopleCircles
+                  people={s.people}
+                  peers={peers}
+                  height={height}
+                  trim={trim}
+                  width={width}
+                  label={`${s.name}: ${s.peopleTotal} people, a circle each as large as their commits`}
+                />
+              ) : (
+                <Absent
+                  side={s}
+                  shape="land"
+                  words={
+                    s.numbers.people === 0
+                      ? "Nobody committed in 12 months"
+                      : "Its people were not read"
+                  }
+                />
+              );
+            return (
+              <Cell
+                key={s.id}
+                side={s}
+                value={shown(s, "people", oldBefore)}
+                unit={`people in 12 months${faint}`}
+                short="people"
+              >
+                <ByRoom
+                  wide={draw(168, 412, false)}
+                  phone={draw(150 * Math.max(0.6, commits[i]! / mostCommits) + 20, 358, true)}
+                />
+              </Cell>
+            );
+          })}
+        </Band>
+      )}
+      {sides.some((s) => s.numbers.lines) && (
+        <Band id="compare-land" {...landFinding(sides)} phoneNote={landFinding(sides, true).note}>
+          {sides.map((s, i) => {
+            const lines = s.numbers.lines;
+            const gone = s.numbers.withoutActiveOwner;
+            const of = lines
+              ? `of ${amount(lines)} ${lines === 1 ? "line" : "lines"}`
+              : "of its lines";
+            const draw = (height: number, width: number, trim: boolean, lean: number) =>
+              lines ? (
+                <CodeIsle
+                  lines={lines}
+                  unowned={gone}
+                  seed={SEEDS[i]!}
+                  peers={lands}
+                  lean={lean}
+                  height={height}
+                  trim={trim}
+                  width={width}
+                  label={`${s.name}: ${gone === null ? of : `${percent(gone)} ${of} have no Active owner`}`}
+                />
+              ) : (
+                <Absent side={s} shape="land" words="Its lines were not counted" />
+              );
+            return (
+              <Cell
+                key={s.id}
+                side={s}
+                value={shown(s, "withoutActiveOwner", oldBefore)}
+                unit={gone === null ? of : `${of} with no Active owner`}
+                short={of}
+              >
+                <ByRoom
+                  wide={draw(184, 412, false, i ? 0.49 : 0.34)}
+                  phone={draw(164, 358, true, i ? 0.49 : 0.36)}
+                />
+              </Cell>
+            );
+          })}
+        </Band>
+      )}
+      {sides.some((s) => s.age.length) && (
+        <Band
+          id="compare-age"
+          {...ageFinding(sides, oldBefore)}
+          phoneNote={ageFinding(sides, oldBefore, true).note}
+        >
+          {sides.map((s, i) => {
+            const draw = (width: number, labelWidth: number) =>
+              s.age.length ? (
+                <AgeLayers
+                  bins={bins[i]!}
+                  labelWidth={labelWidth}
+                  height={labelWidth > 100 ? 148 : 150}
+                  width={width}
+                  label={`${s.name}: its lines by the year they were written`}
+                />
+              ) : (
+                <Absent side={s} shape="strata" words="The age of its lines was not read" />
+              );
+            return (
+              <Cell
+                key={s.id}
+                side={s}
+                value={shown(s, "oldCode", oldBefore)}
+                unit={`written before ${oldBefore}`}
+                short={`before ${oldBefore}`}
+              >
+                <ByRoom wide={draw(412, 92)} phone={draw(358, 106)} />
+              </Cell>
+            );
+          })}
+        </Band>
+      )}
+      {sides.some((s) => s.reviews) && (
+        <Band
+          id="compare-reviews"
+          {...reviewFinding(sides)}
+          phoneNote={reviewFinding(sides, true).note}
+        >
+          {sides.map((s, i) => {
+            const r = s.reviews;
+            const density = densities[i];
+            const median = s.numbers.firstReview;
+            const draw = (height: number, width: number, compact: boolean) =>
+              r && density && median !== null ? (
+                <WaitSpread
+                  density={density}
+                  waits={r.waits}
+                  median={median}
+                  withinDay={r.withinDay}
+                  max={densest}
+                  height={height}
+                  width={width}
+                  compact={compact}
+                  label={`${s.name}: half of its pull requests had a first review within ${wait(median)}`}
+                />
+              ) : (
+                <Absent
+                  side={s}
+                  shape="hills"
+                  words={r ? "No pull request had a review" : "Its pull requests were not read"}
+                />
+              );
+            return (
+              <Cell
+                key={s.id}
+                side={s}
+                value={shown(s, "firstReview", oldBefore)}
+                unit={r ? `the median of ${grouped(r.pulls)} pull requests` : "median wait"}
+                short="median"
+              >
+                <ByRoom wide={draw(120, 412, false)} phone={draw(88, 358, true)} />
+              </Cell>
+            );
+          })}
+        </Band>
+      )}
+      {sides.some((s) => s.tide) && (
+        <Band
+          id="compare-releases"
+          {...releaseFinding(sides)}
+          phoneNote="Commits pile up until a release takes them."
+        >
+          {sides.map((s) => {
+            const tide = s.tide;
+            const draw = (height: number, width: number) =>
+              tide ? (
+                <ReleasePile
+                  waiting={tide.waiting}
+                  releases={tide.releases}
+                  firstDay={tide.firstDay}
+                  max={piled}
+                  height={height}
+                  width={width}
+                  label={`${s.name}: commits waiting for a release on each day of 12 months`}
+                />
+              ) : (
+                <Absent side={s} shape="hills" words={noTide(s)} />
+              );
+            return (
+              <Cell
+                key={s.id}
+                side={s}
+                value={shown(s, "releases", oldBefore)}
+                unit={`${s.numbers.releases === 1 ? "release" : "releases"} in 12 months`}
+                short="in 12 months"
+              >
+                <ByRoom wide={draw(120, 412)} phone={draw(84, 358)} />
+              </Cell>
+            );
+          })}
+        </Band>
+      )}
+    </>
+  );
+}
+
+function NumberTable({
+  sides,
+  rows,
+  phone = false,
+}: {
+  sides: Side[];
+  rows: NumberRow[];
+  phone?: boolean;
+}) {
+  return (
+    <table className="w-full table-fixed border-collapse">
+      <caption className="sr-only">Every number of each repository</caption>
+      <thead>
+        <tr className={phone ? "h-8" : "h-7.5"}>
+          <th scope="col">
+            <span className="sr-only">Number</span>
+          </th>
+          {sides.map((s) => (
+            <th
+              key={s.id}
+              scope="col"
+              title={s.id}
+              className="w-24 truncate pl-3 text-right type-body-14-medium text-primary"
+            >
+              {s.name}
+            </th>
+          ))}
+          {!phone && (
+            <th scope="col" className="w-28 truncate pl-3 text-right type-small-13 text-tertiary">
+              {sides[1]!.name} is
+            </th>
+          )}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key} className={cx("border-t border-line-subtle", phone ? "h-12" : "h-10")}>
+            <th scope="row" className={cx("text-left font-normal", !phone && "truncate")}>
+              <span className={cx("type-body-14", phone ? "text-secondary" : "text-primary")}>
+                {r.name}
+              </span>
+              {!phone && <span className="ml-1.5 type-small-13 text-tertiary">{r.note}</span>}
+            </th>
+            {r.values.map((v, i) => (
+              <td
+                key={sides[i]!.id}
+                className={cx(
+                  "pl-3 text-right whitespace-nowrap tabular-nums",
+                  v.known ? "type-body-14 text-primary" : "type-small-13 text-tertiary",
+                )}
+              >
+                {v.text}
+              </td>
+            ))}
+            {!phone && (
+              <td className="pl-3 text-right type-small-13 whitespace-nowrap text-secondary">
+                {r.times}
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function EveryNumber({ sides, oldBefore }: { sides: Side[]; oldBefore: number }) {
+  const rows = numberRows(sides, oldBefore);
+  const half = Math.ceil(rows.length / 2);
+  return (
+    <section
+      aria-labelledby="compare-numbers"
+      className="flex flex-col gap-3 border-b border-line-default p-6 pb-5 max-sm:p-4"
+    >
+      <PaneHeader
+        as="h3"
+        id="compare-numbers"
+        title="Every number"
+        note={
+          <>
+            <span className="max-sm:hidden">The furthest apart first. </span>
+            Nothing is added up to a score.
+          </>
+        }
+      />
+      <div className="grid gap-x-14 lg:grid-cols-2 max-sm:hidden">
+        <NumberTable sides={sides} rows={rows.slice(0, half)} />
+        <NumberTable sides={sides} rows={rows.slice(half)} />
+      </div>
+      <div className="sm:hidden">
+        <NumberTable sides={sides} rows={rows} phone />
+      </div>
+    </section>
+  );
+}
+
+function Dot({ status }: { status: NonNullable<WordRow["cells"][number]["status"]> }) {
+  return (
+    <svg width="8" height="8" viewBox="0 0 8 8" fill="none" aria-hidden className="shrink-0">
+      {status === "active" ? (
+        <circle cx="4" cy="4" r="4" className="fill-primary" />
+      ) : status === "quiet" ? (
+        <>
+          <circle cx="4" cy="4" r="3.25" strokeWidth="1.5" className="stroke-status-watch" />
+          <path d="M4 .75a3.25 3.25 0 0 1 0 6.5z" className="fill-status-watch" />
+        </>
+      ) : (
+        <circle cx="4" cy="4" r="3.25" strokeWidth="1.5" className="stroke-status-act" />
+      )}
+    </svg>
+  );
+}
+
+function Word({ cell }: { cell: WordRow["cells"][number] }) {
+  const tone =
+    cell.kind === "you" ? "text-you" : cell.kind === "none" ? "text-tertiary" : "text-primary";
+  return (
+    <span className={cx("inline-flex max-w-full items-center gap-1.5 type-body-14", tone)}>
+      {cell.status && <Dot status={cell.status} />}
+      {cell.href ? (
+        <Pressable
+          href={cell.href}
+          className="truncate rounded-sm text-you no-underline max-sm:whitespace-normal hov:underline focused:outline-2 focused:outline-offset-2 focused:outline-primary"
+        >
+          {cell.text}
+        </Pressable>
+      ) : (
+        <span className="truncate max-sm:whitespace-normal">{cell.text}</span>
+      )}
+    </span>
+  );
+}
+
+function PhoneWords({ sides, rows, other }: { sides: Side[]; rows: WordRow[]; other: number }) {
+  return (
+    <table className="w-full table-fixed border-collapse">
+      <caption className="sr-only">
+        {sides[0]!.name} and {sides[other]!.name} in words
+      </caption>
+      <tbody>
+        {rows
+          .filter((r) => r.label !== "Last commit")
+          .map((r, i) => (
+            <tr key={r.label} className={cx("h-13", i > 0 && "border-t border-line-subtle")}>
+              <td className="w-30 text-left">
+                <span className="sr-only">{sides[0]!.name}: </span>
+                <Word cell={r.cells[0]!} />
+              </td>
+              <th scope="row" className="text-center type-small-13 font-normal text-secondary">
+                {r.short}
+              </th>
+              <td className="w-30 text-right">
+                <span className="sr-only">{sides[other]!.name}: </span>
+                <Word cell={r.cells[other]!} />
+              </td>
+            </tr>
+          ))}
+      </tbody>
+    </table>
+  );
+}
+
+function InWords({ sides, at, other }: { sides: Side[]; at: number; other: number }) {
+  const rows = wordRows(sides, at);
+  const two = sides.length === 2;
+  return (
+    <section aria-labelledby="compare-words" className="flex flex-col gap-3 p-6 pb-4 max-sm:p-4">
+      <h3 id="compare-words" className="type-heading-16 text-primary">
+        In words
+      </h3>
+      <table className="w-full table-fixed border-collapse max-sm:hidden">
+        <thead className={two ? "sr-only" : undefined}>
+          <tr className="h-7.5">
+            <th scope="col" className={two ? "w-[294px]" : "w-47.5"}>
+              <span className="sr-only">What</span>
+            </th>
+            {sides.map((s, i) => (
+              <th
+                key={s.id}
+                scope="col"
+                className={cx(
+                  "text-left type-body-14-medium wrap-anywhere text-primary",
+                  two && i === 0 && "w-[calc((100%-262px)/2)]",
+                )}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  {s.name}
+                  {!two && <ApartMark mark={i} />}
+                </span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label} className="h-10 border-t border-line-subtle">
+              <th scope="row" className="text-left type-body-14 font-normal text-secondary">
+                {r.label}
+              </th>
+              {r.cells.map((c, i) => (
+                <td key={sides[i]!.id} className="pr-4">
+                  <Word cell={c} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="sm:hidden">
+        <PhoneWords sides={sides} rows={rows} other={other} />
+      </div>
+      {sides.length === 4 && (
+        <p className="type-body-14 text-secondary sm:hidden">Four is the most.</p>
+      )}
+    </section>
+  );
+}
+
+function PairHeads({ sides, onRemove }: Pick<CompareViewProps, "sides" | "onRemove">) {
+  return (
+    <div className="grid grid-cols-2 gap-x-8 gap-y-4 border-b border-line-default px-6 py-5 lg:grid-cols-[262px_minmax(0,1fr)_minmax(0,1fr)] max-sm:gap-x-5 max-sm:px-4 max-sm:pt-0 max-sm:pb-6">
+      <div className="col-span-2 flex flex-col gap-1 lg:col-span-1 max-sm:hidden">
+        <p className="type-body-14-medium text-primary">One scale in every row</p>
+        <p className="type-small-13 text-secondary">
+          What is twice as tall or as wide is twice as much, on both sides.
+        </p>
+      </div>
+      {sides.map((s, i) => (
+        <div key={s.id} className="flex min-w-0 flex-col gap-2.5">
+          <div className="max-sm:hidden">
+            <Who side={s} onRemove={removal(s, i, onRemove)} />
+          </div>
+          <div className="sm:hidden">
+            <Who side={s} onRemove={removal(s, i, onRemove)} compact />
+          </div>
+          {s.state !== "ready" ? (
+            <p role="status" className="type-body-14 text-secondary">
+              {STATE_WORDS[s.state]}
+            </p>
+          ) : (
+            s.description && (
+              <p className="type-body-14 text-secondary max-sm:hidden">{s.description}</p>
+            )
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const weeksNote = (side: Side) =>
+  side.series
+    ? `up to ${grouped(Math.round(weekPeak(side.series.values)))} a ${side.series.step}`
+    : undefined;
+
+function OwnHill({
+  side,
+  height,
+  width,
+  note,
+}: {
+  side: Side;
+  height: number;
+  width: number;
+  note?: string;
+}) {
+  return side.series ? (
+    <WeekHill
+      values={side.series.values}
+      from={side.series.from}
+      step={side.series.step}
+      max={Math.max(1, weekPeak(side.series.values))}
+      height={height}
+      width={width}
+      note={note}
+      label={`${side.name}: commits ${side.series.step} by ${side.series.step}, ${weeksNote(side)}`}
+    />
+  ) : (
+    <Absent side={side} shape="hills" words="Its weeks were not read" />
+  );
+}
+
+function ApartHeads({ sides, onRemove }: Pick<CompareViewProps, "sides" | "onRemove">) {
+  return (
+    <div
+      className={cx(
+        "grid grid-cols-2 border-b border-line-default max-sm:hidden [&>*]:border-l [&>*]:border-line-default [&>*:first-child]:border-l-0",
+        sides.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4",
+      )}
+    >
+      {sides.map((s, i) => (
+        <div key={s.id} className="flex min-w-0 flex-col gap-4 px-6 py-5">
+          <Who side={s} mark={i} onRemove={removal(s, i, onRemove)} />
+          <p
+            className={cx(
+              "type-body-14 text-secondary",
+              sides.length === 3 ? "min-h-10" : "min-h-15",
+            )}
+          >
+            {s.state === "ready" ? s.description : STATE_WORDS[s.state]}
+          </p>
+          <OwnHill
+            side={s}
+            height={112}
+            width={sides.length === 3 ? 351 : 251}
+            note={weeksNote(s)}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Several(props: CompareViewProps) {
+  const { sides, at, oldBefore, onRemove, onBeside } = props;
+  const base = sides[0]!;
+  const beside = Math.min(sides.length - 1, Math.max(1, props.beside ?? 1));
+  const other = sides[beside]!;
+  const data = useMemo(() => apartData(sides, oldBefore), [sides, oldBefore]);
+  const names = useMemo(() => sides.map((s) => s.name), [sides]);
+  return (
+    <>
+      <div className="sm:hidden">
+        {sides.length > 2 && (
+          <div className="px-4 pb-5">
+            <div className="rounded-xl bg-surface-sunken p-1">
+              <PhoneChoice
+                label="Which one stands beside the first"
+                value={String(beside)}
+                options={sides.slice(1).map((s, i) => ({ value: String(i + 1), label: s.name }))}
+                onChange={(v) => onBeside?.(Number(v))}
+              />
             </div>
           </div>
-          {gi === last && (
-            <p className="m-0 flex items-center gap-2 px-2 t-small text-ink-3">
-              <Info size={14} aria-hidden className="shrink-0" />
-              Bars compare a column across the repositories: against the largest of the column, or
-              against 100% for shares.
+        )}
+        <div className="grid grid-cols-2 gap-x-5 border-b border-line-default px-4 pb-6">
+          {[base, other].map((s, k) => {
+            const i = k ? beside : 0;
+            return (
+              <div key={s.id} className="flex min-w-0 flex-col gap-2.5">
+                <Who side={s} mark={i} compact />
+                <OwnHill side={s} height={84} width={171} />
+                <p className="type-body-14 text-secondary">
+                  {s.state === "ready" ? weeksNote(s) : STATE_WORDS[s.state]}
+                </p>
+                <TakeOut side={s} onRemove={removal(s, i, onRemove)} />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <ApartHeads sides={sides} onRemove={onRemove} />
+      {(data.rows.length > 0 || data.alone.length > 0) && (
+        <section
+          aria-labelledby="compare-apart"
+          className="flex flex-col gap-5 border-b border-line-default p-6 max-sm:gap-3 max-sm:p-4"
+        >
+          <div className="max-sm:hidden">
+            <PaneHeader
+              lead
+              id="compare-apart"
+              title={data.rows.length ? apartFinding(sides, oldBefore) : "Nothing to measure yet"}
+              note={`${base.name} is the line. Left of it is less, right is more, and every row uses the same scale of times. The furthest rows come first.`}
+            />
+          </div>
+          <div className="flex flex-col gap-1 sm:hidden">
+            <h3 className="type-heading-20 text-primary">How far apart</h3>
+            <p className="type-body-14 text-secondary">
+              {base.name} is the upright line. The scale is the same for all{" "}
+              {sides.length === 3 ? "three" : "four"}.
+            </p>
+          </div>
+          {data.rows.length > 0 && (
+            <>
+              <div className="max-sm:hidden">
+                <HowFarApart
+                  rows={data.rows}
+                  names={names}
+                  labelWidth={206}
+                  valueWidth={84}
+                  pad={56}
+                  tickGap={66}
+                  width={1150}
+                  label={`How far the others are from ${base.name}`}
+                />
+              </div>
+              <div className="flex flex-col gap-2 sm:hidden">
+                <p className="flex flex-wrap gap-x-4 gap-y-1">
+                  {names.slice(1).map((n, i) => (
+                    <span
+                      key={n}
+                      className="inline-flex items-center gap-1 type-body-14 text-secondary"
+                    >
+                      <ApartMark mark={i + 1} />
+                      {n}
+                    </span>
+                  ))}
+                </p>
+                <ApartTracks rows={data.rows} names={names} chosen={beside} />
+              </div>
+            </>
+          )}
+          {data.alone.length > 0 && (
+            <p className="type-small-13 text-tertiary">
+              Only {base.name}’s are read so far: {data.alone.join(", ")}.
             </p>
           )}
-        </Section>
-      ))}
+          {data.outside.length > 0 && (
+            <ul className="flex flex-col gap-1">
+              {data.outside.map((o) => (
+                <li key={o.name} className="type-small-13 text-tertiary">
+                  {o.name}, not measured from {base.name}: {o.words}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      <InWords sides={sides} at={at} other={beside} />
     </>
+  );
+}
+
+/** Two to four repositories side by side: two as six questions on one scale, three and four as how far each is from the first. Nothing is added up to a score. */
+export function CompareView(props: CompareViewProps) {
+  const { sides, at, oldBefore, onRemove, footer } = props;
+  return (
+    <div className="flex w-full min-w-0 flex-col">
+      <Lead sides={sides} oldBefore={oldBefore} />
+      {sides.length === 2 ? (
+        <>
+          <PairHeads sides={sides} onRemove={onRemove} />
+          <Bands sides={sides} at={at} oldBefore={oldBefore} />
+          <EveryNumber sides={sides} oldBefore={oldBefore} />
+          <InWords sides={sides} at={at} other={1} />
+        </>
+      ) : (
+        <Several {...props} />
+      )}
+      {footer && <div className="px-4 pb-6 sm:hidden">{footer}</div>}
+    </div>
+  );
+}
+
+/** A comparison still coming, in the shape it will have, with only the names the address holds. */
+export function CompareLoading({ names }: { names: string[] }) {
+  const bar = "block rounded-[3px] bg-data-track";
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading" className="flex w-full flex-col">
+      <div className="flex flex-col gap-2.5 border-b border-line-default px-6 pt-8 pb-7 max-sm:px-4">
+        <span className={cx(bar, "h-6 w-140 max-w-full")} />
+        <span className={cx(bar, "h-3 w-100 max-w-[80%]")} />
+      </div>
+      <div
+        className={cx(
+          "grid grid-cols-2 gap-x-8 gap-y-4 border-b border-line-default px-6 py-5 max-sm:px-4",
+          names.length === 2 && "lg:grid-cols-[262px_minmax(0,1fr)_minmax(0,1fr)]",
+          names.length === 3 && "lg:grid-cols-3",
+          names.length === 4 && "lg:grid-cols-4",
+        )}
+      >
+        {names.length === 2 && <span className="max-lg:hidden" />}
+        {names.map((id) => (
+          <div key={id} className="flex min-w-0 items-center gap-2.5">
+            <RepositoryTile weeks={null} size={32} />
+            <span className="truncate type-heading-16 text-primary">{id.split("/")[1] ?? id}</span>
+          </div>
+        ))}
+      </div>
+      {(["hills", "land", "strata"] as const).map((shape) => (
+        <div
+          key={shape}
+          className="grid grid-cols-1 gap-x-8 gap-y-4 border-b border-line-default p-6 lg:grid-cols-[262px_minmax(0,1fr)_minmax(0,1fr)] max-sm:p-4"
+        >
+          <div className="flex flex-col gap-2">
+            <span className={cx(bar, "h-4 w-52 max-w-full")} />
+            <span className={cx(bar, "h-3 w-60 max-w-full")} />
+          </div>
+          <NotReadYet shape={shape} />
+          <NotReadYet shape={shape} className="max-sm:hidden" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Where nothing, or one repository, is chosen: what comparing shows and the way to add one. */
+export function CompareStart({ names, onAdd }: { names: string[]; onAdd: () => void }) {
+  return (
+    <section
+      aria-labelledby="compare-start"
+      className="flex flex-col items-start gap-5 p-6 max-sm:p-4"
+    >
+      <PaneHeader
+        lead
+        id="compare-start"
+        title={
+          names.length === 1 ? `Compare ${names[0]} with another` : "Pick repositories to compare"
+        }
+        note="Two to four: who keeps each going, who makes its commits, how old its code is, how soon it answers and how often it releases. Nothing is added up to a score."
+      />
+      <Button variant="primary" icon={Plus} onClick={onAdd}>
+        Add a repository
+      </Button>
+    </section>
   );
 }

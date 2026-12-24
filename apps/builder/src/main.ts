@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import {
+  adoptProofs,
   BUILD_LARGE_QUEUE,
   BUILD_QUEUE,
   bossQueue,
@@ -42,6 +43,8 @@ import { runJob } from "./job";
 import { admitting } from "./admission";
 import { jobLimitOf, run } from "./run";
 import { readIssues } from "./issues";
+import { GitHubError, limited, passing } from "./github";
+import { runAgain, STALLED_RUNS } from "./pulls-again";
 import { pullsToken, readPulls } from "./pulls";
 import { readReviewComments } from "./review-comments";
 import { readReleases } from "./releases";
@@ -53,6 +56,7 @@ import { headsOf, queueSeeds, seedConfig, seedList } from "./seeds";
 import { atlasJob } from "./universe";
 import { gatherJob } from "./gather";
 import { packFormatOf } from "./formats";
+import { checkCopies } from "./visibility";
 
 const command = process.argv[2] ?? "work";
 
@@ -310,18 +314,11 @@ async function work() {
     if (!repo) return;
     const token = await pullsToken(db, app, env.TOKEN_SECRET, repo, github.token);
     if (!token) return;
-    const before = repo.pullsCursor;
-    const releases = await readReleases(
-      db,
-      { ...github, token },
-      repo.id,
-      repo.owner,
-      repo.name,
-    ).catch((e: unknown) => {
-      log(`releases ${repo.id}: ${(e as Error).message}`);
-      return null;
-    });
-    if (releases !== null) log(`releases ${repo.id}: ${releases} GitHub releases`);
+    const retry: { in: number | null } = { in: null };
+    const slow = (e: unknown) => {
+      if (limited(e) || passing(e))
+        retry.in = Math.max(retry.in ?? 0, (e as GitHubError).wait ?? PULLS_AGAIN_SECONDS);
+    };
     const deadline = Date.now() + env.PULLS_TIME_LIMIT_SECONDS * 1000;
     const read = await readPulls(
       db,
@@ -330,52 +327,61 @@ async function work() {
       repo.owner,
       repo.name,
       deadline,
-    ).catch(async (e: unknown) => {
+    ).catch((e: unknown) => {
       log(`pulls ${repo.id}: ${(e as Error).message}`);
-      const [after] = await db
-        .select({ cursor: schema.repositories.pullsCursor })
-        .from(schema.repositories)
-        .where(eq(schema.repositories.id, repo.id));
-      if (after?.cursor && after.cursor !== before)
-        await boss
-          .send(
-            PULLS_QUEUE,
-            { repoId: repo.id },
-            { singletonKey: repo.id, startAfter: PULLS_AGAIN_SECONDS },
-          )
-          .catch(() => undefined);
+      slow(e);
       return null;
     });
+    if (read?.wait) retry.in = Math.max(retry.in ?? 0, read.wait);
+    if (read?.closed || read?.missing) {
+      log(
+        read.closed
+          ? `pulls ${repo.id}: GitHub says it is private now, so it is closed and read again as a private one`
+          : `pulls ${repo.id}: GitHub does not give this repository to this token`,
+      );
+      if (read.closed) retry.in = Math.max(retry.in ?? 0, PULLS_AGAIN_SECONDS);
+    }
+    const stopped = !!read && (read.closed || read.missing);
     if (read)
       log(
-        `pulls ${repo.id}: ${read.pulls} pull requests in ${read.pages} pages, ${read.seconds.toFixed(1)} s${read.whole ? ", all of them" : ""}${read.done ? "" : ", stopped at the time limit"}`,
+        `pulls ${repo.id}: ${read.pulls} pull requests in ${read.pages} pages, ${read.seconds.toFixed(1)} s${read.whole ? ", all of them" : ""}${read.done ? "" : read.wait ? `, GitHub asked to wait ${read.wait} s` : ", stopped at the time limit"}`,
       );
-    const issues = await readIssues(
-      db,
-      { ...github, token },
-      repo.id,
-      repo.owner,
-      repo.name,
-      deadline,
-    ).catch((e: unknown) => {
-      log(`issues ${repo.id}: ${(e as Error).message}`);
-      return null;
-    });
+    const releases = stopped
+      ? null
+      : await readReleases(db, { ...github, token }, repo.id, repo.owner, repo.name).catch(
+          (e: unknown) => {
+            log(`releases ${repo.id}: ${(e as Error).message}`);
+            return null;
+          },
+        );
+    if (releases !== null) log(`releases ${repo.id}: ${releases} GitHub releases`);
+    const issues = stopped
+      ? null
+      : await readIssues(db, { ...github, token }, repo.id, repo.owner, repo.name, deadline).catch(
+          (e: unknown) => {
+            log(`issues ${repo.id}: ${(e as Error).message}`);
+            slow(e);
+            return null;
+          },
+        );
     if (issues)
       log(
         `issues ${repo.id}: ${issues.issues} issues in ${issues.pages} pages, ${issues.seconds.toFixed(1)} s${issues.spent ? ", stopped to spare the token's allowance" : issues.done ? "" : ", stopped at the time limit"}`,
       );
-    const comments = await readReviewComments(
-      db,
-      { ...github, token },
-      repo.id,
-      repo.owner,
-      repo.name,
-      deadline,
-    ).catch((e: unknown) => {
-      log(`review comments ${repo.id}: ${(e as Error).message}`);
-      return null;
-    });
+    const comments = stopped
+      ? null
+      : await readReviewComments(
+          db,
+          { ...github, token },
+          repo.id,
+          repo.owner,
+          repo.name,
+          deadline,
+        ).catch((e: unknown) => {
+          log(`review comments ${repo.id}: ${(e as Error).message}`);
+          slow(e);
+          return null;
+        });
     if (comments)
       log(
         `review comments ${repo.id}: ${comments.comments} in ${comments.pages} pages${comments.spent ? ", stopped to spare the token's allowance" : comments.done ? "" : ", more to read"}`,
@@ -384,14 +390,25 @@ async function work() {
       (read && !read.done && read.pages > 0) ||
       (issues && !issues.done && !issues.spent && read?.done === true) ||
       (comments && !comments.done && !comments.spent && comments.pages > 0);
-    if (more)
-      await boss
-        .send(
-          PULLS_QUEUE,
-          { repoId: repo.id },
-          { singletonKey: repo.id, startAfter: PULLS_AGAIN_SECONDS },
-        )
-        .catch(() => undefined);
+    if (more || retry.in !== null) {
+      const progress =
+        (read?.pulls ?? 0) > 0 || (issues?.issues ?? 0) > 0 || (comments?.comments ?? 0) > 0;
+      const next = runAgain({
+        attempt: job.data.attempt ?? 0,
+        progress,
+        wait: retry.in,
+        base: PULLS_AGAIN_SECONDS,
+      });
+      if (!next) log(`pulls ${repo.id}: left alone after ${STALLED_RUNS} runs that kept nothing`);
+      else
+        await boss
+          .send(
+            PULLS_QUEUE,
+            { repoId: repo.id, attempt: next.attempt },
+            { singletonKey: repo.id, startAfter: next.after },
+          )
+          .catch(() => undefined);
+    }
   });
   log(
     `builder working, ${cfg.concurrency} Build${cfg.concurrency > 1 ? "s" : ""} at a time and ${cfg.largeConcurrency} over ${cfg.largeMb} MB; clones in ${cfg.work}`,
@@ -413,7 +430,15 @@ async function once(what: string) {
   const { db, pool } = createDb(env.DATABASE_URL, 2);
   try {
     if (what === "cleanup") {
-      console.log("cleanup:", JSON.stringify(await cleanup(db, storage)));
+      await adoptProofs(db, storage);
+      const checked = await checkCopies(db, {
+        api: env.GITHUB_API,
+        token: (await site.ready()) ?? null,
+      }).catch((e: unknown) => ({ failed: (e as Error).message }));
+      console.log(
+        "cleanup:",
+        JSON.stringify({ ...(await cleanup(db, storage)), visibility: checked }),
+      );
     } else if (what === "seed") {
       const s = { ...seedConfig(env), token: await site.ready() };
       const list = await seedList(s);

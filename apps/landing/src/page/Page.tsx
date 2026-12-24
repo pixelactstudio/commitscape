@@ -1,29 +1,35 @@
-import { Closing } from "./Closing";
+import type { ShelfCard } from "../cards";
+import { APP_URL } from "../env";
+import { Answers } from "./Answers";
+import { Again, Footer, Promises } from "./Close";
 import { Consent } from "./Consent";
-import { Footer } from "./Footer";
-import { Header } from "./Header";
-import { Hero } from "./Hero";
-import { Install } from "./Install";
-import { Report } from "./Report";
-import { YourWork } from "./YourWork";
+import { People } from "./People";
+import { Edge, Questions } from "./Questions";
+import { Take } from "./Take";
+import { Header, Top } from "./Top";
 
-/** The landing page: the bar, the hero, a Report, your work, the command line, the lookup again and the footer. */
-export function Page() {
+/** The landing page: one real screen, what it answers, who is in it, and where it goes. */
+export function Page({ shelf }: { shelf: ShelfCard[] }) {
   return (
-    <div data-frame="page" className="contents">
+    <>
       <a href="#main" className="skip-link">
         Skip to content
       </a>
-      <Header />
-      <main id="main" tabIndex={-1} className="outline-none">
-        <Hero />
-        <Report />
-        <YourWork />
-        <Install />
-        <Closing />
+      <div className="bg-surface-canvas">
+        <Header />
+      </div>
+      <main id="main" tabIndex={-1} data-app={APP_URL} className="outline-none">
+        <Top />
+        <Answers />
+        <People />
+        <Questions />
+        <Edge />
+        <Take shelf={shelf} />
+        <Promises />
+        <Again />
       </main>
       <Footer />
       <Consent />
-    </div>
+    </>
   );
 }

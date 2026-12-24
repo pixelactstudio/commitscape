@@ -1,5 +1,5 @@
 import type { Vitals } from "@commitscape/data";
-import type { CardTheme } from "./tokens";
+import type { CardTheme } from "./palette";
 
 export const REPO_BADGES = [
   "badge-status",
@@ -114,7 +114,7 @@ export function badgeSvg(badge: Badge, theme: CardTheme): string {
   const c = COLOURS[theme];
   const left = textWidth(badge.label) + 20;
   const right = textWidth(badge.value) + 20;
-  const width = left + right;
+  const width = badgeWidth(badge);
   const label = escape(badge.label);
   const value = escape(badge.value);
   const text = (x: number, w: number, s: string) =>

@@ -223,10 +223,53 @@ function needsFor(requested: string) {
   };
 }
 
+const RECENT: Record<string, [kind: string, repo: string, ago: number, count: number][]> = {
+  alice: [
+    ["commit", "acme/ownership", 10, 4],
+    ["commit", "acme/private-thing", 5, 3],
+    ["commit", "alice/dots", 40, 2],
+    ["pull", "acme/ownership", 20, 1],
+    ["review", "acme/ownership", 8, 1],
+  ],
+  bob: [["commit", "acme/ownership", 12, 5]],
+};
+
+function daysFor(login: string, query: string, variables: Record<string, unknown>) {
+  if (query.includes("totalCommitContributions"))
+    return {
+      totalCommitContributions: 4,
+      totalPullRequestContributions: 1,
+      totalPullRequestReviewContributions: 2,
+    };
+  const from = Date.parse(String(variables.from));
+  const to = Date.parse(String(variables.to));
+  const listed = (kind: string) =>
+    (RECENT[login] ?? []).flatMap(([k, name, ago, count]) => {
+      const at = Date.now() - ago * 86_400_000;
+      if (k !== kind || at < from || at > to) return [];
+      return [
+        {
+          repository: { nameWithOwner: name, isPrivate: name === "acme/private-thing" },
+          contributions: {
+            pageInfo: { hasNextPage: false },
+            nodes: [{ occurredAt: new Date(at).toISOString(), commitCount: count }],
+          },
+        },
+      ];
+    });
+  return {
+    commitContributionsByRepository: listed("commit"),
+    pullRequestContributionsByRepository: listed("pull"),
+    pullRequestReviewContributionsByRepository: listed("review"),
+  };
+}
+
 /** GitHub's GraphQL API as the Site's Profiles ask it, answered by hand. */
 export function graphqlAnswer(query: string, variables: Record<string, unknown>): unknown {
   const login = String(variables.login ?? "").toLowerCase();
   if (query.includes("requested: search(")) return { data: needsFor(String(variables.r ?? "")) };
+  if (query.includes("days: contributionsCollection("))
+    return { data: { user: { days: daysFor(login, query, variables) } } };
   if (query.includes("w: contributionsCollection(")) {
     const from = String(variables.from ?? "").slice(0, 10);
     const to = String(variables.to ?? "").slice(0, 10);
@@ -372,12 +415,40 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
         repository: {
           pullRequests: {
             pageInfo: { hasNextPage: false, endCursor: null },
-            nodes: [
-              node(4, "bob", ["alice"], 0),
-              node(3, "bob", ["carol"], 0),
-              node(2, "alice", ["bob"], 0),
-              node(1, "carol", [], 0),
-            ],
+            nodes: Array.isArray(variables.states)
+              ? variables.states.includes("MERGED")
+                ? [
+                    node(4, "bob", ["alice"], 0),
+                    node(3, "bob", ["carol"], 0),
+                    node(2, "alice", ["bob"], 0),
+                    node(1, "carol", [], 0),
+                  ]
+                : []
+              : [
+                  node(4, "bob", ["alice"], 0),
+                  node(3, "bob", ["carol"], 0),
+                  node(2, "alice", ["bob"], 0),
+                  node(1, "carol", [], 0),
+                ],
+          },
+        },
+      },
+    };
+  }
+  const cloned = query.includes("pullRequests(first: $first")
+    ? remoteDirOf(String(variables.owner ?? ""), String(variables.name ?? ""))
+    : null;
+  if (cloned) {
+    const from = Number(variables.after ?? 0);
+    const to = from + Number(variables.first ?? 25);
+    const states = Array.isArray(variables.states) ? (variables.states as string[]) : null;
+    const all = clonedPulls(cloned).filter((n) => !states || states.includes(String(n.state)));
+    return {
+      data: {
+        repository: {
+          pullRequests: {
+            pageInfo: { hasNextPage: to < all.length, endCursor: String(to) },
+            nodes: all.slice(from, to),
           },
         },
       },
@@ -428,6 +499,19 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
     }
     return { data: { repository: fields } };
   }
+  if (query.includes("closed: search(")) {
+    const issueCount = (state: string) =>
+      String(variables.merged ?? "").includes("author:alice")
+        ? prs.filter((p) => p.state === state && !p.repository.isPrivate).length
+        : { MERGED: 5, OPEN: 0, CLOSED: 1 }[state];
+    return {
+      data: {
+        merged: { issueCount: issueCount("MERGED") },
+        open: { issueCount: issueCount("OPEN") },
+        closed: { issueCount: issueCount("CLOSED") },
+      },
+    };
+  }
   if (query.includes("search(query")) {
     const q = String(variables.q ?? "");
     const [, from = "", to = ""] = /(?:created|merged):(\S+)\.\.(\S+)/.exec(q) ?? [];
@@ -435,7 +519,12 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
     const at = (p: (typeof prs)[number]) =>
       (merged ? (p.mergedAt ?? "") : p.createdAt).slice(0, 10);
     const inside = q.includes("author:alice")
-      ? prs.filter((p) => (!merged || p.mergedAt) && at(p) >= from && at(p) <= to)
+      ? prs.filter(
+          (p) =>
+            (!merged || p.mergedAt) &&
+            (from === "" || (at(p) >= from && at(p) <= to)) &&
+            !(q.includes("is:public") && p.repository.isPrivate),
+        )
       : [];
     return {
       data: {
@@ -455,8 +544,14 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
             ? {
                 pullRequests: {
                   nodes: [
-                    { reviews: { nodes: [{ author: who("bob") }] } },
-                    { reviews: { nodes: [{ author: who("bob") }, { author: who("carol") }] } },
+                    {
+                      repository: { isPrivate: false },
+                      reviews: { nodes: [{ author: who("bob") }] },
+                    },
+                    {
+                      repository: { isPrivate: false },
+                      reviews: { nodes: [{ author: who("bob") }, { author: who("carol") }] },
+                    },
                   ],
                 },
               }
@@ -464,6 +559,27 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       },
     };
   }
+  if (query.includes("unshown: contributionsCollection("))
+    return {
+      data: {
+        user: {
+          unshown: {
+            commitContributionsByRepository: [
+              {
+                repository: { isPrivate: true },
+                contributions: {
+                  pageInfo: { hasNextPage: false },
+                  nodes: ["2026-06-03", "2026-06-06"].map((day) => ({
+                    occurredAt: `${day}T10:00:00Z`,
+                    commitCount: 3,
+                  })),
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
   if (query.includes("contributionsCollection(from")) {
     if (login === "bob")
       return {
@@ -535,12 +651,115 @@ export function commitSearch(q: string): unknown {
   return { total_count: items.length, items };
 }
 
-function gitDirOf(owner: string, name: string): string {
+function remoteDirOf(owner: string, name: string): string | null {
   const id = `${owner}/${name}`.toLowerCase();
   const pair = (process.env.E2E_REMOTES ?? "")
     .split(",")
     .find((p) => p.slice(0, p.indexOf("=")).toLowerCase() === id);
-  return pair ? pair.slice(pair.indexOf("=") + 1) : resolve(fixtures, name);
+  return pair ? pair.slice(pair.indexOf("=") + 1) : null;
+}
+
+const gitDirOf = (owner: string, name: string) =>
+  remoteDirOf(owner, name) ?? resolve(fixtures, name);
+
+/** A real clone's pull requests, read from the commits its first parent line names them in; the newest eight are left open. */
+function clonedPulls(dir: string) {
+  const log = execFileSync(
+    "git",
+    [
+      "-C",
+      dir,
+      "log",
+      "--first-parent",
+      "--diff-merges=first-parent",
+      "--numstat",
+      "-n",
+      "3000",
+      "--format=%x01%H%x02%an%x02%aI%x02%cI%x02%s%x02%b%x02",
+    ],
+    { encoding: "utf8", maxBuffer: 256 << 20 },
+  );
+  const found = log.split("\x01").flatMap((entry) => {
+    const [oid = "", name = "", made = "", merged = "", subject = "", body = "", stat = ""] =
+      entry.split("\x02");
+    const squashed = /^(.*?)\s*\(#(\d+)\)$/.exec(subject);
+    const joined = /^Merge pull request #(\d+) from (\S+)/.exec(subject);
+    const number = Number(squashed?.[2] ?? joined?.[1]);
+    if (!number) return [];
+    const files = stat
+      .trim()
+      .split("\n")
+      .map((line) => line.split("\t"))
+      .filter((f) => f.length === 3);
+    const login =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 39) || "someone";
+    return [
+      {
+        number,
+        oid,
+        login,
+        made,
+        merged,
+        title: squashed?.[1] || body.trim().split("\n")[0] || subject,
+        head: joined?.[2] ?? `${login}/pr-${number}`,
+        additions: files.reduce((n, f) => n + (Number(f[0]) || 0), 0),
+        deletions: files.reduce((n, f) => n + (Number(f[1]) || 0), 0),
+        files: files.map((f) => f[2] ?? ""),
+      },
+    ];
+  });
+  const picked = found.slice(0, 200);
+  const user = (login: string) => ({ __typename: "User", login });
+  return picked.map((p, i) => {
+    const open = i < 8;
+    const other = picked.slice(i + 1).find((o) => o.login !== p.login)?.login;
+    return {
+      number: p.number,
+      title: p.title,
+      state: open ? "OPEN" : "MERGED",
+      createdAt: p.made,
+      mergedAt: open ? null : p.merged,
+      closedAt: open ? null : p.merged,
+      updatedAt: p.merged,
+      additions: p.additions,
+      deletions: p.deletions,
+      changedFiles: p.files.length,
+      isDraft: open && i % 4 === 3,
+      headRefName: p.head,
+      baseRefName: "main",
+      isCrossRepository: false,
+      headRepositoryOwner: { login: p.login },
+      author: user(p.login),
+      mergedBy: open ? null : user(other ?? p.login),
+      mergeCommit: open ? null : { oid: p.oid },
+      labels: { nodes: i % 3 === 0 ? [{ name: "CLA Signed", color: "e7e7e7" }] : [] },
+      comments: { totalCount: i % 7 },
+      commits: { totalCount: 1 + (i % 5) },
+      reviews: {
+        nodes:
+          other && i % 5 !== 0
+            ? [{ author: user(other), submittedAt: p.merged, state: "APPROVED" }]
+            : [],
+      },
+      closingIssuesReferences: { nodes: [] },
+      head: {
+        nodes: [
+          {
+            commit: {
+              oid: p.oid,
+              statusCheckRollup: { state: i % 6 === 2 ? "FAILURE" : "SUCCESS" },
+            },
+          },
+        ],
+      },
+      start: { nodes: [{ commit: { authoredDate: p.made } }] },
+      files: { nodes: p.files.slice(0, 30).map((path) => ({ path })) },
+    };
+  });
 }
 
 /** A file's blame at a commit as GitHub's GraphQL API gives it, read from the repository with `git blame`. */

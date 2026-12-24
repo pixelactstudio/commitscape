@@ -2,8 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { MAX_COMPARED, MIN_COMPARED } from "@commitscape/data";
-import { compareOf } from "#/server/compare";
-import { deps, viewerOf } from "#/server/viewer";
+import { comparisonOf } from "#/server/comparison";
+import { deps, profileViewer } from "#/server/viewer";
 
 export const compareInput = z.object({
   repos: z
@@ -24,7 +24,7 @@ export function comparedInput(input: unknown): z.infer<typeof compareInput> {
   return parsed.data;
 }
 
-/** What the Site knows of each compared repository. */
-export const getCompare = createServerFn({ method: "GET" })
+/** Two to four repositories side by side in one answer: every number, word and drawing Compare shows. */
+export const getComparison = createServerFn({ method: "GET" })
   .validator(comparedInput)
-  .handler(({ data }) => compareOf(deps(), viewerOf(getRequest()), data.repos));
+  .handler(({ data }) => comparisonOf(deps(), profileViewer(getRequest()), data.repos));

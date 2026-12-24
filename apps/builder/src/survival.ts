@@ -1,13 +1,15 @@
 import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import type { Ages } from "@commitscape/data";
+import { and, desc, eq, inArray, isNotNull, ne, notInArray, sql } from "drizzle-orm";
 import {
   installationToken,
   liveIndex,
   now,
   randomId,
   schema,
+  type Db,
   type SurvivalJob,
 } from "@commitscape/server";
 import { cloneUrl, ensureClone, gitEnv } from "./clone";
@@ -18,9 +20,18 @@ import { fetchBlobs, historyBlobs } from "./lean";
 import type { JobContext } from "./job";
 import { NAME, type Ran } from "./run";
 
-const { repositories, surviving } = schema;
+const { repoAges, repositories, surviving } = schema;
 
 export const SURVIVING_BUDGET_MAX = 4 * 3600;
+
+/** Whether the ages kept for a repository were counted before they held months, so a Build that keeps its Report counts them again. */
+export async function agesBeforeMonths(db: Db, repoId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ months: sql<boolean>`jsonb_exists(${repoAges.ages}, 'months')` })
+    .from(repoAges)
+    .where(eq(repoAges.repoId, repoId));
+  return !!row && !row.months;
+}
 
 const EVERYONE_BYTES = 256 << 20;
 const HEAD_MOVED = 3;
@@ -38,51 +49,64 @@ type Counted = {
   files: number;
   seconds: number;
   oldest?: number | null;
+  years?: [year: number, lines: number][] | null;
 };
 
-/** Parses what `commitscape surviving --everyone` printed: the head, whether its ownership is whole, and then every person's count. */
+/** Parses what `commitscape surviving --everyone` printed: the head, whether its ownership is whole, and then every person's count and the code lines by the year they were written. */
 export function survivingOf(
   stdout: string,
-): { head: string; complete: boolean; people: Counted[] } | null {
+): { head: string; complete: boolean; people: Counted[]; ages: Ages | null } | null {
   try {
-    const answer = JSON.parse(stdout) as { head?: unknown; complete?: unknown; people?: unknown };
+    const answer = JSON.parse(stdout) as {
+      head?: unknown;
+      complete?: unknown;
+      people?: unknown;
+      ages?: Ages | null;
+    };
     if (
       typeof answer.head !== "string" ||
       typeof answer.complete !== "boolean" ||
       !Array.isArray(answer.people)
     )
       return null;
-    return { head: answer.head, complete: answer.complete, people: answer.people as Counted[] };
+    return {
+      head: answer.head,
+      complete: answer.complete,
+      people: answer.people as Counted[],
+      ages: answer.ages ?? null,
+    };
   } catch {
     return null;
   }
 }
 
-/** Counts everyone's Surviving Lines in one repository at its stored Report's head, from who owns each line, which the cache keeps from one head to the next so a new head works out only the files that changed, and records every person's answer, whoever asked. Ownership not worked out within the budget is kept, and the count is queued again with twice the budget to go on from it. */
+/** Counts everyone's Surviving Lines in one repository at its stored Report's head, from who owns each line, which the cache keeps from one head to the next so a new head works out only the files that changed, and records every person's answer, whoever asked. Ownership not worked out within the budget is kept, and the count is queued again with twice the budget to go on from it. What was asked of a Report replaced since is forgotten, as the Build that replaced it asked for everyone's again, and so are the counts of earlier Reports once this one's are kept. */
 export async function runSurvival(
   job: SurvivalJob,
   ctx: JobContext & { budget: number },
 ): Promise<void> {
   const { db, cfg } = ctx;
+  const ofReport = and(eq(surviving.repoId, job.repoId), eq(surviving.reportKey, job.reportKey));
   const mark = (status: string, ids: number[]) =>
     db
       .update(surviving)
       .set({ status, countedAt: now() })
       .where(
         and(
-          eq(surviving.repoId, job.repoId),
-          eq(surviving.reportKey, job.reportKey),
-          inArray(surviving.personId, ids),
+          ofReport,
+          job.personIds.length === 0
+            ? eq(surviving.status, "queued")
+            : inArray(surviving.personId, ids),
         ),
       );
+  const forget = () => db.delete(surviving).where(and(ofReport, ne(surviving.status, "counted")));
   const [repo] = await db.select().from(repositories).where(eq(repositories.id, job.repoId));
-  if (
-    !repo ||
-    repo.reportKey !== job.reportKey ||
-    !NAME.test(repo.owner) ||
-    !NAME.test(repo.name)
-  ) {
-    await mark("stale", job.personIds);
+  if (!repo || repo.reportKey !== job.reportKey) {
+    await forget();
+    return;
+  }
+  if (!NAME.test(repo.owner) || !NAME.test(repo.name)) {
+    await mark("failed", job.personIds);
     return;
   }
   let token: string | null = repo.isPrivate ? null : ctx.github.token;
@@ -106,12 +130,14 @@ export async function runSurvival(
   const started = Date.now();
   const held = await holdingRepo(
     home,
-    async (): Promise<{ ran: Ran; head: string | null; leaned: boolean } | "stale" | "failed"> => {
+    async (): Promise<
+      { ran: Ran; head: string | null; leaned: boolean } | "replaced" | "stale" | "failed"
+    > => {
       const [current] = await db
         .select({ reportKey: repositories.reportKey, reportHead: repositories.reportHead })
         .from(repositories)
         .where(eq(repositories.id, job.repoId));
-      if (current?.reportKey !== job.reportKey) return "stale";
+      if (current?.reportKey !== job.reportKey) return "replaced";
       const leaned =
         !repo.isPrivate &&
         !job.full &&
@@ -234,6 +260,10 @@ export async function runSurvival(
       }
     },
   );
+  if (held === "replaced") {
+    await forget();
+    return;
+  }
   if (held === "stale" || held === "failed") {
     await mark(held, job.personIds);
     return;
@@ -292,6 +322,7 @@ export async function runSurvival(
       seconds: p.seconds,
       head: answer.head,
       oldest: p.oldest ?? null,
+      years: p.years ?? null,
       askedAt: at,
       countedAt: at,
     }));
@@ -308,15 +339,35 @@ export async function runSurvival(
           seconds: sql`excluded.seconds`,
           head: sql`excluded.head`,
           oldest: sql`excluded.oldest`,
+          years: sql`excluded.years`,
           countedAt: sql`excluded.counted_at`,
         },
       });
+  }
+  if (answer.ages) {
+    const kept = { head: answer.head, ages: answer.ages, countedAt: at };
+    await db
+      .insert(repoAges)
+      .values({ repoId: job.repoId, ...kept })
+      .onConflictDoUpdate({ target: repoAges.repoId, set: kept });
   }
   const counted = new Set(answer.people.map((p) => p.id));
   await mark(
     "failed",
     job.personIds.filter((id) => !counted.has(id)),
   );
+  await db
+    .delete(surviving)
+    .where(
+      and(
+        eq(surviving.repoId, job.repoId),
+        ne(surviving.reportKey, job.reportKey),
+        notInArray(
+          surviving.reportKey,
+          sql`(select report_key from ${repositories} where id = ${job.repoId} and report_key is not null)`,
+        ),
+      ),
+    );
 }
 
 async function prefetch(

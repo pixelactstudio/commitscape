@@ -8,13 +8,13 @@ const ID = /^[A-Za-z0-9_-]{16,64}$/;
 export const Route = createFileRoute("/api/shares/$id")({
   server: {
     handlers: {
-      GET: ({ request, params }) =>
+      GET: ({ params }) =>
         answer(async () => {
           if (!ID.test(params.id)) return says(404, "There is no Shared Report here.");
           const share = await getShare(db(), reports(), params.id);
           siteAnalytics().capture(
             "share opened",
-            { userId: null, headers: request.headers },
+            { userId: null },
             {
               bytes: share.body.byteLength,
               hours_left: Math.max(0, Math.round((share.expiresAt - Date.now() / 1000) / 360) / 10),
@@ -25,6 +25,7 @@ export const Route = createFileRoute("/api/shares/$id")({
               "content-type": "application/octet-stream",
               "cache-control": "private, no-store",
               "x-expires-at": String(share.expiresAt),
+              "x-made-at": String(share.createdAt),
             },
           });
         }),
@@ -54,7 +55,7 @@ export const Route = createFileRoute("/api/shares/$id")({
             params.id,
             request.headers.get("x-delete-token") ?? "",
           );
-          siteAnalytics().capture("share deleted", { userId: null, headers: request.headers });
+          siteAnalytics().capture("share deleted", { userId: null });
           return json(deleted);
         }),
     },

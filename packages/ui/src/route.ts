@@ -1,22 +1,30 @@
-import { OVERVIEW_TOP, type Params } from "@commitscape/data";
+import { TOP_MAX, type Params } from "@commitscape/data";
 import type { Meta } from "@commitscape/data";
+import { TERRAIN } from "./words";
 
-/** Every Report screen, one entry each: its title, its group in the sidebar, whether it needs the Site's git data or reads no Window, and the Window it opens on when none is chosen. Its view, icon and skeleton go in `screens/registry.tsx`. */
+/** Every Report screen, one entry each, in the sidebar's order: its title, its group there, whether it needs the Site's git data or reads no Window, whether the sidebar leaves it out, and the Window it opens on when none is chosen. Its view, icon and skeleton go in `screens/registry.tsx`. */
 export const SCREEN_LIST = [
-  { screen: "overview", title: "Overview", group: "The story" },
-  { screen: "activity", title: "Activity", group: "The story" },
-  { screen: "people", title: "People", group: "The story" },
-  { screen: "universe", title: "Universe", group: "The story", unwindowed: true },
-  { screen: "commits", title: "Commits", group: "The work" },
-  { screen: "pulls", title: "Pull requests", group: "The work", git: true },
-  { screen: "issues", title: "Issues", group: "The work", git: true },
-  { screen: "branches", title: "Branches", group: "The work", git: true, unwindowed: true },
-  { screen: "releases", title: "Releases", group: "The work", unwindowed: true },
-  { screen: "digest", title: "This week", group: "The work", git: true, unwindowed: true },
-  { screen: "code", title: "Code", group: "The code", git: true, unwindowed: true },
-  { screen: "risk", title: "Risk", group: "The code", opens: "1y" },
-  { screen: "deps", title: "Dependencies", group: "The code", unwindowed: true },
-  { screen: "vitals", title: "Vitals", group: "The code", unwindowed: true },
+  { screen: "overview", title: "Overview", group: "Story" },
+  { screen: "universe", title: TERRAIN, group: "Story", opens: "1y" },
+  { screen: "people", title: "People", group: "Story" },
+  { screen: "activity", title: "Activity", group: "Story" },
+  { screen: "pulls", title: "Pull requests", group: "Work", git: true },
+  { screen: "commits", title: "Commits", group: "Work", unwindowed: true },
+  { screen: "branches", title: "Branches", group: "Work", git: true, unwindowed: true },
+  { screen: "releases", title: "Releases", group: "Work", unwindowed: true },
+  { screen: "issues", title: "Issues", group: "Work", git: true, hidden: true },
+  {
+    screen: "digest",
+    title: "This week",
+    group: "Work",
+    git: true,
+    unwindowed: true,
+    hidden: true,
+  },
+  { screen: "code", title: "Files", group: "Code", git: true, opens: "1y" },
+  { screen: "risk", title: "Risk", group: "Code", opens: "1y" },
+  { screen: "deps", title: "Dependencies", group: "Code", unwindowed: true },
+  { screen: "vitals", title: "Vitals", group: "Code", unwindowed: true },
 ] as const satisfies readonly ScreenEntry[];
 
 type ScreenEntry = {
@@ -26,9 +34,10 @@ type ScreenEntry = {
   git?: boolean;
   unwindowed?: boolean;
   opens?: string;
+  hidden?: boolean;
 };
 
-const GROUP_ORDER = ["The story", "The work", "The code"] as const;
+const GROUP_ORDER = ["Story", "Work", "Code"] as const;
 
 type Group = (typeof GROUP_ORDER)[number];
 
@@ -36,11 +45,15 @@ export type Screen = (typeof SCREEN_LIST)[number]["screen"];
 
 const ENTRIES: readonly (ScreenEntry & { screen: Screen })[] = SCREEN_LIST;
 
+/** The sidebar's groups as they are drawn; a hidden screen is reached by its address and by search. */
 export const GROUPS: readonly { title: string; screens: readonly Screen[] }[] = GROUP_ORDER.map(
-  (title) => ({ title, screens: ENTRIES.filter((e) => e.group === title).map((e) => e.screen) }),
+  (title) => ({
+    title,
+    screens: ENTRIES.filter((e) => e.group === title && !e.hidden).map((e) => e.screen),
+  }),
 );
 
-export const SCREENS: readonly Screen[] = GROUPS.flatMap((g) => g.screens);
+export const SCREENS: readonly Screen[] = ENTRIES.map((e) => e.screen);
 
 export const GIT_SCREENS: readonly Screen[] = ENTRIES.filter((e) => e.git).map((e) => e.screen);
 
@@ -100,10 +113,14 @@ export type Route = {
   at?: number;
   cam?: string;
   line?: number;
+  /** The last line of a chosen range, from `line`. */
+  end?: number;
+  lang?: string;
   pr?: number;
   issue?: number;
   page?: number;
   per?: number;
+  year?: number;
   branch?: string;
   under?: string;
   state?: string;
@@ -136,6 +153,8 @@ export type Route = {
   rline?: string;
   held?: string;
   sha?: string;
+  /** The commit picked beside the Commit List, or "none" once it was closed. */
+  peek?: string;
   reviewer?: string;
 };
 
@@ -159,6 +178,7 @@ export const NO_DRILL: Drill = {
 export const NO_GIT: Pick<
   Route,
   | "line"
+  | "end"
   | "pr"
   | "issue"
   | "page"
@@ -178,6 +198,7 @@ export const NO_GIT: Pick<
   | "reviewer"
 > = {
   line: undefined,
+  end: undefined,
   pr: undefined,
   issue: undefined,
   page: undefined,
@@ -209,11 +230,13 @@ const NUMBERS = [
   "hour",
   "at",
   "line",
+  "end",
   "pr",
   "issue",
   "page",
   "per",
   "fpage",
+  "year",
 ] as const;
 const TEXTS = [
   "window",
@@ -260,7 +283,9 @@ const TEXTS = [
   "rline",
   "held",
   "sha",
+  "peek",
   "reviewer",
+  "lang",
 ] as const;
 
 export function toRoute(search: Record<string, unknown>): Route {
@@ -277,7 +302,10 @@ export function toRoute(search: Record<string, unknown>): Route {
     if (typeof v === "string" && v !== "") route[k] = v;
     else if (typeof v === "number") route[k] = String(v);
   }
-  if (route.screen === "code" || route.code !== undefined) {
+  if (route.sha !== undefined) {
+    route.screen = "commits";
+    delete route.code;
+  } else if (route.screen === "code" || route.code !== undefined) {
     route.screen = "code";
     route.code ??= route.path ?? "/";
     delete route.path;
@@ -298,6 +326,9 @@ export function screenRoute(route: Route, screen: Screen): Route {
     route.screen === "deps"
       ? { prio: undefined, level: undefined, use: undefined, find: undefined }
       : {};
+  const fromPeople = route.screen === "people" ? { find: undefined, year: undefined } : {};
+  const fromCode =
+    route.screen === "code" ? { find: undefined, roles: undefined, lang: undefined } : {};
   return {
     ...route,
     screen,
@@ -310,10 +341,13 @@ export function screenRoute(route: Route, screen: Screen): Route {
     rline: undefined,
     held: undefined,
     sha: undefined,
+    peek: undefined,
     status: undefined,
     eco: undefined,
     ...fromRisk,
     ...fromDeps,
+    ...fromPeople,
+    ...fromCode,
     ...NO_DRILL,
     ...NO_GIT,
     ...(fromGit ? { q: undefined } : {}),
@@ -321,6 +355,7 @@ export function screenRoute(route: Route, screen: Screen): Route {
     view: undefined,
     code: screen === "code" ? (route.screen === "code" ? (route.code ?? "/") : "/") : undefined,
     line: screen === "code" && route.screen === "code" ? route.line : undefined,
+    end: screen === "code" && route.screen === "code" ? route.end : undefined,
   };
 }
 
@@ -397,22 +432,88 @@ export function riskAsked(route: Pick<Route, "rank">, params: Params): Params {
   };
 }
 
+/** What the Risk screen asks `/api/risk` for to draw its Hotspots: every one of the folder the Focus names. */
+export function hotspotsAsked(route: Route, params: Params): Params {
+  const { folder } = focusOf(route);
+  return {
+    ...riskAsked(route, params),
+    ...(folder ? { prefix: folder } : {}),
+    list: "hotspots",
+    top: TOP_MAX,
+  };
+}
+
 /** The answer a screen needs before it can draw. */
 export function primaryRequest(route: Route, params: Params): [string, Params] | null {
   switch (route.screen) {
     case "overview":
-      return ["/api/overview", { ...params, top: OVERVIEW_TOP }];
+      return ["/api/landscape", params];
     case "activity":
-      return ["/api/activity", activityAsked(route, params)];
+      return route.person === undefined
+        ? ["/api/days", params]
+        : ["/api/activity", activityAsked(route, params)];
     case "people":
       return route.id !== undefined
-        ? ["/api/person", { ...params, id: route.id }]
-        : ["/api/people", params];
+        ? ["/api/person/parts", { ...params, id: route.id }]
+        : ["/api/crowd", params];
     case "risk":
       return ["/api/risk", riskAsked({}, params)];
+    case "releases":
+      return [
+        "/api/releases",
+        { top: TOP_MAX, channel: "all", ...(route.family ? { family: route.family } : {}) },
+      ];
+    case "code": {
+      const path = route.code === undefined || route.code === "/" ? "" : route.code;
+      return path === "" || path.endsWith("/")
+        ? ["/api/folders", params]
+        : ["/api/file", { ...params, path }];
+    }
     default:
       return null;
   }
+}
+
+/** The other answers a screen asks for beside its primary one, so a page can read them together and not one after the other. */
+export function otherRequests(route: Route, params: Params): [string, Params][] {
+  switch (route.screen) {
+    case "activity":
+      return route.person === undefined ? [["/api/activity", activityAsked(route, params)]] : [];
+    case "people":
+      return route.id === undefined
+        ? []
+        : [
+            ["/api/land", params],
+            ["/api/falls", { id: route.id }],
+          ];
+    case "risk":
+      return [
+        ["/api/falls", {}],
+        ["/api/land", params],
+        ["/api/risk", hotspotsAsked(route, params)],
+      ];
+    default:
+      return [];
+  }
+}
+
+/** What the Files screen asks `/api/folder` for: the facts of each folder its address opens, from the outermost in, so the tree is drawn once with them. */
+export function folderRequests(
+  route: Route,
+  params: Params,
+  reader: number | null,
+): [string, Params][] {
+  const path = route.code === undefined || route.code === "/" ? "" : route.code.replace(/^\/+/, "");
+  if (route.screen !== "code" || !path.endsWith("/")) return [];
+  const parts = path.slice(0, -1).split("/");
+  return parts.map((_, i) => [
+    "/api/folder",
+    {
+      ...params,
+      path: `${parts.slice(0, i + 1).join("/")}/`,
+      ...(reader === null ? {} : { id: reader }),
+    },
+  ]);
 }
 
 export type Search = Partial<Route>;

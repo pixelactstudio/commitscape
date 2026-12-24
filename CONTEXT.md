@@ -53,6 +53,14 @@ _Avoid_: status (a repository's), activity.
 A person joins with their first non-Merge Commit on the Mainline, goes quiet when 180 days pass after a commit with no next one (the moment they stop being Active), and comes back with their next commit after that. People count these per month of the Window, with the people Active at each month's end. Tenure is the time from a person's first commit to their last, up to the Window's end. Bots are left out.
 _Avoid_: churned, retained, attrition.
 
+**Came, still here, left** (of the people of a repository):
+A person came in the year of their first commit on the Mainline, is still here while they are Active, and left in the year of their last commit once they are Gone. The people who came in one year are followed month by month: how many of them committed in it. Merge Commits and Bots aside, each commit to its author.
+_Avoid_: cohort (in the interface), retention, attrition.
+
+**Life** (of a person in a repository):
+Their commits week by week from their first to their last, over all the years, whatever the Window.
+_Avoid_: career, timeline.
+
 **Bus Factor set**:
 The fewest people who together made more than 80% of a Window's non-Merge Commits (Bots aside), named, most commits first. Over the last year their number is Vitals' Bus Factor.
 _Avoid_: core team, key people.
@@ -62,7 +70,7 @@ Time since the last commit touching a file, reported in buckets. Unlike Churn, i
 _Avoid_: age, freshness, last modified.
 
 **Code Age**:
-The distribution of surviving code by the quarter in which it was introduced. Until line-level history exists it is measured per file: each file's lines count toward the quarter the file first appeared. Distinct from Staleness, which is per-file and backward-looking from now.
+The distribution of surviving code by when it was introduced. An answer says how it was measured (`by`): by lines, each line at HEAD counting for the year of the commit that last wrote it, which the Builder counts after a Build with who owns each line; or by files, each file's lines counting for the year (in the Overview, the quarter) the file first appeared, which a Pack can tell by itself and which stands until the lines are counted. Told for the whole repository and for each Place, by year, or by month while the oldest line is under three years old, with the middle age of the lines (half are older). "Older than a year" is the lines introduced more than 365 days before. Distinct from Staleness, which is per-file and backward-looking from now.
 _Avoid_: code lifetime, Surviving Lines (a different, line-level measure).
 
 **Hotspot**:
@@ -88,6 +96,34 @@ _Avoid_: silo, single point of failure.
 **Area**:
 How the Risk map names a stretch of code that shares a verdict (owners left, owners quiet, led by one person): one folder, never the root. Where a folder right inside a listed one holds at least 80% of its Source lines and has the same verdict, the inner one stands for both, so one area is not listed at every depth; a folder inside a listed area is never listed again.
 _Avoid_: module, component.
+
+**Top folder**:
+One of the folders a repository's code falls into first: the folders right under the root that hold a file people wrote at HEAD, or, while one folder holds at least 80% of the code lines and has two folders or more inside it, the folders right inside that one instead. Files outside them count as elsewhere. What falls and the Files screen use these, those with the most code lines first; the hills and the age of the lines use Places.
+_Avoid_: package, module, area (an Area shares a verdict).
+
+**Place**:
+One of the folders the work of a Window is told in, on the Overview's hills and in the age of the code. From the root, a folder with more than a quarter of the Window's counted commits (or a tenth while fewer than eight places carry the work) is split into the folders inside it, as far as that tells more, until eight to ten places carry the work. A folder that holds nearly all the commits of the one around it stands for it, and one whose commits mostly change its own files is not split. Dot folders, folders with under 1% of the commits and those past ten share a last row. A commit that changes two Places counts in both.
+_Avoid_: Top folder (the folders right under the root, used by Files, Falls and Risk), module, package.
+
+**Passed** (of two Places):
+Said when the Place that leads now took the lead from another within the Window. A Place leads a whole calendar month with the most counted commits of it, at least five; the one that leads the last whole month passed the one that led the month before its unbroken run began, when that run is two months or more. The interface says it "took over from". With no such change nothing is said, and the two busiest Places are named with their share instead.
+_Avoid_: overtook, trending.
+
+**Led** (a month):
+The person who made the most of a calendar month's commits (Merge Commits and Bots aside), a tie going to who made more in the Window. A month nobody committed in has no leader.
+_Avoid_: top contributor, winner.
+
+**Part** (of a person):
+An Area in which one person is the main owner of more than half of the code lines, with who knows it next. What falls when a person goes is told part by part.
+_Avoid_: responsibility, territory.
+
+**Falls** (what falls if a person goes):
+The code lines that have an Active main owner now and would have none without that person. Told by Top folder, by part and by file, and worked out ahead for every Active person who is a main owner. For someone who is not Active nothing more falls: their lines have no Active main owner already.
+_Avoid_: at risk, orphaned.
+
+**Next** (who knows it next):
+Of a file, an Area or a folder: the Active person, its owner aside, with the most counted commits on it over the whole history. Nobody when no other Active person ever changed it.
+_Avoid_: successor, backup, reviewer.
 
 **Main owner**:
 Of a file: the person with the most non-merge, non-bulk commits on the Mainline that changed it over the whole history. The Risk summary sorts code lines by their file's main owner's state (Active, Quiet, Gone, or nobody when no person ever changed it), so nested folders never count a line twice. Of a Hotspot: the person with the most of its commits in the Window.
@@ -118,7 +154,7 @@ How far a Direct dependency's version in use (the lockfile's, else an exact one 
 _Avoid_: outdated, stale, drift.
 
 **Priority**:
-What to do about a Direct dependency, with its reasons: act (a known vulnerability in the version in use, or deprecated or archived at run time), plan (deprecated or archived in development, abandoned at run time, or two or more majors behind at run time), watch (one person, quiet, abandoned in development, or a major behind), fine, or unknown when neither its upstream nor its versions are known.
+What to do about a Direct dependency, with its reasons: act (a known vulnerability in the version in use, or deprecated or archived at run time), plan (deprecated or archived in development, abandoned at run time, or two or more majors behind at run time), watch (one person, quiet, abandoned in development, or a major behind), fine, or unknown when neither its upstream nor its versions are known, or its registry or GitHub gave no answer and nothing else asks for a look.
 _Avoid_: severity, risk score, health.
 
 **Manifest history**:
@@ -131,6 +167,14 @@ _Avoid_: dependency churn, upgrade log.
 The active time range that every panel is computed over. One of a fixed set of spans, changeable globally at any moment. The difference between two Windows is itself a finding. A Window ends at its anchor: the present moment when someone is looking, or the newest commit when the output must come out the same every time it is produced.
 _Avoid_: range, period, timeframe, filter.
 
+**Window before**:
+The Window of the same length that ends where this one starts. A number of a Window is set beside the same number of the Window before; the whole history has none. The last year's is the 365 days before it.
+_Avoid_: previous period, comparison range.
+
+**Yours** (the reader's part):
+What one person made of what a drawing shows: their commits along the same periods and in the same folders as everybody's. The stored answers know no reader, so it is asked beside them for any person of the repository (`/api/yours`) and needs no Build of its own.
+_Avoid_: my view, personalised report.
+
 **Index**:
 The complete set of facts extracted from a repository by walking its history once and reading its HEAD tree once. Everything the tool displays is derived from the Index alone.
 _Avoid_: database, cache, model, store.
@@ -142,6 +186,10 @@ _Avoid_: index tables, commit store.
 **Pack**:
 A repository's Index at one head as the engine service reads it, with its people already resolved to their GitHub logins and colours, its Mainline, and no email address. Each publish of a Build writes a new one, which never changes; the Stored Index names the current one. Compressed in R2; the engine service unpacks it once onto its disk and reads its columns in place.
 _Avoid_: snapshot, bundle, cache, export.
+
+**Kept Pack**:
+A Pack a Copy answers from, with its stored screens and Atlas. A later Build replaces it as the repository's current one but does not delete it; it goes once no Copy needs it.
+_Avoid_: archived pack, pinned pack.
 
 **Mainline**:
 The commits of a Stored Index that the default branch holds: every commit reachable from HEAD, and among them the first-parent line, the commits HEAD itself went through. The Stored Index also holds commits only other branches and tags reach, which never reached the default branch; the Mainline tells them apart. A Build brings it up to date from the commits added since, walking only the new part of the first-parent line, and works it out again whole when that line no longer runs through the head it was last worked out for, since a merge can bring older commits into it. Every number of a Report counts the Mainline only: its totals, people, Windows, Maintainers, Ownership, Churn, Change Coupling, Risk, CODEOWNERS and when a file was first and last changed. Commits only other branches reach belong to Branches and pull requests and to a lookup by sha; the Overview says how many commits and people it left out for that, and the Commit List marks each commit as on the default branch or not and shows the default branch's unless asked for every branch. For a run of the CLI on a local repository, the default branch is the branch checked out (HEAD); for `review`, the base branch. When no Mainline is known (a repository without HEAD), every commit counts.
@@ -174,6 +222,10 @@ _Avoid_: shipped in, deployed in.
 **Unreleased work**:
 The Release range of HEAD from the newest stable tag of the main family on the Mainline: its commits, people, and how many days the oldest of them has waited since its Main Arrival.
 _Avoid_: pending changes, next release.
+
+**Waiting** (for a release):
+The commits that have reached the default branch and are in no stable release of the main family yet, counted at the end of each day by their Main Arrival: they pile up until a release takes them. Before the first stable release every commit waits; a repository without one has no such count.
+_Avoid_: backlog, queue, unshipped.
 
 **Changeset**:
 The set of files a single commit touched, along with how each was touched. The Index stores Changesets rather than aggregates, which is what makes the Window changeable without re-reading the repository. A Merge Commit's Changeset holds only the files it changed relative to every parent, such as a conflict resolution, never the branch it merged.
@@ -212,7 +264,7 @@ An automation account, recognised by a `[bot]` suffix or a short list of known a
 _Avoid_: agent, automation, service account.
 
 **Co-author**:
-A person a commit's `Co-authored-by: Name <address>` trailer names, as GitHub writes for pair work and for a squash merge of several people's commits. The trailer is a Signature like any other, resolved to an Author Identity through the mailmap and the Merges; a Bot, or the commit's own author, is no Co-author. A co-authored commit counts toward each Co-author's commits and active days, and is also shown as their co-authored count. Lines Changed, Ownership, Knowledge and the Bus Factor stay with the author alone: blame cannot split lines between people.
+A person a commit's `Co-authored-by: Name <address>` trailer names, as GitHub writes for pair work and for a squash merge of several people's commits. The trailer is a Signature like any other, resolved to an Author Identity through the mailmap and the Merges; a Bot, or the commit's own author, is no Co-author. A co-authored commit counts toward each Co-author's commits and active days, and is also shown as their co-authored count. Lines Changed, Ownership, Knowledge and the Bus Factor stay with the author alone: blame cannot split lines between people. So does a count of People: "1,955 people" is how many made a commit themselves, on every page, and a list of people may name Co-authors beyond it.
 _Avoid_: pair, collaborator, contributor.
 
 **Signature**:
@@ -254,7 +306,7 @@ The code at HEAD drawn as nested rectangles, each as large as its lines of code,
 _Avoid_: treemap, tree view, file browser.
 
 **Card**:
-One of a set of images made for sharing, about a person, a person in a repository, a Versus or a repository: one React component, shown on the Site, embedded in a README as animated SVG, and used as a PNG link preview (ADR-0021). The tool's growth mechanism, treated as a product feature.
+One of a set of images made for sharing, about a person, a person in a repository, a Versus or a repository: one React component, shown on the Site, embedded in a README as animated SVG, and used as a PNG link preview (ADR-0021). The tool's growth mechanism, treated as a product feature. Its words never touch its drawing: the drawing keeps to a box of its own, the words to the room left. The share of lines that still run is shown only by the rule of Surviving Lines' share, never above 100%.
 _Avoid_: summary image, badge, widget (and report, which is the Report).
 
 **Embed**:
@@ -269,6 +321,14 @@ _Avoid_: export, snapshot, dump.
 A Report someone uploaded from their own machine, with `commitscape share` or a bare `commitscape`, so another browser can open it, locked with a key that exists only in its link. The Site stores it without being able to read it; its Commit List stays inside it and is searched in the browser. It expires after hours, and anyone with the link can delete it. It holds every Section for every Window (the Risk map ranked both ways, and the Risk map of each of a Window's 30 busiest people if they left), each list's first page with its total, the Releases list whole with the Release of its newest 20 tags (each row says whether its Release is held, `detail`), and which release holds each of the newest 100 commits. It must stay under 25 MB.
 _Avoid_: session, tunnel, upload, snapshot.
 
+**Copy**:
+What a link somebody signed in shared opens, for anyone who has it: a public repository's Report, a comparison, a Profile, a Versus, a Proof of Work or an organisation, as it was the day it was made, holding only what everyone could see then. It is never brought up to date: a Report's Copy answers every Window from the Kept Pack it was made with, and what it was made without it says it does not have. A Copy about repositories (a Report, a comparison) ends when one of them Closes; one about people or an organisation stops showing that one. Otherwise it is kept until its maker deletes it, in Settings or with their data. Not to be confused with a Shared Report, which someone's own machine built and locked.
+_Avoid_: snapshot, export, public link, share (say Copy, or shared link in the interface).
+
+**Closed**:
+Said of a repository from the moment the Site learns not everyone can read it any more: it turned private, was deleted, or GitHub or its owner ended access to it. No Copy made before then shows it again, even once it is public again or another repository takes its name.
+_Avoid_: hidden (that is a person's choice), revoked, taken down.
+
 **Section**:
 One answer of a Report under one name, its path (`/api/risk`), drawn the same way on the Site and in a Shared Report, and printed as the same JSON by `commitscape get <path>` from a local repository. Most are worked out from the history at a head, for a Window or for the whole of it; a Head Section and a Gathered Section are the two kinds that need more.
 _Avoid_: widget, panel, module, endpoint.
@@ -280,6 +340,10 @@ _Avoid_: precomputed section, build section.
 **Gathered Section**:
 A Section read from outside the history (GitHub, package registries) and from the manifests and the CODEOWNERS file at HEAD, which can change while the head does not. It is read again when it is a day old; a Shared Report holds it as it was read when it was written, or without it when nothing outside was asked.
 _Avoid_: live data, external data, fetched section.
+
+**Signs** (of life):
+Six numbers of a repository told for 49 moments over four years, a twelfth of a year apart and ending at the anchor: for the year up to each, its commits, its people, the median days between Release events, the Bus Factor and, on the Site, the first review; and the share of the code whose main owner at that moment was not Active at it, over the code files at HEAD that were there by then, at the lines they have now, since how long they were then is not kept.
+_Avoid_: health score, KPIs.
 
 **Digest**:
 One week of a repository, Monday 00:00 to Sunday 23:59:59 in UTC, made on the Site: its commits and people on the Mainline (Merge Commits aside), the people whose first commit came that week, the pull requests merged and the releases (tags of the week and GitHub releases published in it), and how its Vitals' status, Maintainers and Bus Factor changed from the week before. The Vitals are read once a week, when the last whole week is first asked, so a week before the first reading has nothing to compare. Issues are not counted week by week. A person can read it on its screen, in an RSS feed whose address carries one of their API tokens, or have it posted each Monday to a Slack or Discord incoming webhook of theirs.
@@ -305,12 +369,13 @@ _Avoid_: log, history, search index.
 One event in the project's life, on the Overview's story line: the first commit, a release, someone who made a real share of the commits joining or leaving, the busiest day, the biggest clean-up, a quiet stretch, a change of main language.
 _Avoid_: event, milestone.
 
-**Code window**:
-A window that floats over any screen of a repository to read its files at the Build's head: a file tree, tabs, a file's story (born, commits, last change, Staleness, who holds it, its share of fixes), its History and Insights. It opens from any link to a file, and the address says when it is open.
-_Avoid_: code tab, file viewer, explorer.
+**Files** and **One file**:
+The two pages a repository's files are read on, at the Build's head. Files shows the whole repository as one strip that is also the way in (a folder as wide as its lines, its folders coloured by commits a file) and the tree of folders, each opened on demand, with who commits most, Hotspots marked, a search by name and the list of Hotspots. One file shows its text with the lines coloured by the year each was written or by who wrote it, blame beside them, a map of the whole file to jump in, its main owner, what changes with it and its History. The address says which folder is open, which file, which lines and how they are coloured (`code`, `line`, `end`, `by`, `view`).
+_Avoid_: code window, code tab, file viewer, explorer.
 
 **Universe**:
 The repository's whole default-branch history as a map to explore: one hex for every file the default branch ever had, laid out by folder, rising from the sea when a file is born and sinking when it is deleted, its foundations left under shallow water, replayed by Main Arrival and coloured by who holds it, by role, by Staleness or by language. It is made from the Atlas.
+The interface calls this page **Terrain** (`TERRAIN` in `packages/ui/src/words.ts`); code, addresses and data keep Universe.
 _Avoid_: galaxy, 3D view, city.
 
 **Atlas**:
@@ -344,7 +409,7 @@ _Avoid_: lead time, DORA.
 ### Where it runs
 
 **Site**:
-The hosted website, for people signed in: Profiles, any public GitHub repository's Report, a person's Connected Repositories and Versus. Cards, Shared Reports and shared Proof of Work open without signing in. The Landing page is not part of it.
+The hosted website, for people signed in: Profiles, any public GitHub repository's Report, a person's Connected Repositories and Versus. Cards, Copies and Shared Reports open without signing in; anything else asks to sign in, in the same words whatever was asked for, before a repository is looked up. The Landing page is not part of it.
 _Avoid_: dashboard, cloud, platform, web app.
 
 **Landing page**:
@@ -374,15 +439,15 @@ _Avoid_: linked repo, imported repo, private repo.
 ### People
 
 **Profile**:
-Everything commitscape shows about one GitHub login: their totals, their Archetype and Achievements, and the per-project breakdown. GitHub's facts show at once; the engine's numbers stream in when their Builds finish. Private work appears only as totals unless its person opts in.
+Everything commitscape shows about one GitHub login: their totals, their Archetype and Achievements, and the per-project breakdown. GitHub's facts show at once; the engine's numbers stream in when their Builds finish. What others see counts public work only, next to how many private contributions GitHub itself shows everyone; its own person sees their private work too.
 _Avoid_: account, user page, dashboard.
 
 **Hidden**:
-Said of a Profile whose person chose to stay out of comparisons: it appears in no Versus or other person's Standings.
+Said of a Profile whose person chose to stay out of comparisons: it appears in no Versus or other person's Standings, and Copies of their Profile or a Versus with them open nothing while they stay out.
 _Avoid_: private profile, opted out.
 
 **Surviving Lines**:
-The lines at a repository's head that blame attributes to a person, passing through Bulk Commits and ignored revisions, leaving out Generated Files, Prose Files and files over a megabyte (ADR-0022). Passing through gives a changed line to the commit before only when the two are the same once whitespace is removed; any other line a reformat changed stays with the reformat. Counted for everyone at once, once per head, as a sum over the head's Ownership of lines; "counting" until that is whole, "not counted" when it is over its time budget, never an estimate.
+The lines at a repository's head that blame attributes to a person, passing through Bulk Commits and ignored revisions, leaving out Generated Files, Prose Files and files over a megabyte (ADR-0022). Passing through gives a changed line to the commit before only when the two are the same once whitespace is removed; any other line a reformat changed stays with the reformat. Counted for everyone at once, once per head, as a sum over the head's Ownership of lines; "counting" until that is whole, "not counted" when it is over its time budget, never an estimate. The same count says how many of them were written in each year, by the commits' author years in UTC.
 _Avoid_: lines owned, code alive, impact.
 
 **Ownership of lines**:
@@ -398,7 +463,7 @@ Where a person stands among a repository's people in one view, counted from the 
 _Avoid_: score, rating, leaderboard position.
 
 **Proof of Work**:
-What a person shipped in a chosen period, grouped by repository and month, with links: merged pull requests and commits. Shared as a link or downloaded as Markdown or PDF.
+What a person shipped in a chosen period, grouped by repository and month, with links: merged pull requests and commits. A merged pull request and the commit that merged it are one piece of work, counted once, as the pull request. What is on it is chosen by owner, one row for each owner with a box for all of its repositories, or by repository; the address leaves out all of an owner's with `owner/*`. Its person can share it as a Copy, which never names a private repository and says how much private work there was only if they choose so. Also downloaded as Markdown or PDF.
 _Avoid_: report (that is the Report), timesheet, invoice.
 
 **Versus**:

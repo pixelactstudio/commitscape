@@ -1,112 +1,195 @@
-import type { Identity, ProfileRepo, ProfileTotals, ProfileYear } from "./profile";
-import type { Place } from "./standings";
-import type { Achievement, Archetype } from "./traits";
-import type { VersusRow, VersusSide } from "./versus";
+export type PersonCardKind =
+  | "years"
+  | "year"
+  | "days"
+  | "numbers"
+  | "where"
+  | "languages"
+  | "still"
+  | "works"
+  | "milestone"
+  | "strip"
+  | "preview";
+
+export type RepoCardKind =
+  | "repository"
+  | "people"
+  | "land"
+  | "age"
+  | "release"
+  | "repo-numbers"
+  | "repo-strip";
 
 export type CardKind =
-  | "totals"
-  | "repositories"
-  | "survival"
-  | "calendar"
-  | "languages"
-  | "standing"
-  | "hall-of-fame"
-  | "repo-compact"
-  | "repo-stats"
-  | "repo-faces"
-  | "preview"
+  | PersonCardKind
+  | RepoCardKind
+  | "place"
   | "versus"
-  | "archetype"
-  | "achievement"
-  | "repo-activity"
+  | "organisation"
   | "badge-status"
   | "badge-bus-factor"
   | "badge-maintainers"
   | "badge-last-release";
 
-export type ProfileCardData = {
-  identity: Pick<Identity, "login" | "name">;
-  totals: ProfileTotals;
-  repositories: ProfileRepo[];
-  years: ProfileYear[];
-  calendar: { firstDay: number; days: number[] };
-  engine: {
-    surviving: number;
+export type CardPerson = { login: string; name: string };
+
+export type CardMilestone = {
+  id: string;
+  title: string;
+  /** The day it was reached, when that is known. */
+  at: string | null;
+  /** How many of something it took, when it is a count. */
+  count: number | null;
+  unit: string | null;
+};
+
+export type CardWork = {
+  title: string;
+  why: string;
+  marks: { value: number; label: string }[];
+};
+
+export type PersonCardData = {
+  person: CardPerson;
+  /** The last day of the calendar, as a day number. */
+  end: number;
+  /** Contributions on each day of the whole public history, oldest first, ending on `end`. */
+  days: number[];
+  totals: {
+    contributions: number;
+    prsMerged: number;
+    reviews: number;
+  };
+  /** Days made and reviewed in each repository over the 364 days ending on `end`, busiest first. */
+  repositories: { name: string; made: number[]; reviewed: number[] }[];
+  /** How many public repositories they worked in over those days. */
+  repositoryCount: number;
+  languages: { years: number[]; list: { name: string; values: number[] }[] };
+  surviving: {
+    lines: number;
     added: number | null;
-    repositories: number;
-    of?: number | null;
+    years: [year: number, lines: number][] | null;
   } | null;
-  spread?: Record<"commits" | "prsMerged", { repositories: number; total: number }> | null;
-  at: number;
+  work: CardWork | null;
+  milestone: CardMilestone | null;
 };
 
-export type StandingCardData = {
-  identity: Pick<Identity, "login" | "name">;
+export type PlaceCardData = {
+  person: CardPerson;
   repo: { owner: string; name: string };
-  places: Place[];
-  people: number;
-  top: string | null;
-  numbers: {
-    surviving: number | null;
-    prsMerged: number | null;
-    reviews: number | null;
-    commits: number | null;
-  };
+  /** Commits of everyone in the last 12 months, most first. */
+  commits: number[];
+  /** Where this person stands in that list; null with no commit there in 12 months. */
+  at: number | null;
 };
-
-export type HallOfFameData = {
-  repo: {
-    owner: string;
-    name: string;
-    stars: number;
-    forks?: number | null;
-    description?: string | null;
-    language?: string | null;
-  };
-  people: {
-    login: string | null;
-    name: string;
-    surviving: number | null;
-    prsMerged: number | null;
-    commits: number | null;
-  }[];
-  total: number;
-  stats?: RepoCardStats | null;
-};
-
-export type RepoCardStats = {
-  commits: number | null;
-  codeLines: number | null;
-  maintainers: number | null;
-  busFactor: number | null;
-  commits30d: number | null;
-};
-
-export type RepoActivityData = {
-  repo: HallOfFameData["repo"];
-  months: { start: number; commits: number; merged: number | null }[];
-  commits: number;
-  merged: number | null;
-  issues: { answered: number; asked: number } | null;
-  people: { login: string | null; name: string; commits: number }[];
-  busFactor: number | null;
-};
-
-export type CardImages = Record<string, string>;
 
 export type VersusCardData = {
-  a: Pick<VersusSide, "identity">;
-  b: Pick<VersusSide, "identity">;
-  rows: VersusRow[];
+  a: CardPerson & { contributions: number; days: number[] };
+  b: CardPerson & { contributions: number; days: number[] };
 };
 
-export type ArchetypeCardData = {
-  identity: Pick<Identity, "login" | "name">;
-  archetype: Archetype | null;
-  also: string[];
+export type RepoCardData = {
+  owner: string;
+  name: string;
+  /** Commits a week, oldest first, for its small picture; null before a first read. */
+  weeks: number[] | null;
 };
 
-export type AchievementCardData = {
-  identity: Pick<Identity, "login" | "name">;
-  achievement: Achievement;
+export type RepositoryCardData = {
+  repo: RepoCardData;
+  until: number;
+  commits: number;
+  people: number;
+  folders: { name: string; counts: number[] }[];
 };
+
+export type PeopleCardData = {
+  repo: RepoCardData;
+  people: { login: string | null; name: string; commits: number }[];
+  total: number;
+};
+
+export type LandCardData = {
+  repo: RepoCardData;
+  files: { path: string; lines: number; commits: number }[];
+  rest: { folder: string; files: number; lines: number; commits: number }[];
+  lines: number;
+  folders: number;
+};
+
+export type AgeCardData = {
+  repo: RepoCardData;
+  by: "lines" | "files";
+  years: number[];
+  counts: number[];
+  total: number;
+  before: { year: number; count: number };
+  periods?: {
+    step: "month" | "quarter";
+    labels: string[];
+    counts: number[];
+    at: number;
+    middle: number | null;
+  };
+};
+
+export type ReleaseCardData = {
+  repo: RepoCardData;
+  tag: string;
+  at: number;
+  commits: number;
+  people: number;
+  days: number | null;
+  /** Each day that had commits, oldest first, with how many of each kind. */
+  build: { day: number; kinds: { kind: string; count: number }[] }[];
+};
+
+export type RepoNumbersCardData = {
+  repo: RepoCardData;
+  since: number | null;
+  stars: number | null;
+  lines: number;
+  people: number;
+  releases: number;
+};
+
+export type RepoStripCardData = {
+  repo: RepoCardData;
+  language: string | null;
+  licence: string | null;
+  stars: number | null;
+  faces: (string | null)[];
+};
+
+export type OrganisationCardData = {
+  owner: string;
+  projects: { name: string; lines: number; changes: number; keepers: number }[];
+  lines: number;
+};
+
+export type CardData = {
+  years: PersonCardData;
+  year: PersonCardData;
+  days: PersonCardData;
+  numbers: PersonCardData;
+  where: PersonCardData;
+  languages: PersonCardData;
+  still: PersonCardData;
+  works: PersonCardData;
+  milestone: PersonCardData;
+  strip: PersonCardData;
+  preview: PersonCardData;
+  place: PlaceCardData;
+  versus: VersusCardData;
+  repository: RepositoryCardData;
+  people: PeopleCardData;
+  land: LandCardData;
+  age: AgeCardData;
+  release: ReleaseCardData;
+  "repo-numbers": RepoNumbersCardData;
+  "repo-strip": RepoStripCardData;
+  organisation: OrganisationCardData;
+};
+
+/** Photos by lower case login, as data URLs. */
+export type CardImages = Record<string, string>;

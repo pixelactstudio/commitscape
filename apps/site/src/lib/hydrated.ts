@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { useLoaderData } from "@tanstack/react-router";
 
 const nothing = () => () => {};
 
@@ -11,9 +12,8 @@ export function useHydrated(): boolean {
   );
 }
 
-/** Whether a keyboard is at hand, so a box may take focus on arrival without raising a touch screen's keyboard over the page. */
-export function mayTakeFocus(): boolean {
-  return (
-    typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine)").matches
-  );
+/** Whether the sidebar's own answers may be drawn: the server had them before it sent the page, or the page is hydrated. One that came between the two would differ from the picture the server drew. */
+export function usePlaced(): boolean {
+  const placed = useLoaderData({ from: "__root__", select: (d) => d.placed });
+  return useHydrated() || placed;
 }

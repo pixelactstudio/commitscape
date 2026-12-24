@@ -10,9 +10,9 @@ import { memoryStorage, schema, type Db, type SurvivalJob } from "@commitscape/s
 import { holdingRepo } from "./disk";
 import type { JobContext } from "./job";
 import type { Ran } from "./run";
-import { budgetOf, runSurvival, SURVIVING_BUDGET_MAX } from "./survival";
+import { agesBeforeMonths, budgetOf, runSurvival, SURVIVING_BUDGET_MAX } from "./survival";
 
-const { repositories, surviving } = schema;
+const { repoAges, repositories, surviving } = schema;
 const migrations = fileURLToPath(new URL("../../../packages/server/drizzle", import.meta.url));
 
 async function setup(
@@ -108,9 +108,11 @@ const rows = async (db: Db) =>
     .map((r) => [r.personId, r.status, r.lines, r.added, r.head]);
 const oldestOf = async (db: Db, id: number) =>
   (await db.select().from(surviving)).find((r) => r.personId === id)?.oldest;
+const yearsOf = async (db: Db, id: number) =>
+  (await db.select().from(surviving)).find((r) => r.personId === id)?.years;
 
-const everyone = (people: unknown[], complete = true) =>
-  JSON.stringify({ head: "a".repeat(40), complete, files: 9, people });
+const everyone = (people: unknown[], complete = true, ages: unknown = null) =>
+  JSON.stringify({ head: "a".repeat(40), complete, files: 9, ages, people });
 const alice = {
   id: 3,
   name: "Alice",
@@ -119,6 +121,10 @@ const alice = {
   added: 120,
   files: 4,
   oldest: 1_500_000_000,
+  years: [
+    [2017, 60],
+    [2020, 15],
+  ],
   seconds: 0.5,
 };
 const bob = {
@@ -181,6 +187,61 @@ test("a count is everyone's, whoever asked: each person's answer is recorded at 
   ]);
   expect(await oldestOf(db, 3)).toBe(1_500_000_000);
   expect(await oldestOf(db, 4)).toBeNull();
+  expect(await yearsOf(db, 3)).toEqual([
+    [2017, 60],
+    [2020, 15],
+  ]);
+  expect(await yearsOf(db, 4)).toBeNull();
+});
+
+test("the age of the lines is kept with the head it was counted at, and the newest count replaces it", async () => {
+  const ages = (total: number) => ({
+    by: "lines",
+    at: 1_700_000_000,
+    place: "",
+    years: [2023],
+    total,
+    before_year: 0,
+    lines: [total],
+    folders: [],
+    more: null,
+  });
+  let total = 75;
+  const { db, ctx } = await setup(async () => ({
+    code: 0,
+    stderr: "",
+    timedOut: false,
+    stdout: everyone([alice], true, ages(total)),
+  }));
+  const job = { repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] };
+  await runSurvival(job, ctx);
+  total = 80;
+  await runSurvival(job, ctx);
+  const kept = await db.select().from(repoAges);
+  expect(kept).toHaveLength(1);
+  expect(kept[0]).toMatchObject({ head: "a".repeat(40), ages: ages(80) });
+});
+
+test("ages kept from before the months are counted again, and ages with months or none at all are not", async () => {
+  const ages = (more: object) => ({
+    by: "lines",
+    at: 1_700_000_000,
+    place: "",
+    years: [2023],
+    total: 5,
+    before_year: 0,
+    lines: [5],
+    folders: [],
+    more: null,
+    ...more,
+  });
+  const { db } = await setup(async () => ({ code: 0, stderr: "", timedOut: false }));
+  expect(await agesBeforeMonths(db, "acme/rocket")).toBe(false);
+  const kept = { head: "a".repeat(40), countedAt: 1, repoId: "acme/rocket" };
+  await db.insert(repoAges).values({ ...kept, ages: ages({}) as never });
+  expect(await agesBeforeMonths(db, "acme/rocket")).toBe(true);
+  await db.update(repoAges).set({ ages: ages({ months: [], month_lines: [] }) as never });
+  expect(await agesBeforeMonths(db, "acme/rocket")).toBe(false);
 });
 
 test("a count waits while another job holds the repository, and saves its State holding it too", async () => {
@@ -259,7 +320,7 @@ test("a count that waited while a Build published another Report counts nothing"
     ),
   ]);
   expect(asked.filter((a) => a[0] === "surviving")).toEqual([]);
-  expect((await rows(db)).map((r) => r[1])).toEqual(["stale", "stale"]);
+  expect(await rows(db)).toEqual([]);
 });
 
 test("a count that lacks one file version in the blobless clone fetches it and counts once more before reaching for a full clone", async () => {
@@ -387,7 +448,7 @@ test("ownership not whole within the budget is asked again for everyone with twi
   ]);
 });
 
-test("a count stopped past its time is asked again, a Report replaced since it was asked is stale, and a failure says so", async () => {
+test("a count stopped past its time is asked again, what was asked of a Report replaced since is forgotten, and a failure says so", async () => {
   const queued: SurvivalJob[] = [];
   const stopped = await setup(
     async () => ({ code: null, stderr: "", timedOut: true, stdout: "" }),
@@ -405,12 +466,32 @@ test("a count stopped past its time is asked again, a Report replaced since it w
   };
   const stale = await setup(count, { reportKey: "r/b2" });
   await runSurvival({ repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] }, stale.ctx);
-  expect((await rows(stale.db))[0]?.[1]).toBe("stale");
+  expect(await rows(stale.db)).toEqual([]);
   expect(ran).toBe(0);
   const failed = await setup(count);
   await runSurvival({ repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] }, failed.ctx);
   expect((await rows(failed.db))[0]?.[1]).toBe("failed");
   expect(ran).toBe(1);
+});
+
+test("a count of everyone says how it ended for all who wait, and leaves nothing of the Reports before", async () => {
+  const job = { repoId: "acme/rocket", reportKey: "r/b1", personIds: [], everyone: true };
+  const moved = await setup(async () => ({ code: 3, stderr: "", timedOut: false, stdout: "" }));
+  await runSurvival(job, moved.ctx);
+  expect((await rows(moved.db)).map((r) => r[1])).toEqual(["stale", "stale"]);
+  const { db, ctx } = await setup(async () => ({
+    code: 0,
+    stderr: "",
+    timedOut: false,
+    stdout: everyone([alice]),
+  }));
+  const row = { repoId: "acme/rocket", personId: 7, status: "counted", askedAt: 1 };
+  await db.insert(surviving).values({ ...row, reportKey: "r/b0" });
+  await runSurvival(job, ctx);
+  expect((await rows(db)).map((r) => [r[0], r[1]])).toEqual([
+    [3, "counted"],
+    [4, "failed"],
+  ]);
 });
 
 test("someone asked for who is not among the people counted is marked failed", async () => {

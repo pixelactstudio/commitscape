@@ -1,6 +1,10 @@
 #![allow(clippy::expect_used, clippy::indexing_slicing)]
 
-use commitscape_forge::depfacts::{parse, query, slug, variables, DepCommit, BATCH, SAMPLE};
+use std::time::Duration;
+
+use commitscape_forge::depfacts::{
+    fetch_with, parse, query, slug, variables, DepCommit, AGAIN, BATCH, SAMPLE,
+};
 use commitscape_forge::registry::instant;
 use commitscape_forge::{ForgeError, Remote};
 
@@ -36,7 +40,8 @@ fn one_query_asks_for_each_repository_under_an_alias() {
 
 #[test]
 fn a_recorded_answer_gives_each_repositorys_facts_in_the_order_asked() {
-    let facts = parse(&fixture("depfacts.json"), 5).expect("answer");
+    let (facts, silent) = parse(&fixture("depfacts.json"), 5).expect("answer");
+    assert_eq!(silent.into_iter().collect::<Vec<_>>(), [4]);
     assert_eq!(facts.len(), 5);
 
     let itoa = facts[0].as_ref().expect("itoa");
@@ -78,7 +83,7 @@ fn sampled_means_github_has_more_than_a_hundred_commits_in_the_year() {
         )
     };
     let sampled = |total| {
-        parse(answer(total).as_bytes(), 1).expect("answer")[0]
+        parse(answer(total).as_bytes(), 1).expect("answer").0[0]
             .as_ref()
             .expect("facts")
             .sampled
@@ -90,7 +95,7 @@ fn sampled_means_github_has_more_than_a_hundred_commits_in_the_year() {
 #[test]
 fn an_empty_repository_has_no_history() {
     let body = br#"{"data":{"r0":{"nameWithOwner":"a/b","isArchived":false,"pushedAt":"2024-01-01T00:00:00Z","latestRelease":null,"defaultBranchRef":null}}}"#;
-    let facts = parse(body, 1).expect("answer");
+    let (facts, _) = parse(body, 1).expect("answer");
     let facts = facts[0].as_ref().expect("facts");
     assert_eq!(facts.total_commits, 0);
     assert!(facts.commits.is_empty());
@@ -131,4 +136,61 @@ fn a_spent_rate_limit_or_an_unreadable_answer_is_an_error() {
         parse(b"<html>", 1),
         Err(ForgeError::Unreadable(_))
     ));
+}
+
+#[test]
+fn a_repository_github_did_not_answer_for_is_not_taken_for_one_it_does_not_have() {
+    let body = br#"{"data":{
+        "r0":{"nameWithOwner":"a/kept","isArchived":false,"pushedAt":null,"latestRelease":null,"defaultBranchRef":null},
+        "r1":null,
+        "r2":null,
+        "r3":{"nameWithOwner":"a/half","isArchived":false,"pushedAt":null,"latestRelease":null,"defaultBranchRef":{"target":{"history":null}}}
+    },"errors":[
+        {"type":"NOT_FOUND","path":["r1"],"message":"Could not resolve to a Repository"},
+        {"path":["r2"],"message":"Something went wrong while executing your query"},
+        {"path":["r3","defaultBranchRef","target","history"],"message":"The query timed out"}
+    ]}"#;
+    let (facts, silent) = parse(body, 4).expect("answer");
+    let known: Vec<bool> = facts.iter().map(Option::is_some).collect();
+    assert_eq!(known, [true, false, false, false]);
+    assert_eq!(silent.into_iter().collect::<Vec<_>>(), [2, 3]);
+}
+
+#[test]
+fn a_query_github_is_too_busy_for_is_asked_again_in_halves_and_only_the_rest_is_unanswered() {
+    let repos: Vec<Remote> = (0..30)
+        .map(|i| remote(&format!("https://github.com/acme/r{i:02}")))
+        .collect();
+    let answer = |remotes: &[Remote]| {
+        let data: serde_json::Map<String, serde_json::Value> = remotes
+            .iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let facts = serde_json::json!({ "nameWithOwner": slug(r), "isArchived": false });
+                (format!("r{i}"), facts)
+            })
+            .collect();
+        serde_json::json!({ "data": data }).to_string().into_bytes()
+    };
+    let mut asked = Vec::new();
+    let (found, unanswered) = fetch_with(&repos, Duration::ZERO, |remotes| {
+        asked.push(remotes.len());
+        if remotes.iter().any(|r| r.name == "r07") {
+            return Err(ForgeError::Busy(502));
+        }
+        Ok(answer(remotes))
+    })
+    .expect("the rest is answered");
+    assert_eq!(asked.get(..4), Some(&[20, 10, 10, 10][..]));
+    assert!(asked.len() <= 2 + AGAIN);
+    assert_eq!(unanswered.into_iter().collect::<Vec<_>>(), ["acme/r07"]);
+    assert_eq!(found.len(), 29);
+
+    let mut asked = 0;
+    let down = fetch_with(&repos, Duration::ZERO, |_| {
+        asked += 1;
+        Err(ForgeError::Busy(503))
+    });
+    assert!(matches!(down, Err(ForgeError::Busy(503))));
+    assert_eq!(asked, 2 + AGAIN);
 }

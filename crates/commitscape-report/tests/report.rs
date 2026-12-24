@@ -84,6 +84,20 @@ fn the_commit_list_can_be_written_apart_from_the_report() {
 }
 
 #[test]
+fn a_report_opens_on_the_narrowest_window_with_a_commit() {
+    let opens = |days: i64| {
+        let r = Report {
+            anchor: ANCHOR + days * DAY,
+            ..made()
+        };
+        r.meta().window
+    };
+    assert_eq!(opens(0), "90d");
+    assert_eq!(opens(200), "1y");
+    assert_eq!(opens(900), "all");
+}
+
+#[test]
 fn the_overview_counts_the_windows_commits_and_people() {
     let r = report();
     let o = &r["data"]["/api/overview?window=all"];

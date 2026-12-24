@@ -2,13 +2,16 @@ import { expect, test } from "vite-plus/test";
 import {
   activityAsked,
   datesOf,
+  focusOf,
+  folderRequests,
   GIT_SCREENS,
   GROUPS,
-  focusOf,
+  otherRequests,
   paramsOf,
   SCREENS,
   screensOf,
   TITLES,
+  toRoute,
   UNWINDOWED,
   windowOf,
 } from "./route";
@@ -16,47 +19,43 @@ import {
 test("the screens come from their one list, in the sidebar's order", () => {
   expect(SCREENS).toEqual([
     "overview",
-    "activity",
-    "people",
     "universe",
-    "commits",
+    "people",
+    "activity",
     "pulls",
-    "issues",
+    "commits",
     "branches",
     "releases",
+    "issues",
     "digest",
     "code",
     "risk",
     "deps",
     "vitals",
   ]);
-  expect(GROUPS.map((g) => g.title)).toEqual(["The story", "The work", "The code"]);
-  expect(GIT_SCREENS).toEqual(["pulls", "issues", "branches", "digest", "code"]);
+  expect(GROUPS.map((g) => g.title)).toEqual(["Story", "Work", "Code"]);
+  expect(GROUPS.flatMap((g) => g.screens)).toEqual(
+    SCREENS.filter((s) => s !== "issues" && s !== "digest"),
+  );
+  expect(GIT_SCREENS).toEqual(["pulls", "branches", "issues", "digest", "code"]);
   expect(screensOf(false)).toEqual([
     "overview",
-    "activity",
-    "people",
     "universe",
+    "people",
+    "activity",
     "commits",
     "releases",
     "risk",
     "deps",
     "vitals",
   ]);
-  expect([...UNWINDOWED]).toEqual([
-    "universe",
-    "branches",
-    "releases",
-    "digest",
-    "code",
-    "deps",
-    "vitals",
-  ]);
+  expect([...UNWINDOWED]).toEqual(["commits", "branches", "releases", "digest", "deps", "vitals"]);
   expect(TITLES.pulls).toBe("Pull requests");
 });
 
 test("Risk opens on a year unless a Window is chosen or the Report lacks one", () => {
   const meta = { window: "all", windows: ["30d", "90d", "1y", "all"] };
+  expect(windowOf({ screen: "code" }, meta)).toBe("1y");
   expect(windowOf({ screen: "risk" }, meta)).toBe("1y");
   expect(windowOf({ screen: "risk", window: "30d" }, meta)).toBe("30d");
   expect(windowOf({ screen: "people" }, meta)).toBe("all");
@@ -98,4 +97,29 @@ test("a chart's selection becomes whole days in the address, in either order", (
     window: undefined,
   });
   expect(datesOf(null)).toEqual({ from: undefined, to: undefined });
+});
+
+test("the lands of Risk and of a person are asked for with the page", () => {
+  const params = { window: "1y" };
+  const paths = (search: Record<string, unknown>) =>
+    otherRequests(toRoute(search), params).map(([path]) => path);
+  expect(paths({ screen: "risk" })).toEqual(["/api/falls", "/api/land", "/api/risk"]);
+  expect(paths({ screen: "people", id: 3 })).toEqual(["/api/land", "/api/falls"]);
+  expect(paths({ screen: "people" })).toEqual([]);
+});
+
+test("the Files screen asks for the facts of every folder its address opens, outermost first", () => {
+  const params = { window: "1y" };
+  const asked = (search: Record<string, unknown>, reader: number | null) =>
+    folderRequests(toRoute(search), params, reader);
+  expect(asked({ screen: "code", code: "packages/ui/" }, 7)).toEqual([
+    ["/api/folder", { window: "1y", path: "packages/", id: 7 }],
+    ["/api/folder", { window: "1y", path: "packages/ui/", id: 7 }],
+  ]);
+  expect(asked({ screen: "code", code: "src/" }, null)).toEqual([
+    ["/api/folder", { window: "1y", path: "src/" }],
+  ]);
+  expect(asked({ screen: "code", code: "/" }, null)).toEqual([]);
+  expect(asked({ screen: "code", code: "src/app.ts" }, null)).toEqual([]);
+  expect(asked({ screen: "people" }, null)).toEqual([]);
 });

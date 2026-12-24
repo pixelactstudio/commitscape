@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   FILE_BINARY,
   type CodeStory,
   type GitBranchDetail,
   type GitBranchInsight,
+  type GitBranchLive,
   type GitBranches,
   type GitCoupling,
   type GitPull,
@@ -13,24 +13,28 @@ import {
 } from "@commitscape/data";
 import { gitKeyOf, readText, toSearch, type GitSource } from "@commitscape/ui";
 import {
-  getBranchConflicts,
   getBranchInsight,
+  getBranchLive,
   getCommit,
-  getFolderLast,
+  getCommitPatch,
   getPathHistory,
 } from "#/functions/git";
 import { getCodeBlame, getCodeLog, getCodeStory } from "#/functions/code";
 import { getIssue, getIssues, getIssueStats } from "#/functions/issues";
-import { getFileReviewers, getReviewedFiles } from "#/functions/reviews";
+import { getFileReviewers } from "#/functions/reviews";
 import {
   getPull,
   getPullAuthors,
-  getPullCycle,
+  getPullChanges,
+  getReviewTrend,
+  getPullBoard,
   getPullInsight,
   getPullLabels,
+  getPullLive,
   getPulls,
   getPullStats,
-  getPullWaiting,
+  getPullWaits,
+  getReviewPairs,
 } from "#/functions/pulls";
 
 export const gitId = (owner: string, repo: string, builtAt: number) =>
@@ -57,7 +61,7 @@ export function siteGit(
   owner: string,
   repo: string,
   status: GitStatus,
-  conversation: (number: number) => ReactNode,
+  conversation: GitSource["conversation"],
 ): GitSource {
   const root = base(owner, repo);
   const v = `?v=${status.builtAt}`;
@@ -71,30 +75,35 @@ export function siteGit(
     coupling: () => json<GitCoupling>("coupling.json"),
     text: (sha) => blob(owner, repo, sha),
     history: (path) => getPathHistory({ data: { owner, repo, path } }),
-    lastIn: (path) => getFolderLast({ data: { owner, repo, path } }),
     story: (path) => getCodeStory({ data: { owner, repo, path } }),
     log: (path, page) => getCodeLog({ data: { owner, repo, path, page } }),
     commit: (sha) => getCommit({ data: { owner, repo, sha: sha.toLowerCase() } }),
+    patch: (sha) => getCommitPatch({ data: { owner, repo, sha } }),
     blame: (path) => getCodeBlame({ data: { owner, repo, path } }),
     branches: () => json<GitBranches>("branches.json"),
     branch: (index) => json<GitBranchDetail>(`branch-${index}.json`),
     branchInsight: (index): Promise<GitBranchInsight> =>
       getBranchInsight({ data: { owner, repo, position: index } }),
-    branchConflicts: () => getBranchConflicts({ data: { owner, repo } }),
+    branchLive: (branch): Promise<GitBranchLive> =>
+      getBranchLive({ data: { owner, repo, branch } }),
+    forkPulls: async () => (await getPullBoard({ data: { owner, repo } })).forks.pulls,
     pulls: (ask) => getPulls({ data: { owner, repo, ...ask } }),
     pull: (number) => getPull({ data: { owner, repo, number } }),
     pullStats: (ask) => getPullStats({ data: { owner, repo, ...ask } }),
     pullAuthors: (q) => getPullAuthors({ data: { owner, repo, q } }),
     pullLabels: () => getPullLabels({ data: { owner, repo } }),
     pullInsight: (number) => getPullInsight({ data: { owner, repo, number } }),
-    pullWaiting: () => getPullWaiting({ data: { owner, repo } }),
+    pullBoard: () => getPullBoard({ data: { owner, repo } }),
+    pullWaits: (ask) => getPullWaits({ data: { owner, repo, ...ask } }),
+    pullLive: (number) => getPullLive({ data: { owner, repo, number } }),
+    pullChanges: (number, page) => getPullChanges({ data: { owner, repo, number, page } }),
+    reviewPairs: (ask) => getReviewPairs({ data: { owner, repo, ...ask } }),
     pullGit: (number) => json<GitPull>(`pull-${number}.json`),
     issues: (ask) => getIssues({ data: { owner, repo, ...ask } }),
     issueStats: (ask) => getIssueStats({ data: { owner, repo, ...ask } }),
     issue: (number) => getIssue({ data: { owner, repo, number } }),
     fileReviewers: (path) => getFileReviewers({ data: { owner, repo, path } }),
-    reviewedFiles: (login) => getReviewedFiles({ data: { owner, repo, login } }),
-    pullCycle: (ask) => getPullCycle({ data: { owner, repo, ...ask } }),
+    reviewTrend: () => getReviewTrend({ data: { owner, repo } }),
     conversation,
     rawUrl: (sha) => `${root}/blob/${sha}`,
     href: (change) => {
@@ -106,33 +115,22 @@ export function siteGit(
   };
 }
 
-const pathOf = (code: string) => (code === "/" ? "" : code);
-
-/** What the Code window needs first for a path, made ready: its story (awaited on the server, so the window is drawn with its header), then on the client the file's text. */
+/** What one file's page needs first for a path, made ready: its story (awaited on the server, so the page is drawn with its header), then on the client the file's text. */
 export async function warmCode(
   queryClient: QueryClient,
   owner: string,
   repo: string,
   status: GitStatus,
-  code: string,
+  path: string,
 ): Promise<void> {
   const id = gitId(owner, repo, status.builtAt);
-  const path = pathOf(code);
   const story = queryClient.ensureQueryData({
     queryKey: gitKeyOf(id, "story", path),
     queryFn: () => getCodeStory({ data: { owner, repo, path } }),
     staleTime: Infinity,
   });
-  const folder =
-    path === "" || path.endsWith("/")
-      ? queryClient.ensureQueryData({
-          queryKey: gitKeyOf(id, "last", path),
-          queryFn: () => getFolderLast({ data: { owner, repo, path } }),
-          staleTime: Infinity,
-        })
-      : null;
   if (typeof window === "undefined") {
-    await Promise.all([story.catch(() => null), folder?.catch(() => null)]);
+    await story.catch(() => null);
     return;
   }
   void prefetchTree(queryClient, owner, repo, status).catch(() => null);

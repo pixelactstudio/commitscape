@@ -5,7 +5,7 @@ import {
   type GitBranches,
   type GitTag,
 } from "@commitscape/data";
-import { git, pooled, text, type Git } from "./exec";
+import { git, Late, pooled, text, type Git } from "./exec";
 import { parseNumstat } from "./pulls";
 
 export type BranchLimits = { branches: number; tags: number; commits: number };
@@ -232,6 +232,73 @@ async function takenBy(g: Git, head: string, refs: Ref[]): Promise<Set<string>> 
   return taken;
 }
 
+const IDENTITY = "%at%x1f%ae%x1f%s";
+const TRUNK_MS = 30_000;
+const OWN_COMMITS = 50_000;
+const DAY = 86_400;
+
+/** The branches whose every commit stands on the default branch again, one by one: a rebase writes a commit anew but keeps its author, the moment it was written and its subject. Merge commits a rebase drops are passed over; empty when it cannot be told in time. */
+export async function rebasedOnto(
+  g: Git,
+  head: string,
+  tips: string[],
+  max: number,
+): Promise<Set<string>> {
+  const none = new Set<string>();
+  if (tips.length === 0) return none;
+  const own = await git(
+    g,
+    ["log", "--topo-order", "--reverse", `--format=%H%x1f%P%x1f${IDENTITY}`, "--stdin"],
+    {
+      input: `${[...new Set(tips)].join("\n")}\n^${head}\n`,
+      maxBytes: Math.min(max, OWN_COMMITS) * 400,
+    },
+  );
+  if (own.code !== 0 || own.timedOut || own.capped) return none;
+  const commits = own.out
+    .toString("latin1")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [sha = "", parents = "", ...identity] = line.split(SEP);
+      return {
+        sha,
+        parents: parents.split(" ").filter(Boolean),
+        written: Number(identity[0]) || 0,
+        identity: identity.join(SEP),
+      };
+    });
+  const wanted = new Set(commits.filter((c) => c.parents.length < 2).map((c) => c.identity));
+  if (wanted.size === 0) return none;
+  const since = commits.reduce((t, c) => Math.min(t, c.written), Infinity) - DAY;
+  const landed = new Set<string>();
+  let rest = "";
+  const trunk = await git(
+    g,
+    ["log", "--no-merges", `--since=@${Math.max(0, since)} +0000`, `--format=${IDENTITY}`, head],
+    {
+      timeoutMs: TRUNK_MS,
+      onData: (chunk) => {
+        const lines = (rest + chunk.toString("latin1")).split("\n");
+        rest = lines.pop() ?? "";
+        for (const line of lines) if (wanted.has(line)) landed.add(line);
+      },
+    },
+  );
+  if (trunk.code !== 0 || trunk.timedOut) return none;
+  const seen = new Map<string, { whole: boolean; any: boolean }>();
+  for (const c of commits) {
+    const before = c.parents.flatMap((p) => seen.get(p) ?? []);
+    const merge = c.parents.length > 1;
+    const again = !merge && landed.has(c.identity);
+    seen.set(c.sha, {
+      whole: (merge || again) && before.every((b) => b.whole),
+      any: again || before.some((b) => b.any),
+    });
+  }
+  return new Set(tips.filter((t) => seen.get(t)?.whole && seen.get(t)?.any));
+}
+
 /** Reads every branch on the remote, newest tip first and capped, with how far each is ahead of and behind the default branch, and the tags with their dates. */
 export async function readBranches(
   g: Git,
@@ -256,6 +323,12 @@ export async function readBranches(
     g,
     head,
     others.filter((_, i) => (rows[i]?.ahead ?? 0) > 0),
+  );
+  const rebased = await rebasedOnto(
+    g,
+    head,
+    others.filter((_, i) => (rows[i]?.ahead ?? 0) > 0).map((r) => r.sha),
+    limits.commits,
   );
   const open = others
     .map((r, i) => ({ r, i }))
@@ -294,6 +367,7 @@ export async function readBranches(
       baseAt: root.at,
       merged: false,
       squashed: false,
+      rebased: false,
       parent: null,
       shared: 0,
     });
@@ -314,7 +388,8 @@ export async function readBranches(
       base,
       baseAt: dates.get(base) ?? 0,
       merged: row.ahead === 0 || taken.has(r.sha),
-      squashed: row.ahead > 0 && taken.has(r.sha),
+      squashed: row.ahead > 0 && taken.has(r.sha) && !rebased.has(r.sha),
+      rebased: rebased.has(r.sha),
       parent: inference?.parent ?? name,
       shared: inference?.shared ?? 0,
     });
@@ -333,6 +408,11 @@ export async function readBranches(
   };
 }
 
+const unlessLate = (e: unknown) => {
+  if (e instanceof Late) throw e;
+  return "";
+};
+
 const DETAIL_COMMITS = 100;
 const DETAIL_FILES = 200;
 
@@ -349,7 +429,7 @@ export const byLinesChanged = <
     (a, b) => changed(b) - changed(a) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
   );
 
-/** Reads, for each branch with unmerged work, its commits and the files it changes against its inferred parent, most lines changed first. */
+/** Reads, for each branch with unmerged work, its commits and the files it changes against its inferred parent, most lines changed first. A branch git had no time to answer for is left out, so it does not pass for one without commits; one that shares no history with its parent has no files. */
 export async function readBranchDetails(
   g: Git,
   found: GitBranches,
@@ -364,7 +444,7 @@ export async function readBranchDetails(
   await pooled(g, open, AT_ONCE, async ({ b, i }) => {
     const against = b.parent ?? found.default;
     const from = tip.get(against) ?? found.head;
-    const [log, stat] = await Promise.all([
+    const read = await Promise.all([
       text(
         g,
         [
@@ -375,11 +455,13 @@ export async function readBranchDetails(
           `${found.head}..${b.sha}`,
         ],
         { maxBytes: 4 << 20 },
-      ).catch(() => ""),
+      ).catch(unlessLate),
       text(g, ["diff", "--numstat", "-M", "-z", `${from}...${b.sha}`], { maxBytes: 8 << 20 }).catch(
-        () => "",
+        unlessLate,
       ),
-    ]);
+    ]).catch(() => null);
+    if (!read) return;
+    const [log, stat] = read;
     const commits = log
       .split("\n")
       .filter(Boolean)

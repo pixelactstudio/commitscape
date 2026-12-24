@@ -1,6 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { promisify } from "node:util";
 import { brotliDecompress, gzip } from "node:zlib";
+import { TERRAIN } from "@commitscape/ui/words";
 import { atlasKey, isQuickPack, sha256, type AtlasPart, type Storage } from "@commitscape/server";
 import { withPack } from "./answers";
 import { SiteError } from "./http";
@@ -12,7 +13,7 @@ const gzipAsync = promisify(gzip);
 export type { AtlasPart };
 
 const NO_HISTORY = "This repository's history is read at its next Build.";
-const NOT_YET = "The Universe is drawn once this Build has read the whole history.";
+const NOT_YET = `${TERRAIN} is drawn once the whole history is read.`;
 const YEAR = 31_536_000;
 const KEPT = 6;
 const ASKED_MOST = 10_000;
@@ -98,7 +99,7 @@ export async function atlasFile(
       if (matches(seen, etag)) return { body: null, etag };
       const stored = await storedAtlas(deps.storage, si, pack);
       if (stored) return { body: stored[part], etag };
-      if (isQuickPack(pack)) throw new SiteError(404, NOT_YET);
+      if (isQuickPack(pack)) throw new SiteError(404, NOT_YET, { reason: "reading" });
       await askForAtlas(deps, row.id, si, pack);
       throw new SiteError(404, NO_HISTORY);
     },

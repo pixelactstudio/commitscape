@@ -82,6 +82,7 @@ pub fn read_answer(
         403 | 429 if remaining == Some("0") || text.contains("rate limit") => {
             Err(ForgeError::RateLimited { reset_at })
         }
+        502..=504 => Err(ForgeError::Busy(status)),
         _ => Err(ForgeError::Failed(format!("GitHub answered {status}"))),
     }
 }

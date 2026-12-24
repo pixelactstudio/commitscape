@@ -416,7 +416,7 @@ async fn every_list_says_its_total_and_any_page_of_it_can_be_asked() {
 async fn the_standard_screens_worked_out_ahead_are_the_engines_answers() {
     let s = setup().await;
     let screens = commitscape_report::screens::standard(&pack("acme/rocket"));
-    assert_eq!(screens.len(), 14);
+    assert_eq!(screens.len(), 34);
     for (key, whole) in screens {
         let (path, query) = key.split_once('?').unwrap();
         let mut want = whole;
@@ -663,7 +663,7 @@ async fn the_code_window_and_the_universe_are_answered_from_the_pack() {
         .as_array()
         .unwrap()
         .iter()
-        .all(|h| h["person"]["login"] != "bob"));
+        .all(|h| h["person"]["login"] != "bob" && h["files"].as_u64().unwrap() > 0));
     let owners = insight["owners"].as_array().unwrap();
     assert_eq!(owners.len(), 2);
     assert!(owners.iter().all(|o| {
@@ -760,6 +760,88 @@ async fn commits_are_searched_by_their_words_in_the_engine_as_the_commit_list_se
     )
     .await;
     assert_eq!(under["shas"], json!([newest_first[1]]));
+}
+
+#[tokio::test]
+async fn a_commit_page_and_one_commit_come_from_the_pack_alone() {
+    let s = setup().await;
+    let post = |path: &'static str, body: Value| {
+        let app = s.app.clone();
+        async move { call(&app, path, Some(TOKEN), Some(body)).await }
+    };
+    let (status, page) = post(
+        "/v1/commits/page",
+        json!({ "pack": ROCKET, "query": { "limit": 2 } }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        (page["total"].clone(), page["all"].clone()),
+        (json!(3), json!(3))
+    );
+    let rows = page["rows"].as_array().cloned().unwrap_or_default();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["at"], json!(DAY0 + 2 * DAY));
+    assert_eq!(rows[0]["files"], 2);
+    assert_eq!(rows[0]["mainline"], true);
+    let who = rows[0]["personId"].to_string();
+    assert_eq!(page["people"][who]["name"], "Ada");
+    assert!(!page.to_string().contains("example.com"));
+
+    let (_, rest) = post(
+        "/v1/commits/page",
+        json!({ "pack": ROCKET, "query": { "limit": 2 }, "cursor": page["next"] }),
+    )
+    .await;
+    assert_eq!(rest["rows"].as_array().map(Vec::len), Some(1));
+    assert_eq!(rest["rows"][0]["scope"], "core");
+    assert_eq!(rest["next"], Value::Null);
+
+    let (_, under) = post(
+        "/v1/commits/page",
+        json!({ "pack": ROCKET, "path": "src/", "query": { "q": "bob" } }),
+    )
+    .await;
+    assert_eq!(under["total"], 1);
+
+    let (_, past) = post(
+        "/v1/commits/page",
+        json!({ "pack": ROCKET, "cursor": "OTk5OTk" }),
+    )
+    .await;
+    assert_eq!(past["rows"], json!([]));
+
+    let sha = rows[0]["sha"].as_str().unwrap_or_default().to_string();
+    let (_, one) = post("/v1/commits/one", json!({ "pack": ROCKET, "sha": sha })).await;
+    assert_eq!(one["commit"]["sha"], json!(sha));
+    assert_eq!(one["commit"]["filesTotal"], 2);
+    let mut files: Vec<(String, String)> = one["commit"]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["path"].as_str().unwrap_or_default().to_string(),
+                f["change"].as_str().unwrap_or_default().to_string(),
+            )
+        })
+        .collect();
+    files.sort();
+    assert_eq!(
+        files,
+        vec![
+            ("old.txt".to_string(), "deleted".to_string()),
+            ("src/b.rs".to_string(), "added".to_string())
+        ]
+    );
+    let (_, many) = post(
+        "/v1/commits/one",
+        json!({ "pack": ROCKET, "sha": &sha[..7] }),
+    )
+    .await;
+    assert_eq!(many, json!({ "commit": null, "ambiguous": true }));
+    let (status, _) = post("/v1/commits/one", json!({ "pack": ROCKET, "sha": "../x" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -1038,4 +1120,45 @@ async fn a_packs_standard_screens_are_answered_from_what_its_build_stored_beside
         .unwrap()
         .flatten()
         .any(|e| e.file_name().to_string_lossy().ends_with(".screens")));
+}
+
+#[tokio::test]
+async fn a_pack_whose_stored_screens_are_an_earlier_builds_answers_what_was_counted_since() {
+    let s = setup().await;
+    let now = commitscape_report::screens::standard(&pack("acme/rocket"));
+    let had = [
+        "/api/stats",
+        "/api/overview",
+        "/api/activity",
+        "/api/people",
+        "/api/map",
+        "/api/vitals",
+    ];
+    let (old, since): (Vec<_>, Vec<_>) = now
+        .into_iter()
+        .partition(|(key, _)| had.contains(&key.split('?').next().unwrap()));
+    assert!(!old.is_empty() && !since.is_empty());
+    let stored: serde_json::Map<String, Value> = old.into_iter().collect();
+    let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    std::io::Write::write_all(&mut z, Value::Object(stored).to_string().as_bytes()).unwrap();
+    std::fs::write(
+        s.source.join(format!("{ROCKET}.screens")),
+        z.finish().unwrap(),
+    )
+    .unwrap();
+    for (key, whole) in since {
+        let (path, query) = key.split_once('?').unwrap();
+        let mut want = whole;
+        commitscape_report::lists::cut(path, &mut want, &Default::default(), false);
+        let params = query
+            .split_once('=')
+            .map_or(json!({}), |(k, v)| json!({ k: v }));
+        let (status, got) = ask(
+            &s.app,
+            json!({ "pack": ROCKET, "path": path, "params": params }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{key}");
+        assert_eq!(got, want, "{key}");
+    }
 }

@@ -28,26 +28,10 @@ export type Marked = { lines: [string, number][][] };
 export type Answered = { id: number; marked: Marked | null };
 
 const NONE = new Set(["text", "csv", ""]);
-export const HIGHLIGHT_MAX = 400_000;
+export const HIGHLIGHT_MAX = 1_048_576;
 
 /** The class a token of a slot is drawn with: its colour is the theme's syntax token of that name, in light and dark. */
 export const slotClass = (slot: number): string => (slot === 0 ? "" : `syn-${SLOTS[slot]}`);
-
-const colourOf = (slot: Slot) =>
-  slot === "heading"
-    ? "var(--color-syntax-function)"
-    : slot === "link"
-      ? "var(--color-syntax-property)"
-      : `var(--color-syntax-${slot})`;
-
-/** The style sheet for the syntax classes, scoped under a selector: one colour per slot, from the Astryx syntax tokens. */
-export function syntaxSheet(scope: string): string {
-  return SLOTS.map((slot, i) =>
-    i === 0
-      ? ""
-      : `${scope} .syn-${slot}{color:${colourOf(slot)}${slot === "heading" ? ";font-weight:600" : ""}${slot === "comment" ? ";font-style:italic" : ""}}`,
-  ).join("");
-}
 
 let worker: Worker | null | undefined;
 let next = 0;

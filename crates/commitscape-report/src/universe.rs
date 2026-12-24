@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
-use commitscape_core::{CommitFlags, FileId, Oid, SignatureId};
+use commitscape_core::{CommitFlags, CommitKind, FileId, Oid, SignatureId};
 use commitscape_metrics::{Analysis, Window};
 use serde::Serialize;
 
@@ -21,6 +21,7 @@ pub struct CommitRow {
     pub bulk: bool,
     #[serde(rename = "firstParent")]
     pub first_parent: bool,
+    pub fix: bool,
     pub files: Vec<u32>,
     pub changes: Vec<u8>,
 }
@@ -108,6 +109,7 @@ fn commit_row(pack: &Pack, t: i64, at: usize) -> Option<CommitRow> {
         person: index.author_of(c).map_or(-1, |p| i64::from(p.0)),
         bulk: c.flags.contains(CommitFlags::BULK),
         first_parent: pack.mainline.get(at).copied().unwrap_or(0) & FIRST_PARENT != 0,
+        fix: c.kind == CommitKind::Fix,
         files: changes.iter().map(|ch| ch.file.0).collect(),
         changes: changes.iter().map(|ch| ch.kind as u8).collect(),
     })
@@ -293,6 +295,7 @@ const GENERATED: u8 = 16;
 const LOCKFILE: u8 = 32;
 const BULK: u8 = 1;
 const ON_FIRST_PARENT: u8 = 2;
+const FIX: u8 = 4;
 
 /// The Universe's Atlas of a pack: its map and its file names, uncompressed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -550,7 +553,12 @@ pub fn atlas(pack: &Pack) -> std::io::Result<Atlas> {
     for &at in &picked {
         let bulk = commit(at).is_some_and(|c| c.flags.contains(CommitFlags::BULK));
         let first = pack.mainline.get(at as usize).copied().unwrap_or(0) & FIRST_PARENT != 0;
-        w.byte(if bulk { BULK } else { 0 } | if first { ON_FIRST_PARENT } else { 0 });
+        let fix = commit(at).is_some_and(|c| c.kind == CommitKind::Fix);
+        w.byte(
+            if bulk { BULK } else { 0 }
+                | if first { ON_FIRST_PARENT } else { 0 }
+                | if fix { FIX } else { 0 },
+        );
     }
     let counted = |at: u32| {
         commit(at).map_or(0, |c| {

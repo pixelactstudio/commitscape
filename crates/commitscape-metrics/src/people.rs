@@ -192,19 +192,22 @@ impl Analysis<'_> {
         self.committers(false)
     }
 
-    /// The Window's non-Merge commits by people (Bots aside), and how many people made or co-authored them.
-    pub fn activity(&self) -> (u32, u32) {
+    /// The Window's non-Merge commits by people (Bots aside), how many people made them, and how many made or co-authored them.
+    pub fn activity(&self) -> (u32, u32, u32) {
         let index = self.index();
         let mut people = std::collections::HashSet::new();
+        let mut helped = std::collections::HashSet::new();
         let mut commits = 0;
         for c in self.window_commits().filter(|c| !c.is_merge()) {
             if let Some(a) = index.author_of(c).filter(|&a| !index.authors.is_bot(a)) {
                 commits += 1;
                 people.insert(a);
             }
-            people.extend(index.co_authors_of(c));
+            helped.extend(index.co_authors_of(c));
         }
-        (commits, people.len() as u32)
+        let made = people.len() as u32;
+        people.extend(helped);
+        (commits, made, people.len() as u32)
     }
 
     pub fn bots(&self) -> Vec<Contributor> {

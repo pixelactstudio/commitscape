@@ -1,32 +1,32 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Building2, Columns3, LogIn, Play } from "lucide-react";
-import { MAX_COMPARED, PRODUCT, type OrgRow } from "@commitscape/data";
-import { orderOf, OrgSkeleton, OrgView, searchOf, type OrgOrder } from "@commitscape/ui";
-import { Button, Col, Section as SheetSection, SecHead, SectionState } from "@commitscape/ui/sheet";
+import { Printer, SwitchHorizontal01 } from "@untitledui/icons";
+import { MAX_COMPARED, PRODUCT } from "@commitscape/data";
+import { OrgLoading, OrgView, orgOfProjects, type OrgProject } from "@commitscape/ui";
+import { Button, PageFailed, useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
+import { ShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
-import { YouWindow } from "#/components/YouWindow";
-import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
 import { readAllOrg } from "#/functions/org";
 import { startBuild } from "#/functions/repos";
 import { signIn } from "#/lib/auth-client";
-import { orgQuery } from "#/lib/queries";
-import { useToast } from "#/lib/toast";
+import { useHydrated } from "#/lib/hydrated";
+import { isTokenLost } from "#/lib/token-lost";
+import { projectsQuery, projectUseQuery } from "#/lib/queries";
+import { youSearch } from "#/lib/you-span";
 
-type Search = { show?: string; sort?: string; dir?: string; w?: YouSpan };
+const POLL = 10_000;
+const READING_EVERY = 700;
 
 const here = () =>
   typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`;
 
 export const Route = createFileRoute("/org/$owner")({
   staticData: { frame: "you" },
-  validateSearch: (s: Record<string, unknown>): Search => ({
-    ...Object.fromEntries(Object.entries(searchOf(orderOf(s))).filter(([, v]) => v !== undefined)),
-    ...youSearch(s),
-  }),
-  loader: async ({ params, context }) => {
-    await context.queryClient.ensureQueryData(orgQuery(params.owner)).catch(() => null);
+  validateSearch: youSearch,
+  loader: ({ params, context }) => {
+    void context.queryClient.prefetchQuery(projectsQuery(params.owner));
   },
   head: ({ params }) => ({
     meta: [
@@ -34,7 +34,7 @@ export const Route = createFileRoute("/org/$owner")({
       {
         name: "description",
         content:
-          "Every repository of an organisation or account: its Status, Maintainers, Bus Factor, who keeps it going and what is worth a look.",
+          "Every project of an organisation or account, whether somebody looks after it, and whom to ask when nobody does.",
       },
     ],
   }),
@@ -43,154 +43,192 @@ export const Route = createFileRoute("/org/$owner")({
 
 function OrgPage() {
   const { owner } = Route.useParams();
+  const notify = useNotify();
+  const copy = (text: string) =>
+    void navigator.clipboard?.writeText(text).then(
+      () => notify({ text: "Question copied" }),
+      () => notify({ kind: "failed", text: "Could not copy" }),
+    );
+  const hydrated = useHydrated();
+  const { data } = useQuery(projectsQuery(owner));
+  const compared =
+    hydrated && data?.state === "ok"
+      ? data.projects
+          .filter((p) => p.readAt !== null && !p.archived)
+          .sort((a, b) => (b.commits ?? 0) - (a.commits ?? 0))
+          .slice(0, MAX_COMPARED)
+          .map((p) => `${p.owner}/${p.name}`)
+      : [];
   return (
-    <Section
-      fallback={
-        <YouSpace title={owner} window={<YouWindow />}>
-          <OrgSkeleton />
-        </YouSpace>
+    <YouSpace
+      title={owner}
+      organisation={owner}
+      actions={
+        <>
+          {compared.length > 1 && (
+            <Button
+              variant="tertiary"
+              icon={SwitchHorizontal01}
+              href={`/compare?repos=${compared.join(",")}`}
+            >
+              Compare
+            </Button>
+          )}
+          <ShareCopy ask={{ kind: "org", owner }} label="Copy link" />
+          <span className="max-sm:hidden">
+            <Button icon={Printer} onClick={() => window.print()}>
+              Print
+            </Button>
+          </span>
+        </>
       }
     >
-      <Body owner={owner} />
-    </Section>
+      <Section
+        key={owner}
+        fallback={<OrgLoading />}
+        error={(error, retry) => (
+          <PageFailed
+            words={error.message || "The organisation could not be read."}
+            onRetry={retry}
+          />
+        )}
+      >
+        <Body owner={owner} onCopy={copy} />
+      </Section>
+    </YouSpace>
   );
 }
 
-function Body({ owner }: { owner: string }) {
-  const { data } = useSuspenseQuery(orgQuery(owner));
-  const { user } = Route.useRouteContext();
-  const search = Route.useSearch();
-  const span = useYouSpan();
-  const navigate = useNavigate({ from: Route.fullPath });
+function Stated({
+  title,
+  words,
+  action,
+}: {
+  title: string;
+  words: string;
+  action: { label: string; onClick?: () => void; href?: string };
+}) {
+  return (
+    <div className="flex flex-col items-start gap-4 px-6 py-10 max-sm:px-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="type-heading-16 text-primary">{title}</h2>
+        <p className="type-body-14 text-secondary">{words}</p>
+      </div>
+      <Button variant="primary" href={action.href} onClick={action.onClick}>
+        {action.label}
+      </Button>
+    </div>
+  );
+}
+
+function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void }) {
+  const query = projectsQuery(owner);
+  const hydrated = useHydrated();
+  const asked = useQuery({
+    ...query,
+    refetchInterval: (q) => {
+      const found = q.state.data;
+      if (found?.state === "reading") return READING_EVERY;
+      return found?.state === "ok" && found.projects.some((p) => p.reading) ? POLL : false;
+    },
+  });
+  const data = hydrated ? asked.data : undefined;
+  const { data: use } = useQuery({ ...projectUseQuery(owner), enabled: data?.state === "ok" });
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const toast = useToast();
-  const order = orderOf(search);
-  const onOrder = (next: OrgOrder) =>
-    void navigate({
-      search: (s) => ({ ...searchOf(next), w: s.w }),
-      replace: true,
-      resetScroll: false,
-    });
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: orgQuery(owner).queryKey });
+  const notify = useNotify();
+  const [batch, setBatch] = useState<string[]>([]);
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: query.queryKey });
   const readAll = useMutation({
     mutationFn: () => readAllOrg({ data: { owner } }),
     onSuccess: (answer) => {
       if (answer.state !== "ok")
-        return toast(
-          answer.state === "sign_in" ? answer.words : "GitHub has no such account.",
-          "error",
-        );
+        return notify({
+          kind: "failed",
+          text:
+            answer.state === "sign_in"
+              ? answer.words
+              : answer.state === "reading"
+                ? "GitHub is still being read for this account. Try again in a moment."
+                : "GitHub has no such account.",
+        });
+      setBatch(answer.queued.map((id) => id.toLowerCase()));
       const words = [
         answer.queued.length > 0
-          ? `Queued ${answer.queued.length === 1 ? "1 Build" : `${answer.queued.length} Builds`}.`
-          : "No Build was queued.",
-        answer.limited ? "The Builder or your allowance is full just now; the rest wait." : null,
-        answer.connect.length > 0
-          ? `Connect ${answer.connect.join(", ")} in the GitHub App to build ${answer.connect.length === 1 ? "it" : "them"}.`
-          : null,
-        answer.failed.length > 0 ? `Could not queue ${answer.failed.join(", ")}.` : null,
+          ? `Reading ${answer.queued.length === 1 ? "1 project" : `${answer.queued.length} projects`}.`
+          : "Nothing more was asked for.",
+        answer.limited ? "Your allowance or the queue is full just now; the rest wait." : null,
+        answer.left > 0 ? `${answer.left} more can be read later.` : null,
+        answer.failed.length > 0 ? `Could not ask for ${answer.failed.join(", ")}.` : null,
       ];
-      toast(words.filter(Boolean).join(" "), answer.failed.length > 0 ? "error" : "info");
+      notify({
+        kind: answer.failed.length > 0 ? "failed" : "done",
+        text: words.filter(Boolean).join(" "),
+      });
       refresh();
     },
-    onError: (e: Error) => toast(e.message || "Could not ask for the Builds.", "error"),
+    onError: (e: Error) => notify({ kind: "failed", text: e.message || "Could not ask for them." }),
   });
-  const build = useMutation({
-    mutationFn: (row: OrgRow) => {
-      const [o = owner, n = row.name] = (row.remote ?? "").split("/");
-      return startBuild({ data: { owner: o, repo: n } });
-    },
+  const read = useMutation({
+    mutationFn: (p: OrgProject) => startBuild({ data: { owner: p.owner, repo: p.name } }),
     onSuccess: refresh,
-    onError: (e: Error) => toast(e.message || "Could not queue that Build.", "error"),
+    onError: (e: Error) =>
+      notify({ kind: "failed", text: e.message || "Could not ask for that one." }),
   });
-  if (data.state === "sign_in" || data.state === "not_found") {
-    return (
-      <YouSpace title={owner}>
-        <SheetSection last>
-          <Col>
-            <SecHead title="Repositories" />
-            {data.state === "sign_in" ? (
-              <SectionState
-                icon={LogIn}
-                title="Sign in again"
-                text={data.words}
-                action={{ label: "Sign in with GitHub", onClick: () => void signIn(here()) }}
-              />
-            ) : (
-              <SectionState
-                icon={Building2}
-                title={`GitHub has no account named ${owner}`}
-                text="Check the name in the address: it is an organisation's or a person's login on GitHub."
-                action={{ label: "Your Home", href: "/dashboard" }}
-              />
-            )}
-          </Col>
-        </SheetSection>
-      </YouSpace>
+  const found = useMemo(() => (data?.state === "ok" ? orgOfProjects(data) : null), [data]);
+  if (asked.isError && !data)
+    return isTokenLost(asked.error) ? null : (
+      <PageFailed
+        words={asked.error.message || "The organisation could not be read."}
+        onRetry={() => void asked.refetch()}
+      />
     );
-  }
-  const rows = data.org.rows;
-  const built = rows.filter((r) => r.vitals && r.remote);
-  const unread = rows.filter((r) => !r.built && !r.archived);
-  const queued = new Set(data.building.map((b) => b.toLowerCase()));
-  const waiting = unread.filter((r) => !queued.has((r.remote ?? "").toLowerCase()));
-  const top = [...built]
-    .sort((a, b) => (b.vitals?.trend.commits ?? 0) - (a.vitals?.trend.commits ?? 0))
-    .slice(0, MAX_COMPARED);
-  const compare = top.length >= 2 ? `/compare?repos=${top.map((r) => r.remote).join(",")}` : null;
-  const actions =
-    built.length < 2 && waiting.length > 0 ? (
-      <Button
-        variant="primary"
-        icon={Play}
-        onClick={() => readAll.mutate()}
-        disabled={readAll.isPending}
-      >
-        Build all
-      </Button>
-    ) : (
-      <Button icon={Columns3} href={compare ?? undefined} disabled={!compare}>
-        Compare repositories
-      </Button>
+  if (!data || data.state === "reading")
+    return (
+      <OrgLoading
+        owner={owner}
+        done={data?.state === "reading" ? data.done : null}
+        of={data?.state === "reading" ? data.of : null}
+      />
+    );
+  if (data.state === "sign_in")
+    return (
+      <Stated
+        title="Sign in again"
+        words={data.words}
+        action={{ label: "Sign in with GitHub", onClick: () => void signIn(here()) }}
+      />
+    );
+  if (data.state === "not_found")
+    return (
+      <Stated
+        title={`GitHub has no account named ${owner}`}
+        words="Check the name in the address: it is an organisation's or a person's login on GitHub."
+        action={{ label: "Your Home", href: "/dashboard" }}
+      />
     );
   return (
-    <YouSpace title={owner} window={<YouWindow />} actions={actions}>
-      <OrgView
-        org={data.org}
-        span={span}
-        order={order}
-        onOrder={onOrder}
-        href={(r) => (r.built && r.vitals && r.remote ? `/gh/${r.remote}` : null)}
-        onBuild={(r) => build.mutate(r)}
-        onBuildAll={() => readAll.mutate()}
-        buildingAll={readAll.isPending}
-        languages={data.languages}
-        building={data.building}
-        worth={data.worth}
-        viewer={user?.login ?? null}
-      />
-      {(data.more || data.install) && (
-        <p className="m-0 px-4 pb-8 t-small text-ink-3 sm:px-sheet-pad">
-          {data.more
-            ? "GitHub lists more repositories than these: these are the 1,000 pushed to most recently. "
-            : ""}
-          Private repositories show where commitscape's GitHub App is installed.
-          {data.install && (
-            <>
-              {" "}
-              <a
-                href={data.install}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-ink-2 underline"
-              >
-                Install it on more
-              </a>
-              .
-            </>
-          )}
-        </p>
-      )}
-    </YouSpace>
+    <OrgView
+      data={found!}
+      use={use && !("state" in use) ? use : null}
+      onCopy={onCopy}
+      onRead={(p) => read.mutate(p)}
+      onReadAll={() => readAll.mutate()}
+      readingAll={readAll.isPending}
+      batch={batch}
+      onOpen={(p) => {
+        void navigate({
+          to: "/gh/$owner/$repo",
+          params: { owner: p.owner, repo: p.name },
+        });
+      }}
+      foot={
+        data.more ? (
+          <p>
+            GitHub lists more repositories than these: these are the 1,000 pushed to most recently.
+          </p>
+        ) : undefined
+      }
+    />
   );
 }

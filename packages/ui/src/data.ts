@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { isGathering, key, NOT_IN_REPORT, type DataSource, type Params } from "@commitscape/data";
+import { reasonOf } from "./arriving/failureWords";
 
 export const SourceContext = createContext<DataSource | null>(null);
 
@@ -27,7 +28,7 @@ export function dataQuery<T>(source: DataSource, path: string, params: Params) {
     queryFn: (): Promise<Answer<T>> =>
       source.get<T>(path, params).then(
         (data) => ({ data, error: null }),
-        (e: unknown) => ({ data: null, error: e instanceof Error ? e.message : String(e) }),
+        (e: unknown) => ({ data: null, error: reasonOf(e) }),
       ),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -80,9 +81,15 @@ export function useSection<T>(path: string, params: Params): Section<T> {
   return { ...sectionOf(q.data), stale };
 }
 
-/** Whether the Report on screen is waiting for a newer one that counts every line, so line numbers are on their way rather than missing. */
-export const CountingContext = createContext(false);
-
-export function useCounting(): boolean {
-  return useContext(CountingContext);
+/** `useSection` without holding up the page: asked in the browser, not at all while `path` is null. */
+export function useLazySection<T>(path: string | null, params: Params) {
+  const source = useSource();
+  const q = useQuery({
+    ...dataQuery<T>(source, path ?? "", params),
+    enabled: path !== null,
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => (isGathering(query.state.data?.data) ? GATHERING_POLL_MS : false),
+  });
+  const section = sectionOf(q.data);
+  return { ...section, loading: path !== null && (q.isPending || section.gathering) };
 }

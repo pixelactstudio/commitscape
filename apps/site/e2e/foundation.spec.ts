@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 const shots = resolve(import.meta.dirname, "../../../target/preview/site");
 mkdirSync(shots, { recursive: true });
@@ -10,7 +10,7 @@ const PAGES: [string, string][] = [
   ["privacy", "/privacy"],
   ["settings", "/me"],
   ["profile", "/u/alice"],
-  ["standing", "/u/alice/acme/ownership"],
+  ["person", "/u/alice/acme/ownership"],
   ["cards", "/u/alice/cards"],
   ["work", "/u/alice/work?from=2026-08-01&to=2026-08-31"],
   ["versus", "/vs/alice/bob"],
@@ -100,7 +100,7 @@ test("the theme chosen is drawn by the server, so the page never flashes the oth
 
 test("the repository page's search finds people and commits", async ({ page }) => {
   await page.goto("/gh/acme/ownership");
-  const palette = page.getByRole("dialog", { name: "Search this Report" });
+  const palette = page.getByRole("dialog", { name: "Search" });
   await expect(async () => {
     await page.keyboard.press("Control+k");
     await expect(palette).toBeVisible({ timeout: 1000 });
@@ -110,23 +110,112 @@ test("the repository page's search finds people and commits", async ({ page }) =
   await expect(page.getByRole("option", { name: /Commits that mention/ })).toBeVisible();
 });
 
-test("a commit opens in a sheet from the start of its hash in the address", async ({
+const newest = async (request: APIRequestContext) => {
+  const list = (await (
+    await request.get("/api/reports/acme/ownership/commits?limit=1")
+  ).json()) as { rows: { sha: string; subject: string }[] };
+  const commit = list.rows[0];
+  expect(commit).toBeDefined();
+  return commit!;
+};
+
+test("a commit has its own page, drawn by the server from an address with only its hash", async ({
   page,
   request,
 }) => {
-  const list = (await (
-    await request.get("/api/reports/acme/ownership/commits?limit=1")
-  ).json()) as {
-    rows: { sha: string; subject: string }[];
-  };
-  const commit = list.rows[0];
-  expect(commit).toBeDefined();
-  await page.goto(`/gh/acme/ownership?screen=commits&sha=${commit?.sha.slice(0, 7)}`);
-  const sheet = page.locator("[data-commit-sheet]");
-  await expect(sheet).toContainText(/\d+ files?/, { timeout: 20_000 });
-  await expect(page.getByRole("dialog")).toContainText(commit?.subject ?? "");
-  await page.keyboard.press("Escape");
+  const commit = await newest(request);
+  const address = `/gh/acme/ownership?sha=${commit.sha.slice(0, 7)}`;
+  expect(await (await request.get(address)).text()).toContain("data-commit-page");
+  await page.goto(address);
+  const found = page.locator("[data-commit-page]");
+  await expect(found.getByRole("heading", { level: 2 })).toContainText(
+    commit.subject.replace(/ \(#\d+\)$/, ""),
+  );
+  await expect(found).toContainText(/\d+ files?/, { timeout: 20_000 });
+  await page.locator("header").getByRole("link", { name: "Commits", exact: true }).click();
   await expect(page).not.toHaveURL(/sha=/);
+  await expect(page.locator("[data-commit]").first()).toBeVisible();
+});
+
+test("J moves to the next commit beside its pane, Escape closes the pane and Enter opens the page", async ({
+  page,
+}) => {
+  await page.goto("/gh/acme/ownership?screen=commits");
+  await page.waitForLoadState("networkidle");
+  const second = await page.locator("[data-commit]").nth(1).getAttribute("data-sha");
+  const pane = page.locator("[data-commit-peek]");
+  await expect(pane).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(new RegExp(`peek=${second}`));
+  await expect(pane).toContainText(second!.slice(0, 7));
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/peek=none/);
+  await expect(pane).toBeHidden();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`sha=${second}`));
+  await expect(page.locator("[data-commit-page]")).toBeVisible();
+});
+
+test("the commit list is one window of rows that ends with a quiet line, with the year beside it", async ({
+  page,
+}) => {
+  await page.goto("/gh/acme/ownership?screen=commits");
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-commit]").first()).toBeVisible({ timeout: 20_000 });
+  await page.locator("[data-commit]").first().hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, 2_000);
+    await expect(page.getByText("That is the first commit.")).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 20_000 });
+  await expect(page.getByRole("img", { name: /Commits a day over a year/ })).toBeVisible();
+  expect(await page.locator("[data-commit-list]").count()).toBe(1);
+});
+
+test("narrowing the list keeps its rows on show until the new ones are there", async ({ page }) => {
+  await page.goto("/gh/acme/ownership?screen=commits");
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-commit]").first()).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => {
+    const w = window as unknown as { __blank: boolean };
+    w.__blank = false;
+    new MutationObserver(() => {
+      if (!document.querySelector("[data-commit]")) w.__blank = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  const search = page.getByRole("searchbox", { name: /Find a commit/ });
+  await search.fill("beta");
+  await page.waitForLoadState("networkidle");
+  await search.fill("carol");
+  await page.waitForLoadState("networkidle");
+  await search.fill("");
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("[data-commit]").first()).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __blank: boolean }).__blank)).toBe(
+    false,
+  );
+});
+
+test("a day of Activity opens its commits from the keyboard", async ({ page }) => {
+  await page.goto("/gh/acme/ownership?screen=activity&window=all");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("img", { name: /Press a day to see its commits/ }).focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/screen=commits.*since=\d+/);
+  await expect(page.locator("[data-commit]").first()).toBeVisible();
+});
+
+test("Activity, the commit list and one commit fit a phone", async ({ page, request }) => {
+  const commit = await newest(request);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const query of ["screen=activity", "screen=commits", `sha=${commit.sha}`]) {
+    await page.goto(`/gh/acme/ownership?${query}`);
+    await page.waitForLoadState("networkidle");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+  }
 });
 
 test("the repository page's search finds a commit by the start of its hash and opens it", async ({
@@ -141,7 +230,7 @@ test("the repository page's search finds a commit by the start of its hash and o
   const commit = list.rows[0];
   expect(commit).toBeDefined();
   await page.goto("/gh/acme/ownership");
-  const palette = page.getByRole("dialog", { name: "Search this Report" });
+  const palette = page.getByRole("dialog", { name: "Search" });
   await expect(async () => {
     await page.keyboard.press("Control+k");
     await expect(palette).toBeVisible({ timeout: 1000 });
@@ -152,5 +241,5 @@ test("the repository page's search finds a commit by the start of its hash and o
   await expect(option.first()).toBeVisible({ timeout: 10_000 });
   await option.first().click();
   await expect(page).toHaveURL(new RegExp(`sha=${commit?.sha}`));
-  await expect(page.locator("[data-commit-sheet]")).toContainText(/\d+ files?/);
+  await expect(page.locator("[data-commit-page]")).toContainText(/\d+ files?/);
 });

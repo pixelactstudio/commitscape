@@ -5,9 +5,10 @@ import type {
   CodeLog,
   CodeStory,
   CommitDetail,
-  FolderLast,
+  CommitPatch,
   GitBranchDetail,
   GitBranchInsight,
+  GitBranchLive,
   GitBranches,
   GitCoupling,
   GitPull,
@@ -16,21 +17,23 @@ import type {
   PathHistory,
   PullAsk,
   PullAuthor,
+  PullFiles,
   PullHeader,
   PullInsight,
   PullLabel,
   PullList,
   PullStats,
   PullStatsAsk,
-  PullWaiting,
-  GitConflictsAcross,
   IssueAsk,
   IssueDetail,
   IssueList,
   IssueStats,
   FileReviewers,
-  ReviewedFiles,
-  PullCycle,
+  PullBoard,
+  PullLive,
+  PullWaits,
+  ReviewPairs,
+  ReviewTrend,
 } from "@commitscape/data";
 
 export interface GitSource {
@@ -41,30 +44,34 @@ export interface GitSource {
   coupling(): Promise<GitCoupling>;
   text(sha: string): Promise<string>;
   history(path: string): Promise<PathHistory>;
-  lastIn(path: string): Promise<FolderLast>;
   story(path: string): Promise<CodeStory>;
   log(path: string, page: number): Promise<CodeLog>;
   commit(sha: string): Promise<CommitDetail>;
+  patch?(sha: string): Promise<CommitPatch>;
   blame(path: string): Promise<CodeBlame>;
   branches(): Promise<GitBranches>;
   branch(index: number): Promise<GitBranchDetail>;
   branchInsight(index: number): Promise<GitBranchInsight>;
-  branchConflicts?(): Promise<GitConflictsAcross>;
+  branchLive?(name: string): Promise<GitBranchLive>;
+  forkPulls?(): Promise<number>;
   pulls(ask: PullAsk): Promise<PullList>;
   pull(number: number): Promise<PullHeader>;
   pullStats(ask: PullStatsAsk): Promise<PullStats>;
   pullAuthors(q: string): Promise<PullAuthor[]>;
   pullLabels(): Promise<(PullLabel & { pulls: number })[]>;
   pullInsight(number: number): Promise<PullInsight>;
-  pullWaiting?(): Promise<PullWaiting>;
+  pullBoard(): Promise<PullBoard>;
+  pullWaits(ask: PullStatsAsk): Promise<PullWaits>;
+  pullLive(number: number): Promise<PullLive>;
+  pullChanges?(number: number, page: number): Promise<PullFiles>;
+  reviewPairs(ask: PullStatsAsk): Promise<ReviewPairs>;
   pullGit(number: number): Promise<GitPull>;
   issues?(ask: IssueAsk): Promise<IssueList>;
   issueStats?(ask: IssueAsk): Promise<IssueStats>;
   issue?(number: number): Promise<IssueDetail>;
   fileReviewers?(path: string): Promise<FileReviewers>;
-  reviewedFiles?(login: string): Promise<ReviewedFiles>;
-  pullCycle?(ask: PullStatsAsk): Promise<PullCycle>;
-  conversation(number: number): ReactNode;
+  reviewTrend?(): Promise<ReviewTrend>;
+  conversation(number: number, part: "description" | "talk"): ReactNode;
   rawUrl(sha: string): string;
   href(change: Partial<Route>): string;
 }

@@ -10,10 +10,8 @@ import { neutralTheme } from "@astryxdesign/theme-neutral";
 import { MOTION } from "./design/tokens";
 import type { Mode } from "./mode";
 
-const SANS =
-  "'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-const MONO =
-  "'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace";
+const SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace";
 
 const syntax = defineSyntaxTheme({
   name: "commitscape",
@@ -43,12 +41,12 @@ const syntax = defineSyntaxTheme({
 const defined = defineTheme({
   name: "commitscape",
   extends: neutralTheme,
-  color: { accent: ["#623cdb", "#9479f0"], neutralStyle: "cool" },
+  color: { accent: ["#1a1f1a", "#eef2ed"], neutralStyle: "cool" },
   typography: {
     scale: { base: 13, ratio: 1.2 },
-    body: { family: "Geist Variable", fallbacks: SANS, weight: "normal" },
+    body: { family: "IBM Plex Sans", fallbacks: SANS, weight: "normal" },
     heading: {
-      family: "Geist Variable",
+      family: "IBM Plex Sans",
       fallbacks: SANS,
       weight: "semibold",
       weights: {
@@ -60,7 +58,7 @@ const defined = defineTheme({
         6: "semibold",
       },
     },
-    code: { family: "Geist Mono Variable", fallbacks: MONO, weight: "normal" },
+    code: { family: "IBM Plex Mono", fallbacks: MONO, weight: "normal" },
   },
   motion: { ...MOTION, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
   radius: { base: 6, multiplier: 1 },
@@ -208,12 +206,4 @@ export const ModeContext = createContext<[Mode, (m: Mode) => void]>(["system", (
 /** The colour mode chosen, kept in a cookie so the server draws the page in it. */
 export function useMode(): [Mode, (m: Mode) => void] {
   return useContext(ModeContext);
-}
-
-export function personColour(colour: number | null | undefined): string {
-  return colour === null || colour === undefined ? "var(--other)" : `var(--s${colour + 1})`;
-}
-
-export function ramp(hue: "blue" | "orange" | "green", step: number): string {
-  return `var(--${hue}-${Math.max(1, Math.min(4, step))})`;
 }

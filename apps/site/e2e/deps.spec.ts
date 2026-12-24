@@ -65,10 +65,13 @@ test("the Dependencies screen of a Shared Report lists the dependencies commitsc
       .split("\n")
       .find((l) => l.startsWith("http")) ?? "";
   const [base, key] = link.split("#");
+  const failed: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error" && /hydrat/i.test(m.text())) failed.push(m.text());
+  });
   await page.goto(`${base}?screen=deps#${key}`);
   await expect(page.locator("[data-dep]")).toHaveCount(ids.length, { timeout: 30_000 });
+  expect(failed).toEqual([]);
   for (const id of ids) await expect(page.locator(`[data-dep="${id}"]`)).toBeVisible();
-  await expect(page.locator("tr", { has: page.locator('[data-dep="cargo:serde"]') })).toContainText(
-    "1.0.228",
-  );
+  await expect(page.locator('[data-dep="cargo:serde"]')).toContainText("1.0.228");
 });

@@ -14,7 +14,9 @@ const setup = JSON.parse(readFileSync(join(root, "target", "site-e2e-env.json"),
   databaseUrl: string;
 };
 
-const commits = (page: Page) => page.locator('dt:has-text("On the Mainline") + dd').first();
+const commits = (page: Page) => page.getByRole("tab", { name: /^Commits/ });
+const TWENTY_ONE = /^Commits\s*21(?!\d)/;
+const sharedCommits = (page: Page) => page.getByText(/^21 commits by \d+ authors?$/);
 
 async function sql(text: string): Promise<Record<string, unknown>[]> {
   const client = new pg.Client(setup.databaseUrl);
@@ -58,15 +60,58 @@ test("a pasted link shows GitHub's facts at once, then the Report once it is bui
 }) => {
   await page.goto("/dashboard");
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: /^Search or jump to/ }).click();
+  await page.getByRole("button", { name: /^Search( \/)?$/ }).click();
   const box = page.getByRole("dialog").getByRole("combobox");
   await box.fill("https://github.com/acme/ownership/tree/main");
   await expect(page.getByRole("option").first()).toHaveAccessibleName(/acme.*ownership/);
   await box.press("Enter");
   await expect(page).toHaveURL(/\/gh\/acme\/ownership$/);
   await expect(page.getByText("Three people and two folders")).toBeVisible();
-  await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
-  await expect(page.getByText(/^Built \d+m ago$/).first()).toBeVisible();
+  await expect(commits(page)).toHaveText(TWENTY_ONE, { timeout: 20_000 });
+  await expect(page.getByText(/^Read \d+ minutes? ago$/).first()).toBeVisible();
+});
+
+test("the Overview's numbers are tabs the arrows move through, kept in the address, on a wide screen and a phone", async ({
+  page,
+}) => {
+  await page.goto("/gh/acme/ownership");
+  await page.waitForLoadState("networkidle");
+  const tabs = page.getByRole("tablist", { name: "What to draw" });
+  await tabs.getByRole("tab", { name: /^Commits/ }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(/tab=people/);
+  await expect(tabs.getByRole("tab", { name: /^People/ })).toBeFocused();
+  await page.reload();
+  await expect(tabs.getByRole("tab", { name: /^People/ })).toHaveAttribute("aria-selected", "true");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(tabs.getByRole("tab", { name: /^Merged/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("an old name leads to the new one and says so once, only when it really was its name", async ({
+  page,
+}) => {
+  await sql(
+    "INSERT INTO repo_names (id, repo_id, at) VALUES ('acme/ownership-old', 'acme/ownership', extract(epoch from now())::bigint) ON CONFLICT DO NOTHING",
+  );
+  const renamed = page.getByText(/^acme\/ownership-old is acme\/ownership now\./);
+  await page.goto("/gh/acme/ownership-old?tab=people");
+  await expect(page).toHaveURL(/\/gh\/acme\/ownership\?.*tab=people/);
+  await expect(renamed).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await commits(page).click();
+  await expect(renamed).toHaveCount(0);
+  await expect(page).not.toHaveURL(/was=/);
+  await page.goto("/gh/acme/ownership?was=acme%2Fanother");
+  await expect(commits(page)).toBeVisible();
+  await expect(page.getByText(/is acme\/ownership now/)).toHaveCount(0);
+});
+
+test("Home says what waits, on a phone without scrolling sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { level: 2, name: /waits? for you$/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test("each screen is drawn on the server from its address, with no email address", async ({
@@ -81,6 +126,26 @@ test("each screen is drawn on the server from its address, with no email address
   await expect(page.getByText("alice@example.com")).toHaveCount(0);
   await page.reload();
   await expect(page.getByText("Alice Example").first()).toBeVisible();
+});
+
+test("the People list takes the pointer, the arrow keys and a phone", async ({ page }) => {
+  await page.goto("/gh/acme/ownership?screen=people");
+  const drawing = page.getByRole("img", { name: "The people with the most commits" });
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await drawing.hover({ position: { x: 20, y: 26 } });
+    await expect(page.getByText(/, week of /).first()).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+  await drawing.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/[?&]id=\d+/);
+  await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/gh/acme/ownership?screen=people");
+  await expect(
+    page.getByRole("list", { name: / people$/ }).getByRole("link", { name: "Alice Example" }),
+  ).toBeVisible();
 });
 
 test("the repository's page carries its social preview, and the card is served", async ({
@@ -100,9 +165,13 @@ test("the repository's page carries its social preview, and the card is served",
 test("each way a lookup can fail says so plainly", async ({ page, context }) => {
   test.setTimeout(180_000);
   await page.goto("/gh/nobody/nothing");
-  await expect(page.getByText("GitHub has no public repository of that name.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "There is no repository here that you can see" }),
+  ).toBeVisible();
   await page.goto("/gh/acme/secret");
-  await expect(page.getByText("GitHub has no public repository of that name.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "There is no repository here that you can see" }),
+  ).toBeVisible();
   await signInAs(context, "alice");
   await page.goto("/gh/acme/huge");
   await expect(
@@ -121,9 +190,9 @@ test("a Report more than a day old shows while a newer one is built", async ({ p
     "UPDATE repositories SET report_at = report_at - 2 * 86400, checked_at = NULL WHERE id = 'acme/ownership'",
   );
   await page.goto("/gh/acme/ownership");
-  await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
+  await expect(commits(page)).toHaveText(TWENTY_ONE, { timeout: 20_000 });
   await expect(page.getByText("Building a newer Report").first()).toBeVisible();
-  await expect(page.getByText(/^Built /).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/^Read .+ ago$/).first()).toBeVisible({ timeout: 30_000 });
 });
 
 test("the API answers in plain words", async ({ request }) => {
@@ -134,8 +203,28 @@ test("the API answers in plain words", async ({ request }) => {
   const list = await request.get("/api/reports/acme/ownership/commits");
   expect(list.status()).toBe(200);
   expect(await list.json()).toMatchObject({ total: 21, all: 21, next: null });
-  expect(list.headers()["cache-control"]).toBe("public, max-age=300");
+  expect(list.headers()["cache-control"]).toBe("private, max-age=300");
   expect((await request.get("/api/health")).status()).toBe(200);
+});
+
+test("/welcome asks what Home follows, and Later goes on to it", async ({ page, context }) => {
+  await signInAs(context, "alice");
+  await page.goto("/welcome");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What should Home follow?");
+  await page.getByRole("button", { name: "Later" }).first().click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("/monday says what waits and what last week held, and gives its feed", async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, "alice");
+  await page.goto("/monday");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/waits? for you$/);
+  await expect(page.getByRole("heading", { name: "Last week in your repositories" })).toBeVisible();
+  await page.getByRole("button", { name: "Get it as a feed" }).click();
+  await expect(page.getByText(/\/api\/feeds\/-\/monday\?/)).toBeVisible();
 });
 
 test("/privacy says what is kept", async ({ page }) => {
@@ -193,8 +282,14 @@ test("a Shared Report opens from the link commitscape share printed, and its key
     seen.push([r.url(), JSON.stringify(r.headers()), r.postData() ?? ""].join("\n")),
   );
   await page.goto(link);
-  await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
-  await expect(page.getByText(/expires in (1 h 5\d|2 h 0) min/).first()).toBeAttached();
+  await expect(sharedCommits(page)).toBeVisible({ timeout: 20_000 });
+  const notice = page.getByText(/Whoever has the address can read it, until \d\d:\d\d/).first();
+  const [, hours, minutes] = /until (\d\d):(\d\d)/.exec(await notice.innerText()) ?? [];
+  const now = new Date();
+  const left =
+    (Number(hours) * 60 + Number(minutes) - now.getHours() * 60 - now.getMinutes() + 1440) % 1440;
+  expect(left).toBeGreaterThan(110);
+  expect(left).toBeLessThanOrEqual(120);
   expect(page.url()).not.toContain("#");
   expect(seen.length).toBeGreaterThan(3);
   for (const request of seen) expect(request).not.toContain(key);
@@ -228,8 +323,8 @@ test("the page's Delete button, and share --delete, take a Shared Report down", 
 }) => {
   const link = share("--yes", join(root, "fixtures/ownership"));
   await page.goto(link);
-  await expect(commits(page)).toHaveText("21 commits", { timeout: 20_000 });
-  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(sharedCommits(page)).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Delete it now" }).click();
   await expect(page.getByRole("heading", { name: "Deleted", level: 1 })).toBeVisible();
   await expect(page.getByText("This link no longer opens anything.")).toBeVisible();
   expect(
@@ -283,6 +378,7 @@ const PAGES = [
   "/u/alice/acme/ownership",
   "/gh/acme/ownership",
   "/gh/acme/ownership?screen=people",
+  "/gh/acme/ownership?screen=universe",
   "/gh/nobody/nothing",
 ];
 

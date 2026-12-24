@@ -1,5 +1,6 @@
 import { visitorOf } from "@commitscape/data/analytics";
 import { INGEST, ingest } from "@commitscape/data/posthog";
+import { appPathOf } from "../src/address";
 import { SETTINGS_GLOBAL, type LandingSettings } from "../src/settings";
 
 export type Env = { ASSETS: Fetcher; POSTHOG_KEY?: string; POSTHOG_HOST?: string };
@@ -37,9 +38,20 @@ async function page(request: Request, env: Env, key: string): Promise<Response> 
   return new Response(body, { status: stored.status, headers });
 }
 
+async function open(typed: string, url: URL, env: Env): Promise<Response | null> {
+  const target = appPathOf(typed);
+  const stored = await env.ASSETS.fetch(new Request(new URL("/", url)));
+  const app = /data-app="([^"]+)"/.exec(await stored.text())?.[1];
+  return target && app ? Response.redirect(`${app}${target.path}`, 303) : null;
+}
+
 export default {
   async fetch(request, env): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
+    const typed = url.searchParams.get("repository");
+    const sent = pathname === "/" && typed !== null ? await open(typed, url, env) : null;
+    if (sent) return sent;
     const key = env.POSTHOG_KEY?.trim();
     if (pathname.startsWith(`${INGEST}/`))
       return key

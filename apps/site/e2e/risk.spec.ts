@@ -35,3 +35,42 @@ test("the Risk screen of a Shared Report lists the Hotspots commitscape get give
   for (const h of risk.hotspots.slice(0, 3))
     await expect(page.locator(`[title="${h.path}"]`).first()).toBeVisible({ timeout: 30_000 });
 });
+
+const DRAWN = /^(stands|still)$/;
+
+test("the land on Risk answers the arrow keys and fits a phone", async ({ page }) => {
+  await page.goto("/gh/acme/ownership?screen=risk&window=all");
+  await expect(page.locator("[data-land]")).toHaveAttribute("data-land", DRAWN, {
+    timeout: 30_000,
+  });
+  const land = page.locator('[data-land] [aria-roledescription="drawing"]');
+  const said = land.locator('[aria-live="polite"]');
+  await land.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(said).toContainText(/lines?/);
+  await page.keyboard.press("Escape");
+  await expect(said).toBeEmpty();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(land).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+    .toBeLessThanOrEqual(0);
+});
+
+test("a file of the land on Risk opens, and the wheel over the land scrolls the page", async ({
+  page,
+}) => {
+  await page.goto("/gh/acme/ownership?screen=risk&window=all");
+  const land = page.locator("[data-land]");
+  await expect(land).toHaveAttribute("data-land", DRAWN, { timeout: 30_000 });
+  const box = (await land.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 300);
+  await expect
+    .poll(async () => (await land.boundingBox())!.y, { message: "the page scrolls under the land" })
+    .toBeLessThan(box.y);
+  await land.locator('[aria-roledescription="drawing"]').focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/screen=code/);
+});

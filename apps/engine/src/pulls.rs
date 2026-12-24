@@ -336,14 +336,15 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
     owners.sort_by(|a, b| compare_text(&a.path, &b.path));
     let mut holders: Vec<PullHolder> = people
         .iter()
-        .filter(|&(&p, _)| !is_author(p))
-        .map(|(&p, &(commits, last))| PullHolder {
-            person: held.person(p),
-            files: held_files.get(&p).copied().unwrap_or(0),
-            commits,
-            last,
-            maintainer: view.maintainers.contains(&p),
-            state: lasts.presence(p),
+        .filter_map(|(&p, &(commits, last))| {
+            Some(PullHolder {
+                person: held.person(p),
+                files: *held_files.get(&p)?,
+                commits,
+                last,
+                maintainer: view.maintainers.contains(&p),
+                state: lasts.presence(p),
+            })
         })
         .collect();
     let rank = |s: Presence| match s {

@@ -1,12 +1,41 @@
-import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
+import {
+  Suspense,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, redirect, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Share } from "lucide-react";
-import { Button as SheetButton, GitHubMark, RuleH } from "@commitscape/ui/sheet";
-import type { BuildState } from "@commitscape/ui/shell";
+import {
+  createFileRoute,
+  redirect,
+  useNavigate,
+  useRouteContext,
+  useRouterState,
+} from "@tanstack/react-router";
+import {
+  Button,
+  Frame as FrameShell,
+  GitHubMark,
+  IconButton,
+  Notice,
+  PageBar,
+  readAgo,
+  useNotify,
+  useNow,
+  useSiteParts,
+  type FrameNav,
+} from "@commitscape/ui/ds";
+import { SearchMd } from "@untitledui/icons";
+import { BuildBar, NoRepository, reasonOf } from "@commitscape/ui/arriving";
 import {
   FAILURE_WORDS,
+  OVERVIEW_TOP,
+  parseGitHub,
   PRODUCT,
+  TOP_MAX,
   type BuildProgress,
   type BuildStep,
   type GitStatus,
@@ -14,67 +43,76 @@ import {
 } from "@commitscape/data";
 import {
   App,
-  CARDS,
+  copyText,
   dataQuery,
-  date,
   GIT_SCREENS,
   gitKeyOf,
-  hallOfFameCardSize,
-  InlineLink,
+  grouped,
   paramsOf,
+  folderRequests,
+  otherRequests,
   primaryRequest,
-  pullOpenAskOf,
   pullStatsAskOf,
   pullTableAskOf,
+  PULLS_A_PAGE,
   queryOf,
   screensOf,
-  BADGE_HEIGHT,
-  BADGE_TITLES,
-  badgeWidth,
-  notBuilt,
-  REPO_ACTIVITY_SIZE,
-  REPO_BADGES,
-  REPO_CARDS,
-  REPO_COMPACT_SIZE,
-  REPO_STATS_SIZE,
-  repoFacesCardSize,
   SCREEN_SKELETONS,
   ScreenColumn,
   SourceContext,
   TITLES,
   toRoute,
   toSearch,
-  useHistoryStrip,
+  warmCommits,
   Workspace,
   type Route as Where,
+  type BuildState,
   type WorkspaceSlots,
 } from "@commitscape/ui";
 import { startBuild } from "#/functions/repos";
 import {
   buildProgressQuery,
+  dashboardQuery,
   gitStatusQuery,
   lookupQuery,
   mySettingsQuery,
+  pullBoardQuery,
   reportHeadQuery,
   running,
 } from "#/lib/queries";
 import { useReportedHref } from "#/lib/reported";
-import { getPull, getPulls, getPullStats } from "#/functions/pulls";
+import {
+  getPull,
+  getPullBoard,
+  getPullInsight,
+  getPulls,
+  getPullStats,
+  getPullWaits,
+} from "#/functions/pulls";
+import { getBranches } from "#/functions/git";
 import { gitId, prefetchTree, siteGit, warmCode } from "#/lib/git-source";
 import { DigestHooks } from "#/components/DigestHooks";
 import { PullConversation } from "#/components/PullConversation";
 import { siteSource } from "#/lib/source";
 import { signIn } from "#/lib/auth-client";
 import { useRemember } from "#/lib/recent";
-import { Building, BuildSteps } from "#/components/Building";
-import { leftWords } from "#/lib/build";
-import { Missing } from "#/components/Missing";
-import { ShareButton } from "#/components/ShareDialog";
-import type { CardChoice } from "#/components/CardStudio";
+import { Building } from "#/components/Building";
+import { leftOf } from "#/lib/build";
+import { useOpenSearch } from "#/components/Frame";
+import { closeRepositories } from "#/lib/repositories";
+import { ShareCopy } from "#/components/ShareCopy";
+
+/** A Report's search, with the old name the reader came by when the repository has another one now; the next step in the Report leaves it behind. */
+function withOldName(
+  search: Record<string, unknown>,
+): ReturnType<typeof toSearch> & { was?: string } {
+  const was = typeof search.was === "string" && parseGitHub(search.was) ? search.was : null;
+  return { ...toSearch(search), ...(was ? { was } : {}) };
+}
 
 export const Route = createFileRoute("/gh/$owner/$repo")({
   staticData: { frame: "workspace" },
-  validateSearch: (search: Record<string, unknown>) => toSearch(search),
+  validateSearch: (search: Record<string, unknown>) => withOldName(search),
   loaderDeps: ({ search }) => ({
     screen: search.screen,
     path: search.path,
@@ -97,6 +135,24 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     review: search.review,
     stale: search.stale,
     draft: search.draft,
+    reviewer: search.reviewer,
+    tab: search.tab,
+    sha: search.sha,
+    peek: search.peek,
+    kind: search.kind,
+    scope: search.scope,
+    who: search.who,
+    since: search.since,
+    until: search.until,
+    weekday: search.weekday,
+    hour: search.hour,
+    merges: search.merges,
+    branches: search.branches,
+    family: search.family,
+    under: search.under,
+    tag: search.tag,
+    base: search.base,
+    was: search.was,
   }),
   loader: async ({ params, context, deps }) => {
     const lookup = await context.queryClient.ensureQueryData(
@@ -106,7 +162,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
       throw redirect({
         to: "/gh/$owner/$repo",
         params: { owner: lookup.owner, repo: lookup.name },
-        search: true,
+        search: (prev) => withOldName({ ...prev, was: `${params.owner}/${params.repo}` }),
         replace: true,
       });
     if (lookup.report && context.user && deps.window === undefined && deps.from === undefined) {
@@ -121,13 +177,30 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
         throw redirect({
           to: "/gh/$owner/$repo",
           params,
-          search: (prev) => toSearch({ ...prev, window: chosen.window ?? undefined }),
+          search: (prev) => withOldName({ ...prev, window: chosen.window ?? undefined }),
           replace: true,
         });
     }
     if (lookup.report)
-      await warm(context.queryClient, params.owner, params.repo, lookup.report.at, deps);
+      await warm(
+        context.queryClient,
+        params.owner,
+        params.repo,
+        lookup.report.at,
+        deps,
+        context.user?.login ?? null,
+      );
+    const old = deps.was ? parseGitHub(deps.was) : null;
+    const same =
+      old &&
+      (await context.queryClient
+        .ensureQueryData(lookupQuery(old.owner, old.name))
+        .catch(() => null));
     return {
+      was:
+        old && same?.id === lookup.id && `${old.owner}/${old.name}`.toLowerCase() !== lookup.id
+          ? `${old.owner}/${old.name}`
+          : null,
       name: `${lookup.owner}/${lookup.name}`,
       description: lookup.facts?.description ?? null,
       card: !!lookup.report && lookup.access === "public",
@@ -166,6 +239,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     };
   },
   component: Repository,
+  pendingComponent: RepositoryPending,
 });
 
 type Deps = Partial<
@@ -183,10 +257,36 @@ type Deps = Partial<
     | "size"
     | "review"
     | "stale"
-    | "draft",
+    | "draft"
+    | "reviewer"
+    | "tab"
+    | "sha"
+    | "peek"
+    | "kind"
+    | "scope"
+    | "merges"
+    | "branches"
+    | "family"
+    | "under"
+    | "tag"
+    | "base",
     string | undefined
   > &
-    Record<"pr" | "page" | "from" | "to" | "person" | "id", number | undefined>
+    Record<
+      | "pr"
+      | "page"
+      | "per"
+      | "from"
+      | "to"
+      | "person"
+      | "id"
+      | "who"
+      | "since"
+      | "until"
+      | "weekday"
+      | "hour",
+      number | undefined
+    >
 >;
 
 async function warm(
@@ -195,69 +295,162 @@ async function warm(
   repo: string,
   at: number,
   deps: Deps,
+  viewer: string | null,
 ): Promise<void> {
   const [status, head] = await Promise.all([
     queryClient.ensureQueryData(gitStatusQuery(owner, repo, at)).catch(() => null),
     queryClient.ensureQueryData(reportHeadQuery(owner, repo, at)).catch(() => null),
   ]);
+  const route = toRoute(deps);
   if (head) {
-    const route = toRoute(deps);
+    const source = siteSource(owner, repo, head.at, head.meta, head.ranges);
+    const first = [
+      queryClient.prefetchQuery(
+        dataQuery(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
+      ),
+    ];
+    if (route.screen === "overview")
+      for (const path of ["/api/outline", "/api/ages", "/api/deps"])
+        first.push(queryClient.prefetchQuery(dataQuery(source, path, {})));
+    if (typeof window === "undefined") await Promise.all(first);
     const asked = primaryRequest(route, paramsOf(route, head.meta));
-    if (asked)
-      void queryClient.prefetchQuery(
-        dataQuery(siteSource(owner, repo, head.at, head.meta, head.ranges), asked[0], asked[1]),
-      );
+    if (asked) void queryClient.prefetchQuery(dataQuery(source, asked[0], asked[1]));
+    for (const [path, params] of otherRequests(route, paramsOf(route, head.meta)))
+      void queryClient.prefetchQuery(dataQuery(source, path, params));
+    const reader =
+      viewer === null
+        ? null
+        : (head.logins.find(([, name]) => name.toLowerCase() === viewer.toLowerCase())?.[0] ??
+          null);
+    await Promise.all(
+      folderRequests(route, paramsOf(route, head.meta), reader).map(([path, params]) =>
+        queryClient.prefetchQuery(dataQuery(source, path, params)),
+      ),
+    );
+    if (route.screen === "releases" && route.tag === undefined)
+      await queryClient.prefetchQuery(dataQuery(source, "/api/waiting", { window: "1y" }));
+  }
+  if (head && route.screen === "commits") {
+    const commits = warmCommits(
+      queryClient,
+      siteSource(owner, repo, head.at, head.meta, head.ranges),
+      route,
+      status ? siteGit(owner, repo, status, () => null) : null,
+    ).catch(() => null);
+    if (typeof window === "undefined") await commits;
   }
   if (!status) return;
   const id = gitId(owner, repo, status.builtAt);
+  if (route.screen === "overview") {
+    const ask = pullStatsAskOf(route, head?.meta.window);
+    const numbers = Promise.all([
+      queryClient.prefetchQuery({
+        queryKey: gitKeyOf(id, "pull-stats", JSON.stringify(ask)),
+        queryFn: () => getPullStats({ data: { owner, repo, ...ask } }),
+        staleTime: 60_000,
+      }),
+      queryClient.prefetchQuery({
+        queryKey: gitKeyOf(id, "pull-waits", JSON.stringify(ask)),
+        queryFn: () => getPullWaits({ data: { owner, repo, ...ask } }),
+        staleTime: 60_000,
+      }),
+    ]);
+    if (typeof window === "undefined") await numbers;
+  }
   if (deps.screen === "pulls") {
-    const work =
-      deps.pr !== undefined
-        ? queryClient.ensureQueryData({
-            queryKey: gitKeyOf(id, "pull", deps.pr),
-            queryFn: () => getPull({ data: { owner, repo, number: deps.pr as number } }),
-            staleTime: 60_000,
-          })
-        : Promise.all([
-            ...[
-              pullOpenAskOf(deps, head?.meta.window),
-              pullTableAskOf(deps, head?.meta.window),
-            ].map((ask) =>
-              queryClient.ensureQueryData({
-                queryKey: gitKeyOf(id, "pulls", JSON.stringify(ask)),
-                queryFn: () => getPulls({ data: { owner, repo, ...ask } }),
-                staleTime: 60_000,
-              }),
-            ),
-            queryClient.ensureQueryData({
-              queryKey: gitKeyOf(
-                id,
-                "pull-stats",
-                JSON.stringify(pullStatsAskOf(deps, head?.meta.window)),
-              ),
-              queryFn: () =>
-                getPullStats({ data: { owner, repo, ...pullStatsAskOf(deps, head?.meta.window) } }),
-              staleTime: 60_000,
-            }),
-          ]);
+    const work = warmPulls(queryClient, owner, repo, id, toRoute(deps), head?.meta.window);
     await work.catch(() => null);
   }
-  if (deps.code) {
+  if (deps.screen === "branches" && head) {
+    const source = siteSource(owner, repo, head.at, head.meta, head.ranges);
+    await Promise.all([
+      queryClient.prefetchQuery({
+        queryKey: gitKeyOf(id, "branches"),
+        queryFn: () => getBranches({ data: { owner, repo } }),
+        staleTime: Infinity,
+      }),
+      queryClient.prefetchQuery(dataQuery(source, "/api/people", { window: "all", top: TOP_MAX })),
+      queryClient.prefetchQuery({
+        queryKey: gitKeyOf(id, "fork-pulls"),
+        queryFn: async () =>
+          (await queryClient.ensureQueryData(pullBoardQuery(owner, repo))).forks.pulls,
+        staleTime: 60_000,
+      }),
+    ]);
+  }
+  if (deps.code && deps.code !== "/" && !deps.code.endsWith("/")) {
     const code = warmCode(queryClient, owner, repo, status, deps.code).catch(() => null);
     if (typeof window === "undefined") await code;
   }
+}
+
+async function warmPulls(
+  queryClient: ReturnType<typeof useQueryClient>,
+  owner: string,
+  repo: string,
+  id: string,
+  route: Where,
+  reported: string | undefined,
+): Promise<void> {
+  const board = queryClient.ensureQueryData({
+    queryKey: gitKeyOf(id, "pull-board"),
+    queryFn: () => getPullBoard({ data: { owner, repo } }),
+    staleTime: 60_000,
+  });
+  const waits = (ask: ReturnType<typeof pullStatsAskOf>) =>
+    queryClient.ensureQueryData({
+      queryKey: gitKeyOf(id, "pull-waits", JSON.stringify(ask)),
+      queryFn: () => getPullWaits({ data: { owner, repo, ...ask } }),
+      staleTime: 5 * 60_000,
+    });
+  const number = route.pr;
+  if (number !== undefined) {
+    const rest = Promise.allSettled([
+      board,
+      waits({ window: "1y" }),
+      queryClient.ensureQueryData({
+        queryKey: gitKeyOf(id, "pull-insight", number),
+        queryFn: () => getPullInsight({ data: { owner, repo, number } }),
+        staleTime: 5 * 60_000,
+      }),
+    ]);
+    await queryClient.ensureQueryData({
+      queryKey: gitKeyOf(id, "pull", number),
+      queryFn: () => getPull({ data: { owner, repo, number } }),
+      staleTime: 60_000,
+    });
+    if (typeof window === "undefined") await rest;
+    return;
+  }
+  if (route.tab === "time") {
+    await Promise.all([board, waits(pullStatsAskOf(route, reported))]);
+    return;
+  }
+  if (route.state === "merged" || route.state === "closed" || route.state === "all") {
+    const ask = pullTableAskOf({ ...route, per: route.per ?? PULLS_A_PAGE }, reported);
+    await Promise.all([
+      board,
+      queryClient.ensureQueryData({
+        queryKey: gitKeyOf(id, "pulls", JSON.stringify(ask)),
+        queryFn: () => getPulls({ data: { owner, repo, ...ask } }),
+        staleTime: 60_000,
+      }),
+    ]);
+    return;
+  }
+  await board;
 }
 
 const github = (owner: string, repo: string) => `https://github.com/${owner}/${repo}`;
 
 function GitHubButton({ owner, repo }: { owner: string; repo: string }) {
   return (
-    <SheetButton
-      variant="ghost"
+    <IconButton
       icon={GitHubMark}
       label="Open on GitHub"
       href={github(owner, repo)}
-      external
+      target="_blank"
+      rel="noopener noreferrer"
     />
   );
 }
@@ -278,15 +471,14 @@ function buildOf(
   if (busy && lookup.build) {
     const queued = lookup.build.state === "queued";
     const doing = STEP_WORDS[queued ? "queued" : (lookup.build.step ?? "reading")];
-    const left =
-      progress && !queued && progress.left !== null
-        ? `${leftWords(progress.left)[0]?.toUpperCase()}${leftWords(progress.left).slice(1)} left`
-        : doing;
+    const left = leftOf(progress);
     return {
       state: queued ? "queued" : "running",
-      title: lookup.report ? "Building a newer Report" : "First Build",
+      title: lookup.report ? "Building a newer Report" : "Being read",
       progress: queued ? 0 : (progress?.percent ?? null),
-      detail: [left, lookup.facts?.defaultBranch].filter(Boolean).join(" · "),
+      detail: lookup.report
+        ? [left ? `${left} left` : doing, lookup.facts?.defaultBranch].filter(Boolean).join(" · ")
+        : undefined,
     };
   }
   if (lookup.build?.state === "failed" && !lookup.report)
@@ -299,19 +491,12 @@ function buildOf(
   if (lookup.report)
     return {
       state: "built",
-      title: `Built ${ago(lookup.report.at)}`,
+      title: "Read",
+      at: lookup.report.at,
       detail: lookup.facts?.defaultBranch ?? undefined,
       onRebuild,
     };
   return null;
-}
-
-function ago(at: number): string {
-  const s = Math.max(0, Math.floor(Date.now() / 1000) - at);
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m ago`;
-  if (s < 86_400) return `${Math.round(s / 3600)}h ago`;
-  if (s < 30 * 86_400) return `${Math.round(s / 86_400)}d ago`;
-  return date(at);
 }
 
 function slotsOf(lookup: Lookup, build: BuildState | null): WorkspaceSlots {
@@ -330,6 +515,9 @@ function slotsOf(lookup: Lookup, build: BuildState | null): WorkspaceSlots {
           : null,
     language,
     stars: lookup.facts?.stars ?? null,
+    license: lookup.facts?.license ?? null,
+    archived: lookup.facts?.archived ?? false,
+    about: lookup.facts?.description ?? null,
     build,
     actions: <GitHubButton owner={lookup.owner} repo={lookup.name} />,
     link: (r) => `/gh/${lookup.owner}/${lookup.name}${queryOf(r)}`,
@@ -355,12 +543,14 @@ function Repository() {
   useRemember(
     lookup.status === "ok" ? { kind: "repo", id: `${lookup.owner}/${lookup.name}` } : null,
   );
+  const readAt = useDeferredValue(lookup.report?.at ?? 0);
   const busy = running(lookup);
   const failedFirst = !lookup.report && lookup.build?.state === "failed";
   const progress = useQuery({
     ...buildProgressQuery(owner, repo, lookup.build?.id ?? ""),
     enabled: !!lookup.build && (busy || failedFirst),
   });
+  useReadToast(lookup, busy, progress.data);
   const slots = slotsOf(
     lookup,
     buildOf(lookup, busy, progress.data, lookup.canBuild ? () => build.mutate() : undefined),
@@ -371,32 +561,33 @@ function Repository() {
   if (lookup.report)
     return (
       <Suspense
-        fallback={<ReportSkeleton owner={owner} repo={repo} at={lookup.report.at} slots={slots} />}
+        fallback={
+          <ReportSkeleton owner={owner} repo={repo} at={readAt || lookup.report.at} slots={slots} />
+        }
       >
         <Report
           lookup={lookup}
           owner={owner}
           repo={repo}
-          at={lookup.report.at}
+          at={readAt || lookup.report.at}
           slots={slots}
           counting={!lookup.report.lines}
           notice={
-            busy && !lookup.report.lines && where.screen === "overview" ? (
+            !busy || where.screen !== "overview" ? undefined : lookup.report.lines ? (
+              <ReadAgain progress={progress.data} at={lookup.report.at} />
+            ) : (
               <FirstBuild progress={progress.data} />
-            ) : undefined
+            )
           }
         />
       </Suspense>
     );
   return (
     <Workspace
-      slots={
-        busy
-          ? { ...slots, actions: <BuildingActions owner={lookup.owner} repo={lookup.name} /> }
-          : slots
-      }
+      slots={{ ...slots, actions: undefined }}
       route={where}
       screens={screensOf(true)}
+      weeks={null}
     >
       <ScreenColumn>
         <Building
@@ -406,7 +597,7 @@ function Repository() {
             lookup,
             owner,
             repo,
-            build.error?.message ?? null,
+            build.error ? reasonOf(build.error) : null,
             lookup.canBuild ? () => build.mutate() : undefined,
           )}
         />
@@ -415,28 +606,93 @@ function Repository() {
   );
 }
 
-/** Above the Overview of a first Build's Report that is still counting its lines: the Build step by step, as the screen's first section. */
+/** Says that a repository read for the first time is ready, when that happens while its page is open. */
+function useReadToast(lookup: Lookup, busy: boolean, progress: BuildProgress | null | undefined) {
+  const notify = useNotify();
+  const waiting = useRef(false);
+  useEffect(() => {
+    if (!lookup.report && busy) waiting.current = true;
+    else if (lookup.report && !busy && waiting.current) {
+      waiting.current = false;
+      const found = progress?.steps.find((s) => s.id === "history")?.found;
+      const size =
+        found?.commits !== undefined && found.people !== undefined
+          ? `: ${grouped(found.commits)} commits by ${grouped(found.people)} ${found.people === 1 ? "person" : "people"}`
+          : "";
+      notify({ text: `${lookup.name} is read${size}` });
+    }
+  }, [lookup.report, lookup.name, busy, progress, notify]);
+}
+
+/** Above the Overview of a first Build's Report that is still counting its lines: the Build step by step. */
 function FirstBuild({ progress }: { progress: BuildProgress | null | undefined }) {
+  return <BuildBar progress={progress} left={leftOf(progress)} />;
+}
+
+/** Above the Overview while a newer Report is built: what is on screen is the one before, and the steps of the new one on asking. */
+function ReadAgain({ progress, at }: { progress: BuildProgress | null | undefined; at: number }) {
+  const [shown, setShown] = useState(false);
+  const now = useNow();
   return (
-    <div className="flex flex-col gap-7 pt-7">
-      <BuildSteps progress={progress ?? undefined} />
-      <div className="-mx-4 sm:-mx-sheet-pad">
-        <RuleH />
-      </div>
+    <div className="-mx-4 sm:-mx-9">
+      <Notice
+        kind="reading"
+        action={{
+          label: shown ? "Hide the steps" : "See the steps",
+          onClick: () => setShown((s) => !s),
+        }}
+      >
+        Reading the new commits. Until then this is what was read {readAgo(now, at)}, complete.
+      </Notice>
+      {shown && <BuildBar progress={progress} left={leftOf(progress)} />}
     </div>
   );
 }
 
-function BuildingActions({ owner, repo }: { owner: string; repo: string }) {
+/** Says that the repository has another name now to who came by its old one. */
+function Renamed({ was, lookup }: { was: string; lookup: Lookup }) {
+  const notify = useNotify();
+  const name = `${lookup.owner}/${lookup.name}`;
   return (
-    <>
-      <GitHubButton owner={owner} repo={repo} />
-      <span title="Share, after the Build" className="inline-flex">
-        <SheetButton variant="secondary" icon={Share} disabled>
-          Share
-        </SheetButton>
-      </span>
-    </>
+    <div className="-mx-4 sm:-mx-sheet-pad">
+      <Notice
+        kind="renamed"
+        wrap
+        action={{
+          label: "Copy the new address",
+          onClick: () =>
+            void copyText(`${window.location.origin}/gh/${name}`)
+              .then(() => notify({ text: "Address copied" }))
+              .catch(() => notify({ kind: "failed", text: "Could not copy here." })),
+        }}
+      >
+        {was} is {name} now. Old links, Cards and pins go on working.
+      </Notice>
+    </div>
+  );
+}
+
+function RepositoryPending() {
+  const { owner, repo } = Route.useParams();
+  const where = toRoute(Route.useSearch());
+  const { data: lookup } = useQuery({ ...lookupQuery(owner, repo), enabled: false });
+  const slots: WorkspaceSlots = lookup
+    ? slotsOf(lookup, null)
+    : {
+        label: `${owner}/${repo}`,
+        owner,
+        name: repo,
+        link: (r) => `/gh/${owner}/${repo}${queryOf(r)}`,
+      };
+  const Screen = SCREEN_SKELETONS[where.screen];
+  return (
+    <Workspace slots={slots} route={where} screens={screensOf(true)}>
+      <div aria-busy="true" aria-label="Loading">
+        <ScreenColumn wide={where.screen === "universe"}>
+          <Screen route={where} />
+        </ScreenColumn>
+      </div>
+    </Workspace>
   );
 }
 
@@ -458,7 +714,7 @@ function ReportSkeleton({
     <Workspace slots={slots} route={where} screens={screensOf(!!git)}>
       <div aria-busy="true" aria-label="Loading the Report">
         <ScreenColumn wide={where.screen === "universe"}>
-          <Screen />
+          <Screen route={where} />
         </ScreenColumn>
       </div>
     </Workspace>
@@ -488,8 +744,8 @@ function Report({
   const git = useMemo(
     () =>
       status
-        ? siteGit(owner, repo, status, (number) => (
-            <PullConversation owner={owner} repo={repo} number={number} />
+        ? siteGit(owner, repo, status, (number, part) => (
+            <PullConversation owner={owner} repo={repo} number={number} part={part} />
           ))
         : null,
     [owner, repo, status],
@@ -497,45 +753,49 @@ function Report({
   const where =
     git || !GIT_SCREENS.includes(asked.screen) ? asked : { ...asked, screen: "overview" as const };
   const navigate = useNavigate({ from: Route.fullPath });
-  const { card } = Route.useLoaderData();
+  const arriving = useRouterState({
+    select: (s) =>
+      s.location.pathname.toLowerCase() === `/gh/${owner}/${repo}`.toLowerCase()
+        ? toRoute(s.location.search).screen
+        : null,
+  });
+  const { card, was } = Route.useLoaderData();
   const { data: head } = useSuspenseQuery(reportHeadQuery(owner, repo, at));
   const source = useMemo(
     () => siteSource(owner, repo, head.at, head.meta, head.ranges),
     [owner, repo, head.at, head.meta, head.ranges],
   );
   const logins = useMemo(() => new Map(head.logins), [head.logins]);
-  const standing = useMemo(() => (login: string) => `/u/${login}/${owner}/${repo}`, [owner, repo]);
-  const people = head.logins.length;
-  const shareable = card && !head.private && people > 0;
   const go = (change: Partial<Where>, replace = false) =>
     void navigate({
       search: (prev) => toSearch({ ...prev, ...change }),
       replace,
       resetScroll: false,
     });
+  const share =
+    !counting && (card || head.private) ? (
+      <ShareCopy
+        ask={{ kind: "report", owner: lookup.owner, repo: lookup.name }}
+        private={head.private ? { owner: lookup.owner, name: lookup.name } : undefined}
+      />
+    ) : undefined;
   const actions = (
     <>
-      <GitHubButton owner={lookup.owner} repo={lookup.name} />
-      {shareable && (
-        <HallShare
-          owner={lookup.owner}
-          repo={lookup.name}
-          people={people}
-          label="Share"
-          variant="secondary"
-        />
-      )}
+      {where.screen !== "universe" && <GitHubButton owner={lookup.owner} repo={lookup.name} />}
+      <Button href={`/compare?repos=${encodeURIComponent(`${lookup.owner}/${lookup.name}`)}`}>
+        Compare
+      </Button>
+      {share}
     </>
   );
   const { user } = useRouteContext({ from: "__root__" });
-  const history = useHistoryStrip(source, paramsOf(where, head.meta), head.meta.anchor);
   const slots: WorkspaceSlots = {
     ...base,
     actions,
+    share,
     counts: countsOf(status),
-    about: lookup.facts?.description ?? null,
     viewer: user?.login ?? null,
-    history,
+    head: status?.head ?? null,
   };
   const warmCode = (e: { target: EventTarget }) => {
     if (status && e.target instanceof Element && e.target.closest('a[href*="code="]'))
@@ -546,12 +806,20 @@ function Report({
       <div onPointerOver={warmCode} onFocus={warmCode} className="flex min-w-0 flex-1">
         <App
           route={where}
+          arriving={arriving}
           go={go}
           slots={slots}
           logins={logins}
-          standing={standing}
-          notice={notice}
-          counting={counting}
+          notice={
+            was ? (
+              <>
+                <Renamed was={was} lookup={lookup} />
+                {notice}
+              </>
+            ) : (
+              notice
+            )
+          }
           reportHref={useReportedHref}
           extras={{ digest: <DigestHooks owner={owner} repo={repo} /> }}
           {...(git ? { git } : {})}
@@ -569,91 +837,53 @@ function countsOf(status: GitStatus | undefined | null): WorkspaceSlots["counts"
   };
 }
 
-const TEMPLATES = REPO_CARDS.map((kind) => ({
-  kind,
-  title: CARDS[kind].title,
-  about: CARDS[kind].about,
-}));
-
-function repoChoices(owner: string, repo: string, people: number): CardChoice[] {
-  const sizes: Record<(typeof REPO_CARDS)[number], { width: number; height: number }> = {
-    "hall-of-fame": hallOfFameCardSize(people),
-    "repo-compact": REPO_COMPACT_SIZE,
-    "repo-stats": REPO_STATS_SIZE,
-    "repo-faces": repoFacesCardSize(people),
-    "repo-activity": REPO_ACTIVITY_SIZE,
-  };
-  const cards: CardChoice[] = TEMPLATES.map((t) => ({
-    id: t.kind,
-    title: t.title,
-    about: t.about,
-    url: `/api/cards/gh/${owner}/${repo}/${t.kind}`,
-    ...sizes[t.kind],
-    link: `/gh/${owner}/${repo}`,
-    share: `The people who built ${owner}/${repo}.`,
-    alt: `${owner}/${repo}: ${t.title.toLowerCase()} Card`,
-  }));
-  const badges: CardChoice[] = REPO_BADGES.map((kind) => ({
-    id: kind,
-    ...BADGE_TITLES[kind],
-    url: `/api/cards/gh/${owner}/${repo}/${kind}`,
-    width: badgeWidth({ ...notBuilt(kind), value: "00 days ago" }),
-    height: BADGE_HEIGHT,
-    link: `/gh/${owner}/${repo}`,
-    share: `${owner}/${repo} on commitscape.`,
-    alt: `${owner}/${repo}: ${notBuilt(kind).label}`,
-    group: "Badges",
-    svgOnly: true,
-  }));
-  return [...cards, ...badges];
-}
-
-function HallShare({
-  owner,
-  repo,
-  people,
-  label,
-  variant,
-  first = "hall-of-fame",
-}: {
-  owner: string;
-  repo: string;
-  people: number;
-  label: string;
-  variant: "primary" | "secondary";
-  first?: string;
-}) {
-  const { origin } = Route.useLoaderData();
-  const all = repoChoices(owner, repo, people);
-  const choices = [...all.filter((c) => c.id === first), ...all.filter((c) => c.id !== first)];
-  return (
-    <ShareButton
-      choices={choices}
-      origin={origin}
-      label={label}
-      title={`Share ${owner}/${repo}'s Card`}
-      variant={variant}
-    />
-  );
+function openedWords(at: number, now: number): string {
+  const days = Math.floor((now - at) / 86_400);
+  if (days < 1) return "You opened it today";
+  if (days === 1) return "You opened it yesterday";
+  return `You opened it ${days} days ago`;
 }
 
 function NotFound({ lookup, owner, repo }: { lookup: Lookup; owner: string; repo: string }) {
+  const site = useSiteParts();
+  const openSearch = useOpenSearch();
+  const signedOut = lookup.access === "signed_out";
+  const now = useNow();
+  const { data } = useQuery({ ...dashboardQuery(), enabled: !signedOut });
+  const address = `${owner}/${repo}`;
+  const close = closeRepositories(data?.repositories ?? [], owner, repo).map((r) => ({
+    href: `/gh/${r.owner}/${r.name}`,
+    name: `${r.owner}/${r.name}`,
+    words:
+      [r.description, r.viewedAt === null ? null : openedWords(r.viewedAt, now)]
+        .filter(Boolean)
+        .join(". ") || (r.private ? "Private repository" : "Public repository"),
+  }));
+  const nav: FrameNav = {
+    ...site,
+    groups: site.others,
+    others: [],
+    place: address,
+    page: "Not found",
+  };
   return (
-    <Missing
-      title={`Nothing at ${owner}/${repo}`}
-      words={FAILURE_WORDS.not_found}
-      note={
-        lookup.access === "signed_out" ? (
-          <>
-            If it is a private repository of yours,{" "}
-            <InlineLink onClick={() => void signIn(`/gh/${owner}/${repo}`)}>
-              sign in with GitHub
-            </InlineLink>{" "}
-            to see it.
-          </>
-        ) : undefined
-      }
-    />
+    <FrameShell nav={nav}>
+      <PageBar
+        title={address}
+        actions={
+          <Button icon={SearchMd} onClick={openSearch} className="max-sm:hidden">
+            Look for another
+          </Button>
+        }
+      />
+      <NoRepository
+        address={address}
+        owner={owner}
+        close={close}
+        install={data?.install ?? "/me#repositories"}
+        {...(signedOut ? { onSignIn: () => void signIn(`/gh/${address}`) } : {})}
+      />
+    </FrameShell>
   );
 }
 
@@ -688,7 +918,10 @@ function problemOf(
       text: FAILURE_WORDS.private,
       action:
         lookup.access === "not_connected"
-          ? { label: "Add it through the GitHub App", href: "/me" }
+          ? {
+              label: `Install the App on ${owner}`,
+              href: `/api/install?back=${encodeURIComponent(`/gh/${owner}/${repo}`)}`,
+            }
           : undefined,
     };
   const reason = lookup.build?.state === "failed" ? lookup.build.reason : null;

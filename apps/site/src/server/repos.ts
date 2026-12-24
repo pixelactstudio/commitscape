@@ -13,8 +13,11 @@ import {
 import {
   busy,
   cachedGet,
+  closedAmong,
   currentAt,
   installationOf,
+  noteClosed,
+  noteSeenClosed,
   now,
   PRIORITY,
   queueBuild,
@@ -35,8 +38,10 @@ import {
   type Storage,
 } from "@commitscape/server";
 import { lendToken } from "@commitscape/server";
+import { AGES_PATH, linesByYear } from "./ages";
 import { isTokenSession } from "./api-tokens";
 import { apiOf, askGitHub, GITHUB_TTL, type GitHubConfig } from "./github";
+import { SIGN_IN_WORDS } from "./gate";
 import { SiteError } from "./http";
 import { allow, RANGE_LIMIT } from "./limits";
 import { checkAsked, missingReason } from "./catalog";
@@ -57,7 +62,7 @@ import { answerTimed } from "./telemetry";
 import type { EngineService } from "./engine-service";
 import { jsonOf, pack as packText, packed, type Packed } from "./packed";
 import { withOwnersFile } from "./owners-file";
-import { JOINED_PATHS, pullAsked, withGitHub } from "./releases";
+import { hostedIn, JOINED_PATHS, pullAsked, withGitHub } from "./releases";
 
 const { access, builds, repoNames, repoPeople, repositories } = schema;
 
@@ -152,10 +157,19 @@ export async function known(
   }
   const signedIn = (await reader?.session().catch(() => null)) ? true : false;
   const lent = signedIn ? await reader?.token().catch(() => null) : null;
+  const closed = await closedAmong(
+    deps.db,
+    [{ name: id, githubId: row?.githubId ?? null }],
+    now() - GITHUB_TTL.repository,
+  );
   const asked =
     signedIn && !lent
       ? null
-      : await askGitHub(deps, owner, name, { token: lent, only: signedIn }).catch(() => null);
+      : await askGitHub(deps, owner, name, {
+          token: lent,
+          only: signedIn,
+          fresh: closed.size > 0,
+        }).catch(() => null);
   if (!asked) return row ?? null;
   if (asked.status === "ok" && asked.githubId) {
     const current = nameOf(asked.facts.fullName) ?? { owner, name };
@@ -173,10 +187,11 @@ export async function known(
       set: facts,
     });
   }
+  await noteSeenClosed(deps.db, [{ name: id, githubId: row?.githubId }]);
   if (moved) await deps.db.delete(repoNames).where(eq(repoNames.id, id));
   const fields = {
     status: asked.status,
-    isPrivate: asked.status === "private",
+    isPrivate: asked.status !== "ok",
     facts: asked.status === "ok" ? JSON.stringify(asked.facts) : null,
     factsAt: now(),
     sizeKb: asked.status === "ok" ? asked.facts.sizeKb : null,
@@ -253,24 +268,28 @@ async function connected(
   row: Row,
 ): Promise<{ access: Lookup["access"]; row: Row }> {
   const { owner, name } = row;
+  const open = row.status === "ok" && !row.isPrivate;
+  const fresh = !!row.factsAt && row.factsAt > now() - FACTS_FOR;
+  if (open && fresh) return { access: "public", row };
   const s = await viewer.session();
   const token = s ? await viewer.token() : null;
-  if (!s || !token) return { access: "signed_out", row };
+  if (!s || !token) return { access: open ? "public" : "signed_out", row };
   if (!(await canSee(deps, s.id, token, owner, name, row.githubId)))
     return { access: "denied", row };
   const installation = row.installationId ?? (await installationOf(deps.app, owner, name));
   if (!installation) return { access: "not_connected", row };
-  if (row.installationId && row.factsAt && row.factsAt > now() - FACTS_FOR)
-    return { access: "allowed", row };
+  if (row.installationId && fresh) return { access: "allowed", row };
   const asked = await askGitHub(deps, owner, name, { token, scope: `user:${s.userId}` }).catch(
     () => null,
   );
   const facts = asked?.status === "ok" ? asked.facts : null;
+  const isPrivate = asked?.status === "ok" ? asked.isPrivate : !open;
+  if (open && isPrivate) await noteClosed(deps.db, [{ name: row.id, githubId: row.githubId }]);
   const [updated] = await deps.db
     .update(repositories)
     .set({
-      status: "private",
-      isPrivate: true,
+      status: isPrivate ? "private" : "ok",
+      isPrivate,
       facts: facts ? JSON.stringify(facts) : row.facts,
       factsAt: now(),
       sizeKb: facts?.sizeKb ?? row.sizeKb,
@@ -280,7 +299,7 @@ async function connected(
     })
     .where(eq(repositories.id, row.id))
     .returning();
-  return { access: "allowed", row: updated ?? row };
+  return { access: isPrivate ? "allowed" : "public", row: updated ?? row };
 }
 
 export async function lastBuild(db: Db, id: string) {
@@ -299,7 +318,7 @@ export function lookupOf(
   seen: Lookup["access"] = "public",
   at = now(),
 ): Lookup {
-  const visible = row.status === "ok" || seen === "allowed";
+  const visible = (row.status === "ok" && !row.isPrivate) || seen === "allowed";
   const stale =
     (!!row.reportAt && currentAt(row) < at - REPORT_FOR) ||
     (!!row.reportKey && row.reportLines === false);
@@ -315,7 +334,12 @@ export function lookupOf(
     facts: visible && row.facts ? (JSON.parse(row.facts) as Lookup["facts"]) : null,
     report:
       visible && row.reportKey
-        ? { at: row.reportAt ?? 0, bytes: row.reportBytes ?? 0, lines: row.reportLines ?? true }
+        ? {
+            at: row.reportAt ?? 0,
+            bytes: row.reportBytes ?? 0,
+            lines: row.reportLines ?? true,
+            commits: row.reportStats?.commits ?? null,
+          }
         : null,
     build:
       visible && build
@@ -356,18 +380,20 @@ export async function withStoredReport(deps: Pick<Deps, "db" | "storage">, row: 
   return cleared ?? { ...row, ...gone };
 }
 
-/** A repository's row and what the viewer may know of it. */
+/** A repository's row and what the viewer may know of it. Someone signed out is refused in the same words whatever they name, before a row is read or GitHub is asked. */
 export async function resolve(
   deps: Deps,
   viewer: Viewer,
   owner: string,
   name: string,
 ): Promise<{ row: Row; access: Lookup["access"] }> {
+  if (!(await viewer.session())) throw new SiteError(401, SIGN_IN_WORDS);
   const found = await known(deps, owner, name, viewer.address, viewer);
   if (!found)
     throw new SiteError(503, "GitHub could not be asked just now. Try again in a moment.");
   const row = await withStoredReport(deps, found);
-  if (row.status === "ok" && !row.installationId) return { row, access: "public" };
+  if (row.status === "ok" && !row.isPrivate && !row.installationId)
+    return { row, access: "public" };
   return connected(deps, viewer, row);
 }
 
@@ -395,7 +421,7 @@ export async function requestBuild(
   if (state.status === "not_found") throw new SiteError(404, FAILURE_WORDS.not_found);
   if (!state.canBuild) return state;
   const s = await viewer.session();
-  if (!s) throw new SiteError(401, "Sign in to read this repository.");
+  if (!s) throw new SiteError(401, SIGN_IN_WORDS);
   if (!viewer.sameOrigin) throw new SiteError(403, "Not from this Site.");
   if (!(await allow(deps.db, BUILD_LIMIT, viewer.address)))
     throw new SiteError(429, "This address has asked for many Builds this hour. Try again later.");
@@ -530,7 +556,8 @@ export type SentAnswer = {
   status?: 202;
 };
 
-function questionOf(key: string): ReturnType<typeof askedKey> {
+/** A question a Report answers, checked: a known way to ask, with whole days and the params it needs, else a 400. */
+export function questionOf(key: string): ReturnType<typeof askedKey> {
   const asked = askedKey(key);
   if (!asked.path.startsWith("/api/"))
     throw new SiteError(400, "That is not a question a Report answers.", {
@@ -612,12 +639,18 @@ async function pullResolved(
   row: Row,
   asked: ReturnType<typeof askedKey>,
 ): Promise<ReturnType<typeof askedKey> | null> {
-  const params = await pullAsked(deps.db, row, asked.path, asked.params);
+  const params = await pullAsked(hostedIn(deps.db, row), asked.path, asked.params);
   if (params === null) return null;
   return params === asked.params
     ? asked
     : { path: asked.path, params, key: keyOf(asked.path, params) };
 }
+
+export const VITALS_PATH = "/api/vitals";
+
+/** Vitals with GitHub's word on whether the repository is archived, which its history cannot tell. */
+export const withArchived = (facts: Lookup["facts"], vitals: unknown): unknown =>
+  vitals && facts?.archived ? { ...vitals, status: "archived" } : vitals;
 
 async function joinedEntry(
   deps: Deps,
@@ -626,10 +659,20 @@ async function joinedEntry(
   asked: ReturnType<typeof askedKey>,
   started: number,
 ): Promise<unknown> {
+  const vitals = async () =>
+    withArchived(
+      row.facts ? (JSON.parse(row.facts) as Lookup["facts"]) : null,
+      await entryOf(deps, viewer, row, questionOf(VITALS_PATH), started),
+    );
   if (asked.path === DIGEST_PATH)
     return digestOf(deps.db, row, asked.params, (key) =>
-      entryOf(deps, viewer, row, questionOf(key), started),
+      key === VITALS_PATH ? vitals() : entryOf(deps, viewer, row, questionOf(key), started),
     );
+  if (asked.path === AGES_PATH) {
+    const counted = await linesByYear(deps.db, row.id);
+    if (counted) return counted;
+  }
+  if (asked.path === VITALS_PATH) return vitals();
   const resolved = await pullResolved(deps, row, asked);
   if (!resolved) return null;
   const value = await entryOf(deps, viewer, row, resolved, started);
@@ -637,11 +680,11 @@ async function joinedEntry(
     return withPlaces(deps, viewer, value, (key) =>
       entryOf(deps, viewer, row, questionOf(key), started),
     );
-  return withGitHub(deps.db, row, asked.path, asked.params, value);
+  return withGitHub(hostedIn(deps.db, row), asked.path, asked.params, value);
 }
 
 const joined = (path: string) =>
-  JOINED_PATHS.includes(path) || path === PLACES_PATH || path === DIGEST_PATH;
+  [PLACES_PATH, DIGEST_PATH, AGES_PATH, VITALS_PATH, ...JOINED_PATHS].includes(path);
 
 /** One answer of a Report the viewer may read: from the engine service, which answers from its Stored Index's pack, else read from the stored Report of a repository not built since; a range of dates only as whole days and within the address's limit. Release answers have GitHub's releases and pull requests joined in. With `refresh` false, GitHub's facts are not asked again. */
 export async function reportEntry(

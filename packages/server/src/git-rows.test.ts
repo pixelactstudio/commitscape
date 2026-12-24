@@ -170,6 +170,61 @@ test("a branch's pull request is one opened from the repository itself, not a fo
   ).toBeNull();
 });
 
+test("a branch whose pull request was merged reads as rebased when its commits stand on the trunk again, else as squashed", async () => {
+  const db = await database();
+  await db.insert(repoGit).values({
+    repoId: "acme/rocket",
+    prefix: "p",
+    buildId: "b",
+    builtAt: 1,
+    head: "h",
+    branch: "main",
+  });
+  await writeBranches(
+    db,
+    "acme/rocket",
+    {
+      v: 1,
+      builtAt: 1,
+      default: "main",
+      head: "h",
+      total: 4,
+      inferred: true,
+      branches: [
+        branch("main", "Ada"),
+        { ...branch("moved", "Ada"), rebased: true },
+        { ...branch("open", "Ada"), rebased: true },
+        branch("pressed", "Ada"),
+      ],
+      tags: [],
+      tagsTotal: 0,
+    },
+    new Map(),
+  );
+  await db.insert(pullRequests).values(
+    ["moved", "pressed"].map((headRef, i) => ({
+      repoId: "acme/rocket",
+      number: i + 1,
+      state: "MERGED",
+      title: headRef,
+      createdAt: 1,
+      mergedAt: 200,
+      updatedAt: 200,
+      additions: 0,
+      deletions: 0,
+      headRef,
+      headOwner: "acme",
+      fromFork: false,
+    })),
+  );
+  const read = await readBranches(db, "acme/rocket");
+  expect(read?.branches.slice(1).map((b) => [b.name, b.merged, b.squashed, b.rebased])).toEqual([
+    ["moved", true, false, true],
+    ["open", false, false, false],
+    ["pressed", true, true, false],
+  ]);
+});
+
 const sha = (k: number) => k.toString(16).padStart(2, "0").repeat(20);
 
 async function seeded() {

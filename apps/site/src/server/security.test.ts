@@ -2,10 +2,13 @@ import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { now, reportPrefix, schema, sha256 } from "@commitscape/server";
 import { fakeGitHub, repoFacts, signedIn, testDeps, viewer } from "#/test/deps";
+import { buildProgress } from "./build-progress";
+import { SIGN_IN_WORDS } from "./gate";
 import { clientAddress, sameOrigin, SiteError } from "./http";
 import { allow } from "./limits";
 import { known, LOOKUP_LIMIT, lookup, reportEntry, requestBuild, WAITING_MAX } from "./repos";
 import { createShare, deleteShare, getShare, SHARES_TOTAL, uploadShare } from "./shares";
+import { togetherOf } from "./together";
 import { githubSigned } from "./webhooks";
 
 const { builds, repositories, shares } = schema;
@@ -71,8 +74,8 @@ describe("addresses and limits", () => {
 describe("repositories", () => {
   test("a name that is not GitHub's is refused before anything is asked", async () => {
     const deps = await testDeps();
-    await expect(lookup(deps, viewer(), "-rf", "x")).rejects.toThrow(SiteError);
-    await expect(lookup(deps, viewer(), "acme", "..")).rejects.toThrow(SiteError);
+    await expect(lookup(deps, signedIn(), "-rf", "x")).rejects.toThrow(SiteError);
+    await expect(lookup(deps, signedIn(), "acme", "..")).rejects.toThrow(SiteError);
   });
 
   test("an address that looks up too many repositories is told so, and GitHub is not asked", async () => {
@@ -80,7 +83,7 @@ describe("repositories", () => {
     const gh = fakeGitHub({ "/repos/acme/rocket": repoFacts(1) });
     vi.stubGlobal("fetch", gh.fetcher);
     for (let i = 0; i < LOOKUP_LIMIT.max; i++) await allow(deps.db, LOOKUP_LIMIT, "203.0.113.9");
-    await expect(lookup(deps, viewer(), "acme", "rocket")).rejects.toThrow("many repositories");
+    await expect(lookup(deps, signedIn(), "acme", "rocket")).rejects.toThrow("many repositories");
     expect(gh.asked).toEqual([]);
   });
 
@@ -120,6 +123,129 @@ describe("repositories", () => {
     await expect(
       reportEntry(deps, viewer(), "acme", "secret", "/api/overview?window=all"),
     ).rejects.toThrow("No Report");
+  });
+
+  test("a repository just found private is told to nobody GitHub does not show it to, though its row still says ok", async () => {
+    const deps = await testDeps();
+    await deps.db.insert(schema.user).values({ id: "u1", name: "U", email: "u@example.com" });
+    await deps.db.insert(schema.session).values({
+      id: "s1",
+      token: "t",
+      userId: "u1",
+      expiresAt: new Date(Date.now() + 1e6),
+      updatedAt: new Date(),
+    });
+    await deps.db.insert(repositories).values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      status: "ok",
+      isPrivate: true,
+      githubId: 1,
+      facts: JSON.stringify({ description: "Hidden" }),
+      factsAt: now(),
+      reportKey: "reports/gh/acme/rocket/b1",
+      reportAt: now(),
+      reportMeta: { name: "acme/rocket" } as never,
+    });
+    await deps.db
+      .insert(builds)
+      .values({ id: "b1", repoId: "acme/rocket", state: "running", requestedAt: now() });
+    vi.stubGlobal("fetch", fakeGitHub({}).fetcher);
+    for (const stranger of [signedIn(), signedIn({ token: async () => "ghu_stranger" })]) {
+      expect(await lookup(deps, stranger, "acme", "rocket")).toMatchObject({
+        status: "not_found",
+        facts: null,
+        report: null,
+        build: null,
+        canBuild: false,
+      });
+      expect(await buildProgress(deps, stranger, "acme", "rocket")).toBeNull();
+      await expect(requestBuild(deps, stranger, "acme", "rocket")).rejects.toMatchObject({
+        status: 404,
+      });
+    }
+    expect(deps.sent).toEqual([]);
+  });
+
+  test("a repository GitHub no longer shows is left out of what two people made together", async () => {
+    const deps = await testDeps();
+    await deps.db.insert(repositories).values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      status: "ok",
+      githubId: 1,
+      factsAt: 0,
+    });
+    await deps.db.insert(schema.pullRequests).values({
+      repoId: "acme/rocket",
+      number: 1,
+      author: "ada",
+      state: "OPEN",
+      title: "One",
+      createdAt: now() - 100,
+      updatedAt: now(),
+      additions: 1,
+      deletions: 0,
+    });
+    await deps.db.insert(schema.pullReviews).values({
+      repoId: "acme/rocket",
+      number: 1,
+      reviewer: "bo",
+      reviews: 1,
+      firstAt: now() - 50,
+    });
+    const reviewed = async () =>
+      (await togetherOf(deps, { login: async () => null }, "ada", "bo")).reviews.b.pulls;
+    expect(await reviewed()).toBe(1);
+    vi.stubGlobal("fetch", fakeGitHub({}).fetcher);
+    await known(deps, "acme", "rocket");
+    const [row] = await deps.db.select().from(repositories);
+    expect(row).toMatchObject({ status: "not_found", isPrivate: true });
+    expect(await reviewed()).toBe(0);
+  });
+
+  test("a public repository the App is installed on stays public, and is private to its members from the moment GitHub says so", async () => {
+    const deps = await testDeps();
+    await deps.db.insert(schema.user).values({ id: "u1", name: "U", email: "u@example.com" });
+    await deps.db.insert(schema.session).values({
+      id: "s1",
+      token: "t",
+      userId: "u1",
+      expiresAt: new Date(Date.now() + 1e6),
+      updatedAt: new Date(),
+    });
+    await deps.db.insert(repositories).values({
+      id: "acme/rocket",
+      owner: "acme",
+      name: "rocket",
+      status: "ok",
+      githubId: 1,
+      installationId: 5,
+      factsAt: 0,
+    });
+    const member = signedIn({ token: async () => "ghu_member" });
+    vi.stubGlobal("fetch", fakeGitHub({ "/repos/acme/rocket": repoFacts(1) }).fetcher);
+    expect(await lookup(deps, member, "acme", "rocket")).toMatchObject({
+      status: "ok",
+      access: "public",
+    });
+    expect(await deps.db.select().from(schema.closings)).toEqual([]);
+    await deps.db.update(repositories).set({ factsAt: 0 });
+    await deps.db.delete(schema.githubCache);
+    vi.stubGlobal(
+      "fetch",
+      fakeGitHub({ "/repos/acme/rocket": repoFacts(1, { private: true }) }).fetcher,
+    );
+    expect(await lookup(deps, member, "acme", "rocket")).toMatchObject({
+      status: "private",
+      access: "allowed",
+    });
+    expect((await deps.db.select().from(schema.closings)).map((c) => c.key).sort()).toEqual([
+      "id:1",
+      "name:acme/rocket",
+    ]);
   });
 
   test("people's Builds waiting across the Site are capped, and a queue that is down pauses them", async () => {
@@ -195,12 +321,12 @@ describe("repositories", () => {
         factsAt: now(),
       },
     ]);
-    expect(await lookup(deps, viewer(), "acme", "rocket")).toMatchObject({
+    expect(await lookup(deps, signedIn(), "acme", "rocket")).toMatchObject({
       stale: true,
       canBuild: true,
       report: { lines: false },
     });
-    expect(await lookup(deps, viewer(), "acme", "other")).toMatchObject({
+    expect(await lookup(deps, signedIn(), "acme", "other")).toMatchObject({
       stale: false,
       canBuild: false,
     });
@@ -251,11 +377,11 @@ describe("repositories", () => {
         factsAt: now(),
       },
     ]);
-    expect(await lookup(deps, viewer(), "acme", "rocket")).toMatchObject({
+    expect(await lookup(deps, signedIn(), "acme", "rocket")).toMatchObject({
       stale: true,
       report: { at: old },
     });
-    expect(await lookup(deps, viewer(), "acme", "other")).toMatchObject({
+    expect(await lookup(deps, signedIn(), "acme", "other")).toMatchObject({
       stale: false,
       canBuild: false,
       report: { at: old },
@@ -265,9 +391,7 @@ describe("repositories", () => {
   test("a Build asked for by someone signed out is refused, and nothing is queued", async () => {
     const deps = await testDeps();
     vi.stubGlobal("fetch", fakeGitHub({ "/repos/acme/rocket": repoFacts(1) }).fetcher);
-    await expect(requestBuild(deps, viewer(), "acme", "rocket")).rejects.toThrow(
-      "Sign in to read this repository",
-    );
+    await expect(requestBuild(deps, viewer(), "acme", "rocket")).rejects.toThrow(SIGN_IN_WORDS);
     expect(deps.sent).toHaveLength(0);
   });
 

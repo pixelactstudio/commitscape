@@ -195,13 +195,14 @@ describe("the Atlas", () => {
     ]);
   });
 
-  test("of a Build's quick pack is drawn once the Build has read the whole history, and nothing is asked for", async () => {
+  test("of a Build's quick pack is waited for until the whole history is read, and nothing is asked for", async () => {
     const deps = await stored(false);
     await packed(deps.db, deps.si, "packs/acme/rocket/1/head-b2-quick.pack");
-    expect(await refused(atlasFile(deps, viewer(), "acme", "rocket", "map", null))).toEqual([
-      404,
-      "The Universe is drawn once this Build has read the whole history.",
-    ]);
+    await expect(atlasFile(deps, viewer(), "acme", "rocket", "map", null)).rejects.toMatchObject({
+      status: 404,
+      message: "Terrain is drawn once the whole history is read.",
+      detail: { reason: "reading" },
+    });
     expect(deps.queued).toEqual([]);
   });
 

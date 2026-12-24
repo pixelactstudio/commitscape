@@ -62,7 +62,7 @@ describe("Gathered Sections on the Site", () => {
     expect(sent.status).toBe(202);
     expect(sent.cacheControl).toBe("no-store");
     expect(sent.packed ? await jsonOf(sent.packed) : null).toEqual({ gathering: true });
-    expect(asked).toEqual([{ repoId: "acme/rocket" }]);
+    await expect.poll(() => asked).toEqual([{ repoId: "acme/rocket" }]);
     const [row] = await deps.db.select().from(gathered);
     expect(row).toMatchObject({ repoId: "acme/rocket", state: "queued", key: null });
     expect((await deps.db.select().from(lentTokens)).map((t) => t.userId)).toEqual(["u1"]);
@@ -117,7 +117,7 @@ describe("Gathered Sections on the Site", () => {
     expect(await reportEntry(deps, viewer(), "acme", "rocket", KEY)).toBeNull();
     expect(asked).toEqual([]);
     expect(await reportEntry(deps, withToken(), "acme", "rocket", KEY)).toBeNull();
-    expect(asked).toEqual([{ repoId: "acme/rocket" }]);
+    await expect.poll(() => asked).toEqual([{ repoId: "acme/rocket" }]);
     expect(
       (await deps.db.select().from(gathered).where(eq(gathered.repoId, "acme/rocket")))[0],
     ).toMatchObject({
@@ -131,7 +131,7 @@ describe("Gathered Sections on the Site", () => {
     const { deps, asked } = await setUp();
     await stored(deps, { gatheredAt: now() - 2 * 86_400 });
     expect(await reportEntry(deps, withToken(), "acme", "rocket", KEY)).toEqual({ stars: 7 });
-    expect(asked).toEqual([{ repoId: "acme/rocket" }]);
+    await expect.poll(() => asked).toEqual([{ repoId: "acme/rocket" }]);
   });
 
   test("a gather stored without the key asked for, by an older commitscape, is gathered again", async () => {

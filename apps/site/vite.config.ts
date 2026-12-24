@@ -24,7 +24,6 @@ export default tanstackStartConfig({
   }),
   nitro: {
     traceDeps: ["satori*", "harfbuzzjs*", "@resvg/resvg-js*", "pdfkit*", "react", "react-dom"],
-    routeRules: { "/fonts/**": { headers: { "cache-control": "public, max-age=2592000" } } },
   },
   app: {
     define: { __ROUTES__: JSON.stringify(routes) },

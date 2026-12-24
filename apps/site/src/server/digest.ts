@@ -221,7 +221,8 @@ export function digestLines(d: Digest, url: string): string[] {
   return lines;
 }
 
-const escapeXml = (text: string) =>
+/** Text made safe to stand inside XML. */
+export const escapeXml = (text: string) =>
   text.replace(
     /[<>&"']/g,
     (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c] ?? c,

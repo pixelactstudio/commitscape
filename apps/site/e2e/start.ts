@@ -49,6 +49,7 @@ symlinkSync(join(root, "fixtures", "coupling", ".git"), join(remotes, "acme", "p
 symlinkSync(join(root, "fixtures", "tags", ".git"), join(remotes, "acme", "tags.git"));
 symlinkSync(join(root, "fixtures", "rhythm", ".git"), join(remotes, "acme", "rockets.git"));
 symlinkSync(join(root, "fixtures", "merges", ".git"), join(remotes, "acme", "fuel.git"));
+symlinkSync(join(root, "fixtures", "crafted", ".git"), join(remotes, "acme", "crafted.git"));
 symlinkSync(join(root, "fixtures", "tags", ".git"), join(remotes, "acme", "engines.git"));
 symlinkSync(join(root, "fixtures", "rhythm", ".git"), join(remotes, "acme", "boosters.git"));
 for (const [id, dir] of Object.entries(REMOTES)) {

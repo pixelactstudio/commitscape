@@ -14,30 +14,54 @@ use crate::report::Report;
 use crate::screens::key;
 
 pub mod affiliation;
+pub mod ages;
 pub mod codeowners;
 pub mod companion;
+pub mod crowd;
+pub mod days;
 pub mod deps;
+pub mod facts;
+pub mod falls;
 pub mod files;
+pub mod folders;
+pub mod ground;
 pub mod head;
+pub mod land;
+pub mod landscape;
 pub mod org;
+pub mod outline;
 #[cfg(test)]
 mod over_time_tests;
 pub mod owners_file;
+pub mod places;
 pub mod releases;
 pub mod responses;
 pub mod risk;
 #[cfg(test)]
 mod scripted;
 pub mod signals;
+pub mod signs;
 #[cfg(test)]
 mod story_tests;
 pub mod vitals;
+pub mod waiting;
+pub mod yours;
 
 pub type Asked = BTreeMap<String, String>;
 
 pub use crate::presence::ACTIVE_DAYS;
 
-pub const WINDOWED: &[&str] = &[risk::PATH, codeowners::PATH, files::PATH];
+pub const WINDOWED: &[&str] = &[
+    risk::PATH,
+    codeowners::PATH,
+    files::PATH,
+    landscape::PATH,
+    crowd::PATH,
+    days::PATH,
+    waiting::PATH,
+    folders::PATH,
+    land::PATH,
+];
 
 pub const UNWINDOWED: &[&str] = &[
     vitals::PATH,
@@ -46,6 +70,10 @@ pub const UNWINDOWED: &[&str] = &[
     releases::RELEASED_PATH,
     releases::COMMITS_PATH,
     risk::TREND_PATH,
+    outline::PATH,
+    ages::PATH,
+    falls::PATH,
+    signs::PATH,
 ];
 
 pub const HEAD_KEYS: &[&str] = &[affiliation::KEY];
@@ -217,9 +245,66 @@ fn windowed(
         risk::PATH => value(risk::Risk::of(input, held, a, label, risk::Rank::of(asked))),
         codeowners::PATH => value(codeowners::CodeOwners::of(input, held, a, label)),
         files::PATH => value(files::FileTable::of(input, a, label)),
+        landscape::PATH => value(landscape::Landscape::of(input, a, label)),
+        crowd::PATH => value(crowd::Crowd::of(input, a, label)),
+        days::PATH => value(days::Days::of(input, a, label)),
+        waiting::PATH => value(waiting::WaitingDays::of(input, a, label)),
+        folders::PATH => value(folders::Folders::of(input, a, label)),
+        land::PATH => value(land::Land::of(input, a, label)),
         _ => None,
     }
 }
+
+fn person_in(asked: &Asked) -> Option<AuthorId> {
+    asked.get("id")?.trim().parse::<u32>().ok().map(AuthorId)
+}
+
+/// An answer worked out when asked, for one person, folder, file or commit.
+fn on_demand(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) -> Option<Value> {
+    let text = |k: &str| asked.get(k).map_or("", String::as_str);
+    if path == facts::COMMIT_PATH {
+        return value(facts::CommitFacts::of(input, text("sha"))?);
+    }
+    let (label, window) = window_of(input.anchor, asked)?;
+    let a = Analysis::on(input.index, input.mainline, window, input.options);
+    match path {
+        yours::PATH => value(yours::Yours::of(input, &a, &label, person_in(asked)?)?),
+        crowd::LIVES_PATH => {
+            let ids = risk::person::ids_of(asked.get("ids")?);
+            value(crowd::Lives::of(input, &a, &label, &ids))
+        }
+        falls::PARTS_PATH => {
+            let id = person_in(asked)?;
+            let holding = falls::Holding::of(input, held);
+            value(falls::PersonParts::of(input, &holding, &a, &label, id)?)
+        }
+        folders::FOLDER_PATH => value(folders::FolderFacts::of(
+            input,
+            &a,
+            &label,
+            text("path"),
+            person_in(asked),
+        )?),
+        facts::PATH => value(facts::FileFacts::of(
+            input,
+            &a,
+            &label,
+            text("path"),
+            person_in(asked),
+        )?),
+        _ => None,
+    }
+}
+
+/// The paths of the answers worked out only when asked.
+pub const ON_DEMAND: &[&str] = &[
+    yours::PATH,
+    crowd::LIVES_PATH,
+    falls::PARTS_PATH,
+    folders::FOLDER_PATH,
+    facts::PATH,
+    facts::COMMIT_PATH,
+];
 
 /// One Section's answer: a Window Section for the Window `asked` names, an unwindowed one for the whole history to the anchor; None for any other path.
 pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) -> Option<Value> {
@@ -230,6 +315,16 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
         releases::RELEASED_PATH => value(releases::released_answer(input, asked)),
         releases::COMMITS_PATH => value(releases::commits_answer(input, asked)),
         risk::TREND_PATH => value(risk::RiskTrend::of(input)),
+        outline::PATH => value(outline::Outline::of(input, held)),
+        ages::PATH => value(ages::Ages::of(input)),
+        falls::PATH => {
+            let only = match asked.get("id") {
+                Some(_) => Some(person_in(asked)?),
+                None => None,
+            };
+            value(falls::Falls::of(input, held, only)?)
+        }
+        signs::PATH => value(signs::Signs::of(input)),
         owners_file::COMPARE_PATH => {
             let (label, window) = window_of(input.anchor, asked)?;
             let a = Analysis::on(input.index, input.mainline, window, input.options);
@@ -279,6 +374,7 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
                 &ids,
             )?)
         }
+        _ if ON_DEMAND.contains(&path) => on_demand(input, held, path, asked),
         _ if WINDOWED.contains(&path) => {
             let (label, window) = window_of(input.anchor, asked)?;
             let a = Analysis::on(input.index, input.mainline, window, input.options);
@@ -346,17 +442,30 @@ fn people_written(input: &Input<'_>, span: Span) -> Vec<(String, Value)> {
     );
     let shared = api::Shared::of(&a);
     let base = risk::person::Base::of(&a, input.anchor);
-    let cx = input.context(span.label());
+    let holding = falls::Holding::of(input, &Fresh);
+    let label = span.label();
+    let cx = input.context(label);
     shared
         .contributors
         .iter()
         .take(risk::person::PEOPLE_WRITTEN)
-        .filter_map(|c| {
-            let found = risk::RiskPerson::of(&a, &cx, &shared, &base, c.author)?;
+        .flat_map(|c| {
+            let id = c.author;
             let mut asked = window_asked(span);
-            asked.insert("id".to_string(), c.author.0.to_string());
-            Some((key_of(risk::PERSON_PATH, &asked), value(found)?))
+            asked.insert("id".to_string(), id.0.to_string());
+            [
+                risk::RiskPerson::of(&a, &cx, &shared, &base, id)
+                    .and_then(value)
+                    .map(|v| (key_of(risk::PERSON_PATH, &asked), v)),
+                yours::Yours::of(input, &a, label, id)
+                    .and_then(value)
+                    .map(|v| (key_of(yours::PATH, &asked), v)),
+                falls::PersonParts::of(input, &holding, &a, label, id)
+                    .and_then(value)
+                    .map(|v| (key_of(falls::PARTS_PATH, &asked), v)),
+            ]
         })
+        .flatten()
         .collect()
 }
 
@@ -376,7 +485,7 @@ fn with_detail(mut releases: Value, detailed: &HashSet<String>) -> Value {
     releases
 }
 
-/// Every Section key a Shared Report holds with its answer: each Window Section for every Window (the Risk map ranked by lines and by complexity), each unwindowed one, the Releases list with every row, each saying whether its Release is held, the Release of each of the newest 20 tags with its default base, which release holds each of the newest 100 commits on the Mainline, and for every Window the Risk map of each of its 30 people with the most commits if they left.
+/// Every Section key a Shared Report holds with its answer: each Window Section for every Window (the Risk map ranked by lines and by complexity), each unwindowed one, the Releases list with every row, each saying whether its Release is held, the Release of each of the newest 20 tags with its default base, which release holds each of the newest 100 commits on the Mainline, and for every Window, of each of its 30 people with the most commits, the Risk map if they left, their part of the page answers and their parts of the code.
 pub fn written(input: &Input<'_>) -> Vec<(String, Value)> {
     let mut jobs: Vec<Job> = WINDOWED
         .iter()

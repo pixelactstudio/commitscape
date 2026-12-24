@@ -681,6 +681,30 @@ test("a Report published by a Builder of an earlier release is built again even 
   expect(live.map((l) => l.buildFormat)).toEqual([BUILD_FORMAT]);
 });
 
+test("a repository whose ages were kept before they held months is built again even when its head has not moved", async () => {
+  const db = await database();
+  const head = "c".repeat(40);
+  const ran: string[] = [];
+  const base = tools();
+  const ctx = await context(db, {
+    run: async (cmd, args) => {
+      ran.push(`${cmd} ${args[0]}`);
+      return cmd === "git" && args[0] === "ls-remote"
+        ? { ...ok, stdout: remoteSays(head) }
+        : base(cmd, args);
+    },
+  });
+  await wholeReport(db, "acme/rocket", head);
+  await db
+    .insert(schema.repoAges)
+    .values({ repoId: "acme/rocket", head, countedAt: 1, ages: { years: [2023] } as never });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await runJob("b1", ctx);
+  expect(ran.some((r) => r.startsWith("commitscape build"))).toBe(true);
+});
+
 test("a Build goes on when the head moved, a branch or tag moved or came, the Report is not whole, or for quiet Builds and retries, and asks the remote on every first Build that is not quiet", async () => {
   const head = "c".repeat(40);
   const cases: [
@@ -884,7 +908,7 @@ test("a private repository with no installation token fails as private and reads
   const [build] = await db.select().from(builds).where(eq(builds.id, "b2"));
   expect(build).toMatchObject({ state: "failed", reason: "private" });
   expect(ran).toBe(0);
-  expect(ctx.captured.at(-1)?.[1].repo).toMatch(/^private:[0-9a-f]{16}$/);
+  expect(ctx.captured.at(-1)?.[1].repo).toBe("private:b2");
 });
 
 test("a public repository is fetched with the Builder's own token, which reads nothing private, and never with the token lent for its Build, so a repository gone private since cannot be read with someone's own access", async () => {

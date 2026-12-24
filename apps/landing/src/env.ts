@@ -18,3 +18,8 @@ export const app = (path: string): string => `${APP_URL}${path}`;
 export const SIGN_IN = app("/sign-in");
 
 export const SOURCE = "https://github.com/pixelactstudio/commitscape";
+
+export const DOCS = `${SOURCE}#readme`;
+export const HOW_TO_SHARE = `${SOURCE}#getting-started`;
+export const ACTION = `${SOURCE}/tree/main/actions/review`;
+export const LICENCE = `${SOURCE}#license`;

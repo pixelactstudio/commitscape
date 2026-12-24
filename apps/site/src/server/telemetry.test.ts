@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import * as Sentry from "@sentry/tanstackstart-react";
 import { describe, expect, test } from "vite-plus/test";
-import { nameRequest, nameServerFn, routeOf } from "./telemetry";
+import { keepReportsPlain, nameRequest, nameServerFn, PLAIN_REPORTS, routeOf } from "./telemetry";
 
 const sent: string[] = [];
 
@@ -64,5 +64,19 @@ describe("a request's transaction", () => {
       "POST /_serverFn/startBuild /_serverFn/startBuild route",
       "GET /gh/$owner/$repo /gh/$owner/$repo route",
     ]);
+  });
+});
+
+test("the reports of the server's Sentry have no name in them once the Site is loaded", () => {
+  keepReportsPlain("site.test", ROUTES);
+  const plain = (globalThis as Record<symbol, unknown>)[PLAIN_REPORTS] as <T>(report: T) => T;
+  expect(
+    plain({
+      message: "GET https://site.test/gh/acme/rocket failed",
+      transaction: "GET /gh/$owner/$repo",
+    }),
+  ).toEqual({
+    message: "GET https://site.test/gh/$owner/$repo failed",
+    transaction: "GET /gh/$owner/$repo",
   });
 });

@@ -5,7 +5,7 @@ export const Route = createFileRoute("/api/cards/u/$login/$owner/$repo/$file")({
   server: {
     handlers: {
       GET: ({ request, params }) =>
-        serveCard(request, params.file, ["standing"], {
+        serveCard(request, params.file, "place", {
           login: params.login,
           owner: params.owner,
           repo: params.repo,

@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use commitscape_core::{AuthorId, CommitFlags, CommitKind, CommitMeta, FileId, Oid, ParentTable};
@@ -897,7 +898,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
 
     fn newest(&self) -> Vec<&Tag<'i>> {
         let mut tags: Vec<&Tag<'i>> = self.tags.iter().collect();
-        tags.sort_by(|x, y| y.time.cmp(&x.time).then(y.name.cmp(x.name)));
+        tags.sort_by(|x, y| by_day_and_version((y.name, y.time), (x.name, x.time)));
         tags
     }
 
@@ -1155,7 +1156,9 @@ impl<'i, 'a> Releasing<'i, 'a> {
             e.0 += 1;
             if t.stable() {
                 e.1 += 1;
-                if e.2.is_none_or(|n| (t.time, t.name) > (n.time, n.name)) {
+                if e.2
+                    .is_none_or(|n| by_day_and_version((t.name, t.time), (n.name, n.time)).is_gt())
+                {
                     e.2 = Some(t);
                 }
             }
@@ -1750,6 +1753,18 @@ pub struct Rhythm {
     pub since_last_days: Option<i64>,
 }
 
+/// How two tags, each a name and when it was made, follow each other: by the UTC day they were made on, and on one day by version, since a project tags its release lines minutes apart in any order.
+pub fn by_day_and_version(x: (&str, i64), y: (&str, i64)) -> Ordering {
+    x.1.div_euclid(DAY)
+        .cmp(&y.1.div_euclid(DAY))
+        .then_with(|| match (version_of(x.0), version_of(y.0)) {
+            (Some(a), Some(b)) => a.order(&b.numbers).cmp(&b.order(&a.numbers)),
+            (a, b) => a.is_some().cmp(&b.is_some()),
+        })
+        .then(x.1.cmp(&y.1))
+        .then_with(|| x.0.cmp(y.0))
+}
+
 /// The tags a release rhythm counts: the stable version tags of the main family (`v19.1.0`, not `v19.1.0-rc.1`, `0.0.0-experimental-…` or another package's tags).
 pub fn rhythm_tags(releases: &[(String, i64)]) -> Vec<(String, i64)> {
     let read: Vec<(Option<String>, bool)> = releases
@@ -1794,7 +1809,7 @@ pub fn rhythm_of(releases: &[(String, i64)], end: i64) -> Rhythm {
 }
 
 /// The commit a sha names: the whole sha, or a prefix of at least 7 characters that only one commit has.
-fn commit_named(index: &commitscape_core::Index, sha: &str) -> Option<usize> {
+pub(crate) fn commit_named(index: &commitscape_core::Index, sha: &str) -> Option<usize> {
     let sha = sha.trim().to_ascii_lowercase();
     if sha.len() < SHORT_SHA || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
@@ -2671,6 +2686,30 @@ mod tests {
         };
         assert_eq!(waiting.base.as_deref(), Some("v1.1.0"));
         assert_eq!((waiting.commits, waiting.days_since_base), (0, Some(3)));
+    }
+
+    #[test]
+    fn tags_of_one_day_follow_each_other_by_version() {
+        let mut tags = [
+            ("v19.1.10", 5 * DAY + 900),
+            ("v19.3.1", 5 * DAY + 60),
+            ("nightly", 5 * DAY + 1000),
+            ("v19.3.1-rc.1", 5 * DAY + 70),
+            ("v20.0.0", 4 * DAY),
+            ("v19.0.2", 6 * DAY),
+        ];
+        tags.sort_by(|&x, &y| by_day_and_version(y, x));
+        assert_eq!(
+            tags.map(|t| t.0),
+            [
+                "v19.0.2",
+                "v19.3.1",
+                "v19.3.1-rc.1",
+                "v19.1.10",
+                "nightly",
+                "v20.0.0"
+            ]
+        );
     }
 
     #[test]

@@ -9,7 +9,7 @@ if [ -n "$secrets" ]; then
 fi
 
 large=$(printf '%s\n' "$staged" | while IFS= read -r file; do
-  [ -f "$file" ] && [ "$(wc -c < "$file")" -gt 5242880 ] && echo "$file"
+  if [ -f "$file" ] && [ "$(wc -c < "$file")" -gt 5242880 ]; then echo "$file"; fi
 done)
 if [ -n "$large" ]; then
   echo "✖ These files are over 5 MB:"

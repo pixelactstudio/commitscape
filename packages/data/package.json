@@ -9,7 +9,8 @@
     "./universe": "./src/universe/index.ts",
     "./github": "./src/github.ts",
     "./analytics": "./src/analytics.ts",
-    "./posthog": "./src/posthog.ts"
+    "./posthog": "./src/posthog.ts",
+    "./redact": "./src/redact.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

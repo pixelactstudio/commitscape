@@ -2,7 +2,7 @@ import { expect, test } from "vite-plus/test";
 import { linkedNotes } from "@commitscape/data";
 import { schema } from "@commitscape/server";
 import { testDb } from "#/test/deps";
-import { pullAsked, withGitHub } from "./releases";
+import { hostedIn, pullAsked, withGitHub } from "./releases";
 
 const { githubReleases, pullRequests, repositories } = schema;
 
@@ -27,6 +27,7 @@ async function db() {
       prerelease: false,
       publishedAt: 400,
       url: "https://github.com/acme/rocket/releases/tag/v1.1.0",
+      body: "Faster by a cache.",
     },
     {
       repoId: repo.id,
@@ -56,8 +57,7 @@ async function db() {
 test("each tag lists with its GitHub release, or none", async () => {
   const d = await db();
   const joined = (await withGitHub(
-    d,
-    repo,
+    hostedIn(d, repo),
     "/api/releases",
     {},
     { tags: [{ name: "v1.1.0" }, { name: "v1.0.0" }] },
@@ -87,12 +87,12 @@ test("a release's pull requests get their title, labels and author, and its note
       { number: 99, commit: "d".repeat(40) },
     ],
   };
-  const joined = (await withGitHub(d, repo, "/api/release", {}, value)) as {
+  const joined = (await withGitHub(hostedIn(d, repo), "/api/release", {}, value)) as {
     notes: string;
     github: unknown;
     pulls: Record<string, unknown>[];
   };
-  expect(joined.github).toMatchObject({ name: "Rocket 1.1" });
+  expect(joined.github).toMatchObject({ name: "Rocket 1.1", body: "Faster by a cache." });
   expect(joined.notes).toBe(
     "- Add a cache ([#12](https://github.com/acme/rocket/pull/12) by @bob) (abc1234)\n- Fix ([#99](https://github.com/acme/rocket/pull/99)) (def5678)\n",
   );
@@ -108,28 +108,28 @@ test("a release's pull requests get their title, labels and author, and its note
     title: null,
     url: "https://github.com/acme/rocket/pull/99",
   });
-  expect(await withGitHub(d, repo, "/api/overview", {}, value)).toBe(value);
-  expect(await withGitHub(d, repo, "/api/release", {}, null)).toBeNull();
+  expect(await withGitHub(hostedIn(d, repo), "/api/overview", {}, value)).toBe(value);
+  expect(await withGitHub(hostedIn(d, repo), "/api/release", {}, null)).toBeNull();
 });
 
 test("a pull request number is asked as the commit it was merged as", async () => {
   const d = await db();
-  expect(await pullAsked(d, repo, "/api/released", { pull: "12" })).toEqual({
+  expect(await pullAsked(hostedIn(d, repo), "/api/released", { pull: "12" })).toEqual({
     pull: "12",
     sha: "c".repeat(40),
   });
-  expect(await pullAsked(d, repo, "/api/released", { pull: "13" })).toBeNull();
-  expect(await pullAsked(d, repo, "/api/released", { pull: "x" })).toBeNull();
+  expect(await pullAsked(hostedIn(d, repo), "/api/released", { pull: "13" })).toBeNull();
+  expect(await pullAsked(hostedIn(d, repo), "/api/released", { pull: "x" })).toBeNull();
   const bySha = { sha: "abc1234", pull: "12" };
-  expect(await pullAsked(d, repo, "/api/released", bySha)).toBe(bySha);
+  expect(await pullAsked(hostedIn(d, repo), "/api/released", bySha)).toBe(bySha);
   const joined = (await withGitHub(
-    d,
-    repo,
+    hostedIn(d, repo),
     "/api/released",
     { pull: "12" },
     { commit: "c".repeat(40), stable: { name: "v1.1.0" }, any: { name: "v1.0.0" } },
   )) as Record<string, any>;
   expect(joined.stable.github).toMatchObject({ name: "Rocket 1.1" });
+  expect(joined.stable.github).not.toHaveProperty("body");
   expect(joined.any.github).toBeNull();
   expect(joined.pull).toMatchObject({ number: 12, title: "Add a cache", commit: "c".repeat(40) });
 });

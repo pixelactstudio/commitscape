@@ -1,63 +1,29 @@
 import "@tanstack/react-start/server-only";
-import { key, type Dependencies, type Risk, type Severity, type Vitals } from "@commitscape/data";
+import {
+  fixedIn,
+  key,
+  type Dependencies,
+  type NeedItem,
+  type NeedPull,
+  type Needs,
+  type Risk,
+  type Severity,
+  type Vitals,
+} from "@commitscape/data";
+import {
+  ASKED_FIELDS,
+  askedOf,
+  CHECK_CONTEXTS,
+  checkCountsOf,
+  now,
+  type AskedOf,
+  type CheckContexts,
+} from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 
-export type NeedItem =
-  | {
-      kind: "review";
-      repo: string;
-      number: number;
-      title: string;
-      url: string;
-      who: string | null;
-      at: number;
-    }
-  | {
-      kind: "changes";
-      repo: string;
-      number: number;
-      title: string;
-      url: string;
-      who: string | null;
-      at: number;
-    }
-  | {
-      kind: "approved";
-      repo: string;
-      number: number;
-      title: string;
-      url: string;
-      who: string | null;
-      at: number;
-    }
-  | {
-      kind: "vulnerable";
-      repo: string;
-      name: string;
-      ecosystem: string;
-      version: string | null;
-      severity: Severity;
-      fixed: string | null;
-      advisories: number;
-    }
-  | {
-      kind: "hotspot";
-      repo: string;
-      path: string;
-      owner: string;
-      ownerLast: number | null;
-      yours: number;
-      commits: number;
-    };
+export type { NeedItem, Needs };
 
-export type Needs = {
-  items: NeedItem[];
-  github: "read" | "failed" | "not_asked";
-  repos: string[];
-  failed: string[];
-};
-
-type Pull = {
+type Pull = AskedOf & {
   number?: number;
   title?: string;
   url?: string;
@@ -65,8 +31,19 @@ type Pull = {
   updatedAt?: string;
   isDraft?: boolean;
   reviewDecision?: string | null;
-  repository?: { nameWithOwner?: string };
+  repository?: { nameWithOwner?: string; isPrivate?: boolean };
   author?: { login?: string } | null;
+  additions?: number;
+  deletions?: number;
+  changedFiles?: number;
+  head?: {
+    nodes?: ({
+      commit?: {
+        committedDate?: string | null;
+        statusCheckRollup?: { state?: string; contexts?: CheckContexts } | null;
+      };
+    } | null)[];
+  } | null;
   latestReviews?: {
     nodes?: ({
       state?: string;
@@ -81,9 +58,14 @@ export type NeedsAnswer = {
   mine?: { nodes?: (Pull | null)[] } | null;
 };
 
+const PULL_FIELDS = `number title url createdAt updatedAt isDraft additions deletions changedFiles
+  repository { nameWithOwner isPrivate } author { login }
+  head: commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state ${CHECK_CONTEXTS} } } } }
+  latestReviews(first: 10) { nodes { state submittedAt author { login } } }`;
+
 export const NEEDS_QUERY = `query($r: String!, $m: String!) {
-  requested: search(query: $r, type: ISSUE, first: 30) { nodes { ... on PullRequest { number title url createdAt updatedAt isDraft repository { nameWithOwner } author { login } } } }
-  mine: search(query: $m, type: ISSUE, first: 50) { nodes { ... on PullRequest { number title url updatedAt isDraft reviewDecision repository { nameWithOwner } latestReviews(first: 10) { nodes { state submittedAt author { login } } } } } }
+  requested: search(query: $r, type: ISSUE, first: 30) { nodes { ... on PullRequest { ${PULL_FIELDS} ${ASKED_FIELDS} } } }
+  mine: search(query: $m, type: ISSUE, first: 50) { nodes { ... on PullRequest { ${PULL_FIELDS} reviewDecision } } }
 }`;
 
 const seconds = (iso: string | null | undefined) => {
@@ -91,47 +73,54 @@ const seconds = (iso: string | null | undefined) => {
   return Number.isFinite(t) ? Math.floor(t / 1000) : 0;
 };
 
-/** What GitHub says waits on a person: pull requests that ask for their review, and reviews on their own open pull requests that ask for changes or approve them. */
+const WANTED: Record<NeedPull["kind"], string | null> = {
+  review: null,
+  changes: "CHANGES_REQUESTED",
+  approved: "APPROVED",
+  checks: null,
+};
+
+/** What GitHub says waits on a person: pull requests that ask for their review, since they were last asked, and their own open ones that were asked for changes, whose checks failed or that were approved. */
 export function needsFromGitHub(answer: NeedsAnswer, login: string): NeedItem[] {
   const me = login.toLowerCase();
   const out: NeedItem[] = [];
-  for (const p of answer.requested?.nodes ?? []) {
-    if (!p?.number || !p.repository?.nameWithOwner || p.isDraft) continue;
+  const found = (p: Pull | null, kind: NeedPull["kind"]) => {
+    if (!p?.number || !p.repository?.nameWithOwner || p.isDraft) return;
+    const repo = p.repository.nameWithOwner;
+    const reviews = (p.latestReviews?.nodes ?? [])
+      .filter((r) => r && r.author?.login?.toLowerCase() !== me)
+      .sort((a, b) => seconds(b?.submittedAt) - seconds(a?.submittedAt));
+    const commit = p.head?.nodes?.[0]?.commit;
+    const by = kind === "review" ? undefined : reviews.find((r) => r?.state === WANTED[kind]);
+    const asked = kind === "review" ? askedOf(p).find((a) => a.login === me)?.at : null;
     out.push({
-      kind: "review",
-      repo: p.repository.nameWithOwner,
+      kind,
+      key: `${kind}:${repo.toLowerCase()}#${p.number}`,
+      repo,
+      private: p.repository.isPrivate,
       number: p.number,
       title: p.title ?? "",
       url: p.url ?? "",
-      who: p.author?.login ?? null,
-      at: seconds(p.updatedAt ?? p.createdAt),
+      who: kind === "review" ? (p.author?.login ?? null) : (by?.author?.login ?? null),
+      at:
+        kind === "review"
+          ? (asked ?? seconds(p.createdAt ?? p.updatedAt))
+          : seconds((kind === "checks" ? commit?.committedDate : by?.submittedAt) ?? p.updatedAt),
+      files: p.changedFiles ?? null,
+      additions: p.additions ?? null,
+      deletions: p.deletions ?? null,
+      checks: checkCountsOf(commit?.statusCheckRollup?.contexts),
+      approvers: reviews.flatMap((r) =>
+        r?.state === "APPROVED" && r.author?.login ? [r.author.login] : [],
+      ),
     });
-  }
+  };
+  for (const p of answer.requested?.nodes ?? []) found(p, "review");
   for (const p of answer.mine?.nodes ?? []) {
-    if (!p?.number || !p.repository?.nameWithOwner || p.isDraft) continue;
-    const reviews = (p.latestReviews?.nodes ?? []).filter(
-      (r) => r && r.author?.login?.toLowerCase() !== me,
-    );
-    const decision = p.reviewDecision ?? null;
-    const wanted =
-      decision === "CHANGES_REQUESTED"
-        ? "CHANGES_REQUESTED"
-        : decision === "APPROVED"
-          ? "APPROVED"
-          : null;
-    if (!wanted) continue;
-    const by = reviews
-      .filter((r) => r?.state === wanted)
-      .sort((a, b) => seconds(b?.submittedAt) - seconds(a?.submittedAt))[0];
-    out.push({
-      kind: wanted === "APPROVED" ? "approved" : "changes",
-      repo: p.repository.nameWithOwner,
-      number: p.number,
-      title: p.title ?? "",
-      url: p.url ?? "",
-      who: by?.author?.login ?? null,
-      at: seconds(by?.submittedAt ?? p.updatedAt),
-    });
+    const state = p?.head?.nodes?.[0]?.commit?.statusCheckRollup?.state;
+    if (p?.reviewDecision === "CHANGES_REQUESTED") found(p, "changes");
+    else if (state === "FAILURE" || state === "ERROR") found(p, "checks");
+    else if (p?.reviewDecision === "APPROVED") found(p, "approved");
   }
   return out;
 }
@@ -154,16 +143,18 @@ export function needsFromReport(
         d.vulns
           .map((v) => v.severity)
           .sort((a, b) => SEVERITY.indexOf(a) - SEVERITY.indexOf(b))[0] ?? "unknown";
-      const fixed = d.vulns.map((v) => v.fixed).find((f) => !!f) ?? null;
+      const known = d.vulns.flatMap((v) => (typeof v.published === "number" ? [v.published] : []));
       out.push({
         kind: "vulnerable",
+        key: `vulnerable:${repo.toLowerCase()}:${d.ecosystem}/${d.name}@${d.resolved ?? d.wanted}`,
         repo,
         name: d.name,
         ecosystem: d.ecosystem,
         version: d.resolved ?? d.wanted,
         severity: worst,
-        fixed,
+        fixed: fixedIn(d),
         advisories: d.vulns.length,
+        at: known.length > 0 ? Math.max(...known) : null,
       });
     }
   for (const h of report.risk?.hotspots ?? []) {
@@ -173,12 +164,14 @@ export function needsFromReport(
     if (yours === 0) continue;
     out.push({
       kind: "hotspot",
+      key: `hotspot:${repo.toLowerCase()}:${h.path}`,
       repo,
       path: h.path,
       owner: h.owner.person.name,
       ownerLast: h.owner.last_commit,
       yours,
-      commits: h.owners.reduce((s, o) => s + o.commits, 0),
+      commits: h.churn,
+      at: h.owner.last_commit,
     });
   }
   return out;
@@ -198,6 +191,8 @@ function rank(item: NeedItem): number {
       return 1;
     case "changes":
       return 2;
+    case "checks":
+      return 2;
     case "hotspot":
       return 4;
     case "approved":
@@ -207,7 +202,7 @@ function rank(item: NeedItem): number {
 
 /** Most pressing first: critical vulnerabilities, then review requests and changes asked of you, oldest first, then high vulnerabilities, then Hotspots without an owner. */
 export function ordered(items: NeedItem[]): NeedItem[] {
-  const age = (i: NeedItem) => ("at" in i ? i.at : 0);
+  const age = (i: NeedItem) => (i.kind === "vulnerable" || i.kind === "hotspot" ? 0 : i.at);
   return [...items].sort(
     (a, b) =>
       rank(a) - rank(b) ||
@@ -216,7 +211,9 @@ export function ordered(items: NeedItem[]): NeedItem[] {
   );
 }
 
-export const NEEDS_REPOS = 12;
+export const NEEDS_REPOS = 30;
+const REPOS_AT_ONCE = 6;
+export const KEPT_FOR = 86_400;
 
 const VITALS = key("/api/vitals", {});
 const DEPS = key("/api/deps", {});
@@ -225,9 +222,35 @@ const RISK = key("/api/risk", { window: "1y" });
 export type NeedsDeps = {
   gh: GraphQL | null;
   read: (owner: string, name: string, key: string) => Promise<unknown>;
+  kept?: () => Promise<{ items: NeedItem[]; at: number } | null>;
+  keep?: (items: NeedItem[], at: number) => Promise<void>;
+  marks?: () => Promise<Map<string, number>>;
+  leftOut?: ReadonlySet<string>;
 };
 
-/** One list of what waits on a person across their repositories, most pressing first; each part fails on its own. */
+async function fromGitHub(
+  deps: NeedsDeps,
+  login: string,
+): Promise<{ items: NeedItem[]; state: Needs["github"]; at: number | null }> {
+  if (!deps.gh) return { items: [], state: "not_asked", at: null };
+  try {
+    const answer = await graphql<NeedsAnswer>(deps.gh, NEEDS_QUERY, {
+      r: `is:pr is:open archived:false review-requested:${login}`,
+      m: `is:pr is:open archived:false author:${login}`,
+    });
+    const items = needsFromGitHub(answer, login);
+    const at = now();
+    await deps.keep?.(items, at).catch(() => undefined);
+    return { items, state: "read", at };
+  } catch {
+    const kept = await deps.kept?.().catch(() => null);
+    return kept
+      ? { items: kept.items, state: "kept", at: kept.at }
+      : { items: [], state: "failed", at: null };
+  }
+}
+
+/** One list of what waits on a person across their repositories, most pressing first, without what they marked done since it began to wait; each part fails on its own, and when GitHub does not answer the last list it gave, a day old at most, stands. */
 export async function needsOf(
   deps: NeedsDeps,
   login: string,
@@ -235,16 +258,10 @@ export async function needsOf(
 ): Promise<Needs> {
   const asked = [...new Set(repos.map((r) => r.toLowerCase()))].slice(0, NEEDS_REPOS);
   const failed: string[] = [];
-  const fromGitHub = deps.gh
-    ? graphql<NeedsAnswer>(deps.gh, NEEDS_QUERY, {
-        r: `is:pr is:open archived:false review-requested:${login}`,
-        m: `is:pr is:open archived:false author:${login}`,
-      })
-        .then((a) => ({ items: needsFromGitHub(a, login), state: "read" as const }))
-        .catch(() => ({ items: [] as NeedItem[], state: "failed" as const }))
-    : Promise.resolve({ items: [] as NeedItem[], state: "not_asked" as const });
-  const fromReports = Promise.all(
-    asked.map(async (id) => {
+  const next = [...asked];
+  const reports: NeedItem[] = [];
+  const reading = async () => {
+    for (let id = next.shift(); id !== undefined; id = next.shift()) {
       const [owner = "", name = ""] = id.split("/");
       const soft = (k: string) => deps.read(owner, name, k).catch(() => undefined);
       const [vitals, depsAnswer, risk] = await Promise.all([soft(VITALS), soft(DEPS), soft(RISK)]);
@@ -252,17 +269,30 @@ export async function needsOf(
         failed.push(`${owner}/${name}`);
       const usable = <T>(v: unknown) =>
         v && typeof v === "object" && !("gathering" in v) ? (v as T) : null;
-      return needsFromReport(`${owner}/${name}`, login, {
-        vitals: usable<Vitals>(vitals),
-        deps: usable<Dependencies>(depsAnswer),
-        risk: usable<Risk>(risk),
-      });
-    }),
-  );
-  const [gh, reports] = await Promise.all([fromGitHub, fromReports]);
+      reports.push(
+        ...needsFromReport(`${owner}/${name}`, login, {
+          vitals: usable<Vitals>(vitals),
+          deps: usable<Dependencies>(depsAnswer),
+          risk: usable<Risk>(risk),
+        }),
+      );
+    }
+  };
+  const [gh, marks] = await Promise.all([
+    fromGitHub(deps, login),
+    deps.marks?.() ?? Promise.resolve(new Map<string, number>()),
+    Promise.all(Array.from({ length: REPOS_AT_ONCE }, reading)),
+  ]);
+  const waiting = [...gh.items, ...reports].filter((i) => !deps.leftOut?.has(i.repo.toLowerCase()));
+  const open = waiting.filter((i) => {
+    const mark = marks.get(i.key);
+    return mark === undefined || (i.at ?? 0) > mark;
+  });
   return {
-    items: ordered([...gh.items, ...reports.flat()]),
+    items: ordered(open),
+    done: waiting.length - open.length,
     github: gh.state,
+    checkedAt: gh.at,
     repos: asked,
     failed,
   };

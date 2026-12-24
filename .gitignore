@@ -46,3 +46,6 @@ coverage/
 /.plan/
 
 .vite-hooks/_/
+
+packages/ui/gallery/shots/
+apps/landing/shots/

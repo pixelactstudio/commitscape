@@ -15,12 +15,15 @@ import { Route as CompareRouteImport } from './routes/compare'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MeRouteImport } from './routes/me'
+import { Route as MondayRouteImport } from './routes/monday'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RepositoriesRouteImport } from './routes/repositories'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as YouRouteImport } from './routes/you'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiInstallRouteImport } from './routes/api/install'
 import { Route as ApiTelemetryRouteImport } from './routes/api/telemetry'
 import { Route as IngestSplatRouteImport } from './routes/ingest.$'
 import { Route as OrgOwnerRouteImport } from './routes/org.$owner'
@@ -32,20 +35,27 @@ import { Route as ApiGithubWebhooksRouteImport } from './routes/api/github/webho
 import { Route as ApiReportsCatalogRouteImport } from './routes/api/reports/catalog'
 import { Route as ApiSharesIndexRouteImport } from './routes/api/shares/index'
 import { Route as ApiSharesIdRouteImport } from './routes/api/shares/$id'
+import { Route as CompareCopyIdRouteImport } from './routes/compare_.copy.$id'
 import { Route as GhOwnerRepoRouteImport } from './routes/gh.$owner.$repo'
 import { Route as ULoginCardsRouteImport } from './routes/u.$login_.cards'
 import { Route as ULoginWorkRouteImport } from './routes/u.$login_.work'
 import { Route as VsABRouteImport } from './routes/vs.$a.$b'
 import { Route as ApiCardsSiteFileRouteImport } from './routes/api/cards/site/$file'
 import { Route as ApiFeedsOwnerRepoRouteImport } from './routes/api/feeds/$owner/$repo'
+import { Route as OrgOwnerCopyIdRouteImport } from './routes/org.$owner_.copy.$id'
 import { Route as ULoginOwnerRepoRouteImport } from './routes/u.$login_.$owner.$repo'
+import { Route as ULoginCopyIdRouteImport } from './routes/u.$login_.copy.$id'
 import { Route as ULoginWorkIdRouteImport } from './routes/u.$login_.work_.$id'
+import { Route as ApiCardsOrgOwnerFileRouteImport } from './routes/api/cards/org/$owner/$file'
 import { Route as ApiCardsULoginFileRouteImport } from './routes/api/cards/u/$login/$file'
+import { Route as ApiCopiesIdPartWhatRouteImport } from './routes/api/copies/$id/$part/$what'
 import { Route as ApiReportsOwnerRepoAnswerRouteImport } from './routes/api/reports/$owner/$repo/answer'
 import { Route as ApiReportsOwnerRepoAtlasRouteImport } from './routes/api/reports/$owner/$repo/atlas'
 import { Route as ApiReportsOwnerRepoCommitsRouteImport } from './routes/api/reports/$owner/$repo/commits'
 import { Route as ApiWorkSIdFileRouteImport } from './routes/api/work/s/$id/$file'
 import { Route as ApiWorkULoginFileRouteImport } from './routes/api/work/u/$login/$file'
+import { Route as GhOwnerRepoCopyIdRouteImport } from './routes/gh.$owner.$repo_.copy.$id'
+import { Route as VsABCopyIdRouteImport } from './routes/vs.$a.$b_.copy.$id'
 import { Route as ApiCardsGhOwnerRepoFileRouteImport } from './routes/api/cards/gh/$owner/$repo/$file'
 import { Route as ApiCardsVsABFileRouteImport } from './routes/api/cards/vs/$a/$b/$file'
 import { Route as ApiReportsOwnerRepoBlobShaRouteImport } from './routes/api/reports/$owner/$repo/blob/$sha'
@@ -82,6 +92,11 @@ const MeRoute = MeRouteImport.update({
   path: '/me',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MondayRoute = MondayRouteImport.update({
+  id: '/monday',
+  path: '/monday',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
@@ -97,6 +112,11 @@ const SignInRoute = SignInRouteImport.update({
   path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const YouRoute = YouRouteImport.update({
   id: '/you',
   path: '/you',
@@ -110,6 +130,11 @@ const ApiSplatRoute = ApiSplatRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInstallRoute = ApiInstallRouteImport.update({
+  id: '/api/install',
+  path: '/api/install',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTelemetryRoute = ApiTelemetryRouteImport.update({
@@ -167,6 +192,11 @@ const ApiSharesIdRoute = ApiSharesIdRouteImport.update({
   path: '/api/shares/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CompareCopyIdRoute = CompareCopyIdRouteImport.update({
+  id: '/compare_/copy/$id',
+  path: '/compare/copy/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GhOwnerRepoRoute = GhOwnerRepoRouteImport.update({
   id: '/gh/$owner/$repo',
   path: '/gh/$owner/$repo',
@@ -197,9 +227,19 @@ const ApiFeedsOwnerRepoRoute = ApiFeedsOwnerRepoRouteImport.update({
   path: '/api/feeds/$owner/$repo',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrgOwnerCopyIdRoute = OrgOwnerCopyIdRouteImport.update({
+  id: '/org/$owner_/copy/$id',
+  path: '/org/$owner/copy/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ULoginOwnerRepoRoute = ULoginOwnerRepoRouteImport.update({
   id: '/u/$login_/$owner/$repo',
   path: '/u/$login/$owner/$repo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ULoginCopyIdRoute = ULoginCopyIdRouteImport.update({
+  id: '/u/$login_/copy/$id',
+  path: '/u/$login/copy/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ULoginWorkIdRoute = ULoginWorkIdRouteImport.update({
@@ -207,9 +247,19 @@ const ULoginWorkIdRoute = ULoginWorkIdRouteImport.update({
   path: '/u/$login/work/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCardsOrgOwnerFileRoute = ApiCardsOrgOwnerFileRouteImport.update({
+  id: '/api/cards/org/$owner/$file',
+  path: '/api/cards/org/$owner/$file',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCardsULoginFileRoute = ApiCardsULoginFileRouteImport.update({
   id: '/api/cards/u/$login/$file',
   path: '/api/cards/u/$login/$file',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCopiesIdPartWhatRoute = ApiCopiesIdPartWhatRouteImport.update({
+  id: '/api/copies/$id/$part/$what',
+  path: '/api/copies/$id/$part/$what',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiReportsOwnerRepoAnswerRoute =
@@ -238,6 +288,16 @@ const ApiWorkSIdFileRoute = ApiWorkSIdFileRouteImport.update({
 const ApiWorkULoginFileRoute = ApiWorkULoginFileRouteImport.update({
   id: '/api/work/u/$login/$file',
   path: '/api/work/u/$login/$file',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GhOwnerRepoCopyIdRoute = GhOwnerRepoCopyIdRouteImport.update({
+  id: '/gh/$owner/$repo_/copy/$id',
+  path: '/gh/$owner/$repo/copy/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VsABCopyIdRoute = VsABCopyIdRouteImport.update({
+  id: '/vs/$a/$b_/copy/$id',
+  path: '/vs/$a/$b/copy/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCardsGhOwnerRepoFileRoute = ApiCardsGhOwnerRepoFileRouteImport.update({
@@ -276,12 +336,15 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRoute
   '/mcp': typeof McpRoute
   '/me': typeof MeRoute
+  '/monday': typeof MondayRoute
   '/privacy': typeof PrivacyRoute
   '/repositories': typeof RepositoriesRoute
   '/sign-in': typeof SignInRoute
+  '/welcome': typeof WelcomeRoute
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/install': typeof ApiInstallRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
   '/org/$owner': typeof OrgOwnerRoute
@@ -292,6 +355,7 @@ export interface FileRoutesByFullPath {
   '/api/github/webhooks': typeof ApiGithubWebhooksRoute
   '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/shares/$id': typeof ApiSharesIdRoute
+  '/compare/copy/$id': typeof CompareCopyIdRoute
   '/gh/$owner/$repo': typeof GhOwnerRepoRoute
   '/u/$login/cards': typeof ULoginCardsRoute
   '/u/$login/work': typeof ULoginWorkRoute
@@ -299,14 +363,20 @@ export interface FileRoutesByFullPath {
   '/api/shares/': typeof ApiSharesIndexRoute
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
   '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
+  '/org/$owner/copy/$id': typeof OrgOwnerCopyIdRoute
   '/u/$login/$owner/$repo': typeof ULoginOwnerRepoRoute
+  '/u/$login/copy/$id': typeof ULoginCopyIdRoute
   '/u/$login/work/$id': typeof ULoginWorkIdRoute
+  '/api/cards/org/$owner/$file': typeof ApiCardsOrgOwnerFileRoute
   '/api/cards/u/$login/$file': typeof ApiCardsULoginFileRoute
+  '/api/copies/$id/$part/$what': typeof ApiCopiesIdPartWhatRoute
   '/api/reports/$owner/$repo/answer': typeof ApiReportsOwnerRepoAnswerRoute
   '/api/reports/$owner/$repo/atlas': typeof ApiReportsOwnerRepoAtlasRoute
   '/api/reports/$owner/$repo/commits': typeof ApiReportsOwnerRepoCommitsRoute
   '/api/work/s/$id/$file': typeof ApiWorkSIdFileRoute
   '/api/work/u/$login/$file': typeof ApiWorkULoginFileRoute
+  '/gh/$owner/$repo/copy/$id': typeof GhOwnerRepoCopyIdRoute
+  '/vs/$a/$b/copy/$id': typeof VsABCopyIdRoute
   '/api/cards/gh/$owner/$repo/$file': typeof ApiCardsGhOwnerRepoFileRoute
   '/api/cards/vs/$a/$b/$file': typeof ApiCardsVsABFileRoute
   '/api/reports/$owner/$repo/blob/$sha': typeof ApiReportsOwnerRepoBlobShaRoute
@@ -320,12 +390,15 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardRoute
   '/mcp': typeof McpRoute
   '/me': typeof MeRoute
+  '/monday': typeof MondayRoute
   '/privacy': typeof PrivacyRoute
   '/repositories': typeof RepositoriesRoute
   '/sign-in': typeof SignInRoute
+  '/welcome': typeof WelcomeRoute
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/install': typeof ApiInstallRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
   '/org/$owner': typeof OrgOwnerRoute
@@ -336,6 +409,7 @@ export interface FileRoutesByTo {
   '/api/github/webhooks': typeof ApiGithubWebhooksRoute
   '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/shares/$id': typeof ApiSharesIdRoute
+  '/compare/copy/$id': typeof CompareCopyIdRoute
   '/gh/$owner/$repo': typeof GhOwnerRepoRoute
   '/u/$login/cards': typeof ULoginCardsRoute
   '/u/$login/work': typeof ULoginWorkRoute
@@ -343,14 +417,20 @@ export interface FileRoutesByTo {
   '/api/shares': typeof ApiSharesIndexRoute
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
   '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
+  '/org/$owner/copy/$id': typeof OrgOwnerCopyIdRoute
   '/u/$login/$owner/$repo': typeof ULoginOwnerRepoRoute
+  '/u/$login/copy/$id': typeof ULoginCopyIdRoute
   '/u/$login/work/$id': typeof ULoginWorkIdRoute
+  '/api/cards/org/$owner/$file': typeof ApiCardsOrgOwnerFileRoute
   '/api/cards/u/$login/$file': typeof ApiCardsULoginFileRoute
+  '/api/copies/$id/$part/$what': typeof ApiCopiesIdPartWhatRoute
   '/api/reports/$owner/$repo/answer': typeof ApiReportsOwnerRepoAnswerRoute
   '/api/reports/$owner/$repo/atlas': typeof ApiReportsOwnerRepoAtlasRoute
   '/api/reports/$owner/$repo/commits': typeof ApiReportsOwnerRepoCommitsRoute
   '/api/work/s/$id/$file': typeof ApiWorkSIdFileRoute
   '/api/work/u/$login/$file': typeof ApiWorkULoginFileRoute
+  '/gh/$owner/$repo/copy/$id': typeof GhOwnerRepoCopyIdRoute
+  '/vs/$a/$b/copy/$id': typeof VsABCopyIdRoute
   '/api/cards/gh/$owner/$repo/$file': typeof ApiCardsGhOwnerRepoFileRoute
   '/api/cards/vs/$a/$b/$file': typeof ApiCardsVsABFileRoute
   '/api/reports/$owner/$repo/blob/$sha': typeof ApiReportsOwnerRepoBlobShaRoute
@@ -365,12 +445,15 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRoute
   '/mcp': typeof McpRoute
   '/me': typeof MeRoute
+  '/monday': typeof MondayRoute
   '/privacy': typeof PrivacyRoute
   '/repositories': typeof RepositoriesRoute
   '/sign-in': typeof SignInRoute
+  '/welcome': typeof WelcomeRoute
   '/you': typeof YouRoute
   '/api/$': typeof ApiSplatRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/install': typeof ApiInstallRoute
   '/api/telemetry': typeof ApiTelemetryRoute
   '/ingest/$': typeof IngestSplatRoute
   '/org/$owner': typeof OrgOwnerRoute
@@ -381,6 +464,7 @@ export interface FileRoutesById {
   '/api/github/webhooks': typeof ApiGithubWebhooksRoute
   '/api/reports/catalog': typeof ApiReportsCatalogRoute
   '/api/shares/$id': typeof ApiSharesIdRoute
+  '/compare_/copy/$id': typeof CompareCopyIdRoute
   '/gh/$owner/$repo': typeof GhOwnerRepoRoute
   '/u/$login_/cards': typeof ULoginCardsRoute
   '/u/$login_/work': typeof ULoginWorkRoute
@@ -388,14 +472,20 @@ export interface FileRoutesById {
   '/api/shares/': typeof ApiSharesIndexRoute
   '/api/cards/site/$file': typeof ApiCardsSiteFileRoute
   '/api/feeds/$owner/$repo': typeof ApiFeedsOwnerRepoRoute
+  '/org/$owner_/copy/$id': typeof OrgOwnerCopyIdRoute
   '/u/$login_/$owner/$repo': typeof ULoginOwnerRepoRoute
+  '/u/$login_/copy/$id': typeof ULoginCopyIdRoute
   '/u/$login_/work_/$id': typeof ULoginWorkIdRoute
+  '/api/cards/org/$owner/$file': typeof ApiCardsOrgOwnerFileRoute
   '/api/cards/u/$login/$file': typeof ApiCardsULoginFileRoute
+  '/api/copies/$id/$part/$what': typeof ApiCopiesIdPartWhatRoute
   '/api/reports/$owner/$repo/answer': typeof ApiReportsOwnerRepoAnswerRoute
   '/api/reports/$owner/$repo/atlas': typeof ApiReportsOwnerRepoAtlasRoute
   '/api/reports/$owner/$repo/commits': typeof ApiReportsOwnerRepoCommitsRoute
   '/api/work/s/$id/$file': typeof ApiWorkSIdFileRoute
   '/api/work/u/$login/$file': typeof ApiWorkULoginFileRoute
+  '/gh/$owner/$repo_/copy/$id': typeof GhOwnerRepoCopyIdRoute
+  '/vs/$a/$b_/copy/$id': typeof VsABCopyIdRoute
   '/api/cards/gh/$owner/$repo/$file': typeof ApiCardsGhOwnerRepoFileRoute
   '/api/cards/vs/$a/$b/$file': typeof ApiCardsVsABFileRoute
   '/api/reports/$owner/$repo/blob/$sha': typeof ApiReportsOwnerRepoBlobShaRoute
@@ -411,12 +501,15 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/mcp'
     | '/me'
+    | '/monday'
     | '/privacy'
     | '/repositories'
     | '/sign-in'
+    | '/welcome'
     | '/you'
     | '/api/$'
     | '/api/health'
+    | '/api/install'
     | '/api/telemetry'
     | '/ingest/$'
     | '/org/$owner'
@@ -427,6 +520,7 @@ export interface FileRouteTypes {
     | '/api/github/webhooks'
     | '/api/reports/catalog'
     | '/api/shares/$id'
+    | '/compare/copy/$id'
     | '/gh/$owner/$repo'
     | '/u/$login/cards'
     | '/u/$login/work'
@@ -434,14 +528,20 @@ export interface FileRouteTypes {
     | '/api/shares/'
     | '/api/cards/site/$file'
     | '/api/feeds/$owner/$repo'
+    | '/org/$owner/copy/$id'
     | '/u/$login/$owner/$repo'
+    | '/u/$login/copy/$id'
     | '/u/$login/work/$id'
+    | '/api/cards/org/$owner/$file'
     | '/api/cards/u/$login/$file'
+    | '/api/copies/$id/$part/$what'
     | '/api/reports/$owner/$repo/answer'
     | '/api/reports/$owner/$repo/atlas'
     | '/api/reports/$owner/$repo/commits'
     | '/api/work/s/$id/$file'
     | '/api/work/u/$login/$file'
+    | '/gh/$owner/$repo/copy/$id'
+    | '/vs/$a/$b/copy/$id'
     | '/api/cards/gh/$owner/$repo/$file'
     | '/api/cards/vs/$a/$b/$file'
     | '/api/reports/$owner/$repo/blob/$sha'
@@ -455,12 +555,15 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/mcp'
     | '/me'
+    | '/monday'
     | '/privacy'
     | '/repositories'
     | '/sign-in'
+    | '/welcome'
     | '/you'
     | '/api/$'
     | '/api/health'
+    | '/api/install'
     | '/api/telemetry'
     | '/ingest/$'
     | '/org/$owner'
@@ -471,6 +574,7 @@ export interface FileRouteTypes {
     | '/api/github/webhooks'
     | '/api/reports/catalog'
     | '/api/shares/$id'
+    | '/compare/copy/$id'
     | '/gh/$owner/$repo'
     | '/u/$login/cards'
     | '/u/$login/work'
@@ -478,14 +582,20 @@ export interface FileRouteTypes {
     | '/api/shares'
     | '/api/cards/site/$file'
     | '/api/feeds/$owner/$repo'
+    | '/org/$owner/copy/$id'
     | '/u/$login/$owner/$repo'
+    | '/u/$login/copy/$id'
     | '/u/$login/work/$id'
+    | '/api/cards/org/$owner/$file'
     | '/api/cards/u/$login/$file'
+    | '/api/copies/$id/$part/$what'
     | '/api/reports/$owner/$repo/answer'
     | '/api/reports/$owner/$repo/atlas'
     | '/api/reports/$owner/$repo/commits'
     | '/api/work/s/$id/$file'
     | '/api/work/u/$login/$file'
+    | '/gh/$owner/$repo/copy/$id'
+    | '/vs/$a/$b/copy/$id'
     | '/api/cards/gh/$owner/$repo/$file'
     | '/api/cards/vs/$a/$b/$file'
     | '/api/reports/$owner/$repo/blob/$sha'
@@ -499,12 +609,15 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/mcp'
     | '/me'
+    | '/monday'
     | '/privacy'
     | '/repositories'
     | '/sign-in'
+    | '/welcome'
     | '/you'
     | '/api/$'
     | '/api/health'
+    | '/api/install'
     | '/api/telemetry'
     | '/ingest/$'
     | '/org/$owner'
@@ -515,6 +628,7 @@ export interface FileRouteTypes {
     | '/api/github/webhooks'
     | '/api/reports/catalog'
     | '/api/shares/$id'
+    | '/compare_/copy/$id'
     | '/gh/$owner/$repo'
     | '/u/$login_/cards'
     | '/u/$login_/work'
@@ -522,14 +636,20 @@ export interface FileRouteTypes {
     | '/api/shares/'
     | '/api/cards/site/$file'
     | '/api/feeds/$owner/$repo'
+    | '/org/$owner_/copy/$id'
     | '/u/$login_/$owner/$repo'
+    | '/u/$login_/copy/$id'
     | '/u/$login_/work_/$id'
+    | '/api/cards/org/$owner/$file'
     | '/api/cards/u/$login/$file'
+    | '/api/copies/$id/$part/$what'
     | '/api/reports/$owner/$repo/answer'
     | '/api/reports/$owner/$repo/atlas'
     | '/api/reports/$owner/$repo/commits'
     | '/api/work/s/$id/$file'
     | '/api/work/u/$login/$file'
+    | '/gh/$owner/$repo_/copy/$id'
+    | '/vs/$a/$b_/copy/$id'
     | '/api/cards/gh/$owner/$repo/$file'
     | '/api/cards/vs/$a/$b/$file'
     | '/api/reports/$owner/$repo/blob/$sha'
@@ -544,12 +664,15 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRoute
   McpRoute: typeof McpRoute
   MeRoute: typeof MeRoute
+  MondayRoute: typeof MondayRoute
   PrivacyRoute: typeof PrivacyRoute
   RepositoriesRoute: typeof RepositoriesRoute
   SignInRoute: typeof SignInRoute
+  WelcomeRoute: typeof WelcomeRoute
   YouRoute: typeof YouRoute
   ApiSplatRoute: typeof ApiSplatRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiInstallRoute: typeof ApiInstallRoute
   ApiTelemetryRoute: typeof ApiTelemetryRoute
   IngestSplatRoute: typeof IngestSplatRoute
   OrgOwnerRoute: typeof OrgOwnerRoute
@@ -560,6 +683,7 @@ export interface RootRouteChildren {
   ApiGithubWebhooksRoute: typeof ApiGithubWebhooksRoute
   ApiReportsCatalogRoute: typeof ApiReportsCatalogRoute
   ApiSharesIdRoute: typeof ApiSharesIdRoute
+  CompareCopyIdRoute: typeof CompareCopyIdRoute
   GhOwnerRepoRoute: typeof GhOwnerRepoRoute
   ULoginCardsRoute: typeof ULoginCardsRoute
   ULoginWorkRoute: typeof ULoginWorkRoute
@@ -567,14 +691,20 @@ export interface RootRouteChildren {
   ApiSharesIndexRoute: typeof ApiSharesIndexRoute
   ApiCardsSiteFileRoute: typeof ApiCardsSiteFileRoute
   ApiFeedsOwnerRepoRoute: typeof ApiFeedsOwnerRepoRoute
+  OrgOwnerCopyIdRoute: typeof OrgOwnerCopyIdRoute
   ULoginOwnerRepoRoute: typeof ULoginOwnerRepoRoute
+  ULoginCopyIdRoute: typeof ULoginCopyIdRoute
   ULoginWorkIdRoute: typeof ULoginWorkIdRoute
+  ApiCardsOrgOwnerFileRoute: typeof ApiCardsOrgOwnerFileRoute
   ApiCardsULoginFileRoute: typeof ApiCardsULoginFileRoute
+  ApiCopiesIdPartWhatRoute: typeof ApiCopiesIdPartWhatRoute
   ApiReportsOwnerRepoAnswerRoute: typeof ApiReportsOwnerRepoAnswerRoute
   ApiReportsOwnerRepoAtlasRoute: typeof ApiReportsOwnerRepoAtlasRoute
   ApiReportsOwnerRepoCommitsRoute: typeof ApiReportsOwnerRepoCommitsRoute
   ApiWorkSIdFileRoute: typeof ApiWorkSIdFileRoute
   ApiWorkULoginFileRoute: typeof ApiWorkULoginFileRoute
+  GhOwnerRepoCopyIdRoute: typeof GhOwnerRepoCopyIdRoute
+  VsABCopyIdRoute: typeof VsABCopyIdRoute
   ApiCardsGhOwnerRepoFileRoute: typeof ApiCardsGhOwnerRepoFileRoute
   ApiCardsVsABFileRoute: typeof ApiCardsVsABFileRoute
   ApiReportsOwnerRepoBlobShaRoute: typeof ApiReportsOwnerRepoBlobShaRoute
@@ -626,6 +756,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/monday': {
+      id: '/monday'
+      path: '/monday'
+      fullPath: '/monday'
+      preLoaderRoute: typeof MondayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
@@ -647,6 +784,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/you': {
       id: '/you'
       path: '/you'
@@ -666,6 +810,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/install': {
+      id: '/api/install'
+      path: '/api/install'
+      fullPath: '/api/install'
+      preLoaderRoute: typeof ApiInstallRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/telemetry': {
@@ -745,6 +896,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSharesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/compare_/copy/$id': {
+      id: '/compare_/copy/$id'
+      path: '/compare/copy/$id'
+      fullPath: '/compare/copy/$id'
+      preLoaderRoute: typeof CompareCopyIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/gh/$owner/$repo': {
       id: '/gh/$owner/$repo'
       path: '/gh/$owner/$repo'
@@ -787,11 +945,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFeedsOwnerRepoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/org/$owner_/copy/$id': {
+      id: '/org/$owner_/copy/$id'
+      path: '/org/$owner/copy/$id'
+      fullPath: '/org/$owner/copy/$id'
+      preLoaderRoute: typeof OrgOwnerCopyIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/u/$login_/$owner/$repo': {
       id: '/u/$login_/$owner/$repo'
       path: '/u/$login/$owner/$repo'
       fullPath: '/u/$login/$owner/$repo'
       preLoaderRoute: typeof ULoginOwnerRepoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/u/$login_/copy/$id': {
+      id: '/u/$login_/copy/$id'
+      path: '/u/$login/copy/$id'
+      fullPath: '/u/$login/copy/$id'
+      preLoaderRoute: typeof ULoginCopyIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/u/$login_/work_/$id': {
@@ -801,11 +973,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ULoginWorkIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cards/org/$owner/$file': {
+      id: '/api/cards/org/$owner/$file'
+      path: '/api/cards/org/$owner/$file'
+      fullPath: '/api/cards/org/$owner/$file'
+      preLoaderRoute: typeof ApiCardsOrgOwnerFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cards/u/$login/$file': {
       id: '/api/cards/u/$login/$file'
       path: '/api/cards/u/$login/$file'
       fullPath: '/api/cards/u/$login/$file'
       preLoaderRoute: typeof ApiCardsULoginFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/copies/$id/$part/$what': {
+      id: '/api/copies/$id/$part/$what'
+      path: '/api/copies/$id/$part/$what'
+      fullPath: '/api/copies/$id/$part/$what'
+      preLoaderRoute: typeof ApiCopiesIdPartWhatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/reports/$owner/$repo/answer': {
@@ -841,6 +1027,20 @@ declare module '@tanstack/react-router' {
       path: '/api/work/u/$login/$file'
       fullPath: '/api/work/u/$login/$file'
       preLoaderRoute: typeof ApiWorkULoginFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gh/$owner/$repo_/copy/$id': {
+      id: '/gh/$owner/$repo_/copy/$id'
+      path: '/gh/$owner/$repo/copy/$id'
+      fullPath: '/gh/$owner/$repo/copy/$id'
+      preLoaderRoute: typeof GhOwnerRepoCopyIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/vs/$a/$b_/copy/$id': {
+      id: '/vs/$a/$b_/copy/$id'
+      path: '/vs/$a/$b/copy/$id'
+      fullPath: '/vs/$a/$b/copy/$id'
+      preLoaderRoute: typeof VsABCopyIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/cards/gh/$owner/$repo/$file': {
@@ -888,12 +1088,15 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRoute,
   McpRoute: McpRoute,
   MeRoute: MeRoute,
+  MondayRoute: MondayRoute,
   PrivacyRoute: PrivacyRoute,
   RepositoriesRoute: RepositoriesRoute,
   SignInRoute: SignInRoute,
+  WelcomeRoute: WelcomeRoute,
   YouRoute: YouRoute,
   ApiSplatRoute: ApiSplatRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiInstallRoute: ApiInstallRoute,
   ApiTelemetryRoute: ApiTelemetryRoute,
   IngestSplatRoute: IngestSplatRoute,
   OrgOwnerRoute: OrgOwnerRoute,
@@ -904,6 +1107,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGithubWebhooksRoute: ApiGithubWebhooksRoute,
   ApiReportsCatalogRoute: ApiReportsCatalogRoute,
   ApiSharesIdRoute: ApiSharesIdRoute,
+  CompareCopyIdRoute: CompareCopyIdRoute,
   GhOwnerRepoRoute: GhOwnerRepoRoute,
   ULoginCardsRoute: ULoginCardsRoute,
   ULoginWorkRoute: ULoginWorkRoute,
@@ -911,14 +1115,20 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSharesIndexRoute: ApiSharesIndexRoute,
   ApiCardsSiteFileRoute: ApiCardsSiteFileRoute,
   ApiFeedsOwnerRepoRoute: ApiFeedsOwnerRepoRoute,
+  OrgOwnerCopyIdRoute: OrgOwnerCopyIdRoute,
   ULoginOwnerRepoRoute: ULoginOwnerRepoRoute,
+  ULoginCopyIdRoute: ULoginCopyIdRoute,
   ULoginWorkIdRoute: ULoginWorkIdRoute,
+  ApiCardsOrgOwnerFileRoute: ApiCardsOrgOwnerFileRoute,
   ApiCardsULoginFileRoute: ApiCardsULoginFileRoute,
+  ApiCopiesIdPartWhatRoute: ApiCopiesIdPartWhatRoute,
   ApiReportsOwnerRepoAnswerRoute: ApiReportsOwnerRepoAnswerRoute,
   ApiReportsOwnerRepoAtlasRoute: ApiReportsOwnerRepoAtlasRoute,
   ApiReportsOwnerRepoCommitsRoute: ApiReportsOwnerRepoCommitsRoute,
   ApiWorkSIdFileRoute: ApiWorkSIdFileRoute,
   ApiWorkULoginFileRoute: ApiWorkULoginFileRoute,
+  GhOwnerRepoCopyIdRoute: GhOwnerRepoCopyIdRoute,
+  VsABCopyIdRoute: VsABCopyIdRoute,
   ApiCardsGhOwnerRepoFileRoute: ApiCardsGhOwnerRepoFileRoute,
   ApiCardsVsABFileRoute: ApiCardsVsABFileRoute,
   ApiReportsOwnerRepoBlobShaRoute: ApiReportsOwnerRepoBlobShaRoute,

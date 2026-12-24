@@ -38,21 +38,44 @@ describe("the built landing page", () => {
   test("is the whole page as HTML, with its title, its description and no placeholder left", () => {
     expect(html).toContain("<title>commitscape: know any repository by its history</title>");
     expect(html).toMatch(/<meta name="description" content="[^"]{40,}">/);
-    expect(html).toContain("Know any repository");
-    expect(html).toContain("Its whole story, in one Report");
-    expect(html).toContain("Your work, across every repository");
-    expect(html).toContain("Any repository on your machine, one command");
-    expect(html).toContain("Open any repository’s Report");
+    for (const heading of [
+      "See what happened in any repository",
+      "Three questions, answered for atlas",
+      "And everybody who worked on it",
+      "Each page answers one question",
+      "Take it with you",
+      "What it does not do",
+      "Which one shall we read?",
+    ])
+      expect(html).toContain(heading);
+    expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
+    expect(html.match(/<main[\s>]/g)).toHaveLength(1);
     expect(html).not.toMatch(/<!--(head|body)-->/);
     expect(html).toContain('<html lang="en" data-astryx-theme="commitscape">');
   });
 
-  test("sends people to sign in, to Reports to try and to the app at its address", () => {
+  test("shows its Cards as the Site draws them, and counts the kinds that can be chosen", () => {
+    expect(html).toContain("Eighteen Cards");
+    for (const name of ["release", "days", "years", "land", "year", "age", "languages"])
+      for (const theme of ["light", "dark"])
+        expect(readFileSync(`${dist}cards/${name}-${theme}.svg`, "utf8")).toMatch(/^<svg /);
+    expect(html).toContain('src="/cards/release-light.svg"');
+  });
+
+  test("says the repository it shows is invented, and names nobody real", () => {
+    expect(html).toContain("its people and numbers are invented");
+    expect(html).not.toMatch(
+      /gaearon|facebook\/react|avatars\.githubusercontent|href="https:\/\/github\.com\/northwind/,
+    );
+  });
+
+  test("sends people to sign in and to the app at its address, with a field that works without script", () => {
     expect(html).toContain(`href="${APP}/sign-in"`);
-    expect(html).toContain(`href="${APP}/gh/facebook/react"`);
+    expect(html).toContain(`href="${APP}/you"`);
     expect(html).toContain(`href="${APP}/privacy"`);
-    expect(html).toContain(`action="${APP}/sign-in"`);
-    expect(html).toContain(`src="${APP}/api/cards/u/gaearon/totals.svg"`);
+    expect(html).toContain(`data-app="${APP}"`);
+    expect(html).toMatch(/<input[^>]+name="repository"[^>]*>/);
+    expect(html.match(/<input[^>]+type="radio"[^>]+name="question"/g)).toHaveLength(10);
   });
 
   test("names only files it ships: its stylesheet, its script, its fonts and its images", () => {
@@ -66,6 +89,17 @@ describe("the built landing page", () => {
     const css = readFileSync(`${dist}${paths.find((p) => p.endsWith(".css"))?.slice(1)}`, "utf8");
     for (const [, url] of css.matchAll(/url\((?:"|')?(\/[^)"']+)/g))
       expect(existsSync(`${dist}${url?.slice(1)}`), url).toBe(true);
+  });
+
+  test("asks for its fonts before the page is drawn", () => {
+    expect(
+      html.match(/<link rel="preload" as="font" type="font\/woff2" href="\/assets\//g),
+    ).toHaveLength(4);
+  });
+
+  test("defines the step that every padding and gap is a multiple of", () => {
+    const sheet = local(html).find((p) => p.endsWith(".css"));
+    expect(readFileSync(`${dist}${sheet?.slice(1)}`, "utf8")).toMatch(/--spacing-1:\s*0?\.25rem/);
   });
 
   test("tells crawlers and link previews where it lives", () => {

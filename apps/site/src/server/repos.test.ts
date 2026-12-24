@@ -129,13 +129,15 @@ describe("renamed and moved repositories", () => {
     const { deps } = await moved();
     const gh = fakeGitHub({});
     vi.stubGlobal("fetch", gh.fetcher);
-    expect(await lookup(deps, viewer(), "facebook", "react")).toMatchObject({
+    expect(await lookup(deps, signedIn(), "facebook", "react")).toMatchObject({
       id: "react/react",
       owner: "react",
       name: "react",
       report: { lines: true },
     });
-    expect(await lookup(deps, viewer(), "FaceBook", "React")).toMatchObject({ id: "react/react" });
+    expect(await lookup(deps, signedIn(), "FaceBook", "React")).toMatchObject({
+      id: "react/react",
+    });
     expect((await reportHead(deps, viewer(), "facebook", "react")).logins).toEqual([
       [1, "gaearon"],
     ]);
@@ -424,7 +426,7 @@ describe("what asking GitHub costs", () => {
       github: { api: "http://github.test", token: "site", fetcher: gh.fetcher },
     });
     const row = await known(deps, "acme", "secret", "1.1.1.1", reading("ghu_member"));
-    expect(row).toMatchObject({ status: "not_found", isPrivate: false, facts: null });
+    expect(row).toMatchObject({ status: "not_found", isPrivate: true, facts: null });
     expect(await deps.db.select().from(schema.githubCache)).toEqual([]);
   });
 
@@ -476,7 +478,7 @@ describe("a Report whose objects are gone", () => {
       factsAt: now() - 60,
       facts: facts("acme/gone"),
     });
-    const found = await lookup(deps, viewer(), "acme", "gone");
+    const found = await lookup(deps, signedIn(), "acme", "gone");
     expect(found).toMatchObject({ report: null, canBuild: true });
     const [row] = await deps.db.select().from(repositories).where(eq(repositories.id, "acme/gone"));
     expect(row).toMatchObject({ reportKey: null, reportAt: null, reportLines: null });
@@ -496,13 +498,25 @@ describe("a Report whose objects are gone", () => {
       reportLines: true,
       factsAt: now() - 60,
       facts: facts("acme/kept"),
+      reportStats: {
+        commits: 8900,
+        people: 40,
+        bus_factor: 4,
+        maintainers: 5,
+        commits_30d: 90,
+        people_30d: 9,
+        code_lines: 1000,
+        untouched_5y: 0,
+      },
     });
     await deps.storage.put(
       `${key}/index.json`,
       JSON.stringify({ meta: {}, stats: null, keys: [] }),
       { type: "application/json" },
     );
-    expect(await lookup(deps, viewer(), "acme", "kept")).toMatchObject({ report: { lines: true } });
+    expect(await lookup(deps, signedIn(), "acme", "kept")).toMatchObject({
+      report: { lines: true, commits: 8900 },
+    });
     const [row] = await deps.db.select().from(repositories).where(eq(repositories.id, "acme/kept"));
     expect(row?.reportKey).toBe(key);
   });

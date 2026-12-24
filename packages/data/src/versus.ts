@@ -71,6 +71,7 @@ export type VersusPerson = {
   repositories: number;
   read: { prs: number; prsTotal: number; complete: boolean };
   windows?: Record<VersusSpan, WindowTotals>;
+  counted?: Record<VersusSpan, { commits: number; reviews: number }>;
   merged?: VersusMerged[] | null;
 };
 
@@ -148,7 +149,7 @@ export function windowTotals(
     activeDays,
     longestStreak,
     prsMerged: merged.length,
-    linesAdded: merged.reduce((s, r) => s + r.additions, 0),
+    linesAdded: merged.reduce((s, r) => s + (r.promotion ? 0 : r.additions), 0),
     hoursToMerge: mid,
   };
 }

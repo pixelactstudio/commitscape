@@ -1,11 +1,12 @@
 import "@tanstack/react-start/server-only";
 import { createHmac } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Facts } from "@commitscape/data";
 import {
   busy,
   forgetBuildEvent,
   labelsOf,
+  noteClosed,
   now,
   PRIORITY,
   queueBuild,
@@ -19,14 +20,14 @@ import {
   type Queue,
   type Storage,
 } from "@commitscape/server";
+import { forgetInstallations } from "./org-access";
 
 const { account, builds, lentTokens, pullRequests, pullReviews, repoEvents, repositories, user } =
   schema;
 
 type Who = { login?: string; type?: string } | null | undefined;
-type Named = { full_name?: string };
+type Named = { full_name?: string; id?: number };
 type Repo = Named & {
-  id?: number;
   name?: string;
   owner?: Who;
   private?: boolean;
@@ -58,6 +59,7 @@ type Pull = {
   head?: Side;
   base?: Side;
   html_url?: string;
+  requested_reviewers?: Who[];
 };
 
 export type Event = {
@@ -74,6 +76,7 @@ export type Event = {
   commits?: unknown[];
   head_commit?: { message?: string; url?: string } | null;
   pull_request?: Pull;
+  requested_reviewer?: Who;
   review?: { user: Who; submitted_at?: string | null; state?: string | null };
   release?: { tag_name?: string; name?: string | null; html_url?: string };
   forkee?: { full_name?: string; html_url?: string };
@@ -220,6 +223,43 @@ async function keepPull(db: Db, repoId: string, p: Pull) {
     });
 }
 
+async function keepAsked(db: Db, repoId: string, event: Event) {
+  const p = event.pull_request;
+  if (!p?.requested_reviewers) return;
+  const where = and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, p.number));
+  const [row] = await db.select({ asked: pullRequests.asked }).from(pullRequests).where(where);
+  const known = new Map((row?.asked ?? []).map((a) => [a.login, a.at]));
+  const fresh = event.action === "review_requested" ? loginOf(event.requested_reviewer) : null;
+  const asked = p.requested_reviewers.flatMap((who) => {
+    const login = loginOf(who);
+    return login ? [{ login, at: login === fresh ? now() : (known.get(login) ?? null) }] : [];
+  });
+  await db.update(pullRequests).set({ asked }).where(where);
+}
+
+async function answerAsked(db: Db, repoId: string, number: number, who: Who) {
+  const login = loginOf(who);
+  const where = and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, number));
+  const [row] = await db.select({ asked: pullRequests.asked }).from(pullRequests).where(where);
+  if (!login || !row?.asked?.some((a) => a.login === login)) return;
+  await db
+    .update(pullRequests)
+    .set({ asked: row.asked.filter((a) => a.login !== login) })
+    .where(where);
+}
+
+const forgetChecks = (db: Db, repoId: string, number: number, head: string | undefined) =>
+  db
+    .update(pullRequests)
+    .set({
+      headSha: head ?? null,
+      checks: sql`case when ${pullRequests.checks} is null then null else 'pending' end`,
+      checksPassed: null,
+      checksFailed: null,
+      checksTotal: null,
+    })
+    .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, number)));
+
 async function keepReview(
   db: Db,
   repoId: string,
@@ -280,6 +320,31 @@ async function rebuildAfterPush(
   return true;
 }
 
+const closing = (r: { id: string; githubId: number | null }) => ({
+  name: r.id,
+  githubId: r.githubId,
+});
+
+const closingOf = (r: Named | undefined) => ({
+  name: idOf(r) || undefined,
+  githubId: typeof r?.id === "number" ? r.id : null,
+});
+
+function rowsOf(list: readonly Named[]) {
+  const names = list.map(idOf).filter(Boolean);
+  const unnumbered = list.filter((r) => typeof r.id !== "number").map(idOf);
+  return or(
+    inArray(
+      repositories.githubId,
+      list.flatMap((r) => (typeof r.id === "number" ? [r.id] : [])),
+    ),
+    and(
+      inArray(repositories.id, names),
+      or(isNull(repositories.githubId), inArray(repositories.id, unnumbered)),
+    ),
+  );
+}
+
 async function onInstallation(
   db: Db,
   storage: Storage,
@@ -292,16 +357,18 @@ async function onInstallation(
       .select()
       .from(repositories)
       .where(eq(repositories.installationId, installation));
+    await noteClosed(db, [...gone.map(closing), ...(event.repositories ?? []).map(closingOf)]);
     await removeReports(db, storage, gone);
     return gone.length;
   }
   if (kind === "installation_repositories" && event.action === "removed") {
-    const names = (event.repositories_removed ?? []).map(idOf).filter(Boolean);
-    if (names.length === 0) return 0;
+    const removed = event.repositories_removed ?? [];
+    if (removed.length === 0) return 0;
+    await noteClosed(db, removed.map(closingOf));
     const gone = await db
       .select()
       .from(repositories)
-      .where(and(eq(repositories.installationId, installation), inArray(repositories.id, names)));
+      .where(and(eq(repositories.installationId, installation), rowsOf(removed)));
     await removeReports(db, storage, gone);
     return gone.length;
   }
@@ -311,16 +378,12 @@ async function onInstallation(
       : kind === "installation_repositories" && event.action === "added"
         ? event.repositories_added
         : undefined;
-  const names = (added ?? []).map(idOf).filter(Boolean);
-  if (names.length > 0)
-    await db
-      .update(repositories)
-      .set({ installationId: installation })
-      .where(inArray(repositories.id, names));
+  if (added?.length)
+    await db.update(repositories).set({ installationId: installation }).where(rowsOf(added));
   return 0;
 }
 
-/** Keeps the Site in step with GitHub from the App's webhooks, asking GitHub nothing: removes Reports the App lost or that went away, follows renames and visibility, rebuilds after a push to the default branch, keeps pull requests, reviews and counts, and records what happened for the activity feed. */
+/** Keeps the Site in step with GitHub from the App's webhooks, asking GitHub nothing: removes Reports the App lost or that went away, ends the Copies of what is no longer public, follows renames and visibility, rebuilds after a push to the default branch, keeps pull requests, reviews and counts, and records what happened for the activity feed. */
 export async function onWebhook(
   deps: WebhookDeps,
   kind: string | null,
@@ -348,19 +411,29 @@ export async function onWebhook(
     return { ...handled, kept: ids.length > 0 };
   }
   const installation = event.installation?.id;
-  if (installation && (kind === "installation" || kind === "installation_repositories"))
+  if (installation && (kind === "installation" || kind === "installation_repositories")) {
+    forgetInstallations();
     return {
       ...handled,
       removed: await onInstallation(db, deps.storage, kind, event, installation),
     };
+  }
   const named = idOf(event.repository);
   if (!named) return handled;
   let [row] = await db.select().from(repositories).where(eq(repositories.id, named));
   const githubId = event.repository?.id;
   if (!row && typeof githubId === "number")
     [row] = await db.select().from(repositories).where(eq(repositories.githubId, githubId));
+  const ended = kind === "repository" && ["deleted", "privatized"].includes(event.action ?? "");
+  const turned = event.repository?.private === true && row?.isPrivate === false;
+  if (ended || turned)
+    await noteClosed(db, [closingOf(event.repository), ...(row ? [closing(row)] : [])]);
   if (!row) return handled;
   const id = row.id;
+  if (turned) {
+    await db.update(repositories).set({ isPrivate: true }).where(eq(repositories.id, id));
+    await deps.storage.deletePrefix(`cards/gh/${id}/`);
+  }
   if (event.repository) await keepCounts(db, row, event.repository);
   const actor = loginOf(event.sender);
   switch (kind) {
@@ -408,6 +481,8 @@ export async function onWebhook(
       const p = event.pull_request;
       if (!p) return handled;
       await keepPull(db, id, p);
+      await keepAsked(db, id, event);
+      if (event.action === "synchronize") await forgetChecks(db, id, p.number, event.after);
       if (event.action === "opened" || event.action === "closed" || event.action === "reopened")
         await record(db, delivery, id, {
           kind:
@@ -433,6 +508,7 @@ export async function onWebhook(
         event.review?.submitted_at,
         event.review?.state,
       );
+      await answerAsked(db, id, p.number, event.review?.user);
       await record(db, delivery, id, {
         kind: "review",
         actor: loginOf(event.review?.user),

@@ -1,24 +1,26 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vite-plus/test";
 import { GIT_FORMAT } from "@commitscape/data";
-import { gitFileKey, now, putGitJson, schema } from "@commitscape/server";
+import { gitFileKey, now, PULLS_VERSION, putGitJson, schema } from "@commitscape/server";
 import { SiteError } from "./http";
+import { allow } from "./limits";
+import { LINES_LIMIT, MANY_LINES } from "./pull-github";
 import { gitStatus } from "./git";
 import {
   listPulls,
   pullAuthors,
+  pullChanges,
   pullConversation,
   pullHeader,
   pullLabels,
-  pullWaiting,
   spanOf,
 } from "./pulls";
 import { fakeGitHub, signedIn, testDeps, viewer } from "#/test/deps";
 
 const { pullCloses, pullRequests, pullReviews, repoGit, repositories, session, user } = schema;
 
-async function stored() {
-  const deps = await testDeps();
+async function stored(over: Parameters<typeof testDeps>[0] = {}) {
+  const deps = await testDeps(over);
   await deps.db.insert(repositories).values({
     id: "acme/rocket",
     owner: "acme",
@@ -543,27 +545,6 @@ describe("a pull request's conversation", () => {
     expect(github.asked).toHaveLength(3);
   });
 
-  test("says who is asked to review the open pull requests now, drafts aside, and reads nothing for someone signed out", async () => {
-    const { deps, github } = await signed();
-    expect(await pullWaiting(deps, viewer(), "acme", "rocket")).toEqual({
-      read: false,
-      open: 0,
-      reviewers: [],
-      teams: 0,
-    });
-    expect(github.asked).toEqual([]);
-    const mine = signedIn({ token: async () => "their-token" });
-    expect(await pullWaiting(deps, mine, "acme", "rocket")).toEqual({
-      read: true,
-      open: 3,
-      reviewers: [
-        { login: "cy", pulls: 2 },
-        { login: "bob", pulls: 1 },
-      ],
-      teams: 1,
-    });
-  });
-
   test("is not sent to someone signed out, nor read without the person's token, and spends no request", async () => {
     const { deps, github } = await signed();
     expect(await failure(pullConversation(deps, viewer(), "acme", "rocket", 2))).toEqual([
@@ -583,5 +564,290 @@ describe("a pull request's conversation", () => {
       "GitHub did not let your token read this pull request.",
       {},
     ]);
+  });
+});
+
+const THREE = {
+  number: 9,
+  title: "Three is the number",
+  state: "closed",
+  merged: true,
+  created_at: "2026-03-01T10:00:00Z",
+  updated_at: "2026-03-02T10:00:00Z",
+  closed_at: "2026-03-02T10:00:00Z",
+  merged_at: "2026-03-02T10:00:00Z",
+  user: { login: "Bob" },
+  merged_by: { login: "alice" },
+  merge_commit_sha: "c".repeat(40),
+  additions: 3,
+  deletions: 1,
+  changed_files: 2,
+  commits: 1,
+  comments: 0,
+  draft: false,
+  labels: [{ name: "bug", color: "ff0000" }],
+  head: {
+    ref: "three",
+    sha: "d".repeat(40),
+    repo: { full_name: "cy/rocket", owner: { login: "cy" } },
+  },
+  base: { ref: "main" },
+};
+
+describe("a pull request nobody has read yet", () => {
+  async function readFrom(answers: Record<string, unknown>, token?: string) {
+    const github = fakeGitHub(answers);
+    const deps = await stored();
+    deps.github = {
+      api: "http://github.test",
+      fetcher: github.fetcher,
+      ...(token ? { token } : {}),
+    };
+    return { deps, github };
+  }
+
+  test("is asked from GitHub with the signed-in person's own token and shown as a header", async () => {
+    const { deps, github } = await readFrom({ "/repos/acme/rocket/pulls/9": THREE });
+    const head = await pullHeader(
+      deps,
+      signedIn({ token: async () => "mine" }),
+      "acme",
+      "rocket",
+      9,
+    );
+    expect(head).toMatchObject({
+      number: 9,
+      title: "Three is the number",
+      state: "merged",
+      author: "bob",
+      mergedBy: "alice",
+      additions: 3,
+      changedFiles: 2,
+      head: "three",
+      headOwner: "cy",
+      fork: true,
+      base: "main",
+      labels: [{ name: "bug", colour: "ff0000" }],
+      git: false,
+      reviews: [],
+    });
+    expect(github.asked).toEqual(["/repos/acme/rocket/pulls/9"]);
+  });
+
+  test("is asked with the Site's token for someone signed out on a public repository, and says there is none when GitHub has none", async () => {
+    const { deps } = await readFrom({ "/repos/acme/rocket/pulls/9": THREE }, "site-token");
+    expect((await pullHeader(deps, viewer(), "acme", "rocket", 9)).title).toBe(
+      "Three is the number",
+    );
+    expect(await failure(pullHeader(deps, viewer(), "acme", "rocket", 10))).toEqual([
+      404,
+      "No such pull request.",
+      {},
+    ]);
+  });
+
+  test("is not asked for when there is no token to ask with", async () => {
+    const { deps, github } = await readFrom({ "/repos/acme/rocket/pulls/9": THREE });
+    expect((await failure(pullHeader(deps, viewer(), "acme", "rocket", 9)))?.[0]).toBe(404);
+    expect(github.asked).toEqual([]);
+  });
+});
+
+describe("what a pull request changes", () => {
+  const answers = {
+    "/repos/acme/rocket/pulls/2/files": [
+      {
+        filename: "src/fuel.ts",
+        status: "modified",
+        additions: 2,
+        deletions: 1,
+        patch: "@@ -1,2 +1,3 @@\n a\n-b\n+c\n+d",
+      },
+      { filename: "logo.png", status: "added", additions: 0, deletions: 0 },
+      {
+        filename: "src/pump.ts",
+        status: "renamed",
+        previous_filename: "src/valve.ts",
+        additions: 0,
+        deletions: 0,
+      },
+    ],
+    "/repos/acme/rocket/pulls/2/comments": [
+      {
+        id: 7,
+        path: "src/fuel.ts",
+        line: 3,
+        side: "RIGHT",
+        user: { login: "alice" },
+        created_at: "2026-03-02T09:00:00Z",
+        body: "Why d?",
+        html_url: "https://github.com/acme/rocket/pull/2#r7",
+      },
+      {
+        id: 8,
+        in_reply_to_id: 7,
+        path: "src/fuel.ts",
+        original_line: 3,
+        side: "RIGHT",
+        user: { login: "bob" },
+        created_at: "2026-03-02T09:30:00Z",
+        body: "Because.",
+        html_url: "",
+      },
+    ],
+  };
+
+  test("are read with the signed-in person's own token: the files with their lines, and the notes of a review", async () => {
+    const github = fakeGitHub(answers);
+    const deps = await stored();
+    deps.github = { api: "http://github.test", fetcher: github.fetcher };
+    const mine = signedIn({ token: async () => "mine" });
+    const read = await pullChanges(deps, mine, "acme", "rocket", 2);
+    expect(read).toMatchObject({ read: true, page: 1, more: false, total: null });
+    expect(read.files.map((f) => [f.path, f.status, f.added, f.removed, f.patch === null])).toEqual(
+      [
+        ["src/fuel.ts", "modified", 2, 1, false],
+        ["logo.png", "added", 0, 0, true],
+        ["src/pump.ts", "renamed", 0, 0, true],
+      ],
+    );
+    expect(read.files[2]?.old).toBe("src/valve.ts");
+    expect(read.notes.map((n) => [n.id, n.replyTo, n.line, n.side, n.login])).toEqual([
+      [7, null, 3, "new", "alice"],
+      [8, 7, 3, "new", "bob"],
+    ]);
+    await pullChanges(deps, mine, "acme", "rocket", 2);
+    expect(github.asked).toHaveLength(2);
+  });
+
+  test("have more files when a page is full and the pull request says it has more", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({
+      filename: `f${i}.ts`,
+      status: "added",
+      additions: 1,
+      deletions: 0,
+      patch: "@@ -0,0 +1 @@\n+x",
+    }));
+    const github = fakeGitHub({ "/repos/acme/rocket/pulls/2/files": many });
+    const deps = await stored();
+    deps.github = { api: "http://github.test", fetcher: github.fetcher };
+    await deps.db.update(pullRequests).set({ changedFiles: 45 }).where(eq(pullRequests.number, 2));
+    const mine = signedIn({ token: async () => "mine" });
+    expect(await pullChanges(deps, mine, "acme", "rocket", 2)).toMatchObject({
+      more: true,
+      total: 45,
+    });
+    expect(await pullChanges(deps, mine, "acme", "rocket", 2, 2)).toMatchObject({
+      more: false,
+      page: 2,
+    });
+  });
+
+  test("are not read for someone signed out, who is told so, and spend no request", async () => {
+    const github = fakeGitHub(answers);
+    const deps = await stored();
+    deps.github = { api: "http://github.test", fetcher: github.fetcher, token: "site-token" };
+    expect(await pullChanges(deps, viewer(), "acme", "rocket", 2)).toMatchObject({
+      read: false,
+      files: [],
+    });
+    expect(github.asked).toEqual([]);
+  });
+
+  test("say so when GitHub will not show the signed-in person the pull request", async () => {
+    const deps = await stored();
+    deps.github = { api: "http://github.test", fetcher: fakeGitHub({}).fetcher };
+    expect(
+      (
+        await failure(
+          pullChanges(deps, signedIn({ token: async () => "mine" }), "acme", "rocket", 3),
+        )
+      )?.[0],
+    ).toBe(404);
+  });
+
+  test("are refused with words to a person who has read the most an hour allows, and still read for another", async () => {
+    const github = fakeGitHub(answers);
+    const deps = await stored();
+    deps.github = { api: "http://github.test", fetcher: github.fetcher };
+    const mine = signedIn({ token: async () => "mine" });
+    for (let i = 0; i < LINES_LIMIT.max; i++) await allow(deps.db, LINES_LIMIT, "user:u1");
+    expect(await failure(pullChanges(deps, mine, "acme", "rocket", 2))).toEqual([
+      429,
+      MANY_LINES,
+      {},
+    ]);
+    expect(github.asked).toEqual([]);
+    const other = signedIn({
+      session: async () => ({ id: "s2", userId: "u2" }),
+      token: async () => "theirs",
+    });
+    expect(await pullChanges(deps, other, "acme", "rocket", 2)).toMatchObject({ read: true });
+  });
+});
+
+describe("pull requests read in part", () => {
+  const total = { "/graphql": { data: { repository: { pullRequests: { totalCount: 12 } } } } };
+
+  test("show the ones kept, how many GitHub has and whether reading goes on, and nothing when all are read", async () => {
+    const github = fakeGitHub(total);
+    const deps = await stored();
+    deps.github = { api: "http://github.test", fetcher: github.fetcher, token: "site-token" };
+    await deps.db
+      .update(repositories)
+      .set({ pullsReadAt: null, pullsCursor: "1|", pullsVersion: 0 });
+    const list = await listPulls(deps, viewer(), "acme", "rocket");
+    expect(list.read).toBe(true);
+    expect(list.reading).toEqual({ have: 4, of: 12, going: true });
+    await deps.db
+      .update(repositories)
+      .set({ pullsReadAt: 5, pullsCursor: null, pullsVersion: PULLS_VERSION });
+    expect((await listPulls(deps, viewer(), "acme", "rocket")).reading).toBeNull();
+  });
+
+  test("show no total and note the repository as closed when GitHub says it is private now", async () => {
+    const github = fakeGitHub({
+      "/graphql": { data: { repository: { isPrivate: true, pullRequests: { totalCount: 12 } } } },
+    });
+    const deps = await stored();
+    deps.github = { api: "http://github.test", fetcher: github.fetcher, token: "site-token" };
+    await deps.db
+      .update(repositories)
+      .set({ pullsReadAt: null, pullsCursor: "1|", pullsVersion: 0 });
+    const list = await listPulls(deps, viewer(), "acme", "rocket");
+    expect(list.reading).toEqual({ have: 4, of: null, going: true });
+    expect((await deps.db.select().from(repositories))[0]?.isPrivate).toBe(true);
+    expect((await deps.db.select().from(schema.closings)).map((c) => c.key).sort()).toEqual([
+      "id:1",
+      "name:acme/rocket",
+    ]);
+  });
+
+  test("count the pull requests kept as read, though the first read has not ended", async () => {
+    const deps = await stored();
+    await deps.db.update(repositories).set({ pullsReadAt: null, pullsCursor: null });
+    expect((await listPulls(deps, viewer(), "acme", "rocket")).read).toBe(true);
+    await deps.db.delete(pullRequests);
+    const none = await listPulls(deps, viewer(), "acme", "rocket");
+    expect(none.read).toBe(false);
+    expect(none.reading).toEqual({ have: 0, of: null, going: false });
+  });
+
+  test("are asked of the Builder by a signed-in visitor, once in a while", async () => {
+    const sent: string[] = [];
+    const deps = await stored({
+      queue: async () => ({
+        send: async () => undefined,
+        pulls: async (job) => void sent.push(job.repoId),
+      }),
+    });
+    deps.github = { api: "http://github.test", fetcher: fakeGitHub({}).fetcher };
+    await deps.db.delete(pullRequests);
+    await deps.db.update(repositories).set({ pullsReadAt: null });
+    const mine = signedIn({ token: async () => "mine" });
+    const first = await listPulls(deps, mine, "acme", "rocket");
+    expect(first.reading?.going).toBe(true);
+    await listPulls(deps, mine, "acme", "rocket");
+    expect(sent).toEqual(["acme/rocket"]);
   });
 });

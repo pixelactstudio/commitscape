@@ -1,9 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { KeyRound, Lock, Timer, Trash2 } from "lucide-react";
-import { ICON } from "@commitscape/ui/design";
 import {
   deleteToken,
   readShared,
@@ -14,7 +10,6 @@ import {
 } from "@commitscape/data";
 import {
   App,
-  Pill,
   queryOf,
   SCREEN_SKELETONS,
   ScreenColumn,
@@ -28,10 +23,10 @@ import {
   type Route as Where,
   type WorkspaceSlots,
 } from "@commitscape/ui";
-import { Notice } from "#/components/Notice";
+import { LinkClosed } from "@commitscape/ui/arriving";
+import { Button, Command, Notice } from "@commitscape/ui/ds";
 import { SharedBundle } from "#/components/shared/SharedBundle";
 import { shareKey } from "#/share-key";
-import { track } from "#/lib/analytics";
 
 export const Route = createFileRoute("/s/$id")({
   staticData: { frame: "workspace" },
@@ -44,45 +39,40 @@ export const Route = createFileRoute("/s/$id")({
 
 type State =
   | { kind: "opening" }
-  | { kind: "open"; shared: Shared; expiresAt: number }
+  | { kind: "open"; shared: Shared; madeAt: number; expiresAt: number }
   | { kind: "deleted" }
+  | { kind: "expired" }
   | { kind: "error"; words: string };
 
-function left(expiresAt: number): string {
-  const s = Math.max(0, expiresAt - Math.floor(Date.now() / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return h > 0 ? `${h} h ${m} min` : `${m} min`;
+const clock = (at: Date) => at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+const onDay = (at: Date) => at.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+
+/** A moment of the link's life in the reader's own time: "18:20 today". */
+function moment(seconds: number): string {
+  const at = new Date(seconds * 1000);
+  const today = new Date();
+  const tomorrow = new Date(today.getTime() + 86_400_000);
+  if (at.toDateString() === today.toDateString()) return `${clock(at)} today`;
+  if (at.toDateString() === tomorrow.toDateString()) return `${clock(at)} tomorrow`;
+  return `${clock(at)} on ${onDay(at)}`;
 }
 
-const ABOUT =
-  "Locked on the machine that made it, with a key only its link holds: the Site stores what it cannot read.";
+function madeWords(seconds: number): string {
+  const at = new Date(seconds * 1000);
+  return at.toDateString() === new Date().toDateString()
+    ? `Made today, ${clock(at)}`
+    : `Made ${onDay(at)}, ${clock(at)}`;
+}
 
-function Hero({ name, expires }: { name: string; expires: string }) {
+function MakeOne() {
   return (
-    <section aria-labelledby="shared-title" className="border-b border-separator">
-      <div className="mx-auto flex w-full max-w-(--content) flex-col gap-4 px-(--main-pad) pt-8 pb-6 sm:flex-row sm:items-center sm:gap-5">
-        <span
-          aria-hidden
-          className="grid size-14 flex-none place-items-center rounded-xl border border-brand-line bg-brand-soft text-brand shadow-float sm:size-18"
-        >
-          <KeyRound size={ICON.lg} />
-        </span>
-        <div className="flex min-w-0 flex-col gap-2">
-          <span className="type-caption font-medium text-secondary">A Shared Report</span>
-          <h1 id="shared-title" className="m-0 type-display type-id break-words">
-            {name}
-          </h1>
-          <p className="m-0 max-w-2xl type-body text-pretty">{ABOUT}</p>
-          <div className="mt-1 flex flex-wrap gap-1.5 lg:hidden">
-            <Pill icon={<Lock size={ICON.xs} aria-hidden />}>read in this browser only</Pill>
-            <Pill icon={<Timer size={ICON.xs} aria-hidden />} tone="brand">
-              shared · expires in {expires}
-            </Pill>
-          </div>
-        </div>
-      </div>
-    </section>
+    <div className="flex flex-col gap-2.5 rounded-lg border border-line-default bg-surface-sheet p-3">
+      <p className="type-small-13 text-primary">
+        Make one of your own, in any folder with git in it.
+      </p>
+      <Command text="npx commitscape" />
+    </div>
   );
 }
 
@@ -98,8 +88,7 @@ function SharedReport() {
       resetScroll: false,
     });
   const [state, setState] = useState<State>({ kind: "opening" });
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const [, tick] = useState(0);
+  const [deleting, setDeleting] = useState<"busy" | { failed: string } | null>(null);
 
   useEffect(() => {
     const key = shareKey();
@@ -115,19 +104,18 @@ function SharedReport() {
     }
     (async () => {
       const answer = await fetch(`/api/shares/${encodeURIComponent(id)}`);
-      if (answer.status === 410)
-        return set({ kind: "error", words: "This Shared Report has expired. Ask for a new link." });
+      if (answer.status === 410) return set({ kind: "expired" });
       if (!answer.ok)
         return set({
           kind: "error",
           words: "There is no Shared Report here: it was deleted, or never made.",
         });
       const expiresAt = Number(answer.headers.get("x-expires-at") ?? 0);
+      const madeAt = Number(answer.headers.get("x-made-at") ?? 0);
       let plain: Uint8Array;
       try {
         plain = await unlock(key, new Uint8Array(await answer.arrayBuffer()));
       } catch {
-        track("shared report unlocked", { ok: false });
         return set({
           kind: "error",
           words:
@@ -135,57 +123,63 @@ function SharedReport() {
         });
       }
       const shared = await readShared(plain);
-      track("shared report unlocked", { ok: true, bytes: plain.byteLength, kind: shared.kind });
-      set({ kind: "open", shared, expiresAt });
+      set({ kind: "open", shared, madeAt, expiresAt });
     })().catch((e: Error) => set({ kind: "error", words: e.message }));
-    const timer = setInterval(() => tick((n) => n + 1), 30_000);
     return () => {
       current = false;
-      clearInterval(timer);
     };
   }, [id]);
 
   const remove = async () => {
     const key = shareKey();
     if (!key) return;
-    setDeleting("Deleting…");
+    setDeleting("busy");
     const answer = await fetch(`/api/shares/${encodeURIComponent(id)}`, {
       method: "DELETE",
       headers: { "x-delete-token": await deleteToken(key) },
     });
     if (answer.ok) setState({ kind: "deleted" });
     else
-      setDeleting(
-        ((await answer.json()) as { error?: string }).error ?? "It could not be deleted.",
-      );
+      setDeleting({
+        failed: ((await answer.json()) as { error?: string }).error ?? "It could not be deleted.",
+      });
   };
 
   const Opening = SCREEN_SKELETONS[where.screen];
   const link = (r: Where) =>
     `/s/${encodeURIComponent(id)}${queryOf(r)}${typeof window === "undefined" ? "" : window.location.hash}`;
   if (state.kind === "open") {
-    const expires = left(state.expiresAt);
-    const actions = (
-      <Button
-        label={deleting ?? "Delete"}
-        variant="destructive"
-        icon={<Icon icon={Trash2} size="sm" />}
-        onClick={() => void remove()}
-        isDisabled={deleting === "Deleting…"}
-        tooltip="Take it down now, for everyone with the link"
-      />
+    const lock = (
+      <Notice
+        kind="private"
+        wrap
+        action={[
+          { label: "What that means", href: "/privacy#shared" },
+          {
+            label: deleting === "busy" ? "Deleting…" : "Delete it now",
+            onClick: () => void remove(),
+          },
+        ]}
+      >
+        {deleting && deleting !== "busy"
+          ? deleting.failed
+          : `Somebody made this on their own machine. Whoever has the address can read it, until ${moment(state.expiresAt)}.`}
+      </Notice>
     );
     return (
       <SharedBundle
-        id={id}
         shared={state.shared}
-        actions={actions}
+        actions={
+          <Button variant="harm" loading={deleting === "busy"} onClick={() => void remove()}>
+            Delete it now
+          </Button>
+        }
         report={(report) => (
           <OpenReport
             id={id}
             report={report}
-            expires={expires}
-            actions={actions}
+            madeAt={state.madeAt}
+            lock={lock}
             where={where}
             go={go}
             link={link}
@@ -200,10 +194,11 @@ function SharedReport() {
       owner: "A Shared Report",
       name: "Unlocking…",
       build: { state: "running", title: "Unlocking it in this browser", progress: null },
+      visitor: { bar: false, note: <MakeOne /> },
       link,
     };
     return (
-      <Workspace slots={slots} route={where} screens={screensOf(false)}>
+      <Workspace slots={slots} route={where} screens={screensOf(false)} weeks={null}>
         <div aria-busy="true" aria-label="Unlocking">
           <ScreenColumn wide={where.screen === "universe"}>
             <Opening />
@@ -214,42 +209,34 @@ function SharedReport() {
   }
   if (state.kind === "deleted")
     return (
-      <Notice
-        eyebrow="A Shared Report"
+      <LinkClosed
         title="Deleted"
         words="This link no longer opens anything. Anyone who had it now sees that it is gone."
-        actions={<Button label="Go home" variant="secondary" href="/" />}
       />
     );
-  const words = state.kind === "error" ? state.words : "";
-  return (
-    <Notice
-      eyebrow="A Shared Report"
-      title="This Shared Report did not open"
-      words={words}
-      actions={
-        <>
-          <Button label="Go home" variant="primary" href="/" />
-          <Button label="How Shared Reports are kept" variant="secondary" href="/privacy#shared" />
-        </>
-      }
-    />
-  );
+  if (state.kind === "expired")
+    return (
+      <LinkClosed
+        title="This link has closed"
+        words="This Shared Report has expired. What it opened is deleted. Ask whoever sent it for a new one."
+      />
+    );
+  return <LinkClosed title="This Shared Report did not open" words={state.words} />;
 }
 
 function OpenReport({
   id,
   report,
-  expires,
-  actions,
+  madeAt,
+  lock,
   where,
   go,
   link,
 }: {
   id: string;
   report: Report;
-  expires: string;
-  actions: ReactNode;
+  madeAt: number;
+  lock: ReactNode;
   where: Where;
   go: Go;
   link: (r: Where) => string;
@@ -264,14 +251,13 @@ function OpenReport({
     owner,
     name: repoName,
     visibility: "Shared",
-    build: { state: "built", title: "A Shared Report", detail: expires },
-    actions,
-    hero: <Hero name={name} expires={expires} />,
+    build: { state: "built", title: madeAt ? madeWords(madeAt) : "A Shared Report" },
+    visitor: { bar: false, note: <MakeOne /> },
     link,
   };
   return (
     <SourceContext value={source}>
-      <App route={where} go={go} slots={slots} />
+      <App route={where} go={go} slots={slots} notice={lock} />
     </SourceContext>
   );
 }

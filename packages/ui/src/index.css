@@ -1,10 +1,11 @@
 @import "@astryxdesign/core/reset.css";
 @import "@astryxdesign/core/astryx.css";
 @import "./design/tokens.css";
+@import "./design/fonts.css";
 
 [data-frame] {
   --frame-inset: max(var(--gutter), calc((100% - var(--frame)) / 2 + var(--gutter)));
-  --main-height: calc(100dvh - var(--chrome-top));
+  --chrome-top: 3.3125rem;
 }
 [data-frame="page"] {
   --frame: var(--page);
@@ -13,13 +14,6 @@
   --frame: 100%;
   --gutter: 1rem;
 }
-@media (width < 64rem) {
-  [data-frame="workspace"],
-  html:has([data-frame="workspace"]) {
-    --chrome-top: calc(var(--header-height) + var(--repo-bar-height));
-  }
-}
-
 html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -57,15 +51,15 @@ code,
 kbd,
 samp,
 pre,
-.path,
 .font-mono {
   font-family: var(--font-family-code);
   font-feature-settings: normal;
   font-variant-ligatures: none;
 }
-code,
-.path {
-  font-size: max(0.9em, 12px);
+@layer reset {
+  code {
+    font-size: max(0.9em, 12px);
+  }
 }
 a {
   text-underline-position: from-font;
@@ -103,47 +97,69 @@ progress {
   white-space: nowrap;
   border: 0;
 }
-.note {
-  color: var(--color-text-secondary);
+@keyframes wait-sign-on {
+  to {
+    visibility: visible;
+  }
 }
-.small {
-  font-size: var(--type-sm);
-  line-height: var(--type-sm-leading);
+.wait-sign {
+  visibility: hidden;
+  animation: wait-sign-on 1ms linear 300ms forwards;
 }
-.added {
-  color: var(--added);
+.wait-sign-late {
+  visibility: hidden;
+  animation: wait-sign-on 1ms linear 2s forwards;
 }
-.removed {
-  color: var(--removed);
+[data-stale="true"] > :not([data-wait-mark]) {
+  opacity: 0.55;
 }
-
 .no-transitions,
 .no-transitions *,
 .no-transitions *::before,
 .no-transitions *::after {
   transition: none !important;
 }
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(0.75rem);
-    filter: blur(4px);
-  }
+[data-drawing-box]:not([data-measured]) svg text {
+  visibility: hidden;
 }
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
+.syn-keyword {
+  color: var(--syntax-keyword);
 }
-.rise {
-  animation: rise var(--duration-base) var(--ease-out) backwards;
+.syn-string,
+.syn-added-marker {
+  color: var(--syntax-string);
 }
-.fade {
-  animation: fade var(--duration-base) var(--ease-out) backwards;
+.syn-number,
+.syn-constant {
+  color: var(--syntax-number);
 }
-@media (prefers-reduced-motion: reduce) {
-  .rise {
-    animation-name: fade;
-  }
+.syn-function,
+.syn-link {
+  color: var(--syntax-function);
+}
+.syn-type {
+  color: var(--syntax-type);
+}
+.syn-tag,
+.syn-removed-marker {
+  color: var(--syntax-tag);
+}
+.syn-attribute {
+  color: var(--syntax-attribute);
+}
+.syn-property {
+  color: var(--syntax-property);
+}
+.syn-comment {
+  color: var(--text-tertiary);
+}
+.syn-punctuation,
+.syn-operator {
+  color: var(--text-secondary);
+}
+.syn-heading {
+  font-weight: 600;
+}
+.syn-link {
+  text-decoration: underline;
 }

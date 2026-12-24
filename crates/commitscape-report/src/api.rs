@@ -887,7 +887,7 @@ impl Overview {
                     commits: c.commits,
                 })
                 .collect(),
-            lists: people_capped(a.activity().1 as usize, contributors.len()),
+            lists: people_capped(a.activity().2 as usize, contributors.len()),
             basis: window_basis(a, a.activity().1),
             lines_over_time: crate::over_time::lines_over_time(
                 a,
@@ -1040,7 +1040,7 @@ impl People {
             .map(|(c, x)| row(index, cx, c, x, &lasts, &bulk))
             .collect();
         let rows: Vec<PersonRow> = rows;
-        let people = a.activity().1;
+        let (_, made, everyone) = a.activity();
         let spells = crate::over_time::Spells::of(a);
         let listed: Vec<AuthorId> = shared.contributors.iter().map(|c| c.author).collect();
         let (month_starts, months) = crate::story::person_months(a, &listed);
@@ -1054,8 +1054,8 @@ impl People {
             tenure: crate::over_time::tenure(a, &shared.contributors, &spells),
             bus_factor: crate::over_time::bus_factor_set(a, cx, &shared.contributors),
             first_timers: crate::over_time::first_timers(a, cx, &shared.contributors, &spells),
-            lists: people_capped(people as usize, rows.len()),
-            basis: window_basis(a, people),
+            lists: people_capped(everyone as usize, rows.len()),
+            basis: window_basis(a, made),
             people: rows,
             bots: a
                 .bots()
@@ -1292,7 +1292,7 @@ impl MapLevel {
     }
 }
 
-fn file_named(index: &Index, path: &str) -> Option<FileId> {
+pub(crate) fn file_named(index: &Index, path: &str) -> Option<FileId> {
     (0..index.paths.len())
         .rev()
         .map(|i| FileId(i as u32))
@@ -1575,6 +1575,7 @@ pub struct SurvivingPerson {
     pub added: Option<u64>,
     pub files: u32,
     pub oldest: Option<i64>,
+    pub years: Option<Vec<(i64, u64)>>,
     pub seconds: f64,
 }
 
@@ -1623,7 +1624,7 @@ impl Stats {
             commitscape_metrics::Span::Month.window(anchor),
             options,
         );
-        let (commits_30d, people_30d) = month.activity();
+        let (commits_30d, people_30d, _) = month.activity();
         let cutoff = anchor - 5 * 365 * DAY;
         let untouched_5y = index
             .head
@@ -1807,6 +1808,75 @@ mod types {
             WorkedWith::decl(&cfg),
             crate::sections::releases::ReleaseCommit::decl(&cfg),
             crate::sections::releases::HeldIn::decl(&cfg),
+            crate::sections::ground::Counted::decl(&cfg),
+            crate::sections::ground::Knower::decl(&cfg),
+            crate::sections::ground::RowMain::decl(&cfg),
+            crate::sections::ground::LandFile::decl(&cfg),
+            crate::sections::landscape::Landscape::decl(&cfg),
+            crate::sections::landscape::Numbers::decl(&cfg),
+            crate::sections::landscape::Hills::decl(&cfg),
+            crate::sections::landscape::Hill::decl(&cfg),
+            crate::sections::landscape::MoreHills::decl(&cfg),
+            crate::sections::landscape::Passed::decl(&cfg),
+            crate::sections::landscape::Busiest::decl(&cfg),
+            crate::sections::landscape::River::decl(&cfg),
+            crate::sections::landscape::Stream::decl(&cfg),
+            crate::sections::landscape::OtherStreams::decl(&cfg),
+            crate::sections::landscape::CommitBand::decl(&cfg),
+            crate::sections::landscape::LedMonth::decl(&cfg),
+            crate::sections::yours::Yours::decl(&cfg),
+            crate::sections::yours::YoursFolder::decl(&cfg),
+            crate::sections::yours::YoursMore::decl(&cfg),
+            crate::sections::yours::YoursRelease::decl(&cfg),
+            crate::sections::outline::Outline::decl(&cfg),
+            crate::sections::outline::LanguageShare::decl(&cfg),
+            crate::sections::outline::OutlineReleases::decl(&cfg),
+            crate::sections::outline::LeftBehind::decl(&cfg),
+            crate::sections::ages::AgesBy::decl(&cfg),
+            crate::sections::ages::Ages::decl(&cfg),
+            crate::sections::ages::FolderAge::decl(&cfg),
+            crate::sections::ages::MoreAges::decl(&cfg),
+            crate::sections::crowd::Crowd::decl(&cfg),
+            crate::sections::crowd::Life::decl(&cfg),
+            crate::sections::crowd::ByState::decl(&cfg),
+            crate::sections::crowd::CrowdRest::decl(&cfg),
+            crate::sections::crowd::YearOfPeople::decl(&cfg),
+            crate::sections::crowd::Cohort::decl(&cfg),
+            crate::sections::crowd::PeopleBand::decl(&cfg),
+            crate::sections::crowd::Lives::decl(&cfg),
+            crate::sections::falls::Falls::decl(&cfg),
+            crate::sections::falls::FallFolder::decl(&cfg),
+            crate::sections::falls::Fall::decl(&cfg),
+            crate::sections::falls::Part::decl(&cfg),
+            crate::sections::falls::LostFile::decl(&cfg),
+            crate::sections::falls::NextMost::decl(&cfg),
+            crate::sections::falls::PersonParts::decl(&cfg),
+            crate::sections::falls::Lately::decl(&cfg),
+            crate::sections::falls::PartLand::decl(&cfg),
+            crate::sections::days::Days::decl(&cfg),
+            crate::sections::days::LargestDay::decl(&cfg),
+            crate::sections::days::MainCommit::decl(&cfg),
+            crate::sections::days::PersonMark::decl(&cfg),
+            crate::sections::days::KindMonth::decl(&cfg),
+            crate::sections::waiting::WaitingDays::decl(&cfg),
+            crate::sections::waiting::Shipped::decl(&cfg),
+            crate::sections::folders::Folders::decl(&cfg),
+            crate::sections::folders::FolderRow::decl(&cfg),
+            crate::sections::folders::InnerFolder::decl(&cfg),
+            crate::sections::folders::FolderFacts::decl(&cfg),
+            crate::sections::folders::FolderHolder::decl(&cfg),
+            crate::sections::folders::FileLine::decl(&cfg),
+            crate::sections::facts::FileFacts::decl(&cfg),
+            crate::sections::facts::FileMoment::decl(&cfg),
+            crate::sections::facts::FileReleased::decl(&cfg),
+            crate::sections::facts::CommitFacts::decl(&cfg),
+            crate::sections::facts::CommitTest::decl(&cfg),
+            crate::sections::facts::CommitFileFact::decl(&cfg),
+            crate::sections::facts::LaterCommit::decl(&cfg),
+            crate::sections::signs::Signs::decl(&cfg),
+            crate::sections::signs::SignPoint::decl(&cfg),
+            crate::sections::land::Land::decl(&cfg),
+            crate::sections::land::LandRest::decl(&cfg),
             crate::sections::companion::Companion::decl(&cfg),
             crate::sections::companion::Missing::decl(&cfg),
             crate::sections::companion::IslandTouched::decl(&cfg),

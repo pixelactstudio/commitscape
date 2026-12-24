@@ -3,8 +3,9 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { expect, test } from "vite-plus/test";
+import { RELEASE_BODY_MAX } from "@commitscape/data";
 import { schema, type Db } from "@commitscape/server";
-import { readReleases, RELEASES_AGAIN_SECONDS } from "./releases";
+import { readReleases, releaseRow, RELEASES_AGAIN_SECONDS } from "./releases";
 
 const { githubReleases, repositories } = schema;
 const migrations = fileURLToPath(new URL("../../../packages/server/drizzle", import.meta.url));
@@ -16,6 +17,7 @@ const release = (
     isPrerelease?: boolean;
     isDraft?: boolean;
     publishedAt?: string | null;
+    description?: string | null;
   } = {},
 ) => ({
   tagName,
@@ -24,6 +26,7 @@ const release = (
   isDraft: more.isDraft ?? false,
   publishedAt: more.publishedAt === undefined ? "2026-03-01T00:00:00Z" : more.publishedAt,
   url: `https://github.com/acme/rocket/releases/tag/${tagName}`,
+  description: more.description ?? null,
 });
 
 function github(pages: ReturnType<typeof release>[][]) {
@@ -52,6 +55,14 @@ async function database(): Promise<Db> {
   await db.insert(repositories).values({ id: "acme/rocket", owner: "acme", name: "rocket" });
   return db;
 }
+
+test("a release keeps its description, cut when it is very long, and none when it is empty", () => {
+  const body = (description: string | null) =>
+    releaseRow("acme/rocket", release("v1.0.0", { description }))?.body;
+  expect(body("  Smaller manifests.\n")).toBe("Smaller manifests.");
+  expect(body("x".repeat(RELEASE_BODY_MAX + 5))).toHaveLength(RELEASE_BODY_MAX);
+  expect([body(" \n"), body(null)]).toEqual([null, null]);
+});
 
 test("every page of GitHub's releases is read once, drafts left out, and kept in place of the last read", async () => {
   const db = await database();

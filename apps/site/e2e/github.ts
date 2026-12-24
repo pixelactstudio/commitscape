@@ -3,6 +3,7 @@ import { createPublicKey, verify, type KeyObject } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { join } from "node:path";
+import { estateAnswer } from "./estate.ts";
 import { authorOf, commitSearch, graphqlAnswer } from "./graphql.ts";
 
 /** Real clones served as GitHub repositories, from `E2E_REMOTES` ("owner/name=/path/to/bare.git,…"). */
@@ -154,7 +155,12 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
       req.on("data", (d) => (text += d));
       req.on("end", () => {
         const b = JSON.parse(text) as { query: string; variables?: Record<string, unknown> };
-        send(200, graphqlAnswer(b.query, b.variables ?? {}));
+        send(
+          200,
+          b.query.includes("query Estate")
+            ? estateAnswer(b.query, b.variables ?? {}, who(req, appKey))
+            : graphqlAnswer(b.query, b.variables ?? {}),
+        );
       });
       return;
     }
@@ -255,6 +261,85 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
           : [],
       );
     }
+    const one = /^\/repos\/acme\/ownership\/pulls\/(\d+)(\/files|\/comments|\/reviews)?$/.exec(
+      url.pathname,
+    );
+    if (one) {
+      const n = Number(one[1]);
+      const first = url.searchParams.get("page") === "1";
+      if (!one[2])
+        return n <= 4 || n === 77
+          ? send(200, {
+              number: n,
+              title: `Change ${n}`,
+              state: "closed",
+              merged: true,
+              body: "Three is the number.",
+              created_at: "2026-03-01T10:00:00Z",
+              updated_at: "2026-03-02T10:00:00Z",
+              closed_at: "2026-03-02T10:00:00Z",
+              merged_at: "2026-03-02T10:00:00Z",
+              user: { login: "bob" },
+              merged_by: { login: "alice" },
+              merge_commit_sha: "c".repeat(40),
+              additions: 3,
+              deletions: 1,
+              changed_files: 2,
+              commits: 1,
+              comments: 0,
+              draft: false,
+              labels: [],
+              head: {
+                ref: "three",
+                sha: "d".repeat(40),
+                repo: { full_name: "acme/ownership", owner: { login: "acme" } },
+              },
+              base: { ref: "main" },
+              html_url: `https://github.com/acme/ownership/pull/${n}`,
+            })
+          : send(404, { message: "Not Found" });
+      if (one[2] === "/files")
+        return send(
+          200,
+          first
+            ? [
+                {
+                  filename: "alpha/f.txt",
+                  status: "modified",
+                  additions: 2,
+                  deletions: 1,
+                  patch: "@@ -1,2 +1,3 @@\n one\n-two\n+three\n+four",
+                },
+                {
+                  filename: "pnpm-lock.yaml",
+                  status: "modified",
+                  additions: 1,
+                  deletions: 1,
+                  patch: "@@ -1,2 +1,2 @@\n a\n-b\n+c",
+                },
+              ]
+            : [],
+        );
+      if (one[2] === "/comments")
+        return send(
+          200,
+          first
+            ? [
+                {
+                  id: 11,
+                  path: "alpha/f.txt",
+                  line: 2,
+                  side: "RIGHT",
+                  user: { login: "alice" },
+                  created_at: "2026-03-02T09:00:00Z",
+                  body: "Why three and not two?",
+                  html_url: "https://github.com/acme/ownership/pull/4#discussion_r11",
+                },
+              ]
+            : [],
+        );
+      return send(200, []);
+    }
     const listed = /^\/repos\/([^/]+)\/([^/]+)\/pulls$/.exec(url.pathname);
     if (listed) {
       const id = `${listed[1]}/${listed[2]}`.toLowerCase();
@@ -297,6 +382,7 @@ export function fakeGitHub(port: number, appPublicKey: string): Promise<Server> 
       id === "acme/fuel" ||
       id === "acme/engines" ||
       id === "acme/boosters" ||
+      id === "acme/crafted" ||
       /^acme\/r\d+$/.test(id)
     )
       body = repo(owner, name, 10);

@@ -48,8 +48,8 @@ export const under = (path: string): Target => ({
   under: path,
 });
 
-/** One commit, in a sheet over the screen on view. */
-export const commit = (sha: string): Target => ({ sha });
+/** One commit, on its own page. */
+export const commit = (sha: string): Target => ({ screen: "commits", sha });
 
 /** One pull request. */
 export const pull = (n: number): Target => ({ screen: "pulls", pr: n });
@@ -73,6 +73,9 @@ export const releaseCommits = (tag: string, base?: string | null): Target => ({
 
 /** The branches; a branch with a pull request opens that. */
 export const branch = (pr?: number | null): Target => (pr ? pull(pr) : { screen: "branches" });
+
+/** One branch, on its own page. */
+export const branchPage = (name: string): Target => ({ screen: "branches", branch: name });
 
 /** One dependency on the Dependencies screen. */
 export const dep = (ecosystem: string, name: string): Target => ({

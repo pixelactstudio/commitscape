@@ -30,7 +30,7 @@ export type SurvivalJob = {
   full?: boolean;
 };
 
-export type PullsJob = { repoId: string };
+export type PullsJob = { repoId: string; attempt?: number };
 
 export type AtlasJob = { repoId: string; si: number; pack: string };
 

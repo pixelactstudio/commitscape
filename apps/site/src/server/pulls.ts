@@ -10,6 +10,7 @@ import {
   type PullChecks,
   type PullConversation,
   type PullDecision,
+  type PullFiles,
   type PullHeader,
   type PullLabel,
   type PullList,
@@ -20,10 +21,11 @@ import {
   type PullSort,
   type PullSpan,
   type PullState,
-  type PullWaiting,
 } from "@commitscape/data";
 import { cachedGet, gitFileKey, now, readGitJson, schema } from "@commitscape/server";
 import { apiOf, GITHUB_TTL } from "./github";
+import { pullFiles, unreadPull } from "./pull-github";
+import { pullsHave, pullsStateOf } from "./pull-reading";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
 import { readable, type Deps, type Viewer } from "./repos";
@@ -40,8 +42,8 @@ const stateOf = (db: string): PullState =>
 
 const escaped = (word: string) => word.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-type PullDb = typeof pullRequests.$inferSelect;
-type ReviewDb = typeof pullReviews.$inferSelect;
+export type PullDb = typeof pullRequests.$inferSelect;
+export type ReviewDb = typeof pullReviews.$inferSelect;
 
 export const rowsOf = <T>(result: unknown): T[] => (result as { rows?: T[] } | null)?.rows ?? [];
 
@@ -113,7 +115,8 @@ const reviewOf = (r: ReviewDb): PullReview => ({
   approvedAt: r.approvedAt ?? null,
 });
 
-function rowOf(p: PullDb, reviews: ReviewDb[]): PullRow {
+/** A stored pull request with its reviews, as every list shows it. */
+export function pullRowOf(p: PullDb, reviews: ReviewDb[]): PullRow {
   const firsts = reviews.map((r) => r.firstAt);
   const ranked = [...reviews].sort(
     (a, b) => b.reviews - a.reviews || a.reviewer.localeCompare(b.reviewer),
@@ -207,7 +210,7 @@ export async function listPulls(
       .limit(per)
       .offset((n - 1) * per);
   const asked = Math.max(1, Math.floor(ask.page ?? 1));
-  const [[tally], [shown], first] = await Promise.all([
+  const [[tally], [shown], first, have] = await Promise.all([
     deps.db
       .select({
         open: sql<number>`(count(*) filter (where ${stated.open}))::int`,
@@ -220,6 +223,7 @@ export async function listPulls(
       ? deps.db.select({ n: count() }).from(pullRequests).where(filter)
       : Promise.resolve([{ n: 0 }]),
     page(asked),
+    pullsHave(deps.db, row.id),
   ]);
   const counts: PullList["counts"] = {
     open: tally?.open ?? 0,
@@ -247,14 +251,16 @@ export async function listPulls(
           );
   const by = new Map<number, ReviewDb[]>();
   for (const r of reviews) by.set(r.number, [...(by.get(r.number) ?? []), r]);
+  const state = await pullsStateOf(deps, viewer, row, have);
   return {
     total,
     counts,
     span,
     page: place,
     pages,
-    read: row.pullsReadAt !== null,
-    rows: found.map((p) => rowOf(p, by.get(p.number) ?? [])),
+    read: state.read,
+    reading: state.reading,
+    rows: found.map((p) => pullRowOf(p, by.get(p.number) ?? [])),
   };
 }
 
@@ -333,14 +339,14 @@ export async function pullHeader(
       .where(and(eq(pullCloses.repoId, row.id), eq(pullCloses.number, number)))
       .orderBy(pullCloses.issue),
   ]);
-  if (!pull) throw new SiteError(404, "No such pull request.");
+  if (!pull) return unreadPull(deps, viewer, row, number);
   const index = git
     ? await readGitJson<GitPullIndex>(deps.storage, gitFileKey(git.prefix, "pulls")).catch(
         () => null,
       )
     : null;
   return {
-    ...rowOf(pull, reviews),
+    ...pullRowOf(pull, reviews),
     reviews: reviews.map(reviewOf),
     git: !!index?.pulls[String(number)]?.stored,
     closes: closes.map((c) => ({
@@ -351,6 +357,33 @@ export async function pullHeader(
     checks: (pull.checks as PullChecks | null) ?? null,
     headSha: pull.headSha ?? null,
   };
+}
+
+/** The files one pull request changes with their patches and the review comments on its lines, a page at a time, from GitHub with the signed-in person's own token. */
+export async function pullChanges(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+  number: number,
+  page = 1,
+): Promise<PullFiles> {
+  if (!Number.isInteger(number) || number < 1)
+    throw new SiteError(400, "That is not a pull request's number.");
+  const row = await readable(deps, viewer, owner, name);
+  const [pull] = await deps.db
+    .select({ state: pullRequests.state, files: pullRequests.changedFiles })
+    .from(pullRequests)
+    .where(and(eq(pullRequests.repoId, row.id), eq(pullRequests.number, number)));
+  return pullFiles(
+    deps,
+    viewer,
+    row,
+    number,
+    Math.max(1, Math.floor(page)),
+    pull?.state ?? null,
+    pull?.files ?? null,
+  );
 }
 
 type Gh = Record<string, unknown>;
@@ -424,41 +457,4 @@ export async function pullConversation(
       })),
     url: text(p.html_url) || `https://github.com/${row.owner}/${row.name}/pull/${number}`,
   };
-}
-
-/** Who is asked to review the open pull requests right now, from GitHub with the signed-in person's own token (a team counted apart), the most asked first; nothing read when no one is signed in. */
-export async function pullWaiting(
-  deps: Deps,
-  viewer: Viewer,
-  owner: string,
-  name: string,
-): Promise<PullWaiting> {
-  const row = await readable(deps, viewer, owner, name);
-  const s = await viewer.session();
-  const token = s ? await viewer.token() : null;
-  if (!s || !token) return { read: false, open: 0, reviewers: [], teams: 0 };
-  const url = `${apiOf(deps.github)}/repos/${row.owner}/${row.name}/pulls?state=open&per_page=100`;
-  const got = await cachedGet<Gh[]>(deps.db, {
-    url,
-    token,
-    scope: `user:${s.userId}`,
-    ttl: GITHUB_TTL.pull,
-    fetcher: deps.github.fetcher,
-  });
-  if (got.status < 200 || got.status >= 300 || !Array.isArray(got.body))
-    return { read: false, open: 0, reviewers: [], teams: 0 };
-  const asked = new Map<string, number>();
-  let teams = 0;
-  for (const p of got.body) {
-    if (p.draft === true) continue;
-    for (const r of (p.requested_reviewers as Gh[] | undefined) ?? []) {
-      const login = who(r)?.toLowerCase();
-      if (login) asked.set(login, (asked.get(login) ?? 0) + 1);
-    }
-    teams += ((p.requested_teams as Gh[] | undefined) ?? []).length;
-  }
-  const reviewers = [...asked.entries()]
-    .map(([login, pulls]) => ({ login, pulls }))
-    .sort((a, b) => b.pulls - a.pulls || a.login.localeCompare(b.login));
-  return { read: true, open: got.body.length, reviewers, teams };
 }

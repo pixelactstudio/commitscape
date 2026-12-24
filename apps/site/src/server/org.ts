@@ -8,7 +8,6 @@ import {
   type Dependencies,
   type Finding,
   type Holder,
-  type Lookup,
   type Org,
   type OrgRow,
   type People,
@@ -17,17 +16,16 @@ import {
   type Waiting,
   type WorthInput,
 } from "@commitscape/data";
-import { cachedGet, now, repoId, schema } from "@commitscape/server";
+import { cachedGet, noteSeenClosed, now, repoId, schema } from "@commitscape/server";
 import { apiOf } from "./github";
 import { SiteError } from "./http";
 import { allow, ORG_LIMIT } from "./limits";
-import { reportEntry, requestBuild, type Deps, type Viewer } from "./repos";
+import { reportEntry, type Deps, type Viewer } from "./repos";
 
 export const ORG_TTL = 600;
 export const ORG_PAGES = 10;
 export const ORG_PAGE = 100;
 export const ORG_PEOPLE = 50;
-export const READ_ALL_MAX = 20;
 const AT_ONCE = 8;
 
 const VITALS_KEY = key("/api/vitals", {});
@@ -54,29 +52,27 @@ export type OrgAnswer =
       worth: Finding[] | null;
     };
 
-export type ReadAll =
-  | { state: "sign_in"; words: string }
-  | { state: "not_found"; owner: string }
-  | { state: "ok"; queued: string[]; connect: string[]; failed: string[]; limited: boolean };
-
 export type MyOrgs =
   | { state: "sign_in"; words: string }
   | { state: "ok"; orgs: { login: string; avatar: string | null }[] };
 
-type Listed = {
+export type Listed = {
+  id?: number;
   name: string;
   full_name: string;
   private: boolean;
   archived: boolean;
   pushed_at: string | null;
   language?: string | null;
+  description?: string | null;
+  stargazers_count?: number;
 };
 
 type Asking = { userId: string; token: string };
 
-const signIn = { state: "sign_in", words: SIGN_IN_AGAIN } as const;
+export const signIn = { state: "sign_in", words: SIGN_IN_AGAIN } as const;
 
-async function askingOf(viewer: Viewer): Promise<Asking | null> {
+export async function askingOf(viewer: Viewer): Promise<Asking | null> {
   const s = await viewer.session();
   if (!s) return null;
   const token = await viewer.token().catch(() => null);
@@ -104,12 +100,12 @@ function refused(status: number): void {
     throw new SiteError(503, "GitHub could not be asked just now. Try again in a moment.");
 }
 
-const unix = (iso: string | null | undefined) => {
+export const unix = (iso: string | null | undefined) => {
   const at = iso ? Date.parse(iso) : Number.NaN;
   return Number.isFinite(at) ? Math.floor(at / 1000) : null;
 };
 
-async function inTurn<T, R>(items: T[], each: (item: T) => Promise<R>): Promise<R[]> {
+export async function inTurn<T, R>(items: T[], each: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
   const worker = async () => {
@@ -128,7 +124,7 @@ type Listing =
   | { state: "ok"; kind: AccountKind; mine: boolean; repos: Listed[]; more: boolean };
 
 /** The repositories GitHub lists for an account with the viewer's token: an organisation's, the viewer's own, or another user's, most recently pushed first, at most ten pages. */
-async function listing(deps: Deps, as: Asking, owner: string): Promise<Listing> {
+export async function listing(deps: Deps, as: Asking, owner: string): Promise<Listing> {
   const get = getter(deps, as);
   const [account, me] = await Promise.all([
     get<{ type?: string; login?: string }>(`/users/${encodeURIComponent(owner)}`),
@@ -182,7 +178,7 @@ function holderOf(answer: unknown): { holder: Holder | null; people: number } {
             last: row?.last_commit ?? null,
           }
         : null,
-    people: p.people.length,
+    people: p.basis?.people ?? p.people.length,
   };
 }
 
@@ -260,7 +256,7 @@ async function waitingOf(deps: Deps, ids: string[]): Promise<Map<string, Waiting
   return new Map(rows.map((r) => [r.repoId, { open: Number(r.open), oldest: Number(r.oldest) }]));
 }
 
-async function buildingOf(deps: Deps, ids: string[]): Promise<string[]> {
+export async function buildingOf(deps: Deps, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const { builds } = schema;
   const rows = await deps.db
@@ -280,6 +276,10 @@ export async function orgOf(deps: Deps, viewer: Viewer, owner: string): Promise<
   const listed = await listing(deps, as, owner);
   if (listed.state === "sign_in") return signIn;
   if (listed.state === "not_found") return { state: "not_found", owner };
+  await noteSeenClosed(
+    deps.db,
+    listed.repos.filter((r) => r.private).map((r) => ({ name: r.full_name, githubId: r.id })),
+  );
   const ids = listed.repos.map((r) => r.full_name.toLowerCase());
   const reported = ids.length
     ? await deps.db
@@ -317,33 +317,6 @@ export async function orgOf(deps: Deps, viewer: Viewer, owner: string): Promise<
     building,
     worth,
   };
-}
-
-/** Queues Builds of up to twenty of an account's unread, unarchived repositories through the usual Build requests and their limits; a private one commitscape's GitHub App is not installed on is named in `connect`. */
-export async function readAll(deps: Deps, viewer: Viewer, owner: string): Promise<ReadAll> {
-  const found = await orgOf(deps, viewer, owner);
-  if (found.state !== "ok") return found;
-  const unread = found.org.rows
-    .filter((r) => !r.built && !r.archived && r.remote)
-    .slice(0, READ_ALL_MAX);
-  const done: ReadAll = { state: "ok", queued: [], connect: [], failed: [], limited: false };
-  for (const row of unread) {
-    const [o = "", n = ""] = (row.remote ?? "").split("/");
-    try {
-      const state: Lookup = await requestBuild(deps, viewer, o, n);
-      if (state.build?.state === "queued" || state.build?.state === "running")
-        done.queued.push(row.remote ?? row.name);
-      else done.failed.push(row.remote ?? row.name);
-    } catch (e) {
-      const status = e instanceof SiteError ? e.status : 500;
-      if (status === 403 && row.private) done.connect.push(row.remote ?? row.name);
-      else if (status === 429 || status === 503) {
-        done.limited = true;
-        break;
-      } else done.failed.push(row.remote ?? row.name);
-    }
-  }
-  return done;
 }
 
 /** The organisations the signed-in viewer belongs to, as GitHub lists them for their own token. */

@@ -15,7 +15,16 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { BuildStats, Meta } from "@commitscape/data";
+import type {
+  Ages,
+  BuildStats,
+  CopyKind,
+  Meta,
+  NeedItem,
+  PersonDaysRead,
+  PrivateShow,
+  PullAsked,
+} from "@commitscape/data";
 
 const seconds = (name: string) => bigint(name, { mode: "number" });
 
@@ -279,6 +288,7 @@ export const surviving = pgTable(
     seconds: real("seconds"),
     head: text("head"),
     oldest: seconds("oldest"),
+    years: jsonb("years").$type<[year: number, lines: number][]>(),
     askedAt: seconds("asked_at").notNull(),
     countedAt: seconds("counted_at"),
   },
@@ -287,6 +297,15 @@ export const surviving = pgTable(
     index("surviving_status").on(t.status, t.askedAt),
   ],
 );
+
+export const repoAges = pgTable("repo_ages", {
+  repoId: text("repo_id")
+    .primaryKey()
+    .references(() => repositories.id, { onDelete: "cascade" }),
+  head: text("head").notNull(),
+  ages: jsonb("ages").$type<Ages>().notNull(),
+  countedAt: seconds("counted_at").notNull(),
+});
 
 export type PullLabel = { name: string; colour: string };
 
@@ -320,11 +339,19 @@ export const pullRequests = pgTable(
     comments: integer("comments"),
     headSha: text("head_sha"),
     checks: text("checks"),
+    checksPassed: integer("checks_passed"),
+    checksFailed: integer("checks_failed"),
+    checksTotal: integer("checks_total"),
+    checksSeconds: integer("checks_seconds"),
+    asked: jsonb("asked").$type<PullAsked[]>(),
+    folders: text("folders").array(),
     firstCommitAt: seconds("first_commit_at"),
   },
   (t) => [
     primaryKey({ columns: [t.repoId, t.number] }),
     index("pull_requests_head").on(t.repoId, t.headRef),
+    index("pull_requests_state").on(t.repoId, t.state),
+    index("pull_requests_author").on(t.author, t.createdAt),
   ],
 );
 
@@ -398,6 +425,7 @@ export const githubReleases = pgTable(
     prerelease: boolean("prerelease").notNull(),
     publishedAt: seconds("published_at"),
     url: text("url").notNull(),
+    body: text("body"),
   },
   (t) => [primaryKey({ columns: [t.repoId, t.tag] })],
 );
@@ -416,7 +444,10 @@ export const pullReviews = pgTable(
     state: text("state"),
     approvedAt: seconds("approved_at"),
   },
-  (t) => [primaryKey({ columns: [t.repoId, t.number, t.reviewer] })],
+  (t) => [
+    primaryKey({ columns: [t.repoId, t.number, t.reviewer] }),
+    index("pull_reviews_reviewer").on(t.reviewer, t.firstAt),
+  ],
 );
 
 export const people = pgTable(
@@ -426,6 +457,10 @@ export const people = pgTable(
     userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
     hidden: boolean("hidden").notNull().default(false),
     namePrivate: boolean("name_private").notNull().default(false),
+    privateShow: text("private_show").$type<PrivateShow>().notNull().default("hidden"),
+    versus: boolean("versus").notNull().default(true),
+    listed: boolean("listed").notNull().default(true),
+    showLocation: boolean("show_location").notNull().default(true),
     updatedAt: seconds("updated_at").notNull(),
   },
   (t) => [index("people_user").on(t.userId)],
@@ -434,6 +469,7 @@ export const people = pgTable(
 export type WindowChoice = "30d" | "90d" | "1y" | "all";
 export type ClockChoice = "commits" | "browser" | "utc" | "zone";
 export type DigestChoice = "off" | "daily" | "weekly";
+export type StartChoice = "home" | "last";
 
 export const personSettings = pgTable(
   "person_settings",
@@ -447,6 +483,7 @@ export const personSettings = pgTable(
     digest: text("digest").$type<DigestChoice>().notNull().default("off"),
     digestSentAt: seconds("digest_sent_at"),
     buildDone: boolean("build_done").notNull().default(false),
+    start: text("start").$type<StartChoice>().notNull().default("home"),
     updatedAt: seconds("updated_at").notNull(),
   },
   (t) => [index("person_settings_digest").on(t.digest)],
@@ -465,6 +502,74 @@ export const proofs = pgTable(
   },
   (t) => [index("proofs_login").on(t.login)],
 );
+
+export const copies = pgTable(
+  "copies",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<CopyKind>().notNull(),
+    path: text("path").notNull(),
+    title: text("title").notNull(),
+    people: text("people").array().notNull().default([]),
+    parts: integer("parts").notNull(),
+    bytes: integer("bytes").notNull(),
+    version: text("version").notNull(),
+    since: seconds("since").notNull(),
+    createdAt: seconds("created_at").notNull(),
+  },
+  (t) => [index("copies_user_created").on(t.userId, t.createdAt)],
+);
+
+export const keptPacks = pgTable(
+  "kept_packs",
+  {
+    pack: text("pack").primaryKey(),
+    si: integer("si").notNull(),
+    bytes: bigint("bytes", { mode: "number" }).notNull(),
+  },
+  (t) => [index("kept_packs_si").on(t.si)],
+);
+
+export const copyPacks = pgTable(
+  "copy_packs",
+  {
+    copyId: text("copy_id")
+      .notNull()
+      .references(() => copies.id, { onDelete: "cascade" }),
+    part: smallint("part").notNull(),
+    pack: text("pack")
+      .notNull()
+      .references(() => keptPacks.pack),
+  },
+  (t) => [primaryKey({ columns: [t.copyId, t.part] }), index("copy_packs_pack").on(t.pack)],
+);
+
+export const copyRepositories = pgTable(
+  "copy_repositories",
+  {
+    copyId: text("copy_id")
+      .notNull()
+      .references(() => copies.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    githubId: bigint("github_id", { mode: "number" }),
+    checkedAt: seconds("checked_at"),
+    askedAt: seconds("asked_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.copyId, t.name] }),
+    index("copy_repositories_name").on(t.name),
+    index("copy_repositories_github_id").on(t.githubId),
+    index("copy_repositories_checked").on(t.checkedAt),
+  ],
+);
+
+export const closings = pgTable("closings", {
+  key: text("key").primaryKey(),
+  at: seconds("at").notNull(),
+});
 
 export const lentTokens = pgTable("lent_tokens", {
   repoId: text("repo_id")
@@ -548,8 +653,43 @@ export const userRepositories = pgTable(
     viewedAt: seconds("viewed_at"),
     pinned: boolean("pinned").notNull().default(false),
     pinnedAt: seconds("pinned_at"),
+    followed: boolean("followed"),
+    leftOut: boolean("left_out").notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.userId, t.repoId] })],
+);
+
+export const personHomes = pgTable("person_homes", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  seenAt: seconds("seen_at"),
+  since: seconds("since"),
+  needs: jsonb("needs").$type<NeedItem[]>(),
+  needsAt: seconds("needs_at"),
+});
+
+export const doneNeeds = pgTable(
+  "done_needs",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    at: seconds("at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] })],
+);
+
+export const personDays = pgTable(
+  "person_days",
+  {
+    login: text("login").notNull(),
+    scope: text("scope").$type<"public" | "self">().notNull(),
+    data: jsonb("data").$type<PersonDaysRead>().notNull(),
+    fetchedAt: seconds("fetched_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.login, t.scope] })],
 );
 
 export const repoGit = pgTable("repo_git", {
@@ -609,6 +749,7 @@ export const repoBranches = pgTable(
     baseAt: seconds("base_at").notNull(),
     merged: boolean("merged").notNull(),
     squashed: boolean("squashed").notNull().default(false),
+    rebased: boolean("rebased").notNull().default(false),
     parent: text("parent"),
     shared: integer("shared").notNull(),
     bot: boolean("bot").notNull().default(false),

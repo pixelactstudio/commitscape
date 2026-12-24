@@ -1,66 +1,40 @@
-import { useEffect, useRef, useState } from "react";
-import { useQueries, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { Columns3, Plus, Search, Share } from "lucide-react";
-import {
-  Command,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@ui-sdk/react/command";
-import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { MAX_COMPARED, MIN_COMPARED, PRODUCT, type Lookup } from "@commitscape/data";
-import { avatarUrl, COMPARED, CompareView, dataQuery, type CompareEntry } from "@commitscape/ui";
-import {
-  Button,
-  Col,
-  Section as SheetSection,
-  SecHead,
-  SectionState,
-  Skel,
-  SkelRows,
-} from "@commitscape/ui/sheet";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Plus } from "@untitledui/icons";
+import { MAX_COMPARED, PRODUCT, parseGitHub } from "@commitscape/data";
+import { failureOf, reasonOf } from "@commitscape/ui/arriving";
+import { CompareLoading, CompareStart, CompareView, date, sidesOf } from "@commitscape/ui";
+import { Button, Notice, PageFailed, useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
+import { RepositoryPicker } from "#/components/RepositoryPicker";
+import { ShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
-import { YouWindow } from "#/components/YouWindow";
-import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
-import { getPullCycle } from "#/functions/pulls";
 import { startBuild } from "#/functions/repos";
 import { comparedNames, reposOf, reposText } from "#/lib/compare";
-import { useLookupSource, type Item } from "#/lib/lookup";
-import { compareQuery, reportHeadQuery } from "#/lib/queries";
-import { siteSource } from "#/lib/source";
-import { useToast } from "#/lib/toast";
+import { comparisonQuery } from "#/lib/queries";
+import { youSearch, type YouSpan } from "#/lib/you-span";
 
-type Search = { repos?: string; w?: YouSpan };
+type Search = { repos?: string; beside?: number; w?: YouSpan };
+
+const YEAR = 365 * 86_400;
+const HOW_MANY = ["", "", "two", "three", "four"];
 
 export const Route = createFileRoute("/compare")({
   staticData: { frame: "you" },
-  validateSearch: (s: Record<string, unknown>): Search => ({
-    ...(typeof s.repos === "string" && s.repos !== "" ? { repos: s.repos } : {}),
-    ...youSearch(s),
-  }),
+  validateSearch: (s: Record<string, unknown>): Search => {
+    const beside = Number(s.beside);
+    return {
+      ...(typeof s.repos === "string" && s.repos !== "" ? { repos: s.repos } : {}),
+      ...(Number.isInteger(beside) && beside > 1 && beside < MAX_COMPARED ? { beside } : {}),
+      ...youSearch(s),
+    };
+  },
   loaderDeps: ({ search }) => ({ repos: search.repos }),
   loader: async ({ deps, context }) => {
     const names = reposOf(deps.repos);
-    if (!comparedNames(names)) return;
-    const lookups = await context.queryClient
-      .ensureQueryData(compareQuery(names))
-      .catch(() => null);
-    await Promise.all(
-      (lookups ?? []).map(async (l) => {
-        if (!l.report) return;
-        const head = await context.queryClient
-          .ensureQueryData(reportHeadQuery(l.owner, l.name, l.report.at))
-          .catch(() => null);
-        if (!head) return;
-        const source = siteSource(l.owner, l.name, head.at, head.meta, head.ranges);
-        await Promise.all(
-          COMPARED.map((path) => context.queryClient.ensureQueryData(dataQuery(source, path, {}))),
-        );
-      }),
-    );
+    if (comparedNames(names))
+      await context.queryClient.ensureQueryData(comparisonQuery(names)).catch(() => null);
   },
   head: ({ match }) => {
     const names = reposOf(match.search.repos);
@@ -82,235 +56,160 @@ export const Route = createFileRoute("/compare")({
   component: ComparePage,
 });
 
+const namedTwice = (text: string | undefined): string | null => {
+  const seen = new Set<string>();
+  for (const part of (text ?? "").split(",")) {
+    const repo = parseGitHub(part);
+    if (!repo) continue;
+    const id = `${repo.owner}/${repo.name}`.toLowerCase();
+    if (seen.has(id)) return repo.name;
+    seen.add(id);
+  }
+  return null;
+};
+
 function ComparePage() {
-  const { repos } = Route.useSearch();
+  const { repos, beside } = Route.useSearch();
   const names = reposOf(repos);
-  const span = useYouSpan();
   const navigate = useNavigate({ from: Route.fullPath });
-  const toast = useToast();
   const [adding, setAdding] = useState(false);
-  const go = (next: string[]) =>
-    void navigate({ search: (s) => ({ ...s, repos: reposText(next) }), resetScroll: false });
-  const share = () => {
-    void navigator.clipboard?.writeText(window.location.href).then(
-      () => toast("Link copied"),
-      () => toast("Could not copy the link", "error"),
-    );
-  };
+  const compared = comparedNames(names);
+  const { data } = useQuery({ ...comparisonQuery(names), enabled: !!compared });
+  const twice = namedTwice(repos);
   const full = names.length >= MAX_COMPARED;
-  const actions = (
-    <>
-      <Button icon={Plus} onClick={() => setAdding(true)} disabled={full}>
-        Add repository
-      </Button>
-      <Button icon={Share} onClick={share} disabled={names.length < MIN_COMPARED}>
-        Share
-      </Button>
-    </>
+  const go = (next: string[]) =>
+    void navigate({
+      search: (s) => ({ ...s, repos: reposText(next), beside: undefined }),
+      resetScroll: false,
+    });
+  const shareButton = compared && (
+    <ShareCopy ask={{ kind: "compare", repos: names }} label="Share" />
   );
+  const add = (
+    <Button icon={Plus} onClick={() => setAdding(true)}>
+      Add one
+    </Button>
+  );
+  const [first] = names;
   return (
-    <YouSpace title="Compare repositories" window={<YouWindow />} actions={actions}>
+    <YouSpace
+      title={compared ? `Comparing ${HOW_MANY[names.length]} repositories` : "Compare repositories"}
+      crumb={first ? { page: "Overview", href: `/gh/${first}` } : undefined}
+      phoneActions={false}
+      actions={
+        <>
+          {full ? (
+            <span className="type-small-13 text-tertiary max-sm:hidden">Four is the most</span>
+          ) : (
+            <span className="max-sm:hidden">{add}</span>
+          )}
+          {data && (
+            <span className="type-small-13 whitespace-nowrap text-tertiary max-sm:hidden">
+              12 months, since {date(data.at - YEAR)}
+            </span>
+          )}
+          {compared && <span className="max-sm:hidden">{shareButton}</span>}
+        </>
+      }
+    >
+      {twice && (
+        <Notice kind="partial">
+          {twice} is named twice. A repository cannot stand beside itself.
+        </Notice>
+      )}
       {names.length > MAX_COMPARED ? (
-        <SheetSection last>
-          <Col>
-            <SecHead title="Side by side" />
-            <SectionState
-              kind="error"
-              title={`Compare at most ${MAX_COMPARED} repositories`}
-              text={`The address names ${names.length}.`}
-              action={{
-                label: `Keep the first ${MAX_COMPARED}`,
-                onClick: () => go(names.slice(0, MAX_COMPARED)),
-              }}
-            />
-          </Col>
-        </SheetSection>
-      ) : comparedNames(names) ? (
-        <Section fallback={<CompareSkeleton n={names.length} />}>
-          <Compared names={names} span={span} />
+        <Notice
+          kind="partial"
+          action={{
+            label: "Keep the first four",
+            onClick: () => go(names.slice(0, MAX_COMPARED)),
+          }}
+        >
+          Four is the most, and the address names {names.length}.
+        </Notice>
+      ) : compared ? (
+        <Section
+          fallback={<CompareLoading names={names} />}
+          error={(error, retry) => <PageFailed words={failureOf(error).words} onRetry={retry} />}
+        >
+          <Compared
+            names={names}
+            beside={beside}
+            onRemove={(index) => go(names.filter((_, i) => i !== index))}
+            onBeside={(next) =>
+              void navigate({
+                search: (s) => ({ ...s, beside: next > 1 ? next : undefined }),
+                replace: true,
+                resetScroll: false,
+              })
+            }
+            add={full ? null : () => setAdding(true)}
+            share={shareButton}
+          />
         </Section>
       ) : (
-        <SheetSection last>
-          <Col>
-            <SecHead
-              title="Side by side"
-              sub="The same measures for each repository, counted the same way. None is combined into a score."
-            />
-            <SectionState
-              icon={Columns3}
-              title={
-                names.length === 1
-                  ? `Compare ${names[0]} with another`
-                  : "Pick repositories to compare"
-              }
-              text="Two to four: who keeps each going, who holds its code, how it ships and how it answers, with 24 months of activity."
-              action={{ label: "Add repository", onClick: () => setAdding(true) }}
-            />
-          </Col>
-        </SheetSection>
+        <CompareStart names={names} onAdd={() => setAdding(true)} />
       )}
-      <AddRepository
+      <RepositoryPicker
         open={adding}
         onOpenChange={setAdding}
         onPick={(name) => go([...names, name])}
-        names={names}
+        taken={names}
       />
     </YouSpace>
   );
 }
 
-function CompareSkeleton({ n }: { n: number }) {
-  return (
-    <div aria-busy className="flex w-full flex-col">
-      <div className="flex flex-col gap-5 px-4 py-8 sm:px-sheet-pad">
-        <Skel w={140} h={16} />
-        <div
-          className="grid gap-6"
-          style={{ gridTemplateColumns: `minmax(150px,200px) repeat(${n}, minmax(0,1fr))` }}
-        >
-          <Skel h={40} />
-          {Array.from({ length: n }, (_, i) => (
-            <div key={i} className="flex flex-col gap-3">
-              <Skel h={4} />
-              <Skel w="60%" h={20} />
-              <Skel h={92} />
-              <Skel w={120} h={24} />
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="h-px bg-rule" />
-      <div className="px-4 py-8 sm:px-sheet-pad">
-        <SkelRows n={10} avatar={false} />
-      </div>
-    </div>
-  );
-}
-
-function Compared({ names, span }: { names: string[]; span: YouSpan }) {
+function Compared({
+  names,
+  beside,
+  onRemove,
+  onBeside,
+  add,
+  share,
+}: {
+  names: string[];
+  beside?: number;
+  onRemove: (index: number) => void;
+  onBeside: (index: number) => void;
+  add: (() => void) | null;
+  share: ReactNode;
+}) {
   const queryClient = useQueryClient();
-  const toast = useToast();
-  const query = compareQuery(names);
-  const { data: lookups } = useSuspenseQuery(query);
+  const notify = useNotify();
+  const query = comparisonQuery(names);
+  const { data } = useSuspenseQuery(query);
   const asked = useRef(new Set<string>());
   useEffect(() => {
-    for (const l of lookups) {
-      if (!l.canBuild || asked.current.has(l.id)) continue;
-      asked.current.add(l.id);
-      startBuild({ data: { owner: l.owner, repo: l.name } })
-        .then((next) =>
-          queryClient.setQueryData(query.queryKey, (old: Lookup[] | undefined) =>
-            old?.map((o) => (o.id === next.id ? next : o)),
-          ),
-        )
-        .catch((e: Error) => toast(e.message || "Could not ask for a Build.", "error"));
+    for (const { lookup } of data.sides) {
+      if (!lookup.canBuild || asked.current.has(lookup.id)) continue;
+      asked.current.add(lookup.id);
+      startBuild({ data: { owner: lookup.owner, repo: lookup.name } })
+        .then(() => queryClient.invalidateQueries({ queryKey: query.queryKey }))
+        .catch((e: Error) =>
+          notify({ kind: "failed", text: reasonOf(e) || "Could not ask for a Build." }),
+        );
     }
-  }, [lookups, queryClient, query.queryKey, toast]);
-  const heads = useQueries({
-    queries: lookups.map((l) => ({
-      ...reportHeadQuery(l.owner, l.name, l.report?.at ?? 0),
-      enabled: !!l.report,
-    })),
-  });
-  const entries = lookups.map((l, i): CompareEntry => {
-    const head = l.report ? heads[i]?.data : undefined;
-    return {
-      name: `${l.owner}/${l.name}`,
-      lookup: l,
-      source: head ? siteSource(l.owner, l.name, head.at, head.meta, head.ranges) : null,
-      cycle: l.report
-        ? () => getPullCycle({ data: { owner: l.owner, repo: l.name, window: "1y" } })
-        : undefined,
-    };
-  });
-  return <CompareView entries={entries} span={span} />;
-}
-
-function AddRepository({
-  open,
-  onOpenChange,
-  onPick,
-  names,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onPick: (name: string) => void;
-  names: string[];
-}) {
-  const { user } = useRouteContext({ from: "__root__" });
-  const lookup = useLookupSource(user?.login ?? null);
-  const [query, setQuery] = useState("");
-  const [items, setItems] = useState<Item[]>([]);
-  const [loading, setLoading] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const taken = new Set(names.map((n) => n.toLowerCase()));
-    const only = (list: Item[]) =>
-      list.filter((i) => i.auxiliaryData?.icon === "repo" && !taken.has(i.label.toLowerCase()));
-    let live = true;
-    setLoading(true);
-    void Promise.resolve(query.trim() ? lookup.search(query) : lookup.bootstrap()).then((list) => {
-      if (!live) return;
-      setItems(only(list as Item[]));
-      setLoading(false);
-    });
-    return () => {
-      live = false;
-    };
-  }, [open, query, lookup, names]);
-  const close = (o: boolean) => {
-    onOpenChange(o);
-    if (!o) setQuery("");
-  };
+  }, [data, queryClient, query.queryKey, notify]);
+  const sides = useMemo(() => sidesOf(data), [data]);
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogBackdrop className="fixed inset-0 z-(--z-overlay) bg-(--color-bg-scrim)" />
-      <DialogContent className="fixed top-[12vh] left-1/2 z-(--z-overlay) w-[min(640px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden rounded-xl border border-rule bg-canvas shadow-overlay outline-none">
-        <DialogTitle className="sr-only">Add a repository to compare</DialogTitle>
-        <Command
-          filter={false}
-          query={query}
-          onQueryChange={(q) => setQuery(q)}
-          onAction={(value) => {
-            close(false);
-            onPick(value);
-          }}
-        >
-          <div className="flex h-12 items-center gap-2.5 border-b border-rule px-4">
-            <Search size={16} aria-hidden className="shrink-0 text-ink-3" />
-            <CommandInput
-              aria-label="Search a repository"
-              placeholder="Search a repository or type owner/name"
-              className="h-full min-w-0 flex-1 bg-transparent t-body text-ink outline-none placeholder:text-ink-3"
-            />
-          </div>
-          <CommandEmpty className="px-4 py-6 text-center t-small text-ink-3">
-            {loading ? "Searching GitHub…" : "No repository by that name. Type owner/name."}
-          </CommandEmpty>
-          <CommandList className="max-h-[50vh] overflow-y-auto p-1.5">
-            {items.map((i) => (
-              <CommandItem
-                key={i.id}
-                value={i.label}
-                label={i.label}
-                className="flex h-10 cursor-pointer items-center gap-3 rounded-lg px-2.5 data-highlighted:bg-hover"
-              >
-                <img
-                  src={avatarUrl(i.auxiliaryData?.face ?? i.label.split("/")[0] ?? "", 20)}
-                  alt=""
-                  width={20}
-                  height={20}
-                  className="size-5 shrink-0 rounded-[5px] bg-sunken"
-                />
-                <span className="min-w-0 flex-1 truncate t-body-m text-ink">{i.label}</span>
-                {i.auxiliaryData?.hint && (
-                  <span className="shrink-0 t-small text-ink-3">{i.auxiliaryData.hint}</span>
-                )}
-              </CommandItem>
-            ))}
-          </CommandList>
-        </Command>
-      </DialogContent>
-    </Dialog>
+    <CompareView
+      sides={sides}
+      at={data.at}
+      oldBefore={data.sides[0]!.oldBefore}
+      beside={beside}
+      onRemove={onRemove}
+      onBeside={onBeside}
+      footer={
+        <div className="flex flex-col gap-2">
+          {add && (
+            <Button size="lg" full icon={Plus} onClick={add}>
+              Add another
+            </Button>
+          )}
+          {share}
+        </div>
+      }
+    />
   );
 }

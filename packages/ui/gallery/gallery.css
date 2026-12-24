@@ -1,0 +1,24 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss/theme.css" layer(theme);
+@import "@astryxdesign/core/tailwind-theme.css";
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@source "./";
+@source "../src";
+
+@import "../src/design/theme.css";
+
+html,
+body {
+  margin: 0;
+}
+html {
+  scrollbar-gutter: auto;
+}
+
+[data-scheme="light"] {
+  color-scheme: light;
+}
+[data-scheme="dark"] {
+  color-scheme: dark;
+}

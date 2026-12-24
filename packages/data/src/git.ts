@@ -1,4 +1,5 @@
 import type { PullChecks, PullCloses } from "./issues";
+import type { PullsReading } from "./pull-board";
 import type { Companion, PersonRef, Presence } from "./types";
 
 export const GIT_FORMAT = 1;
@@ -61,6 +62,7 @@ export type GitBranch = {
   baseAt: number;
   merged: boolean;
   squashed: boolean;
+  rebased?: boolean;
   parent: string | null;
   shared: number;
   bot?: boolean;
@@ -93,6 +95,8 @@ export type GitBranchDetail = {
   added: number;
   removed: number;
 };
+
+export type GitBranchLive = { read: false } | { read: true; detail: GitBranchDetail; cut: boolean };
 
 export type GitBranches = {
   v: typeof GIT_FORMAT;
@@ -605,6 +609,7 @@ export type PullList = {
   pages: number;
   rows: PullRow[];
   read: boolean;
+  reading?: PullsReading | null;
 };
 
 export type PullStatsAsk = { window?: PullWindow; from?: number; to?: number };
@@ -618,10 +623,12 @@ export type PullReviewerLoad = {
 
 export type PullStats = {
   span: PullSpan;
+  reading?: PullsReading | null;
   total: number;
   unread: number;
   opened: number;
   merged: number;
+  mergedBefore?: number | null;
   closed: number;
   open: number;
   idle: number;
@@ -671,13 +678,6 @@ export const PULL_WAIT_BUCKETS: readonly { under: number | null; label: string }
   { under: 28 * 86_400, label: "2–4w" },
   { under: null, label: "4w+" },
 ];
-
-export type PullWaiting = {
-  read: boolean;
-  open: number;
-  reviewers: { login: string; pulls: number }[];
-  teams: number;
-};
 
 export type PullFileOwner = {
   path: string;
@@ -747,6 +747,36 @@ export type PullHeader = PullRow & {
   closes?: PullCloses[];
   checks?: PullChecks | null;
   headSha?: string | null;
+};
+
+export type PullFile = {
+  path: string;
+  old: string | null;
+  status: "added" | "removed" | "modified" | "renamed";
+  added: number;
+  removed: number;
+  patch: string | null;
+};
+
+export type PullFileNote = {
+  id: number;
+  replyTo: number | null;
+  path: string;
+  line: number | null;
+  side: "old" | "new";
+  login: string | null;
+  at: string;
+  body: string;
+  url: string;
+};
+
+export type PullFiles = {
+  read: boolean;
+  files: PullFile[];
+  total: number | null;
+  page: number;
+  more: boolean;
+  notes: PullFileNote[];
 };
 
 export type PullComment = {
@@ -880,6 +910,21 @@ export type CommitDetail = {
   released: string | null;
   link: string;
   checks?: { state: PullChecks; pull: number; head: boolean } | null;
+};
+
+export type CommitPatchFile = {
+  path: string;
+  old: string | null;
+  added: number;
+  removed: number;
+  patch: string | null;
+};
+
+export type CommitPatch = {
+  message: string;
+  files: CommitPatchFile[];
+  added: number;
+  removed: number;
 };
 
 /** Whether a text is a commit hash or the start of one: 7 to 64 hex characters. */
