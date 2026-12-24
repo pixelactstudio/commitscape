@@ -133,11 +133,17 @@ fn walk_in(
         };
 
     let mut current: Vec<Walked> = Vec::new();
-    read(&mut current, &mut signatures)?;
+    {
+        let _span = tracing::info_span!("walk_commits").entered();
+        read(&mut current, &mut signatures)?;
+    }
     let mut done = 0u64;
     while !current.is_empty() {
         let mut next: Vec<Walked> = Vec::new();
-        read(&mut next, &mut signatures)?;
+        {
+            let _span = tracing::info_span!("walk_commits").entered();
+            read(&mut next, &mut signatures)?;
+        }
         let tree_of: gix::hashtable::HashMap<ObjectId, ObjectId> = current
             .iter()
             .chain(&next)
@@ -171,6 +177,20 @@ fn deliver(
     stats: &mut WalkStats,
     (done, total): (&mut u64, u64),
 ) -> Result<bool, GixError> {
+    let span = tracing::info_span!(
+        "walk_trees",
+        waited_ms = tracing::field::Empty,
+        read_ms = tracing::field::Empty,
+        diff_ms = tracing::field::Empty,
+        trees = tracing::field::Empty
+    );
+    let _entered = span.enter();
+    static READING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static DIFFING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static TREES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static WAITED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let (reading, diffing, trees) = (&READING, &DIFFING, &TREES);
+    let mut waited = std::time::Duration::ZERO;
     let threads = crate::threads::threads(walked.len().div_ceil(BATCH));
     let next_batch = AtomicUsize::new(0);
     let delivered = AtomicUsize::new(0);
@@ -211,10 +231,17 @@ fn deliver(
                     if chunk.is_empty() {
                         break;
                     }
+                    let began = std::time::Instant::now();
                     let result = chunk
                         .iter()
                         .map(|w| diff_one(&repo, &mut differ, tree_of, w))
                         .collect::<Result<Vec<_>, _>>();
+                    diffing.fetch_add(began.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                    reading.fetch_add(
+                        std::mem::take(&mut differ.read).as_nanos() as u64,
+                        Ordering::Relaxed,
+                    );
+                    trees.fetch_add(std::mem::take(&mut differ.trees), Ordering::Relaxed);
                     if tx.send((batch, result)).is_err() {
                         break;
                     }
@@ -226,7 +253,12 @@ fn deliver(
         let mut waiting: BTreeMap<usize, BatchResult> = BTreeMap::new();
         let mut want = 0usize;
         let mut outcome = Ok(());
-        'receive: for (batch, result) in &rx {
+        'receive: loop {
+            let began = std::time::Instant::now();
+            let Ok((batch, result)) = rx.recv() else {
+                break;
+            };
+            waited += began.elapsed();
             waiting.insert(batch, result);
             while let Some(result) = waiting.remove(&want) {
                 let changes = match result {
@@ -297,6 +329,14 @@ fn deliver(
         drop(rx);
         outcome
     })?;
+    span.record(
+        "waited_ms",
+        (WAITED.fetch_add(waited.as_nanos() as u64, Ordering::Relaxed) + waited.as_nanos() as u64)
+            / 1_000_000,
+    );
+    span.record("read_ms", reading.load(Ordering::Relaxed) / 1_000_000);
+    span.record("diff_ms", diffing.load(Ordering::Relaxed) / 1_000_000);
+    span.record("trees", trees.load(Ordering::Relaxed));
     Ok(!broke)
 }
 

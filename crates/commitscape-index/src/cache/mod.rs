@@ -272,6 +272,7 @@ fn build<S: RepoSource>(
     });
     let spilled = spilling.is_some();
     let mut builder = spilling.unwrap_or_else(|| IndexBuilder::new(rules.clone()));
+    let walking = tracing::info_span!("walk").entered();
     let stats = source.walk_history(
         &std::collections::HashSet::new(),
         &mut Reporting {
@@ -279,7 +280,12 @@ fn build<S: RepoSource>(
             progress,
         },
     )?;
-    let tips = source.tips()?;
+    drop(walking);
+    let tips = {
+        let _span = tracing::info_span!("tips").entered();
+        source.tips()?
+    };
+    let finishing = tracing::info_span!("finish").entered();
     let mut index = if spilled {
         match builder.finish_spilled(identity.clone(), tips, stats.history_truncated) {
             Ok(index) => index,
@@ -288,6 +294,7 @@ fn build<S: RepoSource>(
     } else {
         builder.finish(identity, tips, stats.history_truncated)
     };
+    drop(finishing);
     progress(Progress::HeadFiles);
     let head = head_pass(source, &index.paths, None)?;
     index.head = head.files;
@@ -309,6 +316,7 @@ fn rebuild<S: RepoSource>(
         Some(ctx.dir),
     )?;
     let lineage = format::new_generation();
+    let _writing = tracing::info_span!("cache_write").entered();
     let head = format::head_of(
         &index,
         lineage,
@@ -480,7 +488,10 @@ fn resume<S: RepoSource>(
         kept
     });
 
+    let resuming = tracing::info_span!("resume").entered();
     let mut builder = IndexBuilder::resume(base, ctx.rules(source)?);
+    drop(resuming);
+    let walking = tracing::info_span!("walk").entered();
     let stats = source.walk_history(
         &indexed,
         &mut Reporting {
@@ -488,11 +499,13 @@ fn resume<S: RepoSource>(
             progress,
         },
     )?;
+    drop(walking);
     let added = builder.commit_count() as u64;
     let changed_from = builder.oldest_pending_time().map(Month::of);
 
     let new_ids = SortedIds::run_of(builder.added_ids().into_iter());
     let mut merged: Option<cols::Kept> = None;
+    let finishing = tracing::info_span!("finish").entered();
     let mut index = match kept.take() {
         Some(base_kept) => {
             let dir = ctx.dir;
@@ -518,6 +531,7 @@ fn resume<S: RepoSource>(
         }
         None => builder.finish(ctx.identity.clone(), tips, stats.history_truncated),
     };
+    drop(finishing);
 
     let head_commit = source.head_commit()?;
     if head_commit != index.head_commit || reclassify {
@@ -536,6 +550,7 @@ fn resume<S: RepoSource>(
         classify = table.context;
     }
 
+    let _writing = tracing::info_span!("cache_write").entered();
     let (fresh, unchanged) = match changed_from {
         Some(month) => {
             let split = index.commits.partition_point(|c| Month::of(c.time) < month);
