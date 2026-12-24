@@ -168,7 +168,7 @@ async function measure(
       queries: round(Number(warm.calls) / n, 1),
       db_ms: round(Number(warm.ms) / n),
       ...(slow.query ? { slowest: slow.query, slowest_ms: round(Number(slow.ms)) } : {}),
-      ...(first.status >= 400
+      ...(first.status >= 400 || (area === "function" && first.bytes < 260)
         ? {
             error: first.body
               .toString("utf8")
@@ -223,8 +223,8 @@ async function call(name: string, method: string, data?: unknown, as = cookie): 
       })
     : ask(`/_serverFn/${id}`, {
         method,
-        headers: { ...headers, "content-type": "application/json" },
-        body: payload ?? "{}",
+        headers: payload ? { ...headers, "content-type": "application/json" } : headers,
+        ...(payload ? { body: payload } : {}),
       });
 }
 
@@ -299,7 +299,7 @@ async function buildOnce(id: string, op: string, minutes: number): Promise<void>
     await watching;
     return { first, last, done, seen };
   });
-  await phase(`${op}, work after: ${id}`, () => idle(25));
+  await phase(`${op}, work after: ${id}`, () => idle(op === "cold Build" ? 12 : 3));
   const everything = performance.now() - started;
   add("builder", op, {
     repo: id,
@@ -594,7 +594,10 @@ async function mcp(k: Known, token: string): Promise<void> {
   const listed = await measure("mcp", "tools/list", () => tool("tools/list", {}));
   const tools = ((json(listed).result as Json | undefined)?.tools ?? []) as {
     name: string;
-    inputSchema: { properties?: Record<string, { enum?: string[] }>; required?: string[] };
+    inputSchema: {
+      properties?: Record<string, { enum?: string[]; type?: string }>;
+      required?: string[];
+    };
   }[];
   const given: Json = {
     owner: k.owner,
@@ -618,6 +621,7 @@ async function mcp(k: Known, token: string): Promise<void> {
     const args: Json = {};
     for (const name of t.inputSchema.required ?? [])
       args[name] = given[name] ?? t.inputSchema.properties?.[name]?.enum?.[0] ?? "1";
+    if (t.inputSchema.properties?.ids?.type === "string") args.ids = k.people.join(",");
     if (t.name === "read_answer") args.path = "/api/risk";
     if (t.name === "read_issue") args.number = k.issue;
     if (t.name === "read_org") args.owner = "acme";
@@ -1100,14 +1104,14 @@ for (const id of repos) {
   git("update-ref", ref, git("rev-parse", `HEAD~${BEHIND}`));
   await buildOnce(id, "cold Build", 60);
   const aged = () =>
-    rows("UPDATE repositories SET report_at = report_at - 200000 WHERE id = $1", [id]).then(() =>
+    rows("UPDATE repositories SET report_at = report_at - 200000, checked_at = checked_at - 200000 WHERE id = $1", [id]).then(() =>
       rows("UPDATE builds SET requested_at = requested_at - 200000 WHERE repo_id = $1", [id]),
     );
   await aged();
   await buildOnce(id, "nothing new", 30);
   git("update-ref", ref, tip);
   await aged();
-  await buildOnce(id, `${BEHIND} commits behind`, 60);
+  await buildOnce(id, `${BEHIND} commits behind`, 15);
 }
 for (const id of ["acme/ownership"]) await buildOnce(id, "smallest fixture", 10);
 await queues();
