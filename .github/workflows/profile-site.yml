@@ -5,7 +5,7 @@ on:
     branches: ["perf/site"]
 
 concurrency:
-  group: profile-${{ github.ref }}
+  group: profile-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:
