@@ -1,9 +1,9 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { appendFileSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { Agent, request } from "node:http";
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { Agent, createServer, request } from "node:http";
 import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
-import { chromium, type BrowserContext, type Page } from "@playwright/test";
+import { basename, dirname, join, resolve } from "node:path";
+import { chromium, devices, type BrowserContext, type Page } from "@playwright/test";
 import { symmetricEncrypt } from "better-auth/crypto";
 import pg from "pg";
 import { signInAs } from "./accounts.ts";
@@ -923,7 +923,14 @@ async function quiet(page: Page): Promise<boolean> {
     );
 }
 
-async function browse(k: Known | null, base = site, list?: [string, string][]): Promise<void> {
+type View = { area?: string; phone?: boolean; watched?: boolean };
+
+async function browse(
+  k: Known | null,
+  base = site,
+  list?: [string, string][],
+  how: View = {},
+): Promise<void> {
   const executablePath = process.env.CHROMIUM || undefined;
   const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
   const targets: [string, string][] =
@@ -932,12 +939,25 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
   for (const [name, path] of targets) {
     const runs: Json[] = [];
     for (let i = 0; i < 3; i++) {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const context = await browser.newContext(
+        how.phone
+          ? devices["Pixel 7"]
+          : {
+              viewport: { width: 1440, height: 900 },
+              ...(how.watched ? { userAgent: devices["Desktop Chrome"]?.userAgent } : {}),
+            },
+      );
       const split = cookie.indexOf("=");
       await context.addCookies([
         { name: cookie.slice(0, split), value: cookie.slice(split + 1), url: site },
+        ...(how.watched ? [{ name: "commitscape.analytics", value: "all", url: site }] : []),
       ]);
       const page = await context.newPage();
+      if (how.watched)
+        await page.addInitScript(() => {
+          Object.defineProperty(navigator, "webdriver", { get: () => false });
+          Object.defineProperty(navigator, "userAgentData", { get: () => undefined });
+        });
       await page.addInitScript(() => {
         const w = window as unknown as {
           perf: { lcp: number; cls: number; long: number; n: number };
@@ -961,6 +981,15 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
       const cdp = await context.newCDPSession(page);
       await cdp.send("Network.enable");
       await cdp.send("Performance.enable");
+      if (how.phone) {
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+        await cdp.send("Network.emulateNetworkConditions", {
+          offline: false,
+          latency: 150,
+          downloadThroughput: 1_600_000 / 8,
+          uploadThroughput: 750_000 / 8,
+        });
+      }
       const kinds = new Map<string, string>();
       let [bytes, script, requests] = [0, 0, 0];
       cdp.on("Network.responseReceived", (e) => kinds.set(e.requestId, e.type));
@@ -1018,7 +1047,7 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
         ),
         d,
       );
-    add("browser", name, {
+    add(how.area ?? "browser", name, {
       repo: k?.id ?? null,
       ttfb_ms: of("ttfb"),
       fcp_ms: of("fcp"),
@@ -1039,7 +1068,7 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
       settled: runs.every((r) => r.ok),
     });
   }
-  if (k) {
+  if (k && !how.area) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const split = cookie.indexOf("=");
     await context.addCookies([
@@ -1092,7 +1121,7 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
     }
     await context.close();
   }
-  for (const [name, times] of functionsSeen)
+  for (const [name, times] of how.area ? [] : functionsSeen)
     add("browser-fn", name, {
       repo: k?.id ?? null,
       n: times.length,
@@ -1227,6 +1256,172 @@ async function github(token: string): Promise<void> {
   await asked("getAllowance", () => call("getAllowance", "GET"));
 }
 
+async function aged(id: string): Promise<void> {
+  await rows(
+    "UPDATE repositories SET report_at = report_at - 200000, checked_at = checked_at - 200000 WHERE id = $1",
+    [id],
+  );
+  await rows("UPDATE builds SET requested_at = requested_at - 200000 WHERE repo_id = $1", [id]);
+}
+
+const PRIVATE = "acme/private-thing";
+
+async function phones(): Promise<void> {
+  const id = repos[0] ?? "";
+  await buildOnce(id, "cold Build", 60);
+  REMOTES[PRIVATE] = process.env.E2E_PRIVATE_REMOTE ?? "";
+  await buildOnce(PRIVATE, "cold Build", 60);
+  await buildOnce("acme/ownership", "smallest fixture", 10);
+  const both = [await knownOf(id), await knownOf(PRIVATE)];
+  for (const k of both) {
+    await pages(k);
+    await reports(k);
+    await functions(k, false);
+  }
+  const [k] = both;
+  if (k) await browse(k, site, undefined, { area: "phone", phone: true });
+  await browse(null, site, undefined, { area: "phone", phone: true });
+}
+
+function sink(on: number): { requests: number; bytes: number } {
+  const seen = { requests: 0, bytes: 0 };
+  const scripts = dirname(createRequire(import.meta.url).resolve("posthog-js"));
+  createServer((req, res) => {
+    seen.requests += 1;
+    req.on("data", (d: Buffer) => (seen.bytes += d.length));
+    req.on("end", () => {
+      const { pathname } = new URL(req.url ?? "/", site);
+      const script = join(scripts, basename(pathname));
+      const js = pathname.endsWith(".js") && existsSync(script);
+      res.writeHead(200, {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "*",
+        "content-type": js ? "text/javascript" : "application/json",
+      });
+      if (js) return res.end(readFileSync(script));
+      res.end(
+        JSON.stringify(
+          pathname.endsWith("/config")
+            ? {
+                token: "phc_test",
+                hasFeatureFlags: false,
+                supportedCompression: ["gzip-js"],
+                heatmaps: true,
+                capturePerformance: { network_timing: true, web_vitals: true },
+                elementsChainAsString: true,
+                surveys: false,
+                sessionRecording: { endpoint: "/s/", consoleLogRecordingEnabled: true },
+              }
+            : { status: 1 },
+        ),
+      );
+    });
+  })
+    .listen(on, "127.0.0.1")
+    .unref();
+  return seen;
+}
+
+async function watched(): Promise<void> {
+  const id = repos[0] ?? "";
+  const on = Boolean(process.env.SENTRY_DSN);
+  const seen = sink(port + 10);
+  await buildOnce(id, "cold Build", 20);
+  await buildOnce("acme/ownership", "smallest fixture", 10);
+  const k = await knownOf(id);
+  await phase("pages", async () => {
+    await pages(k);
+    await pages(null);
+  });
+  await loads(k);
+  await phase("browser", () =>
+    browse(
+      null,
+      site,
+      [
+        ["overview", `/gh/${id}`],
+        ["risk", `/gh/${id}?screen=risk`],
+        ["home", "/dashboard"],
+      ],
+      { area: "watched", watched: on },
+    ),
+  );
+  await sleep(10_000);
+  add("sink", on ? "monitoring on" : "monitoring off", { ...seen });
+  const minutes = Number(process.env.PERF_SOAK_MINUTES ?? 0);
+  if (minutes) await soak(k, minutes);
+}
+
+async function soak(k: Known, minutes: number): Promise<void> {
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", REMOTES[k.id] ?? "", ...args], { encoding: "utf8" }).trim();
+  const ref = git("symbolic-ref", "HEAD");
+  const tips = git("rev-list", "--first-parent", `--max-count=${BEHIND}`, "HEAD").split("\n");
+  const until = Date.now() + minutes * 60_000;
+  const paths = [
+    ...screensOf(k).map(([, q]) => `/gh/${k.id}${q ? `?${q}` : ""}`),
+    ...PAGES.slice(0, -1).map(([, path]) => path),
+  ];
+  let [asked, failed, built] = [0, 0, 0];
+  let times: number[] = [];
+  const visit = async (from: number) => {
+    for (let i = from; Date.now() < until; i += 4) {
+      const day = (n: number) => 1_515_000_000 + n * 86_400;
+      const key = `/api/overview?from=${day(i % 1500)}&to=${day(1600 + Math.floor(i / 1500))}`;
+      const got = await ask(
+        i % 5 === 0
+          ? `/api/reports/${k.id}/answer?${new URLSearchParams({ key })}`
+          : (paths[i % paths.length] ?? "/"),
+        { headers: { accept: "text/html" } },
+      ).catch(() => null);
+      asked += 1;
+      if (!got || got.status >= 400) failed += 1;
+      else times.push(got.ms);
+    }
+  };
+  const building = async () => {
+    for (let i = 1; Date.now() < until; i++) {
+      git("update-ref", ref, tips[tips.length - 1 - (i % tips.length)] ?? "HEAD");
+      await aged(k.id);
+      const since = Math.floor(Date.now() / 1000);
+      await call("startBuild", "POST", { owner: k.owner, repo: k.repo });
+      const last = await settled(k.id, since, 5);
+      if (last.state === "done") built += 1;
+      await sleep(5000);
+    }
+  };
+  const counting = async () => {
+    for (let minute = 1; minute <= minutes; minute++) {
+      for (let i = 0; i < 60; i++) {
+        await rows("DELETE FROM rate_limits");
+        await sleep(1000);
+      }
+      const { mb } = await one(
+        "SELECT round(pg_database_size(current_database()) / 1e6, 1)::float AS mb",
+      );
+      add("soak", `minute ${minute}`, {
+        asked,
+        failed,
+        built,
+        p50_ms: round(at(times, 0.5)),
+        p95_ms: round(at(times, 0.95)),
+        database_mb: mb,
+      });
+      times = [];
+    }
+  };
+  await phase("soak", () =>
+    Promise.all([visit(0), visit(1), visit(2), visit(3), building(), counting()]),
+  );
+  await phase("rest after the soak", () => sleep(120_000));
+}
+
+const part = process.env.PERF_PART;
+if (part) {
+  await (part === "phone" ? phones() : watched());
+  await db.end();
+  process.exit(0);
+}
 if (process.env.E2E_SITE_GITHUB_TOKEN) {
   await github(process.env.E2E_SITE_GITHUB_TOKEN);
   await db.end();
@@ -1246,17 +1441,10 @@ for (const id of repos) {
   add("builder", "first lookup", { repo: id, ms: round(looked.ms), status: looked.status });
   git("update-ref", ref, git("rev-parse", `HEAD~${BEHIND}`));
   await buildOnce(id, "cold Build", 60);
-  const aged = () =>
-    rows(
-      "UPDATE repositories SET report_at = report_at - 200000, checked_at = checked_at - 200000 WHERE id = $1",
-      [id],
-    ).then(() =>
-      rows("UPDATE builds SET requested_at = requested_at - 200000 WHERE repo_id = $1", [id]),
-    );
-  await aged();
+  await aged(id);
   await buildOnce(id, "nothing new", 30);
   git("update-ref", ref, tip);
-  await aged();
+  await aged(id);
   await buildOnce(id, `${BEHIND} commits behind`, 45);
 }
 for (const id of ["acme/ownership"]) await buildOnce(id, "smallest fixture", 10);

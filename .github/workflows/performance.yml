@@ -99,6 +99,8 @@ jobs:
           - { name: rust, clone: "rust-lang/rust" }
           - { name: linux, clone: "torvalds/linux" }
           - { name: github, clone: "sharkdp/hexyl" }
+          - { name: phone, clone: "facebook/react", part: phone }
+          - { name: watched, clone: "sharkdp/hexyl", part: watched }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
@@ -139,6 +141,7 @@ jobs:
       - name: Clone the repositories with their whole history
         env:
           CLONE: ${{ matrix.clone }}
+          PART: ${{ matrix.part }}
         run: |
           remotes=""
           for repo in $CLONE; do
@@ -147,13 +150,16 @@ jobs:
             remotes="${remotes:+$remotes,}$repo=$dir"
           done
           echo "E2E_REMOTES=$remotes" >> "$GITHUB_ENV"
+          if [ "$PART" = phone ]; then echo "E2E_PRIVATE_REMOTE=$dir" >> "$GITHUB_ENV"; fi
           (cd apps/site && pnpm exec playwright install --with-deps chromium)
       - name: The whole stack, measured
+        if: matrix.part != 'watched'
         working-directory: apps/site
         env:
           E2E_TIME_LIMIT_SECONDS: "900"
           E2E_MAX_REPOSITORY_MB: "20000"
-          E2E_BUILDER_GITHUB_TOKEN: ${{ github.token }}
+          E2E_BUILDER_GITHUB_TOKEN: ${{ !matrix.part && github.token || '' }}
+          PERF_PART: ${{ matrix.part }}
           E2E_SITE_GITHUB_TOKEN: ${{ matrix.name == 'github' && github.token || '' }}
           PULLS_TIME_LIMIT_SECONDS: "600"
         run: |
@@ -169,6 +175,31 @@ jobs:
           node e2e/perf.ts
           sudo pkill -f perf/sample.py || true
           tail -5 "$PERF_LOG"
+      - name: Monitoring off and on, then steady use
+        if: matrix.part == 'watched'
+        working-directory: apps/site
+        env:
+          PERF_PART: watched
+          E2E_TIME_LIMIT_SECONDS: "900"
+        run: |
+          for turn in off-1 on-1 off-2 on-2; do
+            export PERF_OUT="$GITHUB_WORKSPACE/perf/$turn" PERF_LOG="$GITHUB_WORKSPACE/perf/$turn/stack.log"
+            mkdir -p "$PERF_OUT"
+            unset SENTRY_DSN PUBLIC_SENTRY_DSN POSTHOG_KEY POSTHOG_HOST PUBLIC_POSTHOG_KEY PUBLIC_POSTHOG_HOST PERF_SOAK_MINUTES
+            if [ "${turn%-*}" = on ]; then
+              export SENTRY_DSN=http://key@127.0.0.1:8800/1 PUBLIC_SENTRY_DSN=http://key@127.0.0.1:8800/1
+              export POSTHOG_KEY=phc_test PUBLIC_POSTHOG_KEY=phc_test POSTHOG_HOST=http://127.0.0.1:8800 PUBLIC_POSTHOG_HOST=http://127.0.0.1:8800
+            fi
+            if [ "$turn" = on-2 ]; then export PERF_SOAK_MINUTES=45; fi
+            node e2e/start.ts > "$PERF_LOG" 2>&1 &
+            stack=$!
+            for _ in $(seq 240); do curl -sf -o /dev/null http://127.0.0.1:8790/privacy && break; sleep 0.5; done
+            sudo python3 "$GITHUB_WORKSPACE/.github/scripts/perf/sample.py" "$PERF_OUT/samples.jsonl" &
+            node e2e/perf.ts
+            sudo pkill -f perf/sample.py || true
+            kill "$stack"
+            wait "$stack" || true
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
