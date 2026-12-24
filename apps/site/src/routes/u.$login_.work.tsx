@@ -36,7 +36,7 @@ import { getWork } from "#/functions/work";
 import { signIn } from "#/lib/auth-client";
 import { useHydrated } from "#/lib/hydrated";
 import { profileLookupQuery, workMoreQuery, workQuery } from "#/lib/queries";
-import { SETTLE, within } from "#/lib/soon";
+import { HELD, SETTLE, within } from "#/lib/soon";
 
 type Search = {
   from: string;
@@ -75,7 +75,7 @@ export const Route = createFileRoute("/u/$login_/work")({
     const answer = periodFault(deps.from, deps.to) ? null : client.prefetchQuery(asked);
     const lookup = await client.ensureQueryData(profileLookupQuery(params.login));
     if (answer) {
-      await within(client, SETTLE, [{ queryKey: asked.queryKey, answer }]);
+      await within(client, HELD, [{ queryKey: asked.queryKey, answer }]);
       const read = client.getQueryData(asked.queryKey);
       if (read && !isWorkGate(read) && !read.reading) {
         const more = workMoreQuery(params.login, deps.from, deps.to, null);
