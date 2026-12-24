@@ -404,7 +404,7 @@ async function knownOf(id: string): Promise<Known> {
   const file =
     [...counts].sort((a, b) => b[1] - a[1]).find(([f]) => alive.has(f))?.[0] ?? "README.md";
   const pull = await one(
-    "SELECT number FROM pull_requests WHERE repo_id = $1 AND state = 'merged' ORDER BY number DESC LIMIT 1",
+    "SELECT number FROM pull_requests WHERE repo_id = $1 ORDER BY number DESC LIMIT 1",
     [id],
   ).catch(() => ({}) as Json);
   const issue = await one("SELECT number FROM issues WHERE repo_id = $1 LIMIT 1", [id]).catch(
@@ -647,7 +647,7 @@ async function mcp(k: Known, token: string): Promise<void> {
   const tools = ((json(listed).result as Json | undefined)?.tools ?? []) as {
     name: string;
     inputSchema: {
-      properties?: Record<string, { enum?: string[]; type?: string }>;
+      properties?: Record<string, { enum?: string[] }>;
       required?: string[];
     };
   }[];
@@ -656,7 +656,7 @@ async function mcp(k: Known, token: string): Promise<void> {
     repo: k.repo,
     path: k.file,
     id: k.person,
-    ids: k.people,
+    ids: k.people.join(","),
     sha: k.sha,
     tag: k.tag,
     number: k.pull,
@@ -673,7 +673,6 @@ async function mcp(k: Known, token: string): Promise<void> {
     const args: Json = {};
     for (const name of t.inputSchema.required ?? [])
       args[name] = given[name] ?? t.inputSchema.properties?.[name]?.enum?.[0] ?? "1";
-    if (t.inputSchema.properties?.ids?.type === "string") args.ids = k.people.join(",");
     if (t.name === "read_answer") args.path = "/api/risk";
     if (t.name === "read_issue") args.number = k.issue;
     if (t.name === "read_org") args.owner = "acme";
