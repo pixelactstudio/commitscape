@@ -190,5 +190,6 @@ while not done and len(runs) < 4:
     runs.append(repeat(rows, "builder", f"surviving --everyone, going on {len(runs)}, 1800 s budget", [a.binary, "surviving", "--everyone", "--partial", "--budget-seconds", "1800", *kept, "--offline", "--max-changeset-size", "50", "--", full], out=at("surviving.json")))
     done = whole()
 total = sum(r["wall_ms"][0] for r in runs)
-rows.add("builder", "surviving --everyone, until everybody is counted", wall_ms=[round(total, 2)], rss_mb=max(r["rss_mb"] for r in runs), private_mb=max(r["private_mb"] for r in runs), cores=round(sum(r["user_s"] + r["sys_s"] for r in runs) / (total / 1000), 2), code=0 if done else 1, runs=len(runs), out_mb=size_mb(at("surviving.json")))
+if total:
+    rows.add("builder", "surviving --everyone, until everybody is counted", wall_ms=[round(total, 2)], rss_mb=max(r["rss_mb"] for r in runs), private_mb=max(r["private_mb"] for r in runs), cores=round(sum(r["user_s"] + r["sys_s"] for r in runs) / (total / 1000), 2), code=0 if done else 1, runs=len(runs), out_mb=size_mb(at("surviving.json")))
 fresh("lean", "moving", "quick", "quick-cache", "full-out", *([] if os.environ.get("PERF_KEEP") else ["full"]))

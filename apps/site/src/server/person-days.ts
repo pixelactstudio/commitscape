@@ -216,7 +216,8 @@ export async function personDaysOf(
     const ask = async () => {
       const newer = await keptDays(db, login, scope);
       if (newer && !isOld(newer)) return movedTo(newer.data, firstDay);
-      const gh = { api: deps.github.api, token, fetcher: deps.github.fetcher };
+      const { api, fetcher } = deps.github;
+      const gh = { api, token, fetcher, patient: !wait };
       const fresh = await readYear(gh, login, firstDay, scope);
       await keepDays(db, login, scope, fresh.read, at);
       return fresh.read;

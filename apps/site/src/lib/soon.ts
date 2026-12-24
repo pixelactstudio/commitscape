@@ -25,9 +25,6 @@ export const LOOKED_FOR = 800;
 /** How long a page waits for what is kept of the rest of it, in milliseconds. */
 export const SETTLE = 300;
 
-/** How long a page waits for what is only kept in memory, when making it anew takes seconds, in milliseconds. */
-export const HELD = 100;
-
 export type Asked = { queryKey: QueryKey; answer: Promise<unknown> };
 
 /** Waits for what a page asked for up to `ms` milliseconds. On the server what has not come by then is left for the browser to ask, so that the page is sent and done without it. */

@@ -152,7 +152,7 @@ export const workQuery = (login: string, from: string, to: string, filter: strin
     gcTime: KEPT,
     refetchInterval: (q) => {
       const read = q.state.data;
-      return !q.state.error && read && !isWorkGate(read) && read.reading ? 2000 : false;
+      return !q.state.error && read && !isWorkGate(read) && read.reading ? 700 : false;
     },
   });
 
