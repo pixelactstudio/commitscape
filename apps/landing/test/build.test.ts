@@ -91,6 +91,17 @@ describe("the built landing page", () => {
       expect(existsSync(`${dist}${url?.slice(1)}`), url).toBe(true);
   });
 
+  test("holds the picture that shows at first, and names the file of every other one", () => {
+    const later = [...html.matchAll(/data-later="(\/assets\/[^"]+)"/g)].map(([, path]) => path!);
+    expect(later).toHaveLength(9);
+    for (const path of later) {
+      const picture = readFileSync(`${dist}${path.slice(1)}`, "utf8");
+      expect(picture).toMatch(/^<div/);
+      expect(picture).not.toMatch(/<(?:main|h1|table class="sr-only")|href="https:\/\/github\.com/);
+    }
+    expect(html).toMatch(/data-view="branches"[^>]*><div role="img"[^>]*><div[^>]*><div/);
+  });
+
   test("asks for its fonts before the page is drawn", () => {
     expect(
       html.match(/<link rel="preload" as="font" type="font\/woff2" href="\/assets\//g),
