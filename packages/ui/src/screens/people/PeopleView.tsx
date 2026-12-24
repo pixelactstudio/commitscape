@@ -11,6 +11,7 @@ import {
   Pressable,
   ringInside,
   SkeletonRow,
+  useReportClock,
 } from "../../ds";
 import { lifeScale } from "../../drawings";
 import { grouped } from "../../format";
@@ -22,6 +23,7 @@ import {
   rowOfListed,
   TWELVE,
   weekOf,
+  yearAt,
   type Listed,
   type Row,
   type RowContext,
@@ -215,6 +217,7 @@ export const Coming = () => (
 export function PeopleView(props: PeopleViewProps) {
   const { crowd, repo, window, since, reader, context, directory, view, onView, links, Lives } =
     props;
+  const { offset } = useReportClock();
   const byId = useMemo(() => new Map(crowd.lives.map((l) => [l.person.id, l])), [crowd.lives]);
   const max = useMemo(
     () => lifeScale(crowd.lives.map((l) => lifeOf(rowOfLife(l, context), crowd.weeks))),
@@ -229,8 +232,8 @@ export function PeopleView(props: PeopleViewProps) {
     columns: {
       window: windowName(window) ?? "Share",
       reviews:
+        typeof props.reviews === "object" &&
         props.reviews !== null &&
-        props.reviews !== "failed" &&
         props.reviews.read &&
         props.reviews.pairs.length > 0,
       all: true,
@@ -447,7 +450,7 @@ export function PeopleView(props: PeopleViewProps) {
         >
           <JoinedPane
             years={crowd.years}
-            anchorYear={new Date(props.anchor * 1000).getUTCFullYear()}
+            anchorYear={yearAt(props.anchor, offset)}
           />
         </section>
       </div>

@@ -1,15 +1,16 @@
 import { CheckCircle, ChevronRight } from "@untitledui/icons";
 import type { CommitRow, FileTable, Outline, PersonRef } from "@commitscape/data";
-import { cx, PaneHeader, Pressable, ringInside } from "../../ds";
+import { cx, PaneHeader, Pressable, ringInside, useReportClock } from "../../ds";
 import { CommitPeaks, peakRange } from "../../drawings";
 import { useGitOptional } from "../../git/source";
 import { useTo } from "../../entityLink";
+import { dayAt } from "../../format";
 import * as to from "../../to";
 import { About, LookAtFirst } from "./Aside";
 import type { Later } from "./Drawing";
 import { Head, type RepoInfo } from "./Head";
 import { useRows, type Look, type Merged } from "./View";
-import { ago, capital, grouped, namer, word } from "./words";
+import { ago, capital, grouped, namer, plural, word } from "./words";
 
 const DAY = 86_400;
 const FILES_SHOWN = 10;
@@ -38,28 +39,35 @@ const agoInWords = (seconds: number): string => {
   return `${word(n)} ${unit}${n === 1 ? "" : "s"} ago`;
 };
 
-const localDay = (at: number, offset: number) => Math.floor((at + offset * 60) / DAY);
-
+/** What a young repository's commits say: who made how many and since when, on the Report's clock, with what Bots made beside one person's own. */
 export function youngWords(
   oldestFirst: readonly CommitRow[],
   people: Record<string, PersonRef>,
-  outline: Pick<Outline, "commits" | "people">,
+  outline: Pick<Outline, "commits" | "people"> & { most?: Outline["most"] },
   you: number | null,
-  anchor: number,
+  now: number,
+  offset = 0,
 ): { title: string; when: string } {
   const first = oldestFirst[0];
   if (!first) return { title: "No commit yet", when: "" };
-  const newest = oldestFirst.at(-1)!;
-  const author = people[first.personId];
+  const sole = outline.people === 1 ? (outline.most ?? null) : null;
+  const author = sole?.person ?? people[first.personId];
   const who =
     outline.people === 1 && author ? namer(you)(author) : `${capital(word(outline.people))} people`;
-  const today = localDay(anchor, newest.offset);
-  const since = today - localDay(first.at, first.offset);
-  const morning = oldestFirst.every((c) => (((c.at + c.offset * 60) % DAY) + DAY) % DAY < DAY / 2);
+  const since = dayAt(now, offset) - dayAt(first.at, offset);
+  const morning = oldestFirst.every(
+    (c) => (((c.at + offset * 60) % DAY) + DAY) % DAY < DAY / 2,
+  );
   const when = since <= 0 ? (morning ? "this morning" : "today") : `in ${word(since + 1)} days`;
   if (outline.commits === 1)
-    return { title: `${who} made the first commit ${agoInWords(anchor - first.at)}`, when };
-  return { title: `${who} made ${word(outline.commits)} commits ${when}`, when };
+    return { title: `${who} made the first commit ${agoInWords(now - first.at)}`, when };
+  const own = sole?.commits ?? outline.commits;
+  const bots = outline.commits - own;
+  const besides = bots > 0 ? `, Bots ${word(bots)} more` : "";
+  return {
+    title: `${who} made ${word(own)} ${own === 1 ? "commit" : "commits"} ${when}${besides}`,
+    when,
+  };
 }
 
 function Figures({
@@ -77,7 +85,7 @@ function Figures({
   when: string;
   merged: Merged;
 }) {
-  const author = rows[0] ? people[rows[0].personId] : undefined;
+  const author = outline.most?.person ?? (rows[0] ? people[rows[0].personId] : undefined);
   const added = outline.year.lines_added;
   const figures: [string, string | null, string | null, string][] = [
     [
@@ -95,7 +103,11 @@ function Figures({
     [
       "Lines added",
       added === null ? null : grouped(added),
-      outline.files === 1 ? "in 1 file" : `in ${grouped(outline.files)} files`,
+      outline.year.uncounted_commits > 0
+        ? `${plural(outline.year.uncounted_commits, "big commit")} not counted`
+        : outline.files === 1
+          ? "in 1 file"
+          : `in ${grouped(outline.files)} files`,
       "Not counted yet",
     ],
     [
@@ -235,15 +247,8 @@ function Files({ files }: { files: Later<FileTable> }) {
   );
 }
 
-function Visitors({
-  repo,
-  files,
-  anchor,
-}: {
-  repo: RepoInfo;
-  files: Later<FileTable>;
-  anchor: number;
-}) {
+function Visitors({ repo, files }: { repo: RepoInfo; files: Later<FileTable> }) {
+  const { now, offset } = useReportClock();
   const readme = files.data?.files.find((f) => /^readme(\.|$)/i.test(f.path));
   const license = repo.license === "NOASSERTION" ? null : repo.license;
   const checks: [string, boolean, string][] = [
@@ -251,7 +256,7 @@ function Visitors({
       "README",
       !!readme,
       readme?.first_seen
-        ? `Added ${ago(readme.first_seen, anchor)}`
+        ? `Added ${ago(readme.first_seen, now, offset)}`
         : readme
           ? readme.path
           : "Says what this is and how to run it",
@@ -315,17 +320,18 @@ export function YoungView({
 }) {
   const root = useRows();
   const { href, go } = useTo();
+  const clock = useReportClock();
   const rows = [...(commits.data?.rows ?? [])].sort((a, b) => a.at - b.at);
   const people = commits.data?.people ?? {};
-  const { title, when } = youngWords(rows, people, outline, you, anchor);
+  const { title, when } = youngWords(rows, people, outline, you, clock.now, clock.offset);
   const peaks = rows.map((c) => ({
     id: c.sha,
     title: c.subject,
-    at: (c.at + c.offset * 60) * 1000,
+    at: (c.at + clock.offset * 60) * 1000,
     lines: c.added,
     you: c.personId === you,
   }));
-  const now = (anchor + (rows.at(-1)?.offset ?? 0) * 60) * 1000;
+  const now = (clock.now + clock.offset * 60) * 1000;
   const [from, until] = peakRange(
     peaks.map((p) => p.at),
     now,
@@ -372,7 +378,7 @@ export function YoungView({
         </div>
         <div className="flex flex-col divide-line-default border-line-default max-xl:border-t max-xl:border-b xl:w-85 xl:divide-y xl:border-l">
           <LookAtFirst {...look} young />
-          {repo.stars !== null && <Visitors repo={repo} files={files} anchor={anchor} />}
+          {repo.stars !== null && <Visitors repo={repo} files={files} />}
           <About outline={outline} loading={false} you={you} />
           <section className="flex flex-col gap-2 p-6 max-sm:border-t max-sm:border-line-default max-sm:p-4">
             <h2 className="type-heading-16 text-primary">Hills start after two weeks</h2>

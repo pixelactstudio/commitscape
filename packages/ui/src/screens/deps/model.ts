@@ -71,14 +71,45 @@ export const usedVersion = (d: Pick<Dependency, "resolved" | "wanted">) =>
 
 const PLAIN = /^[\w@][\w@./:+-]*$/;
 
-/** The command that moves a package on, or null when there is no safe one to give. */
-export function fixCommand(d: Dependency): string | null {
+export type Manager = "npm" | "pnpm" | "yarn" | "bun";
+
+const LOCKFILES: readonly (readonly [string, Manager])[] = [
+  ["pnpm-lock.yaml", "pnpm"],
+  ["bun.lock", "bun"],
+  ["bun.lockb", "bun"],
+  ["yarn.lock", "yarn"],
+  ["package-lock.json", "npm"],
+  ["npm-shrinkwrap.json", "npm"],
+];
+
+const ADD: Record<Manager, { add: string; dev: string }> = {
+  npm: { add: "npm install", dev: "-D " },
+  pnpm: { add: "pnpm add", dev: "-D " },
+  yarn: { add: "yarn add", dev: "-D " },
+  bun: { add: "bun add", dev: "-d " },
+};
+
+/** The package manager of the nearest lockfile at or above the package's package.json among a repository's files; npm when no lockfile says. */
+export function managerOf(d: Pick<Dependency, "manifests">, files: ReadonlySet<string>): Manager {
+  let dir = d.manifests.find((m) => m.endsWith("package.json")) ?? "";
+  do {
+    dir = dir.slice(0, dir.lastIndexOf("/") + 1);
+    const found = LOCKFILES.find(([name]) => files.has(dir + name));
+    if (found) return found[1];
+    dir = dir.slice(0, -1);
+  } while (dir !== "");
+  return "npm";
+}
+
+/** The command that moves a package on, or null when there is no safe one to give; `manager` is null while an npm package's is not known. */
+export function fixCommand(d: Dependency, manager: Manager | null = "npm"): string | null {
   const behind = levelOf(d) !== null && levelOf(d) !== "latest";
   const target = d.vulns.length ? fixedIn(d) : behind && !d.deprecated ? d.latest : null;
   if (!target || !PLAIN.test(d.name) || !PLAIN.test(target)) return null;
   switch (d.ecosystem) {
     case "npm":
-      return `npm install ${d.dev ? "-D " : ""}${d.name}@${target}`;
+      if (manager === null) return null;
+      return `${ADD[manager].add} ${d.dev ? ADD[manager].dev : ""}${d.name}@${target}`;
     case "cargo":
       return d.vulns.length
         ? `cargo update ${d.name} --precise ${target}`
@@ -243,13 +274,22 @@ export function needing(packages: readonly Dependency[]): number {
 
 const packagesWord = (n: number) => `${grouped(n)} ${n === 1 ? "package" : "packages"}`;
 
-/** The finding the page opens with and the line under it. */
+/** The finding the page opens with and the line under it; `retry` when most packages got no answer. */
 export function lead(
   deps: Dependencies,
   anchor: number,
-): { title: string; note: string; brief?: string } {
+  now = anchor,
+  offset = 0,
+): { title: string; note: string; brief?: string; retry?: boolean } {
   const t = tally(deps.packages);
   const files = joined([...new Set(deps.manifests.map((m) => m.slice(m.lastIndexOf("/") + 1)))]);
+  const silent = deps.summary.unanswered;
+  if (silent * 2 > t.total)
+    return {
+      title: `No answer for ${grouped(silent)} of ${packagesWord(t.total)}`,
+      note: `From ${files}. Their registries or GitHub did not answer, so more may need you than this page shows. Try again in a few minutes.`,
+      retry: true,
+    };
   if (!registriesRead(deps.packages))
     return {
       title:
@@ -265,8 +305,7 @@ export function lead(
   }
   const registries = joined([...counted].sort((a, b) => b[1] - a[1]).map(([name]) => name));
   const when =
-    deps.read_at >= anchor - 60 ? "when this Report was made" : ago(anchor, deps.read_at);
-  const silent = deps.summary.unanswered;
+    deps.read_at >= anchor - 60 ? "when this Report was made" : ago(now, deps.read_at, offset);
   const unheard = silent > 0;
   const unchecked = [
     deps.osv === "read" ? "" : " Known vulnerabilities were not checked.",

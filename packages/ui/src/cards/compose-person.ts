@@ -555,5 +555,7 @@ export function versus(data: VersusCardData, ctx: DrawContext): Draft {
     title: "Versus",
     line: `${data.a.name} and ${data.b.name}`,
     path,
+    name: `${data.a.name} and ${data.b.name}`,
+    says: `${num(data.a.contributions)} and ${words(data.b.contributions)} in 12 months`,
   });
 }

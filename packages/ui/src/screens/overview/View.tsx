@@ -6,9 +6,9 @@ import { About, LookAtFirst } from "./Aside";
 import { CommitsDrawing, DaysDrawing, MergedDrawing, type Later, type Tab } from "./Drawing";
 import { Head, type RepoInfo } from "./Head";
 import { Numbers, type NumberTab } from "./Numbers";
-import { RiverPane, WhoList } from "./River";
+import { OnlyAuthor, RiverPane, WhoList } from "./River";
 import type { History } from "./series";
-import { change, grouped, short, type FindingFact, type Span } from "./words";
+import { change, grouped, plural, short, type FindingFact, type Span } from "./words";
 
 export type Merged = {
   stats: PullStats | null;
@@ -87,8 +87,15 @@ function Held({ tab, children }: { tab: Tab; children: ReactNode }) {
   );
 }
 
-function numbersOf(landscape: Landscape, merged: Merged): NumberTab[] {
-  const { now, before } = landscape;
+/** The four numbers, each set beside the Window before only when the repository was there to be counted in it. */
+export function numbersOf(
+  landscape: Landscape,
+  merged: Merged,
+  firstCommit: number | null,
+): NumberTab[] {
+  const { now } = landscape;
+  const younger = firstCommit !== null && firstCommit >= landscape.from;
+  const before = younger ? null : landscape.before;
   return [
     {
       id: "commits",
@@ -115,7 +122,7 @@ function numbersOf(landscape: Landscape, merged: Merged): NumberTab[] {
       label: "Pull requests merged",
       short: "Merged",
       value: merged.merged === null ? null : grouped(merged.merged),
-      change: merged.merged === null ? null : change(merged.merged, merged.before),
+      change: merged.merged === null || younger ? null : change(merged.merged, merged.before),
       none: merged.why,
       loading: merged.loading,
     },
@@ -146,9 +153,11 @@ export function OverviewView({
   windowControl,
 }: OverviewViewProps) {
   const root = useRows();
-  const numbers = numbersOf(landscape, merged);
+  const numbers = numbersOf(landscape, merged, outline?.first_commit ?? null);
+  const uncounted = landscape.now.lines_added === null ? 0 : landscape.now.uncounted_commits;
   const [person, setPerson] = useState<string | null>(null);
   const tall = landscape.hills.rows.length + (landscape.hills.more ? 1 : 0) >= TALL_HILLS;
+  const alone = landscape.river.people === 1;
   const [live, setLive] = useState(false);
   useEffect(() => setLive(true), []);
   return (
@@ -157,6 +166,11 @@ export function OverviewView({
       <div className="flex flex-col border-b border-line-default xl:flex-row">
         <div className="flex min-w-0 flex-1 flex-col">
           <Numbers numbers={numbers} tab={tab} onTab={onTab} />
+          {uncounted > 0 && (
+            <p className="border-b border-line-default px-6 py-2 type-small-13 text-tertiary max-sm:px-4">
+              Lines added: {plural(uncounted, "big commit")} not counted.
+            </p>
+          )}
           <div
             role="tabpanel"
             aria-label={numbers.find((n) => n.id === tab)?.label}
@@ -198,12 +212,11 @@ export function OverviewView({
         <div className="flex flex-col border-line-default max-xl:border-t max-sm:border-t sm:max-xl:flex-row sm:max-xl:divide-x sm:max-xl:divide-line-default xl:w-85 xl:divide-y xl:divide-line-default xl:border-l">
           <LookAtFirst {...look} />
           <About outline={outline} loading={false} you={you} />
-          {tall && (
+          {tall && !alone && (
             <WhoList
               landscape={landscape}
               you={you}
               span={span}
-              anchor={anchor}
               active={person}
               onActive={setPerson}
               column
@@ -212,23 +225,27 @@ export function OverviewView({
         </div>
       </div>
       <div className="flex flex-col border-b border-line-default xl:flex-row">
-        <RiverPane
-          landscape={landscape}
-          you={you}
-          span={span}
-          anchor={anchor}
-          active={person}
-          onActive={setPerson}
-        />
-        <WhoList
-          landscape={landscape}
-          you={you}
-          span={span}
-          anchor={anchor}
-          active={person}
-          onActive={setPerson}
-          hideWide={tall}
-        />
+        {alone ? (
+          <OnlyAuthor landscape={landscape} you={you} span={span} />
+        ) : (
+          <>
+            <RiverPane
+              landscape={landscape}
+              you={you}
+              span={span}
+              active={person}
+              onActive={setPerson}
+            />
+            <WhoList
+              landscape={landscape}
+              you={you}
+              span={span}
+              active={person}
+              onActive={setPerson}
+              hideWide={tall}
+            />
+          </>
+        )}
       </div>
       <AgePane ages={ages} firstCommit={outline?.first_commit ?? null} />
     </div>

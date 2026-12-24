@@ -143,7 +143,7 @@ impl Shipping {
                 out.push(Shipped {
                     tag: s.tag.clone(),
                     time: s.time,
-                    day: s.arrival.div_euclid(DAY),
+                    day: a.day(s.arrival),
                     commits: brought
                         .iter()
                         .filter(|(_, p)| who.is_none() || *p == who)
@@ -159,10 +159,10 @@ impl Shipping {
 }
 
 impl WaitingDays {
-    /// How many commits waited for a stable release at the end of each day of a Window (UTC), and the releases that took them. `released` is false, and the rest empty, when no stable release is on the default branch.
+    /// How many commits waited for a stable release at the end of each day of a Window by the Report clock, and the releases that took them. `released` is false, and the rest empty, when no stable release is on the default branch.
     pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str) -> WaitingDays {
         let to = a.window().to;
-        let first_day = first_of(a).div_euclid(DAY);
+        let first_day = a.day(first_of(a));
         let Some(shipping) = Shipping::of(input) else {
             return WaitingDays {
                 window: label.to_string(),
@@ -175,8 +175,8 @@ impl WaitingDays {
                 releases: Vec::new(),
             };
         };
-        let counts: Vec<u32> = (first_day..=to.div_euclid(DAY))
-            .map(|d| shipping.waiting(((d + 1) * DAY - 1).min(to)))
+        let counts: Vec<u32> = (first_day..=a.day(to))
+            .map(|d| shipping.waiting((a.day_start(d + 1) - 1).min(to)))
             .collect();
         let now = shipping.waiting(to);
         WaitingDays {

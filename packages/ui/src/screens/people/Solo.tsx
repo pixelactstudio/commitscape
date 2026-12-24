@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { NotReadYet, Person } from "../../ds";
 import { SmallHill } from "../../drawings";
-import { grouped } from "../../format";
+import { grouped, many, share } from "../../format";
 import type { Row } from "./lines";
 import { inWindow, spelled } from "./words";
 
@@ -10,7 +10,8 @@ export type SoloProps = {
   window: string;
   days: number[] | null;
   folders: number;
-  files: number;
+  unowned: { lines: number; share: number } | null;
+  bots: number;
   reviews: number | null;
   href: string | undefined;
 };
@@ -37,21 +38,35 @@ function Kept({ title, note, children }: { title: string; note: string; children
   );
 }
 
+function unownedWords(unowned: SoloProps["unowned"]): { value: string; note: string } {
+  if (!unowned) return { value: "—", note: "This could not be read just now." };
+  if (unowned.lines === 0)
+    return { value: "None", note: "Every line of code has an Active main owner." };
+  return {
+    value: share(unowned.share * 1000, 1000),
+    note: `${many(unowned.lines, "line", "lines")} of code ${unowned.lines === 1 ? "has" : "have"} no Active main owner.`,
+  };
+}
+
 /** A repository one person made: their year, and what a second person would add. */
-export function Solo({ person, window, days, folders, files, reviews, href }: SoloProps) {
+export function Solo(props: SoloProps) {
+  const { person, window, days, folders, unowned, reviews, href } = props;
   const you = person.you;
-  const active = person.state === "active";
   const who = you ? "You" : person.name;
   const day = days?.filter((v) => v > 0).length ?? 0;
+  const bots = person.inWindow > 0 || window === "all" ? props.bots : 0;
   return (
     <>
       <div className="flex flex-col gap-1 px-6 pt-7 pb-6 max-sm:px-4">
-        <h2 className="type-title-28 text-balance text-primary">{who} made every commit here</h2>
+        <h2 className="type-title-28 text-balance text-primary">
+          {who} made every commit {bots > 0 ? "a person made here" : "here"}
+        </h2>
         <p className="type-body-14 text-secondary">
           {grouped(person.inWindow || person.commits)}{" "}
           {person.inWindow || window === "all" ? inWindow(window) : "in all"}
-          {day > 0 ? `, on ${grouped(day)} ${day === 1 ? "day" : "days"}` : ""}. Nobody else has
-          changed a line.
+          {day > 0 ? `, on ${grouped(day)} ${day === 1 ? "day" : "days"}` : ""}.
+          {bots > 0 ? ` Bots made ${grouped(bots)} more. No other person ` : " Nobody else "}
+          has changed a line.
         </p>
       </div>
       <div className="flex items-center gap-6 border-b border-line-default px-6 pt-2 pb-7 max-sm:flex-col max-sm:items-start max-sm:px-4">
@@ -65,7 +80,7 @@ export function Solo({ person, window, days, folders, files, reviews, href }: So
             href={href}
           />
         </div>
-        <div className="min-w-0 flex-1 max-sm:w-full">
+        <div className="min-h-30 min-w-0 flex-1 max-sm:w-full">
           {days && (
             <SmallHill
               label={`${who}: commits over the Window`}
@@ -90,15 +105,7 @@ export function Solo({ person, window, days, folders, files, reviews, href }: So
           value={reviews ? grouped(reviews) : "None"}
           note="A review needs a second person."
         />
-        <Figure
-          label="Files without an Active owner"
-          value={active ? "None" : grouped(files)}
-          note={
-            active
-              ? `All of them are ${you ? "yours, and you are" : `theirs, and they are`} Active.`
-              : `${who} ${you ? "have" : "has"} not committed for ${person.state === "gone" ? "a year" : "six months"}.`
-          }
-        />
+        <Figure label="Code without an Active owner" {...unownedWords(unowned)} />
       </dl>
       <div className="flex max-lg:flex-col max-sm:hidden">
         <div className="min-w-0 flex-1">

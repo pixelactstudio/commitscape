@@ -60,7 +60,7 @@ export type PersonCardData = {
     prsMerged: number;
     reviews: number;
   };
-  /** Days made and reviewed in each repository over the 364 days ending on `end`, busiest first. */
+  /** Days made and reviewed in each repository over the 365 days ending on `end`, busiest first. */
   repositories: { name: string; made: number[]; reviewed: number[] }[];
   /** How many public repositories they worked in over those days. */
   repositoryCount: number;

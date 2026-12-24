@@ -24,6 +24,7 @@ pub struct Days {
     pub people: Vec<u32>,
     pub added: Option<Vec<u64>>,
     pub removed: Option<Vec<u64>>,
+    pub uncounted_commits: u32,
     pub largest: Option<LargestDay>,
     pub marks: Vec<PersonMark>,
     pub marks_total: u32,
@@ -116,7 +117,7 @@ fn marks(a: &Analysis<'_>, axis: &Axis) -> Vec<Marked> {
 }
 
 impl Days {
-    /// A Window day by day, on Landing Days: its commits (Merge Commits aside, Bots counted), the people who made them, its Lines Changed once they are counted, its largest day with the largest commit of it, who made their first commit in it and who their last, its Commit Kinds a month, and its releases.
+    /// A Window day by day, on Landing Days: its commits (Merge Commits aside, Bots counted), the people who made them, its Lines Changed once they are counted with how many Bulk Commits they leave out, its largest day with the largest commit of it, who made their first commit in it and who their last, its Commit Kinds a month, and its releases.
     pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str) -> Days {
         let index = a.index();
         let cx = input.context(label);
@@ -128,9 +129,12 @@ impl Days {
         let mut added = vec![0u64; axis.days];
         let mut removed = vec![0u64; axis.days];
         let mut seen: HashSet<(usize, AuthorId)> = HashSet::new();
+        let options = a.options();
+        let mut uncounted_commits = 0u32;
         for c in a.window_commits().filter(|c| !c.is_merge()) {
             let day = axis.day(c);
             add(&mut commits, day);
+            uncounted_commits += u32::from(options.is_bulk(c));
             if a.person_of(c).is_some_and(|p| seen.insert((day, p))) {
                 add(&mut people, day);
             }
@@ -199,6 +203,7 @@ impl Days {
             people,
             added: counted.then_some(added),
             removed: counted.then_some(removed),
+            uncounted_commits,
             largest,
             marks,
             marks_total,

@@ -16,6 +16,7 @@ import { useLazyData } from "../data";
 import { date } from "../format";
 import { num } from "../drawings/format";
 import { Button } from "../ds/Button";
+import { useReportClock } from "../ds/now";
 import { Spinner } from "../ds/Spinner";
 import { gitKey, type GitSource } from "../git/source";
 import { highlight, type Marked } from "../git/highlight";
@@ -73,6 +74,7 @@ export function OneFile({
   const logins = useContext(LoginsContext);
   const { login: viewer, id: reader } = useReader();
   const to = useTo();
+  const { now, offset } = useReportClock();
   const story = useQuery(storyQuery(git, path));
   const span =
     route.from !== undefined || route.to !== undefined ? "range" : (params.window as string);
@@ -146,18 +148,19 @@ export function OneFile({
   const ranges = blame.data?.ranges;
   const total = lines.length;
   const painted = useMemo(
-    () => (ranges ? (mode === "who" ? byWho(ranges, total, isYou) : byYear(ranges, total)) : null),
-    [ranges, total, mode, viewer],
+    () =>
+      ranges ? (mode === "who" ? byWho(ranges, total, isYou) : byYear(ranges, total, offset)) : null,
+    [ranges, total, mode, viewer, offset],
   );
   const notes = useMemo(
     () =>
       new Map(
-        (ranges ? notesOf(ranges, meta.anchor, isYou) : []).map((n) => [
+        (ranges ? notesOf(ranges, now, isYou, offset) : []).map((n) => [
           n.line,
           { words: n.words, title: n.title, onOpen: () => go({ sha: n.sha }) },
         ]),
       ),
-    [ranges, meta.anchor, viewer, go],
+    [ranges, now, offset, viewer, go],
   );
   const parts = useMemo(() => partsOf(lines, told?.lang ?? ""), [lines, told?.lang]);
   const chosen = chosenLines(route.line, route.end, total);
@@ -211,7 +214,11 @@ export function OneFile({
     settled(facts) &&
     !log.isPending &&
     (!git.fileReviewers || !reviewers.isPending);
-  const since = windowStart(span, meta.anchor, route.from);
+  const since = windowStart(
+    span,
+    meta.anchor,
+    route.from === undefined ? undefined : route.from * 86_400,
+  );
   const lastAt =
     known?.last?.time ?? (route.to === undefined ? (data?.last_touched ?? null) : null);
   const inWindow = known?.commits ?? (data ? data.churn : null);
@@ -271,13 +278,13 @@ export function OneFile({
   if (known?.first)
     listed.push({
       name: "First commit",
-      value: date(known.first.time),
+      value: date(known.first.time, offset),
       detail: known.first.person
         ? `By ${reader === known.first.person.id ? "you" : known.first.person.name}`
         : undefined,
     });
   else if (factsMissing && all?.first_seen)
-    listed.push({ name: "First commit", value: date(all.first_seen) });
+    listed.push({ name: "First commit", value: date(all.first_seen, offset) });
   if (known?.released)
     listed.push({
       name: "Released in",
@@ -304,6 +311,7 @@ export function OneFile({
         : null;
 
   const lineCount = data?.lines ?? (told && !binary ? told.lines || null : null);
+  const uncounted = story.data ? story.data.commits - story.data.counted : 0;
   const sentence = gone
     ? data || all
       ? `It is not at HEAD any more. It was deleted or moved.`
@@ -318,7 +326,9 @@ export function OneFile({
           rank: known?.churn_rank ?? null,
           last: lastAt,
           since,
-          now: meta.anchor,
+          now,
+          offset,
+          uncounted: uncounted > 0,
         });
 
   let colours: Colours = { state: "loading" };
@@ -461,8 +471,8 @@ export function OneFile({
           mode={mode}
           onMode={(m) => address({ by: m === "year" ? undefined : m })}
           colours={colours}
-          fresh={ranges ? thisYear(ranges, total, meta.anchor) : null}
-          now={meta.anchor}
+          fresh={ranges ? thisYear(ranges, total, now, offset) : null}
+          now={now}
           notes={notes}
           chosen={chosen}
           onChoose={(line, more) => {
@@ -520,7 +530,8 @@ export function OneFile({
             })) ?? null
           }
           total={log.data?.pages[0]?.total ?? 0}
-          now={meta.anchor}
+          uncounted={uncounted}
+          now={now}
           failed={log.isError ? () => void log.refetch() : null}
           more={log.hasNextPage ? () => void log.fetchNextPage() : null}
           loadingMore={log.isFetchingNextPage}

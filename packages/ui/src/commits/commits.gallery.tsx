@@ -151,6 +151,8 @@ const FILES: ChangedFile[] = [
 ].map(([path, added, removed, hotspot], i) => ({
   path: path as string,
   old: null,
+  movedTo: null,
+  listed: true,
   change: "modified",
   added: added as number,
   removed: removed as number,
@@ -188,6 +190,7 @@ const peek: PeekProps = {
   when: "today 09:48",
   message: ["A loader that threw after the shell was sent left the page hanging."],
   files: FILES,
+  total: FILES.length,
   lines: 408,
   facts: [
     { name: "Kind", value: "Fix in render", detail: "Told from its message" },
@@ -243,6 +246,8 @@ const page: CommitViewProps = {
     },
   ],
   files: FILES,
+  filesTotal: FILES.length,
+  cut: false,
   totals: { added: 320, removed: 88 },
   noLines: null,
   loadingLines: false,

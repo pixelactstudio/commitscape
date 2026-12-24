@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { FILE_BINARY, FILE_BYTES_MAX, rawPath, type CodeStory } from "@commitscape/data";
+import { dayAt } from "../format";
 import { gitKey, type GitSource } from "../git/source";
 
 export const LFS = "version https://git-lfs.github.com/spec/";
@@ -73,9 +74,9 @@ export function readable(story: Pick<CodeStory, "file" | "raw">): boolean {
   return told.bytes <= (story.raw ? SHOW_MAX : FILE_BYTES_MAX);
 }
 
-/** How long ago a moment was, in the fewest letters: "today", "3d", "4mo", "2y". */
-export function ageOf(at: number, now: number): string {
-  const days = Math.floor((now - at) / 86_400);
+/** How long ago a moment was, in the fewest letters: "today", "3d", "4mo", "2y". Days are told on a clock `offset` minutes east of UTC. */
+export function ageOf(at: number, now: number, offset = 0): string {
+  const days = dayAt(now, offset) - dayAt(at, offset);
   if (days < 1) return "today";
   if (days < 31) return `${days}d`;
   if (days < 365) return `${Math.max(1, Math.round(days / 30.44))}mo`;

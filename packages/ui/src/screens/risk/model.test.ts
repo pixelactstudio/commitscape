@@ -2,10 +2,14 @@ import { expect, test } from "vite-plus/test";
 import type { Fall, Falls, Land } from "@commitscape/data";
 import {
   bareGround,
+  change,
   choices,
   dealt,
   groundOf,
   headline,
+  heldIn,
+  narrowFalls,
+  narrowLand,
   shareWords,
   standingOf,
   whoNext,
@@ -88,7 +92,6 @@ test("the land has the longest files by name and the smaller ones of each folder
   expect(ground.folders.map((f) => [f.name, f.pieces, f.smaller])).toEqual([
     ["core", 40, 40],
     ["web", 60, 60],
-    ["files outside folders", 0, 0],
   ]);
   expect(ground.columns.slice(0, 2).map((c) => [c.path, c.part, c.folder])).toEqual([
     ["core/a.rs", "", 0],
@@ -140,4 +143,34 @@ test("pieces are dealt by weight, and none is forgotten while there are enough",
   expect(dealt(10, [1_000, 1, 0])).toEqual([9, 1, 0]);
   expect(dealt(1, [3, 2, 1]).reduce((a, b) => a + b)).toBe(1);
   expect(dealt(4, [0, 0])).toEqual([4, 0]);
+});
+
+test("the change says what it is a share of", () => {
+  expect(change(falls, falls.people[0]!)).toBe(
+    "Now 24% of the code has no Active owner, then it would be 50%.",
+  );
+  expect(change(falls, null)).toBeNull();
+});
+
+test("a folder without code is left out, and what a person holds stays with its folder", () => {
+  const ground = groundOf(
+    { ...LAND, rest: [{ folder: "docs/", files: 3, lines: 90, commits: 0 }, ...LAND.rest] },
+    { ...falls, folders: [{ path: "docs/", lines: 0, nobody: 0 }, ...falls.folders] },
+  );
+  expect(ground.folders.map((f) => f.name)).toEqual(["core", "web"]);
+  expect(heldIn(fall(1, 26, { by_folder: [0, 26, 0] }), ground.folders)).toEqual([26, 0]);
+});
+
+test("a Focus on a folder narrows what falls and the land to it", () => {
+  const only = narrowFalls(falls, "web/")!;
+  expect([only.lines, only.nobody, only.folders.length]).toEqual([40, 20, 1]);
+  expect(narrowFalls(falls, "web/ui/")).toBeNull();
+  const people = narrowFalls({ ...falls, people: [fall(1, 26, { by_folder: [6, 20] })] }, "web/")!;
+  expect([people.people[0]!.lines, people.people[0]!.nobody_after]).toEqual([20, 1]);
+  const land = narrowLand(LAND, "web/");
+  expect([land.land.map((f) => f.path), land.files, land.lines]).toEqual([
+    ["web/ui/b.rs"],
+    61,
+    40,
+  ]);
 });

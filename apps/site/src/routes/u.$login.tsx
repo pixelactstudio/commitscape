@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Eye, Link01, Share07 } from "@untitledui/icons";
 import {
@@ -8,11 +8,13 @@ import {
   PRODUCT,
   type Identity,
   type Profile,
+  type ProfileLookup,
   type Work,
   type WorkGate,
   type WorkItem,
 } from "@commitscape/data";
 import {
+  Failed,
   isFew,
   ProfilePosts,
   ProfileTheirs,
@@ -43,11 +45,12 @@ import {
   youWindowQuery,
 } from "#/lib/queries";
 import { useRemember } from "#/lib/recent";
+import { LOOKED_FOR, soon } from "#/lib/soon";
 import { youSearch, type YouSpan } from "#/lib/you-span";
 
 const DAY = 24 * 3600;
 const YEAR_BACK = 364;
-const SETTLE = 400;
+const SETTLE = 600;
 
 type Part = "traits" | "engine" | "days" | "window" | "choices";
 
@@ -70,49 +73,44 @@ export const Route = createFileRoute("/u/$login")({
     const client = context.queryClient;
     const now = Math.floor(Date.now() / 1000);
     const origin = context.origin ?? "";
-    const lookup = await client.ensureQueryData(profileLookupQuery(params.login));
-    if (lookup.status !== "ok") return { lookup, origin, now, drawn: [] as Part[] };
-
     const login = params.login;
-    const asOthers = lookup.self && deps.as === "others";
-    const other = !lookup.self && context.user?.login ? context.user.login : null;
-    const profile = profileQuery(login, asOthers);
-    const rest = (p: Profile) => {
-      if (!p.read.complete) void client.prefetchQuery(fullProfileQuery(login, asOthers));
-      const few = isFew(p.calendar);
-      if (few) void client.prefetchQuery(workBack(login, now, YEAR_BACK));
-      else if (other) void client.prefetchQuery(togetherQuery(other, login));
-    };
-    const parts: [Part, Promise<unknown>][] = [
-      ["traits", client.ensureQueryData(traitsQuery(login, asOthers))],
-      ["engine", client.ensureQueryData(engineQuery(login))],
-      ["days", client.ensureQueryData(personDaysQuery(login, asOthers))],
-      ["window", client.ensureQueryData(youWindowQuery(login, "1y", asOthers))],
-      ...(lookup.self && !asOthers
-        ? [["choices", client.ensureQueryData(choicesQuery())] as [Part, Promise<unknown>]]
-        : []),
-    ];
-    if (other) void client.prefetchQuery(mergedLastQuery(login));
     const done = new Set<Part>();
-    const settled = parts.map(([part, answer]) =>
-      answer.then(
-        () => void done.add(part),
-        () => undefined,
-      ),
-    );
-    const kept = lookup.fetchedAt !== null && lookup.fetchedAt > now - DAY;
-    if (kept) {
-      const read = await client.ensureQueryData(profile).catch(() => undefined);
-      if (read) rest(read);
-      await Promise.race([Promise.all(settled), new Promise<void>((go) => setTimeout(go, SETTLE))]);
-    } else {
-      void client
-        .fetchQuery(profile)
-        .then(rest)
-        .catch(() => undefined);
-    }
-    const drawn: Part[] = [...done];
-    return { lookup, origin, now, drawn };
+    const read = async (lookup: ProfileLookup) => {
+      if (lookup.status !== "ok") return;
+      const asOthers = lookup.self && deps.as === "others";
+      const other = !lookup.self && context.user?.login ? context.user.login : null;
+      const rest = (p: Profile) => {
+        if (!p.read.complete) void client.prefetchQuery(fullProfileQuery(login, asOthers));
+        const few = isFew(p.calendar);
+        if (few) void client.prefetchQuery(workBack(login, now, YEAR_BACK));
+        else if (other) void client.prefetchQuery(togetherQuery(other, login));
+      };
+      const parts: [Part, Promise<unknown>][] = [
+        ["traits", client.ensureQueryData(traitsQuery(login, asOthers))],
+        ["engine", client.ensureQueryData(engineQuery(login, asOthers))],
+        ["days", client.ensureQueryData(personDaysQuery(login, asOthers))],
+        ["window", client.ensureQueryData(youWindowQuery(login, "1y", asOthers))],
+        ...(lookup.self && !asOthers
+          ? [["choices", client.ensureQueryData(choicesQuery())] as [Part, Promise<unknown>]]
+          : []),
+      ];
+      if (other) void client.prefetchQuery(mergedLastQuery(login));
+      const settled = parts.map(([part, answer]) =>
+        answer.then(
+          () => void done.add(part),
+          () => undefined,
+        ),
+      );
+      const profile = client
+        .ensureQueryData(profileQuery(login, asOthers))
+        .then(rest, () => undefined);
+      await soon(Promise.all([profile, ...settled]), SETTLE);
+    };
+    const looking = client.ensureQueryData(profileLookupQuery(login));
+    const lookup = await soon(looking, LOOKED_FOR);
+    if (lookup) await read(lookup);
+    else void looking.then(read, () => undefined);
+    return { lookup, origin, now, drawn: [...done] };
   },
   head: ({ loaderData, params }) => {
     const identity =
@@ -144,6 +142,35 @@ export const Route = createFileRoute("/u/$login")({
 });
 
 function ProfilePage() {
+  const { login } = Route.useParams();
+  const { user } = Route.useRouteContext();
+  const yours = user?.login?.toLowerCase() === login.toLowerCase();
+  return (
+    <Section
+      resetKey={login}
+      fallback={
+        <YouSpace title={yours ? "Profile" : login} phoneActions={false}>
+          <ProfileWaiting
+            identity={{ login, name: null, location: null }}
+            yours={yours}
+            note={yours ? "Reading your years from GitHub." : "Looking them up on GitHub."}
+          />
+        </YouSpace>
+      }
+      error={(e, retry) => (
+        <YouSpace title="Profile">
+          <div className="p-6 max-sm:p-4">
+            <Failed words={e.message || "GitHub did not say who this is."} onRetry={retry} />
+          </div>
+        </YouSpace>
+      )}
+    >
+      <Found />
+    </Section>
+  );
+}
+
+function Found() {
   const { login } = Route.useParams();
   const { data: lookup } = useSuspenseQuery(profileLookupQuery(login));
   useRemember(lookup.status === "ok" ? { kind: "person", id: lookup.identity.login } : null);
@@ -278,18 +305,17 @@ function useCopyProfile(login: string): () => void {
   return share;
 }
 
-/** The page held out to somebody: a link anybody can open is made as it opens. */
+/** The page held out to somebody, with the public work it opens to: a link anybody can open is made as it opens. */
 function HeldOut({
   identity,
-  calendar,
-  contributions,
+  now,
   onDone,
 }: {
   identity: Identity;
-  calendar: Profile["calendar"];
-  contributions: number;
+  now: number;
   onDone: () => void;
 }) {
+  const { data: open } = useQuery(profileQuery(identity.login, true));
   const { share, link, error } = useShareCopy({ kind: "profile", login: identity.login });
   const asked = useRef(false);
   useEffect(() => {
@@ -300,8 +326,8 @@ function HeldOut({
   return (
     <ShowItDialog
       identity={identity}
-      years={ringYears(yearsOf(calendar))}
-      contributions={contributions}
+      years={open ? ringYears(yearsOf(open.calendar)) : []}
+      contributions={open ? twelveMonths(open.calendar, [], null, now).contributions : null}
       link={link}
       error={error}
       onDone={onDone}
@@ -341,7 +367,7 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
   });
   const traits = useQuery({ ...traitsQuery(address, asOthers), enabled: hydrated && !few });
   const engine = useQuery({
-    ...engineQuery(address),
+    ...engineQuery(address, asOthers),
     enabled: hydrated && !few,
     refetchInterval: (q) => (q.state.data?.counting ? 5000 : false),
   });
@@ -361,6 +387,21 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
     enabled: hydrated && !few && other !== null,
   });
   const seen = (part: Part) => hydrated || drawn.includes(part);
+  const client = useQueryClient();
+  const { fetchedAt } = light;
+  const told = useRef(fetchedAt);
+  useEffect(() => {
+    if (told.current === fetchedAt) return;
+    told.current = fetchedAt;
+    for (const { queryKey } of [
+      fullProfileQuery(address, asOthers),
+      traitsQuery(address, asOthers),
+      engineQuery(address, asOthers),
+      personDaysQuery(address, asOthers),
+      youWindowQuery(address, "1y", asOthers),
+    ])
+      void client.invalidateQueries({ queryKey });
+  }, [address, asOthers, client, fetchedAt]);
 
   if (few) {
     return (
@@ -379,7 +420,9 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
   const months = (hydrated ? full.data?.months : undefined) ?? light.months;
   const asked = seen("window") && figures.data ? figures.data : null;
   const twelve = twelveMonths(light.calendar, months, asked, now);
-  const checks = read(traits, seen("traits"), (t) => t.checks ?? []);
+  const checks = read(traits, seen("traits"), (t) =>
+    t.complete || t.checks?.some((c) => c.met) ? (t.checks ?? []) : ("failed" as const),
+  );
   const inDays = read(days, seen("days"), (d) => d);
   const built = (owner: string, name: string) =>
     seen("engine") &&
@@ -391,7 +434,7 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
   const retry = () =>
     void Promise.all(
       [traits, engine, days, figures, work, merged, together]
-        .filter((q) => q.isError)
+        .filter((q) => q.isError || (q === traits && traits.data?.complete === false))
         .map((q) => q.refetch()),
     );
   const showing = (on: boolean) =>
@@ -415,6 +458,7 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
         together={other === null ? null : read(together, hydrated, (t) => t)}
         mergedLast={other === null ? null : read(merged, hydrated, (m) => m)}
         built={built}
+        missing={light.read.missing}
         onShare={copy}
         onRetry={retry}
       />
@@ -434,23 +478,20 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
           surviving: e.surviving,
           added: e.added,
           years: e.years,
-          repositories: e.repos.length,
+          repositories: e.repos.filter((r) => !r.private).length,
           counting: e.counting,
+          inPrivate: e.inPrivate,
         }))}
         days={inDays}
         privateShow={seen("choices") ? choices.data?.privateShow : undefined}
+        missing={light.read.missing}
         built={built}
         onShow={() => showing(true)}
         onShare={copy}
         onRetry={retry}
       />
       {show === 1 && (
-        <HeldOut
-          identity={identity}
-          calendar={light.calendar}
-          contributions={twelve.contributions}
-          onDone={() => showing(false)}
-        />
+        <HeldOut identity={identity} now={now} onDone={() => showing(false)} />
       )}
     </>
   );

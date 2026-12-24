@@ -96,6 +96,27 @@ describe("issues", () => {
     ]);
   });
 
+  test("a day and a week are days and weeks on the Report clock", async () => {
+    const deps = await stored();
+    await deps.db.update(repositories).set({
+      reportMeta: {
+        name: "acme/rocket",
+        windows: ["all"],
+        window: "all",
+        anchor: 30 * DAY,
+        history: "complete",
+        lines: "complete",
+        avatars: false,
+        offset: -330,
+      },
+    });
+    const ask = { from: 10, to: 10 };
+    const list = await listIssues(deps, viewer(), "acme", "rocket", ask, 30 * DAY);
+    expect(list.rows.map((r) => r.number)).toEqual([2]);
+    const stats = await issueStats(deps, viewer(), "acme", "rocket", ask, 30 * DAY);
+    expect(stats.trend).toMatchObject({ unit: "week", from: 4 * DAY, opened: [1] });
+  });
+
   test("the backlog counts what was open before the first period", () => {
     expect(
       trendOf(

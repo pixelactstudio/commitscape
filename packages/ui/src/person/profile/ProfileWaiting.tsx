@@ -9,7 +9,7 @@ export function ProfileWaiting({
   note,
   yours = false,
 }: {
-  identity: Identity;
+  identity: Pick<Identity, "login" | "name" | "location">;
   note?: string;
   yours?: boolean;
 }) {

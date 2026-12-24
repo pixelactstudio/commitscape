@@ -42,13 +42,17 @@ const PERSON_KINDS = [
 
 const REPO_KINDS = ["repository", "people", "land", "age", "release", "repo-numbers"] as const;
 
-const form = (kind: DrawnKind, base: string, shape: CardShape = "card"): CardForm => ({
-  kind,
-  shape,
-  base,
-  narrow: CARDS[kind].narrow,
-  ...sizeOf(kind),
-});
+const SHAPES: CardShape[] = ["card", "strip", "preview"];
+
+/** Every shape a Card is offered in, each a picture of that same Card. */
+const formsOf = (kind: DrawnKind, base: string): CardForm[] =>
+  SHAPES.map((shape) => ({
+    kind,
+    shape,
+    base,
+    narrow: shape === "card" && CARDS[kind].narrow,
+    ...sizeOf(kind, false, shape),
+  }));
 
 function entry<K extends DrawnKind>(
   kind: K,
@@ -56,7 +60,7 @@ function entry<K extends DrawnKind>(
   group: string,
   id: string,
   photo: boolean,
-  forms: CardForm[],
+  base: string,
 ): CardEntry {
   const draft = composeCard(kind, data, {
     theme: "light",
@@ -74,7 +78,7 @@ function entry<K extends DrawnKind>(
     alt: draft.alt,
     href: draft.path,
     photo,
-    forms,
+    forms: formsOf(kind, base),
   };
 }
 
@@ -86,21 +90,16 @@ const unlessMissing = <T>(found: Promise<T>): Promise<T | null> =>
 
 function personEntries(data: NonNullable<Awaited<ReturnType<typeof read.personCardData>>>) {
   const base = `/api/cards/u/${data.person.login}`;
-  const others = [
-    form("strip", `${base}/strip`, "strip"),
-    form("preview", `${base}/preview`, "preview"),
-  ];
   return PERSON_KINDS.flatMap((kind) => {
     const name =
       kind === "milestone" ? data.milestone && `milestone-${data.milestone.id}` : addressOf(kind);
     if (!name) return [];
-    return entry(kind, data, "You", kind, true, [form(kind, `${base}/${name}`), ...others]);
+    return entry(kind, data, "You", kind, true, `${base}/${name}`);
   });
 }
 
 async function repositoryEntries(deps: Deps, owner: string, repo: string): Promise<CardEntry[]> {
   const base = `/api/cards/gh/${owner}/${repo}`;
-  const strip = form("repo-strip", `${base}/strip`, "strip");
   const sources = {
     repository: read.repositoryCardData,
     people: read.peopleCardData,
@@ -115,10 +114,14 @@ async function repositoryEntries(deps: Deps, owner: string, repo: string): Promi
         sources[kind](deps, owner, repo),
       );
       if (!data) return null;
-      return entry(kind, data as never, "A repository", kind, false, [
-        form(kind, `${base}/${addressOf(kind)}`),
-        strip,
-      ]);
+      return entry(
+        kind,
+        data as never,
+        "A repository",
+        kind,
+        false,
+        `${base}/${addressOf(kind)}`,
+      );
     }),
   );
   return found.filter((e) => e !== null);
@@ -139,7 +142,7 @@ async function withSomebody(
     const data = await unlessMissing(read.versusCardData(deps, login, other));
     if (!data) continue;
     const base = `/api/cards/vs/${data.a.login}/${data.b.login}/versus`;
-    const found = entry("versus", data, "With somebody", "versus", true, [form("versus", base)]);
+    const found = entry("versus", data, "With somebody", "versus", true, base);
     return { entries: [{ ...found, line: `With ${data.b.name}` }], name: data.b.login, often };
   }
   return { entries: [], name: chosen ?? null, often };
@@ -200,21 +203,28 @@ export async function cardPage(
     ...personEntries(person),
     ...(place
       ? [
-          entry("place", place, `You in ${place.repo.name}`, "place", true, [
-            form(
-              "place",
-              `/api/cards/u/${person.person.login}/${place.repo.owner}/${place.repo.name}/place`,
-            ),
-          ]),
+          entry(
+            "place",
+            place,
+            `You in ${place.repo.name}`,
+            "place",
+            true,
+            `/api/cards/u/${person.person.login}/${place.repo.owner}/${place.repo.name}/place`,
+          ),
         ]
       : []),
     ...versus.entries,
     ...repository,
-    ...(projects && projects.projects.length > (asked.org ? 0 : 1)
+    ...(projects && projects.projects.length > 0
       ? [
-          entry("organisation", projects, "An organisation", "organisation", false, [
-            form("organisation", `/api/cards/org/${projects.owner}/projects`),
-          ]),
+          entry(
+            "organisation",
+            projects,
+            "An organisation",
+            "organisation",
+            false,
+            `/api/cards/org/${projects.owner}/projects`,
+          ),
         ]
       : []),
   ];

@@ -55,7 +55,7 @@ export function reportSource(
       if (!pager) {
         const list = report.data[COMMIT_LIST_KEY] as CommitList | undefined;
         if (!list) throw new Error(NOT_IN_REPORT);
-        pager = listPager(list, finder?.(list));
+        pager = listPager(list, finder?.(list), report.meta.offset);
       }
       return pager(query, cursor);
     },

@@ -19,10 +19,13 @@ import { CopyCommand } from "./CopyCommand";
 import {
   authorKey,
   capital,
+  commitsHeld,
   deleteCommand,
   headline,
   inWords,
+  keptWords,
   note,
+  PIECES_MAX,
   piecesOf,
   RANKED_FIRST,
   RANKED_OVER,
@@ -155,7 +158,10 @@ export function BranchesView({
   const searching = words(find) !== "";
   const alone = data.open.length === 1;
   const mine = !alone && data.open.some((b) => b.you);
-  const pieces = useMemo(() => piecesOf(data.open), [data.open]);
+  const pieces = useMemo(
+    () => piecesOf(data.open, PIECES_MAX, data.commitSets),
+    [data.open, data.commitSets],
+  );
   const pieceOf = useMemo(
     () => new Map(pieces.flatMap((p) => p.names.map((n) => [n, p.key] as const))),
     [pieces],
@@ -166,15 +172,15 @@ export function BranchesView({
     waiting: data.open.filter((b) => b.state === "waiting").length,
     abandoned: data.open.filter((b) => b.state === "abandoned").length,
   };
-  const ago = (days: number) => since(data.anchor - days * 86_400, data.anchor);
+  const ago = (days: number) => since(data.now - days * 86_400, data.now);
   const commits = (n: number) => `${grouped(n)} ${n === 1 ? "commit" : "commits"}`;
   const describe = (p: Piece): string => {
-    const has = `${commits(p.ahead)} that ${data.trunk} does not have`;
+    const has = p.ahead === null ? "" : `${commits(p.ahead)} that ${data.trunk} does not have, `;
     if (p.kind === "branch")
-      return `${p.title}, ${p.you ? "yours" : `by ${p.author}`}: ${has}, the last ${ago(p.newest)}.`;
+      return `${p.title}, ${p.you ? "yours" : `by ${p.author}`}: ${has}the last ${ago(p.newest)}.`;
     const span = `the newest ${ago(p.newest)}, the oldest ${ago(p.oldest)}`;
-    if (p.kind === "rest") return `${p.note}: ${has}, ${span}.`;
-    return `${p.title}, ${p.count} ${STATE_WORDS[p.state].toLowerCase()} branches: ${has}, ${span}.${p.prefix ? ` Most start with ${p.prefix}` : ""} Press to list them.`;
+    if (p.kind === "rest") return `${p.note}: ${has}${span}.`;
+    return `${p.title}, ${p.count} ${STATE_WORDS[p.state].toLowerCase()} branches: ${has}${span}.${p.prefix ? ` Most start with ${p.prefix}` : ""} Press to list them.`;
   };
   const select = (p: Piece) => {
     if (p.open !== null) go(to.branchPage(p.open));
@@ -270,8 +276,18 @@ export function BranchesView({
       {data.open.length > 0 &&
         (rows.length === 0 ? (
           <NoMatch
-            title={searching ? `No branch matches “${find}”` : "No branch is in this state"}
-            reason="Nothing open has that in its name or its author."
+            title={
+              searching
+                ? `No branch matches “${find}”`
+                : filter === "all"
+                  ? "No open branch by this person"
+                  : `No branch is ${STATE_WORDS[filter].toLowerCase()}`
+            }
+            reason={
+              searching
+                ? "Nothing open has that in its name or its author."
+                : "Take the filter off to see every open branch."
+            }
             onClear={() => {
               onFind?.("");
               onGroup?.(null);
@@ -282,7 +298,7 @@ export function BranchesView({
           <>
             <Table
               rows={rows}
-              anchor={data.anchor}
+              now={data.now}
               active={active}
               keyOf={keyOf}
               onActive={setActive}
@@ -295,7 +311,7 @@ export function BranchesView({
                     key={b.name}
                     title={b.name}
                     person={person(b)}
-                    reason={`${STATE_WORDS[b.state]}. ${grouped(b.ahead)} ahead by ${b.you ? "you" : b.author}, the last ${since(b.at, data.anchor)}.`}
+                    reason={`${STATE_WORDS[b.state]}. ${grouped(b.ahead)} ahead by ${b.you ? "you" : b.author}, the last ${since(b.at, data.now)}.`}
                     age={b.pull === null ? undefined : `#${b.pull}`}
                     {...opened(b)}
                   />
@@ -358,7 +374,15 @@ function listTitle(
   author: string | null,
 ): string {
   if (find)
-    return `${grouped(count)} ${count === 1 ? "branch matches" : "branches match"} “${find}”`;
+    return count === 0
+      ? `No branch matches “${find}”`
+      : `${grouped(count)} ${count === 1 ? "branch matches" : "branches match"} “${find}”`;
+  if (count === 0) {
+    const by = author === null ? "" : ` by ${author}`;
+    return filter === "all"
+      ? `No open branch${by}`
+      : `No branch${by} is ${STATE_WORDS[filter].toLowerCase()}`;
+  }
   const kind = filter === "all" ? "" : ` ${STATE_WORDS[filter].toLowerCase()}`;
   if (author !== null)
     return `${grouped(count)}${kind} ${count === 1 ? "branch" : "branches"} by ${author}`;
@@ -382,14 +406,14 @@ type Opened = ReturnType<typeof useOpenBranch>;
 
 function Table({
   rows,
-  anchor,
+  now,
   active,
   keyOf,
   onActive,
   opened,
 }: {
   rows: readonly BranchRow[];
-  anchor: number;
+  now: number;
   active: string | null;
   keyOf: (name: string) => string | null;
   onActive: (key: string | null) => void;
@@ -471,13 +495,13 @@ function Table({
                 b.days > 90 ? "text-primary" : "text-secondary",
               )}
             >
-              {since(b.at, anchor)}
+              {since(b.at, now)}
             </span>
             <span
               role="cell"
               className="w-32 shrink-0 type-small-13 whitespace-nowrap text-secondary @max-5xl:hidden"
             >
-              {b.started === null ? "–" : since(b.started, anchor)}
+              {b.started === null ? "–" : since(b.started, now)}
             </span>
             <span role="cell" className="w-22 shrink-0 text-right type-body-14 text-primary">
               {grouped(b.ahead)}
@@ -523,14 +547,13 @@ function Bottom({
   open: BranchesViewProps["open"];
   onOpen?: BranchesViewProps["onOpen"];
 }) {
-  const nothing = data.merged.length === 0;
+  const gone = data.merged.filter((b) => b.kept === null);
+  const kept = keptWords(data.merged);
+  const nothing = gone.length === 0;
   const quiet = silent !== null && silent.length > 0;
+  const none = kept ?? `Nothing can go: ${data.trunk} holds no merged branch.`;
   if (nothing && !quiet)
-    return (
-      <p className="px-6 py-3.5 type-small-13 text-tertiary max-sm:px-4">
-        Nothing can go: {data.trunk} holds no merged branch.
-      </p>
-    );
+    return <p className="px-6 py-3.5 type-small-13 text-tertiary max-sm:px-4">{none}</p>;
   return (
     <div
       className={cx(
@@ -539,15 +562,22 @@ function Bottom({
       )}
     >
       {nothing ? (
-        <p className="px-6 py-3.5 type-small-13 text-tertiary max-sm:order-2 max-sm:px-4">
-          Nothing can go: {data.trunk} holds no merged branch.
-        </p>
+        <p className="px-6 py-3.5 type-small-13 text-tertiary max-sm:order-2 max-sm:px-4">{none}</p>
       ) : (
-        <Merged data={data} repo={repo} all={open === "merged"} onOpen={onOpen} github={github} />
+        <Merged
+          data={data}
+          gone={gone}
+          kept={kept}
+          repo={repo}
+          all={open === "merged"}
+          onOpen={onOpen}
+          github={github}
+        />
       )}
       {quiet && (
         <Silent
           rows={silent}
+          sets={data.commitSets}
           changedBy={changedBy}
           opened={opened}
           all={open === "silent"}
@@ -560,20 +590,24 @@ function Bottom({
 
 function Merged({
   data,
+  gone,
+  kept,
   repo,
   github,
   all,
   onOpen,
 }: {
   data: Branches;
+  gone: readonly MergedRow[];
+  kept: string | null;
   repo: string;
   github: string;
   all: boolean;
   onOpen?: BranchesViewProps["onOpen"];
 }) {
-  const rows = all ? data.merged : data.merged.slice(0, SHOWN_MERGED);
-  const command = deleteCommand(data.merged.map((b) => b.name));
-  const count = data.merged.length;
+  const rows = all ? gone : gone.slice(0, SHOWN_MERGED);
+  const command = deleteCommand(gone.map((b) => b.name));
+  const count = gone.length;
   const title = `${grouped(count)} merged ${count === 1 ? "branch" : "branches"} can go`;
   return (
     <section
@@ -584,6 +618,7 @@ function Merged({
         title={title}
         note={`${capital(data.trunk)} already holds everything in ${count === 1 ? "it" : "them"}: merged, squashed or rebased.`}
       />
+      {kept !== null && <p className="type-small-13 text-tertiary">{kept}</p>}
       <Command text={command} oneLine className="max-sm:hidden" />
       <div className="flex flex-wrap gap-2 max-sm:hidden">
         <CopyCommand command={command} label="Copy the whole command" primary />
@@ -614,7 +649,7 @@ function Merged({
       </div>
       <ul className={cx("flex flex-col", !all && "max-sm:hidden")}>
         {rows.map((b) => (
-          <MergedLine key={b.name} row={b} anchor={data.anchor} github={github} />
+          <MergedLine key={b.name} row={b} now={data.now} github={github} />
         ))}
       </ul>
     </section>
@@ -623,11 +658,11 @@ function Merged({
 
 function MergedLine({
   row: b,
-  anchor,
+  now,
   github,
 }: {
   row: MergedRow;
-  anchor: number;
+  now: number;
   github: string;
 }) {
   const target = useOpenBranch()(b);
@@ -654,8 +689,8 @@ function MergedLine({
           </>
         )}
       </span>
-      <span className="w-20 shrink-0 text-right type-small-13 whitespace-nowrap text-tertiary max-sm:hidden">
-        {since(b.at, anchor)}
+      <span className="w-32 shrink-0 text-right type-small-13 whitespace-nowrap text-tertiary max-sm:hidden">
+        {since(b.at, now)}
       </span>
     </li>
   );
@@ -669,12 +704,14 @@ function presenceLine(b: SilentBranch): string {
 
 function Silent({
   rows,
+  sets,
   changedBy,
   opened,
   all,
   onOpen,
 }: {
   rows: readonly SilentBranch[];
+  sets: Branches["commitSets"];
   changedBy?: (branch: SilentBranch) => ReactNode;
   opened: Opened;
   all: boolean;
@@ -682,13 +719,16 @@ function Silent({
 }) {
   const shown = all ? rows : rows.slice(0, SHOWN_SILENT);
   const count = rows.length;
-  const commits = rows.reduce((n, b) => n + b.ahead, 0);
+  const commits = commitsHeld(rows, sets);
+  const theirs =
+    commits === null ? "commits" : `${grouped(commits)} ${commits === 1 ? "commit" : "commits"}`;
+  const may = rows.every((b) => b.kept === null);
   const title = `${capital(inWords(count))} ${count === 1 ? "branch has" : "branches have"} no Active author`;
   const phone = `${capital(inWords(count))} ${count === 1 ? "has" : "have"} no Active author`;
   const sentence =
     count === 1
-      ? `Nobody else has its ${grouped(commits)} ${commits === 1 ? "commit" : "commits"}. Hand it over, or delete it.`
-      : `Nobody else has their ${grouped(commits)} commits. Hand each one over, or delete it.`;
+      ? `Nobody else has its ${theirs}. ${may ? "Hand it over, or delete it." : "Hand it over."}`
+      : `Nobody else has their ${theirs}. ${may ? "Hand each one over, or delete it." : "Hand each one over."}`;
   return (
     <section
       aria-label={title}

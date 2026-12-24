@@ -151,8 +151,9 @@ fn words(
     let t = &h.trend;
     let alive = if archived {
         "archived on GitHub".to_string()
-    } else if t.commits == 0 {
-        "quiet: no commits in the last 90 days".to_string()
+    } else if t.people == 0 {
+        let who = if t.commits == 0 { "" } else { " by a person" };
+        format!("quiet: no commits{who} in the last 90 days")
     } else {
         "alive".to_string()
     };

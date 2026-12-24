@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import { eq } from "drizzle-orm";
 import { now, schema } from "@commitscape/server";
-import { KEPT_FOR, middle, pullWaits, reviewPairs, reviewTrend, spread } from "./pull-waits";
+import { KEPT_FOR, pullWaits, reviewPairs, reviewTrend, spread } from "./pull-waits";
 import { testDeps, viewer } from "#/test/deps";
 
 const { pullRequests, pullReviews, repositories } = schema;
@@ -71,6 +71,9 @@ async function stored() {
       review(2, "ada", AT - 7 * DAY + 2 * HOUR, AT - 6 * DAY),
       review(3, "bo", AT - 377 * DAY, AT - 375 * DAY),
       review(8, "bo", AT - 3 * DAY),
+      review(1, "lint[bot]", AT - 14 * DAY + 60, AT - 14 * DAY + 60),
+      review(4, "github-advanced-security[bot]", AT - 3 * DAY + 60),
+      review(5, "ada", AT - 9 * DAY + 60),
     ]);
   return deps;
 }
@@ -93,6 +96,7 @@ describe("how long pull requests take", () => {
       ["merge", [DAY, DAY], DAY],
     ]);
     expect(waits.steps[1]?.before).toEqual({ n: 1, median: DAY, waits: [DAY] });
+    expect([waits.folders, waits.folderPulls]).toEqual([[], { n: 2, of: 3 }]);
     expect(waits.sizes.map((s) => [s.size, s.merged, s.median])).toEqual([
       ["xs", 2, 2.5 * DAY],
       ["s", 0, null],
@@ -102,7 +106,7 @@ describe("how long pull requests take", () => {
     ]);
   });
 
-  test("names the open ones past the usual wait, drafts aside, and the folder most of them are in", async () => {
+  test("calls none late while too few were reviewed to say what is usual", async () => {
     const { late } = await pullWaits(
       await stored(),
       viewer(),
@@ -111,6 +115,19 @@ describe("how long pull requests take", () => {
       { window: "90d" },
       AT,
     );
+    expect(late).toEqual({ past: null, total: 0, folder: null, longest: [] });
+  });
+
+  test("names the open ones past the usual wait, drafts aside, and the folder most of them are in", async () => {
+    const deps = await stored();
+    await deps.db.insert(pullRequests).values([
+      pull(21, AT - 20 * DAY, { state: "CLOSED" }),
+      pull(22, AT - 20 * DAY, { state: "CLOSED" }),
+    ]);
+    await deps.db
+      .insert(pullReviews)
+      .values([review(21, "bo", AT - 20 * DAY), review(22, "bo", AT - 19 * DAY)]);
+    const { late } = await pullWaits(deps, viewer(), "acme", "rocket", { window: "90d" }, AT);
     expect([late.past, late.total, late.folder]).toEqual([2 * HOUR, 2, "src/engine"]);
     expect(late.longest.map((p) => p.number)).toEqual([5, 4]);
   });
@@ -145,9 +162,9 @@ describe("how long pull requests take", () => {
     const deps = await stored();
     await deps.db.delete(pullRequests);
     const waited = [
-      ...[1, 2, 3].map((wait) => ({ folder: "a", wait })),
-      ...[7, 8, 9].map((wait) => ({ folder: "b", wait })),
-      { folder: "c", wait: 5 },
+      ...[1, 2, 2, 3].map((wait) => ({ folder: "a", wait })),
+      ...[7, 8, 8, 9].map((wait) => ({ folder: "b", wait })),
+      ...[5, 5].map((wait) => ({ folder: "c", wait })),
     ];
     await deps.db.insert(pullRequests).values(
       waited.map(({ folder }, i) =>
@@ -161,11 +178,12 @@ describe("how long pull requests take", () => {
       .values(waited.map(({ wait }, i) => review(100 + i, "bo", AT - DAY + wait * HOUR)));
     const waits = await pullWaits(deps, viewer(), "acme", "rocket", { window: "90d" }, AT);
     expect(waits.folders).toEqual([
-      { folder: "packages/kit/b", pulls: 3, median: 8 * HOUR },
-      { folder: "packages/kit/a", pulls: 3, median: 2 * HOUR },
+      { folder: "packages/kit/b", pulls: 4, median: 8 * HOUR },
+      { folder: "packages/kit/a", pulls: 4, median: 2 * HOUR },
     ]);
+    expect(waits.folderPulls).toEqual({ n: 10, of: 10 });
     expect(waits.months).toEqual([
-      { start: Date.UTC(2026, 11, 1) / 1000, pulls: 7, median: 5 * HOUR },
+      { start: Date.UTC(2026, 11, 1) / 1000, pulls: 10, median: 5 * HOUR },
     ]);
   });
 
@@ -197,11 +215,10 @@ describe("how long pull requests take", () => {
     expect(await merged()).toBe(0);
   });
 
-  test("a long list is spread from its first to its last, and its middle is between the two middle ones", () => {
+  test("a long list is spread from its first to its last", () => {
     const list = Array.from({ length: 101 }, (_, i) => i);
     expect(spread(list, 5)).toEqual([0, 25, 50, 75, 100]);
     expect(spread([1, 2], 5)).toEqual([1, 2]);
-    expect([middle([1, 2, 3, 4]), middle([])]).toEqual([2.5, null]);
   });
 });
 

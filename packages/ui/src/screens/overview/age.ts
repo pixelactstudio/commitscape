@@ -62,15 +62,18 @@ export const ageIsOnePeriod = (m: AgeModel): boolean => m.whole.filter((n) => n 
 const share = (part: number, whole: number) =>
   Math.max(1, Math.min(99, Math.round((part * 100) / Math.max(1, whole))));
 
-/** What the code's age says first: how much is more than a year old, or how new half of it is. */
-export function ageTitle(m: AgeModel): string {
+/** What the code's age says first: how much is more than a year old, or how new half of it is, counted back from `now`. */
+export function ageTitle(m: AgeModel, now: number = m.at): string {
   if (m.total <= 0) return "How old the code is";
   const made = m.byFile ? "is in files added" : "was written";
   if (m.before >= m.total) return "All of the code is more than a year old";
   if (m.before === 0 && m.middle === null) return "None of the code is more than a year old";
   if (m.before * 2 >= m.total)
     return `${share(m.before, m.total)}% of the code is more than a year old`;
-  if (m.middle !== null) return `Half of the code ${made} ${halfWords(m.at, m.middle)}`;
+  if (m.middle !== null) {
+    const since = m.middle + Math.max(0, Math.floor((now - m.at) / 86_400));
+    return `Half of the code ${made} ${halfWords(now, since)}`;
+  }
   return `${share(m.before, m.total)}% of the code is more than a year old`;
 }
 

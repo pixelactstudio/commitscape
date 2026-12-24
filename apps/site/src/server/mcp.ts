@@ -520,7 +520,7 @@ export function mcpServer(
     {
       title: "How long pull requests spend in each stage",
       description:
-        "For the pull requests merged in the Window: the median time from the first commit's author date to opening, from opening to the first review, from the first review to the first approval, and from approval to merge, overall and per month merged. Each stage counts only the pull requests with both of its ends (n); a stage with n 0 is unknown.",
+        "For the pull requests merged in the Window: the median time from the first commit's author date to opening, from opening to the first review, from the first review to the first approval, and from approval to merge, overall and per month merged. The first review is a person's, never a Bot's, and is counted over the pull requests opened in the Window, per month opened. Each stage counts only the pull requests with both of its ends (n); a stage with n 0 is unknown.",
       inputSchema: { ...REPO, ...span },
     },
     ({ owner, repo, ...ask }) => answer(() => pullCycle(deps, viewer, owner, repo, ask)),
@@ -622,7 +622,11 @@ export function mcpServer(
         "A repository's branches as its last Build read them: each with how far it is ahead of and behind the default branch, its last commit and who made it.",
       inputSchema: REPO,
     },
-    ({ owner, repo }) => answer(() => branchesOf(deps, viewer, owner, repo)),
+    ({ owner, repo }) =>
+      answer(async () => ({
+        ...(await branchesOf(deps, viewer, owner, repo)),
+        commitSets: undefined,
+      })),
   );
 
   server.registerTool(

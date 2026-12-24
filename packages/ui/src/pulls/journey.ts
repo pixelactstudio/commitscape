@@ -1,5 +1,7 @@
 import { pullSizeOf, type PullHeader, type PullLive, type PullWaits } from "@commitscape/data";
 import type { StepState } from "../ds/Step";
+import { checksOf } from "./board";
+import { usualWait } from "./cycle";
 import { ago, atMost, briefly, capital, lasted, took } from "./time";
 
 export type JourneyStep = { key: string; state: StepState; title: string; when: string };
@@ -28,6 +30,10 @@ function checksWhen(ran: number | null, usual: number | null, running: boolean):
   return `${lasted(ran)}, usually ${lasted(ran).endsWith(` ${unit}`) ? n : lasted(usual)}`;
 }
 
+/** The checks of one pull request: as GitHub says now, else as they were last read. */
+export const checksNow = (h: PullHeader, live: PullLive | null | undefined) =>
+  checksOf({ checks: h.checks, checkCounts: live?.counts ?? h.checkCounts });
+
 /** Where one pull request is between opened and merged, each step with how long it took, or how long it usually takes here. */
 export function journeyOf({
   h,
@@ -40,8 +46,6 @@ export function journeyOf({
   live?: PullLive | null | undefined;
   now: number;
 }): Journey {
-  const usual = (stage: "pickup" | "review") =>
-    waits?.steps.find((s) => s.stage === stage)?.median ?? null;
   const size = pullSizeOf(h.additions + h.deletions);
   const whole = waits?.sizes.find((s) => s.size === size)?.median ?? null;
   const open = h.state === "open";
@@ -50,8 +54,9 @@ export function journeyOf({
     .map((r) => r.approvedAt ?? r.lastAt ?? r.firstAt);
   const approvedAt = approvals.length > 0 ? Math.min(...approvals) : null;
   const reviewedAt = h.firstReviewAt ?? approvedAt;
-  const failing = h.checks === "failure" || h.checks === "error";
-  const running = h.checks === "pending" || h.checks === "expected";
+  const checks = checksNow(h, live).state;
+  const failing = checks === "failed";
+  const running = checks === "running";
   const wants =
     h.decision === "changes_requested" || h.reviews.some((r) => r.state === "changes_requested");
   const approved = !wants && (h.decision === "approved" || approvedAt !== null);
@@ -67,7 +72,7 @@ export function journeyOf({
       when: checksWhen(checksRan(live), waits?.checks ?? null, running),
     });
   }
-  const pickup = usual("pickup");
+  const pickup = usualWait(waits);
   steps.push({
     key: "review",
     done: reviewedAt !== null,
@@ -83,7 +88,7 @@ export function journeyOf({
               ? `Usually within ${atMost(pickup)}`
               : "Nobody has looked yet",
   });
-  const review = usual("review");
+  const review = usualWait(waits, "review");
   steps.push({
     key: "approved",
     done: approved && approvedAt !== null,
@@ -145,7 +150,7 @@ export function journeyOf({
                   : pickup === null
                     ? "It waits for a first review"
                     : `It waits for a first review, and is ${late ? "later than usual" : "not late"}`;
-  const note = waits ? "Under each step, how long it usually takes here." : "How far it has come.";
+  const note = waits ? "Under each step, how long it usually took here in 12 months." : "How far it has come.";
   const waiting =
     open && !h.draft && !failing && !wants && !approved && reviewedAt === null && pickup !== null;
   return {
@@ -154,7 +159,7 @@ export function journeyOf({
     short: waiting
       ? {
           title: late ? "It is later than usual" : "It is not late",
-          note: `A first review usually comes within ${atMost(pickup)} here.`,
+          note: `A first review usually came within ${atMost(pickup)} here in 12 months.`,
         }
       : { title, note },
     steps: steps.map(({ done, ...s }, i) => ({

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::loaded::LoadedPack;
 use crate::params::is_js_space;
-use crate::view::{compare_text, counts, lines_of, person_of};
+use crate::view::{compare_text, counts, joined, lines_of, person_of};
 
 const HOLDERS_KEPT: usize = 6;
 const PARTNERS_KEPT: usize = 8;
@@ -204,9 +204,10 @@ fn landed_of(held: &LoadedPack, named: &[Named]) -> Landed {
         let mut touched = 0;
         if let Some(c) = c {
             for ch in index.changes_of(c) {
-                let (a, r) = ch
+                let counted = ch
                     .lines()
-                    .map_or((0, 0), |l| (u64::from(l.added), u64::from(l.removed)));
+                    .filter(|_| lines)
+                    .map(|l| (u64::from(l.added), u64::from(l.removed)));
                 touched += 1;
                 let path = view.path(ch.file);
                 if path.is_empty() {
@@ -215,29 +216,32 @@ fn landed_of(held: &LoadedPack, named: &[Named]) -> Landed {
                 out.files.push(path.to_string());
                 match change_at.get(path).and_then(|&i| out.changes.get_mut(i)) {
                     Some(held) => {
-                        held.added = lines.then(|| held.added.unwrap_or(0) + a);
-                        held.removed = lines.then(|| held.removed.unwrap_or(0) + r);
+                        let both = joined(held.added.zip(held.removed), counted);
+                        held.added = both.map(|l| l.0);
+                        held.removed = both.map(|l| l.1);
                     }
                     None => {
                         change_at.insert(path.to_string(), out.changes.len());
                         out.changes.push(PullFileChange {
                             path: path.to_string(),
-                            added: lines.then_some(a),
-                            removed: lines.then_some(r),
+                            added: counted.map(|l| l.0),
+                            removed: counted.map(|l| l.1),
                             head: view.head(index, ch.file).is_some(),
                         });
                     }
                 }
             }
         }
-        let sums = c.map(|c| lines_of(index, c, |_| true));
+        let sums = c
+            .and_then(|c| lines_of(index, c, |_| true))
+            .filter(|_| lines);
         out.landed.push(PullLanded {
             sha: n.sha.clone(),
             at: n.at,
             subject: n.subject.clone(),
             person: c.and_then(|c| index.author_of(c)).map(|p| held.person(p)),
-            added: sums.filter(|_| lines).map(|s| s.0),
-            removed: sums.filter(|_| lines).map(|s| s.1),
+            added: sums.map(|s| s.0),
+            removed: sums.map(|s| s.1),
             files: touched,
         });
     }
@@ -262,13 +266,37 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
     let mut with_them: HashMap<FileId, u32> = HashMap::new();
     let mut people: HashMap<AuthorId, (u32, i64)> = HashMap::new();
     let mut per_file: HashMap<FileId, Vec<(AuthorId, u32)>> = HashMap::new();
+    let mut bulk_people: HashMap<AuthorId, (u32, i64)> = HashMap::new();
+    let mut bulk_file: HashMap<FileId, Vec<(AuthorId, u32)>> = HashMap::new();
     let mut together = 0u32;
+    let made = |by: &mut Vec<(AuthorId, u32)>, who: AuthorId| {
+        match by.iter_mut().find(|(p, _)| *p == who) {
+            Some((_, n)) => *n += 1,
+            None => by.push((who, 1)),
+        }
+    };
     for (at, c) in index.commits.iter().enumerate() {
         let on_mainline = pack.mainline.get(at).copied().unwrap_or(0) & MAINLINE != 0;
-        if !counts(&pack.options, c) || (view.mainline && !on_mainline) {
+        if c.is_merge() || (view.mainline && !on_mainline) {
             continue;
         }
         let changes = index.changes_of(c);
+        if !counts(&pack.options, c) {
+            let Some(who) = person_of(index, c) else {
+                continue;
+            };
+            let mut hit = false;
+            for ch in changes.iter().filter(|ch| ids.contains(&ch.file)) {
+                made(bulk_file.entry(ch.file).or_default(), who);
+                hit = true;
+            }
+            if hit {
+                let p = bulk_people.entry(who).or_insert((0, 0));
+                p.0 += 1;
+                p.1 = p.1.max(c.time);
+            }
+            continue;
+        }
         let mut hit = false;
         for ch in changes {
             if let Some(n) = per.get_mut(ch.file.idx()) {
@@ -291,15 +319,17 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
                 let Some(who) = who else {
                     continue;
                 };
-                let by = per_file.entry(ch.file).or_default();
-                match by.iter_mut().find(|(p, _)| *p == who) {
-                    Some((_, n)) => *n += 1,
-                    None => by.push((who, 1)),
-                }
+                made(per_file.entry(ch.file).or_default(), who);
             } else {
                 *with_them.entry(ch.file).or_insert(0) += 1;
             }
         }
+    }
+    for (file, by) in bulk_file {
+        per_file.entry(file).or_insert(by);
+    }
+    for (who, held) in bulk_people {
+        people.entry(who).or_insert(held);
     }
     let mine = author.map(str::to_lowercase);
     let is_author = |p: AuthorId| {

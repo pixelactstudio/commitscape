@@ -138,7 +138,7 @@ function Waits({
       ? waitTitle(items.length).replace(/wait(s?) for you$/, "waited for you")
       : waitTitle(items.length);
   const from = needs
-    ? needs.repos.length === 0
+    ? needs.repos.length === 0 && items.length === 0
       ? "Nothing is followed yet. Add a repository, and what waits for you shows here."
       : waitNote(
           needs.repos.length,
@@ -271,14 +271,15 @@ function Since({
   failed: boolean;
   now: number | null;
 }) {
-  const shown = lately?.events.slice(0, FEED_SHOWN) ?? [];
+  const [all, setAll] = useState(false);
+  const shown = lately?.events.slice(0, all ? undefined : FEED_SHOWN) ?? [];
   const room = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(FEED_SHOWN);
   useLayoutEffect(() => {
     const box = room.current;
     if (!box) return;
     const measure = () => {
-      if (!window.matchMedia("(min-width: 1280px)").matches) return setFit(FEED_SHOWN);
+      if (all || !window.matchMedia("(min-width: 1280px)").matches) return setFit(shown.length);
       const end = box.getBoundingClientRect().bottom - FOOT;
       let n = 0;
       for (const row of box.querySelectorAll<HTMLElement>("[data-feed]")) {
@@ -291,7 +292,7 @@ function Since({
     const watch = new ResizeObserver(measure);
     watch.observe(box);
     return () => watch.disconnect();
-  }, [shown.length, now]);
+  }, [shown.length, now, all]);
   const groups: { label: string; events: typeof shown }[] = [];
   if (now !== null)
     for (const event of shown) {
@@ -301,7 +302,7 @@ function Since({
       else groups.push({ label, events: [event] });
     }
   const shownNow = Math.min(fit, shown.length);
-  const more = lately ? lately.more + lately.events.length - shownNow : 0;
+  const hidden = lately ? lately.events.length - shownNow : 0;
   let at = 0;
   return (
     <section
@@ -310,7 +311,10 @@ function Since({
     >
       <div
         ref={room}
-        className="flex min-w-0 flex-col gap-3 px-6 pt-7 pb-5 max-sm:gap-1 max-sm:px-4 max-sm:pt-6 max-sm:pb-6 xl:absolute xl:inset-0 xl:overflow-hidden"
+        className={cx(
+          "flex min-w-0 flex-col gap-3 px-6 pt-7 pb-5 max-sm:gap-1 max-sm:px-4 max-sm:pt-6 max-sm:pb-6 xl:absolute xl:inset-0",
+          all ? "xl:overflow-y-auto" : "xl:overflow-hidden",
+        )}
       >
         <h2
           id="since-title"
@@ -392,9 +396,24 @@ function Since({
                 </ul>
               </div>
             ))}
-            {more > 0 && (
-              <p className="type-small-13 text-tertiary xl:absolute xl:bottom-5">
-                {grouped(more)} more.
+            {(hidden > 0 || all) && (
+              <button
+                type="button"
+                aria-expanded={all}
+                onClick={() => setAll(!all)}
+                className={cx(
+                  "w-max cursor-pointer rounded-sm type-small-13 text-primary underline underline-offset-4 max-sm:min-h-11",
+                  !all && "xl:absolute xl:bottom-5",
+                  ringInside,
+                )}
+              >
+                {all ? "Show fewer" : `Show ${grouped(hidden)} more`}
+              </button>
+            )}
+            {(all || hidden <= 0) && lately.more > 0 && (
+              <p className="type-small-13 text-tertiary">
+                {grouped(lately.more)} older {lately.more === 1 ? "one is" : "ones are"} not listed
+                here.
               </p>
             )}
           </>
@@ -504,7 +523,7 @@ function Year({
           </div>
           <dl className="flex w-26 shrink-0 flex-col gap-4 max-sm:hidden">
             {[
-              [grouped(totals.made), "commits and pull requests"],
+              [grouped(totals.made), "commits, pull requests and issues"],
               [
                 grouped(totals.reviewed),
                 totals.reviewed === 1 ? "review for others" : "reviews for others",

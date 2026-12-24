@@ -1,10 +1,13 @@
-import { type Dependencies } from "@commitscape/data";
-import { useContext } from "react";
+import { type Dependencies, type Dependency } from "@commitscape/data";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { useContext, useMemo } from "react";
 import { useSection } from "../data";
 import { Notice, NotReadYet, WaitingPane } from "../ds";
+import { gitKey, useGitOptional } from "../git/source";
 import { ReportHrefContext, useNoReportHref } from "../reportHref";
 import { useTo } from "../entityLink";
 import { DepsView } from "./deps/DepsView";
+import { managerOf, type Manager } from "./deps/model";
 import type { ScreenProps } from "./props";
 import { useReload } from "./reload";
 
@@ -43,7 +46,21 @@ export function DepsScreen({ meta, route, go }: ScreenProps) {
         note="There is no package.json, Cargo.toml, go.mod or other manifest at HEAD that lists one."
       />
     );
-  return <Ready data={data} anchor={meta.anchor} route={route} go={go} />;
+  return <Ready data={data} anchor={meta.anchor} route={route} go={go} onRetry={reload} />;
+}
+
+/** Which package manager each npm package's fix is written for, from the lockfiles among the git data's files; null while they are read. */
+function useManagers(data: Dependencies): (d: Dependency) => Manager | null {
+  const git = useGitOptional();
+  const npm = data.packages.some((d) => d.ecosystem === "npm");
+  const tree = useQuery({
+    queryKey: git ? gitKey(git, "tree") : ["no-git-tree"],
+    queryFn: git && npm ? () => git.tree() : skipToken,
+    staleTime: Infinity,
+    retry: 1,
+  });
+  const files = useMemo(() => (tree.data ? new Set(tree.data.paths) : null), [tree.data]);
+  return (d) => (files ? managerOf(d, files) : git && !tree.isError ? null : "npm");
 }
 
 function Ready({
@@ -51,12 +68,15 @@ function Ready({
   anchor,
   route,
   go,
+  onRetry,
 }: {
   data: Dependencies;
   anchor: number;
   route: ScreenProps["route"];
   go: ScreenProps["go"];
+  onRetry: () => void;
 }) {
+  const managerFor = useManagers(data);
   const useReportHref = useContext(ReportHrefContext) ?? useNoReportHref;
   const reportHref = useReportHref(data.packages.flatMap((d) => (d.repo ? [d.repo] : [])));
   const links = useTo();
@@ -77,6 +97,8 @@ function Ready({
       reportHref={reportHref}
       href={links.href}
       onFilter={(change) => go(change, true)}
+      managerFor={managerFor}
+      onRetry={onRetry}
     />
   );
 }

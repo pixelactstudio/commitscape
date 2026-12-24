@@ -106,7 +106,7 @@ impl Vitals {
         let health = a.health(&[], None);
         let rhythm = super::releases::rhythm_of(input.releases, anchor);
         let cx = input.context("all");
-        let last = Month::of(anchor).0;
+        let last = Month::of(a.clock(anchor)).0;
         let first = last - (MONTHS - 1);
         let mut months: Vec<(u32, HashSet<AuthorId>)> =
             (first..=last).map(|_| (0, HashSet::new())).collect();
@@ -115,16 +115,16 @@ impl Vitals {
             if c.is_merge() || c.time > anchor {
                 continue;
             }
-            let Some(person) = a.person_of(c) else {
-                continue;
-            };
-            last_commit = Some(last_commit.map_or(c.time, |t| t.max(c.time)));
-            let at = Month::of(c.time).0 - first;
+            let person = a.person_of(c);
+            if person.is_some() {
+                last_commit = Some(last_commit.map_or(c.time, |t| t.max(c.time)));
+            }
+            let at = Month::of(a.clock(c.time)).0 - first;
             if let Some((commits, people)) =
                 usize::try_from(at).ok().and_then(|i| months.get_mut(i))
             {
                 *commits += 1;
-                people.insert(person);
+                people.extend(person);
             }
         }
         let code_lines = a.totals().code_lines;
@@ -330,7 +330,10 @@ mod tests {
         assert_eq!(v.status, VitalsStatus::Abandoned);
         assert_eq!(v.last_commit, Some(ANCHOR - 800 * DAY));
         assert!(v.maintainers.is_empty());
-        assert!(v.months.iter().all(|m| m.commits == 0));
+        assert_eq!(v.months.iter().map(|m| m.commits).sum::<u32>(), 3);
+        assert_eq!(v.trend.commits, 3);
+        assert!(v.months.iter().all(|m| m.people == 0));
+        assert_eq!(v.trend.people, 0);
     }
 
     #[test]

@@ -147,6 +147,13 @@ describe("the age of the code", () => {
     );
   });
 
+  test("how new the code is counts back from today, not from when it was counted", () => {
+    const m = ageModel({ ...base, before_year: 0, median_days: 21 });
+    expect(ageTitle(m, ANCHOR + 8 * 86_400)).toBe(
+      "Half of the code was written in the last 4 weeks",
+    );
+  });
+
   test("the note says the share older than a year when the title does not", () => {
     expect(ageNote(ageModel({ ...base, before_year: 20 }))).toContain(
       "20% is more than a year old",

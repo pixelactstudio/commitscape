@@ -62,7 +62,7 @@ export function copiedTwelve({ profile, windows, at }: CopyOf<"profile">): Twelv
   return twelveMonths(
     profile.calendar,
     profile.months,
-    year ? { commits: year.commits, reviews: year.reviews } : null,
+    year ?? null,
     at,
   );
 }

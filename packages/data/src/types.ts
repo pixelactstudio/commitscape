@@ -302,7 +302,7 @@ export type LandFile = { path: string, lines: number, commits: number, person: n
 
 export type Landscape = { window: string, from: number, to: number, first_day: number, periods: Periods, now: Numbers, before: Numbers | null, hills: Hills, river: River, releases: Array<Release>, };
 
-export type Numbers = { commits: number, people: number, first_time: number, lines_added: number | null, lines_removed: number | null, };
+export type Numbers = { commits: number, people: number, first_time: number, lines_added: number | null, lines_removed: number | null, uncounted_commits: number, };
 
 export type Hills = { place: string, folders: number, commits: number, most: number, rows: Array<Hill>, more: MoreHills | null, elsewhere: number, passed: Passed | null, busiest: Busiest | null, };
 
@@ -382,7 +382,7 @@ export type Lately = { days: number, commits: number, of: number, share: number,
 
 export type PartLand = { part: Part, land: Array<LandFile>, land_total: number, };
 
-export type Days = { window: string, first_day: number, commits: Array<number>, people: Array<number>, added: Array<number> | null, removed: Array<number> | null, largest: LargestDay | null, marks: Array<PersonMark>, marks_total: number, kinds: Array<string>, months: Array<KindMonth>, releases: Array<Release>, };
+export type Days = { window: string, first_day: number, commits: Array<number>, people: Array<number>, added: Array<number> | null, removed: Array<number> | null, uncounted_commits: number, largest: LargestDay | null, marks: Array<PersonMark>, marks_total: number, kinds: Array<string>, months: Array<KindMonth>, releases: Array<Release>, };
 
 export type LargestDay = { day: number, commits: number, added: number | null, removed: number | null, main: MainCommit | null, };
 

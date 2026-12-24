@@ -44,7 +44,10 @@ export function RiskLand({
   const scene = useMemo(() => landOfGround(ground, 6), [ground]);
   const standing = useMemo(() => standingOf(ground, falls, chosen), [ground, falls, chosen]);
   const goes = falls !== null && takes(falls, chosen);
-  const lost = useMemo(() => (goes && chosen ? heldIn(chosen) : null), [goes, chosen]);
+  const lost = useMemo(
+    () => (goes && chosen ? heldIn(chosen, ground.folders) : null),
+    [goes, chosen, ground],
+  );
   const next = useMemo(
     () => new Map(chosen?.lost.map((f) => [f.path, f.next?.person.name]) ?? []),
     [chosen],

@@ -4,13 +4,14 @@ import {
   pullSizeOf,
   type BoardGroup,
   type BoardPull,
+  type CheckCounts,
   type PullBoard,
   type PullReviewFilter,
   type PullRow,
   type PullSize,
 } from "@commitscape/data";
 import type { ChecksState } from "../ds/Checks";
-import { grouped } from "../format";
+import { grouped, many } from "../format";
 import { lasted } from "./time";
 
 const DAY = 86_400;
@@ -137,17 +138,17 @@ export function idleNote(rows: readonly BoardPull[], at: number): string {
   return rows.length > 0 ? `${words}. The oldest has waited ${lasted(longest(rows, at))}` : words;
 }
 
-/** The page's finding over the open list and the line under it. */
-export function leadOf(board: PullBoard): { title: string; sub: string } {
+/** The page's finding over the open list and the line under it, as of `now`. */
+export function leadOf(board: PullBoard, now: number): { title: string; sub: string } {
   const open = board.counts.open;
   const all = `${grouped(open)} open pull ${open === 1 ? "request" : "requests"}`;
-  const wait = lasted(longest(board.rows, board.at));
+  const wait = lasted(longest(board.rows, now));
   if (board.you !== null) {
     const mine = board.rows.filter((r) => r.group === "you");
     if (mine.length > 0)
       return {
         title: `${grouped(mine.length)} of ${grouped(open)} ${mine.length === 1 ? "waits" : "wait"} for you`,
-        sub: `The longest of yours has waited ${lasted(longest(mine, board.at))}.`,
+        sub: `The longest of yours has waited ${lasted(longest(mine, now))}.`,
       };
     return { title: "Nothing waits for you", sub: `${all}. The longest has waited ${wait}.` };
   }
@@ -161,28 +162,30 @@ export function leadOf(board: PullBoard): { title: string; sub: string } {
   };
 }
 
+/** Where a pull request's checks stand and the words for it: from the counts when they are known, so what failed is never hidden behind what still runs. Skipped checks are in none of the counts. */
 export function checksOf(row: {
   checks?: string | null | undefined;
-  checkCounts?: { passed: number; failed: number; running: number; total: number } | null;
+  checkCounts?: CheckCounts | null | undefined;
 }): { state: ChecksState; failed: number; words: string } {
   const c = row.checkCounts;
-  const failed = c?.failed || 1;
-  const of = c ? `${grouped(c.total)} ` : "";
-  if (row.checks === "failure" || row.checks === "error")
+  if (c && c.failed > 0)
     return {
       state: "failed",
-      failed,
-      words: c ? `${grouped(failed)} of ${grouped(c.total)} checks failed` : "Checks failed",
+      failed: c.failed,
+      words: `${grouped(c.failed)} of ${many(c.total, "check", "checks")} failed${c.running > 0 ? `, ${grouped(c.running)} running` : ""}`,
     };
-  if (row.checks === "success")
-    return { state: "passed", failed: 0, words: `${of}${of ? "checks" : "Checks"} passed` };
-  if (row.checks === "pending" || row.checks === "expected")
+  if (row.checks === "failure" || row.checks === "error")
+    return { state: "failed", failed: 1, words: "Checks failed" };
+  if (c && c.running > 0)
     return {
       state: "running",
       failed: 0,
-      words: c
-        ? `${grouped(c.running)} of ${grouped(c.total)} checks running`
-        : "Checks still running",
+      words: `${grouped(c.running)} of ${many(c.total, "check", "checks")} running`,
     };
+  if (row.checks === "pending" || row.checks === "expected")
+    return { state: "running", failed: 0, words: "Checks still running" };
+  if (c)
+    return { state: "passed", failed: 0, words: `${many(c.total, "check", "checks")} passed` };
+  if (row.checks === "success") return { state: "passed", failed: 0, words: "Checks passed" };
   return { state: "none", failed: 0, words: "No checks" };
 }

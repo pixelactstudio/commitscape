@@ -1,13 +1,11 @@
 use std::collections::HashMap;
 
-use commitscape_core::{AuthorId, FileId};
+use commitscape_core::{AuthorId, CommitMeta, FileId};
 use serde::Serialize;
 
 use crate::analysis::{counts, top, Analysis, Churn};
 
 const BUS_FACTOR_LINE: f64 = 0.8;
-
-const DAY: i64 = 86_400;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Owner {
@@ -221,36 +219,35 @@ impl Analysis<'_> {
             let Some(author) = index.author_of(c) else {
                 continue;
             };
-            let clock = c.landed_clock();
             if index.authors.is_bot(author) == bots {
-                made.push((author, clock, false));
+                made.push((author, c.time, false));
             }
             if !bots {
-                made.extend(index.co_authors_of(c).into_iter().map(|p| (p, clock, true)));
+                made.extend(index.co_authors_of(c).into_iter().map(|p| (p, c.time, true)));
             }
         }
         let mut at: std::collections::HashMap<AuthorId, usize> = std::collections::HashMap::new();
         let mut out: Vec<Contributor> = Vec::new();
         let mut days: Vec<u64> = Vec::with_capacity(made.len());
-        for &(author, clock, co) in &made {
+        for &(author, time, co) in &made {
             let i = *at.entry(author).or_insert_with(|| {
                 out.push(Contributor {
                     author,
                     commits: 0,
                     co_authored: 0,
                     active_days: 0,
-                    first: clock,
-                    last: clock,
+                    first: time,
+                    last: time,
                 });
                 out.len() - 1
             });
             if let Some(c) = out.get_mut(i) {
                 c.commits += 1;
                 c.co_authored += u32::from(co);
-                c.first = c.first.min(clock);
-                c.last = c.last.max(clock);
+                c.first = c.first.min(time);
+                c.last = c.last.max(time);
             }
-            let day = clock.div_euclid(DAY) as i32 as u32;
+            let day = self.day(time) as i32 as u32;
             days.push(((i as u64) << 32) | u64::from(day));
         }
         days.sort_unstable();
@@ -310,12 +307,26 @@ impl Analysis<'_> {
         out
     }
 
+    /// The people who changed a file in the Window with their commits on it (Merge and Bulk Commits aside), most first; of a file only Bulk Commits changed up to the Window's end, those who made them.
     pub fn owners_of(&self, file: FileId) -> Vec<Owner> {
+        let options = self.options();
         let mut authors: Vec<AuthorId> = self
             .commits_touching(&[file])
             .into_iter()
             .filter_map(|c| self.person_of(c))
             .collect();
+        let touches = |c: &CommitMeta| self.index().changes_of(c).iter().any(|ch| ch.file == file);
+        if authors.is_empty()
+            && !self.history_commits().any(|c| {
+                counts(c, &options) && self.person_of(c).is_some() && touches(c)
+            })
+        {
+            authors = self
+                .window_commits()
+                .filter(|c| !c.is_merge() && touches(c))
+                .filter_map(|c| self.person_of(c))
+                .collect();
+        }
         authors.sort_unstable();
         let mut owners: Vec<Owner> = Vec::new();
         for author in authors {

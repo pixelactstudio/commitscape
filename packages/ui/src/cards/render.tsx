@@ -4,7 +4,8 @@ import { logoArt } from "./art-marks";
 import { composeCard } from "./compose";
 import { done, sheet, type DrawContext, type Draft } from "./draft";
 import { PLEX } from "./fonts";
-import { PREVIEW_SIZE, STRIP_SIZE, sizeOf, type CardShape, type DrawnKind } from "./kinds";
+import { PREVIEW_SIZE, shapeOf, sizeOf, type DrawnKind } from "./kinds";
+import { DEFAULT_OPTIONS } from "./options";
 import { paletteOf, type Palette } from "./palette";
 import { escapeXml } from "./svg";
 import { text } from "./text";
@@ -85,9 +86,9 @@ export async function renderWords(
   ctx: DrawContext,
 ): Promise<Rendered> {
   const s = sheet(ctx, false);
-  const shape: CardShape =
-    kind === "preview" ? "preview" : kind === "strip" || kind === "repo-strip" ? "strip" : "card";
-  const size = sizeOf(kind, ctx.options.narrow);
+  const own = shapeOf(kind);
+  const shape = own === "card" ? ctx.options.shape : own;
+  const size = sizeOf(kind, ctx.options.narrow, shape);
   if (shape === "strip") {
     s.items.push(
       text(title, "body14m", "text-primary", 24, 23, { width: 400 }),
@@ -111,7 +112,7 @@ export async function renderWords(
   }
   const draft = done(
     s,
-    shape === "preview" ? PREVIEW_SIZE : shape === "strip" ? STRIP_SIZE : size,
+    size,
     { alt: `${title}: ${line}`, title, line, path: "" },
     shape === "preview" ? 0 : 10,
   );
@@ -120,10 +121,7 @@ export async function renderWords(
 
 /** The Site's own link preview, still. */
 export async function renderSite(theme: "light" | "dark", site: string): Promise<string> {
-  const s = sheet(
-    { theme, options: { colour: "land", photo: true, narrow: false }, images: {}, site },
-    false,
-  );
+  const s = sheet({ theme, options: DEFAULT_OPTIONS, images: {}, site }, false);
   s.art.push(logoArt(s.p, 380, 72, 170));
   s.items.push(
     text("commitscape", "title36", "text-primary", 36, 84),

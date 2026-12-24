@@ -10,8 +10,9 @@ import {
   type GitPull,
   type GitStatus,
   type GitTree,
+  type Params,
 } from "@commitscape/data";
-import { gitKeyOf, readText, toSearch, type GitSource } from "@commitscape/ui";
+import { gitKeyOf, readText, reviewsAskOf, toSearch, type GitSource } from "@commitscape/ui";
 import {
   getBranchInsight,
   getBranchLive,
@@ -78,7 +79,7 @@ export function siteGit(
     story: (path) => getCodeStory({ data: { owner, repo, path } }),
     log: (path, page) => getCodeLog({ data: { owner, repo, path, page } }),
     commit: (sha) => getCommit({ data: { owner, repo, sha: sha.toLowerCase() } }),
-    patch: (sha) => getCommitPatch({ data: { owner, repo, sha } }),
+    patch: (sha, rest) => getCommitPatch({ data: { owner, repo, sha, rest } }),
     blame: (path) => getCodeBlame({ data: { owner, repo, path } }),
     branches: () => json<GitBranches>("branches.json"),
     branch: (index) => json<GitBranchDetail>(`branch-${index}.json`),
@@ -113,6 +114,23 @@ export function siteGit(
       return `/gh/${owner}/${repo}?${search}`;
     },
   };
+}
+
+/** Reads who reviewed whom for the People screens; awaited on the server, so the page is drawn with it. */
+export async function warmReviews(
+  queryClient: QueryClient,
+  owner: string,
+  repo: string,
+  status: GitStatus,
+  params: Params,
+): Promise<void> {
+  const ask = reviewsAskOf(params);
+  const reviews = queryClient.prefetchQuery({
+    queryKey: gitKeyOf(gitId(owner, repo, status.builtAt), "review-pairs", JSON.stringify(ask)),
+    queryFn: () => getReviewPairs({ data: { owner, repo, ...ask } }),
+    staleTime: 5 * 60_000,
+  });
+  if (typeof window === "undefined") await reviews;
 }
 
 /** What one file's page needs first for a path, made ready: its story (awaited on the server, so the page is drawn with its header), then on the client the file's text. */

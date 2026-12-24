@@ -13,7 +13,18 @@ import {
   type Ring,
 } from "@commitscape/data";
 import type { RingYear } from "../../drawings/rings-geometry";
-import { capital, lower, monthWords, ordinal, SECONDS_A_DAY, times, word } from "../words";
+import {
+  capital,
+  joined as listed,
+  lower,
+  monthWords,
+  ordinal,
+  SECONDS_A_DAY,
+  ready,
+  times,
+  word,
+  type Loaded,
+} from "../words";
 
 export type Calendar = Profile["calendar"];
 
@@ -145,11 +156,25 @@ const lastDays = (calendar: Calendar, n: number): Calendar => {
   return { firstDay: calendar.firstDay + start, days: calendar.days.slice(start) };
 };
 
-/** What the last twelve months hold: contributions and active days from the calendar, pull requests from the months, commits and reviews as GitHub counts them for exactly those days when it was asked. */
+/** Why a Profile lacks some years: GitHub did not answer for them. Empty when it lacks none. */
+export const missingWords = (missing: readonly number[] | undefined): string =>
+  missing && missing.length > 0
+    ? ` GitHub did not answer for ${listed([...missing].sort((a, b) => a - b).map(String))}, so ${missing.length === 1 ? "that year is" : "those years are"} left out.`
+    : "";
+
+/** What was counted for exactly the last twelve months. */
+export type AskedTwelve = {
+  commits: number | null;
+  reviews: number | null;
+  prsOpened?: number | null;
+  prsMerged?: number | null;
+};
+
+/** What the last twelve months hold: contributions and active days from the calendar, commits, reviews and pull requests as they were counted for exactly those days, else from the months. */
 export function twelveMonths(
   calendar: Calendar,
   months: readonly ProfileMonth[],
-  asked: { commits: number | null; reviews: number | null } | null,
+  asked: AskedTwelve | null,
   now: number,
 ): Twelve {
   const year = lastDays(calendar, 365);
@@ -167,8 +192,10 @@ export function twelveMonths(
     streak: longestStreakOf(year),
     commits: asked?.commits ?? (kinds.length > 0 ? sum(kinds.map((k) => k.commits)) : null),
     reviews: asked?.reviews ?? (kinds.length > 0 ? sum(kinds.map((k) => k.reviews)) : null),
-    opened: prs.length > 0 ? sum(prs.map((p) => p.merged + p.open + p.closed)) : null,
-    merged: prs.length > 0 ? sum(prs.map((p) => p.merged)) : null,
+    opened:
+      asked?.prsOpened ??
+      (prs.length > 0 ? sum(prs.map((p) => p.merged + p.open + p.closed)) : null),
+    merged: asked?.prsMerged ?? (prs.length > 0 ? sum(prs.map((p) => p.merged)) : null),
   };
 }
 
@@ -195,9 +222,12 @@ export const firstMet = (checks: readonly ArchetypeCheck[]): ArchetypeCheck | nu
 
 export const article = (title: string): string => `${/^[AEIOU]/.test(title) ? "An" : "A"} ${title}`;
 
+const RULE = "An Archetype is a written rule over public work.";
+
+/** What somebody's twelve months say of how they work, and the Archetype that fits, told once it is read. */
 export function howFinding(
   twelve: Twelve,
-  checks: readonly ArchetypeCheck[],
+  checks: Loaded<ArchetypeCheck[]>,
   self: boolean,
 ): { title: string; note: string } {
   const who = self ? "You" : "They";
@@ -210,23 +240,25 @@ export function howFinding(
         : reviews === opened
           ? `${who} review as much as ${who.toLowerCase()} open`
           : `${who} open more than ${who.toLowerCase()} review`;
+  if (!ready(checks))
+    return { title, note: checks === "loading" ? `${RULE} Reading which one fits.` : RULE };
   const met = firstMet(checks);
   return {
     title,
     note: met
       ? `That makes ${self ? "you" : "them"} ${article(met.title).replace(/^A/, "a")}: ${RULE_SHORT[met.id]}.`
-      : "An Archetype is a written rule over GitHub's numbers. None fits yet.",
+      : `${RULE} None fits yet.`,
   };
 }
 
-/** What the second Archetype that fits says about itself, when one does. */
+/** What the second Archetype that fits says about itself, when one does; the year of a streak needs the public calendar it was told from. */
 export function alsoFits(
   checks: readonly ArchetypeCheck[],
-  calendar: Calendar,
+  calendar: Calendar | null,
 ): { name: string; value: string } | null {
   const [, second] = checks.filter((c) => c.met);
   if (!second) return null;
-  if (second.id !== "marathoner")
+  if (second.id !== "marathoner" || calendar === null)
     return {
       name: `Also ${article(second.title).replace(/^A/, "a")}`,
       value:
@@ -333,9 +365,14 @@ export const placeWords = (
       ? `Only ${self ? "you" : first}`
       : `${ordinal(place.place)} of ${place.of.toLocaleString("en-US")} by commits`;
 
+/** The private work of the last twelve months: how much there was, and the names of the repositories that are known. */
 export function privateWork(days: PersonDays): { total: number; names: string[] } {
   const own = days.repositories.filter((r) => r.private);
-  return { total: sum(own.map((r) => r.total)), names: own.map((r) => r.name) };
+  const named = sum(own.map((r) => r.total));
+  return {
+    total: days.inPrivate ?? named + days.unnamed.made + days.unnamed.reviewed,
+    names: own.map((r) => r.name),
+  };
 }
 
 /** A week is a day's sum over seven days, for the small hill of a repository. */

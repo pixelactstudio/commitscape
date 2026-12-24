@@ -4,8 +4,9 @@ import { capital, firstName } from "../say";
 
 export type Standing = "stays" | "goes" | "none";
 
-/** A folder of the land: what it holds, and how its smaller files stand together as columns. */
+/** A folder of the land: what it holds, and how its smaller files stand together as columns. `at` is where it stands among the folders counted, those outside every folder last. */
 export type GroundFolder = {
+  at: number;
   path: string;
   name: string;
   lines: number;
@@ -89,7 +90,44 @@ export function headline(falls: Falls, chosen: Fall | null, you: boolean): strin
 
 export function change(falls: Falls, chosen: Fall | null): string | null {
   if (!takes(falls, chosen)) return null;
-  return `Now it is ${share(falls.nobody, falls.lines)}, then it would be ${share(chosen!.nobody_after * 1000, 1000)}.`;
+  return `Now ${share(falls.nobody, falls.lines)} of the code has no Active owner, then it would be ${share(chosen!.nobody_after * 1000, 1000)}.`;
+}
+
+/** What would fall inside one Top folder alone; null where the folder is not one of those counted or holds no code. */
+export function narrowFalls(falls: Falls, folder: string): Falls | null {
+  const at = falls.folders.findIndex((f) => f.path === folder);
+  const only = falls.folders[at];
+  if (!only || only.lines === 0) return null;
+  const people = falls.people
+    .map((p): Fall => {
+      const held = p.by_folder[at] ?? 0;
+      return {
+        ...p,
+        lines: held,
+        share: held / only.lines,
+        nobody_after: (only.nobody + (takes(falls, p) ? held : 0)) / only.lines,
+        by_folder: [held],
+        parts: [],
+        parts_total: 0,
+        lost: p.lost.filter((f) => f.path.startsWith(folder)),
+        next: null,
+      };
+    })
+    .sort((a, b) => b.lines - a.lines);
+  return { ...falls, lines: only.lines, nobody: only.nobody, folders: [only], people };
+}
+
+/** The land of one Top folder alone. */
+export function narrowLand(land: Land, folder: string): Land {
+  const files = land.land.filter((f) => f.path.startsWith(folder));
+  const rest = land.rest.filter((r) => r.folder === folder);
+  return {
+    ...land,
+    land: files,
+    rest,
+    files: files.length + sum(rest.map((r) => r.files)),
+    lines: sum(files.map((f) => f.lines)) + sum(rest.map((r) => r.lines)),
+  };
 }
 
 /** Who would know most of what the chosen person holds, best after them. */
@@ -154,37 +192,49 @@ function hillsFor(pieces: number): number[] {
 
 /**
  * The land of the files people wrote: each of the longest files as a column of its own, and the rest of every folder as
- * columns of its smaller files, all as tall as those are long on average. It is the same whoever is taken away.
+ * columns of its smaller files, all as tall as those are long on average. A folder with no code is left out. It is the
+ * same whoever is taken away.
  */
 export function groundOf(land: Land, falls: Falls): Ground {
   const outside = falls.folders.length;
-  const folders: GroundFolder[] = [
-    ...falls.folders.map((f) => ({ ...f, name: trimmed(f.path), pieces: 0, smaller: 0 })),
+  const counted = [
+    ...falls.folders.map((f, at) => ({ ...f, at, name: trimmed(f.path) })),
     {
+      at: outside,
       path: "",
       name: OUTSIDE,
       lines: falls.lines - sum(falls.folders.map((f) => f.lines)),
       nobody: falls.nobody - sum(falls.folders.map((f) => f.nobody)),
-      pieces: 0,
-      smaller: 0,
     },
   ];
-  const columns: GroundColumn[] = land.land.map((f) => {
+  const coded = counted.filter((f) => f.lines > 0);
+  const folders: GroundFolder[] = (coded.length ? coded : counted).map((f) => ({
+    ...f,
+    pieces: 0,
+    smaller: 0,
+  }));
+  const where = new Map(folders.map((f, i) => [f.at, i]));
+  const columns = land.land.flatMap((f): GroundColumn[] => {
     const at = folderAt(falls.folders, f.path);
-    return {
-      folder: at < 0 ? outside : at,
-      path: f.path,
-      part: partOf(f.path, at < 0 ? "" : folders[at]!.path),
-      lines: f.lines,
-      person: f.person,
-      active: f.state === "active",
-    };
+    const folder = where.get(at < 0 ? outside : at);
+    if (folder === undefined) return [];
+    return [
+      {
+        folder,
+        path: f.path,
+        part: partOf(f.path, folders[folder]!.path),
+        lines: f.lines,
+        person: f.person,
+        active: f.state === "active",
+      },
+    ];
   });
   const files = sum(land.rest.map((r) => r.files));
   const each = Math.min(1, COLUMNS / Math.max(1, files));
   for (const rest of land.rest) {
-    const at = rest.folder ? falls.folders.findIndex((f) => f.path === rest.folder) : outside;
-    if (at < 0 || rest.files === 0) continue;
+    const named = rest.folder ? falls.folders.findIndex((f) => f.path === rest.folder) : outside;
+    const at = where.get(named);
+    if (at === undefined || rest.files === 0) continue;
     const pieces = Math.min(rest.files, Math.max(FEWEST_PIECES, Math.round(rest.files * each)));
     folders[at]!.pieces = pieces;
     folders[at]!.smaller = rest.files;
@@ -212,7 +262,13 @@ export function bareGround(land: Land): Ground {
       nobody: 0,
       folders: land.rest
         .filter((r) => r.folder)
-        .map((r) => ({ path: r.folder, lines: r.lines, nobody: 0 })),
+        .map((r) => ({
+          path: r.folder,
+          lines:
+            r.lines +
+            sum(land.land.filter((f) => f.path.startsWith(r.folder)).map((f) => f.lines)),
+          nobody: 0,
+        })),
       people: [],
       people_total: 0,
     },
@@ -231,11 +287,11 @@ export function dealt(pieces: number, weights: readonly number[]): number[] {
   return out;
 }
 
-/** How many of a person's lines lie in each folder of the land, those outside every folder last. */
-export const heldIn = (person: Fall): number[] => [
-  ...person.by_folder,
-  Math.max(0, person.lines - sum(person.by_folder)),
-];
+/** How many of a person's lines lie in each folder of the land. */
+export function heldIn(person: Fall, folders: readonly GroundFolder[]): number[] {
+  const outside = Math.max(0, person.lines - sum(person.by_folder));
+  return folders.map((f) => person.by_folder[f.at] ?? outside);
+}
 
 export type Whose = "theirs" | "other" | "none";
 
@@ -251,7 +307,7 @@ export function whoseOf(ground: Ground, person: Fall | null, active = true): Who
     if (c.path !== null) known[c.folder]![is] += c.lines;
     return is;
   });
-  const held = person ? heldIn(person) : [];
+  const held = person ? heldIn(person, ground.folders) : [];
   const shares = ground.folders.map((f, i) => {
     const has = known[i]!;
     const theirs = Math.max(0, (held[i] ?? 0) - has.theirs);

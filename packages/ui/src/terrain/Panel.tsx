@@ -4,6 +4,7 @@ import { Button } from "../ds/Button";
 import { Fact } from "../ds/Fact";
 import { IconButton } from "../ds/IconButton";
 import { Key } from "../ds/Key";
+import { useReportClock } from "../ds/now";
 import { Person } from "../ds/Person";
 import { grouped } from "../format";
 import { Bars } from "./Bars";
@@ -157,6 +158,7 @@ export function FilePanel({
   onHistory: (path: string) => void;
   onFile: (path: string) => void;
 }) {
+  const { offset } = useReportClock();
   const [folder, name] = splitPath(facts.path);
   const mine = facts.mine;
   const holder = facts.holder;
@@ -209,7 +211,9 @@ export function FilePanel({
         <div className="flex items-center gap-4">
           <Key tone="amount">Everybody</Key>
           {you >= 0 && mine > 0 && (
-            <Key tone="you">You, {Math.round((mine * 100) / Math.max(1, facts.commits))}%</Key>
+            <Key tone="you">
+              You, {Math.round((mine * 100) / Math.max(1, facts.commits))}% of all commits
+            </Key>
           )}
         </div>
       </section>
@@ -236,7 +240,7 @@ export function FilePanel({
           {facts.first && (
             <Fact
               name="First commit"
-              value={fullDate(facts.first.time)}
+              value={fullDate(facts.first.time, offset)}
               detail={
                 facts.first.person >= 0
                   ? `By ${facts.first.person === you ? "you" : (people.names[facts.first.person] ?? "somebody")}`
@@ -309,7 +313,6 @@ export function PlacePanel({
   parentName,
   gone,
   left,
-  now,
   people,
   you,
   span,
@@ -325,7 +328,6 @@ export function PlacePanel({
   parentName: string;
   gone: { person: number; files: number } | null;
   left: Left | null;
-  now: number;
   people: People;
   you: number;
   span: string;
@@ -334,6 +336,7 @@ export function PlacePanel({
   onHistory: (path: string) => void;
   onFile: (path: string) => void;
 }) {
+  const { now, offset } = useReportClock();
   const [where, name] = splitPath(path);
   const top = stretch.holders[0];
   const sentence = gone
@@ -447,7 +450,7 @@ export function PlacePanel({
           {shownLeft?.last && (
             <Fact
               name="Last commit"
-              value={fullDate(shownLeft.last.time)}
+              value={fullDate(shownLeft.last.time, offset)}
               detail={`By ${nameOf(people, shownLeft.person, you)}, ${agoWords(shownLeft.last.time, now)}`}
             />
           )}

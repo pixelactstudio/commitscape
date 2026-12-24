@@ -42,6 +42,7 @@ export type ComparisonSide = {
   };
   yours: number | null;
   numbers: ComparisonNumbers;
+  releaseGap: number | null;
   weeks: { from: number; commits: number[] } | null;
   people: ComparisonPerson[];
   peopleTotal: number;

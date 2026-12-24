@@ -111,6 +111,11 @@ export function githubLimits(): GitHubLimit[] {
   return [...limits.values()].filter((l) => l.resetAt > now());
 }
 
+/** How many points GitHub last said a token has left for a resource; null when it has not said, or its window has reset. */
+export function githubLeft(token: string | null, resource: string): number | null {
+  return standing(token, resource)?.remaining ?? null;
+}
+
 /** Forgets every remembered rate limit. */
 export function forgetGitHubLimits(): void {
   limits.clear();

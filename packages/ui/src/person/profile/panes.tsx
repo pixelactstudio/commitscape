@@ -55,6 +55,7 @@ export function HowTheyWork({
   calendar,
   self,
   now,
+  inPrivate = 0,
   onRetry,
 }: {
   twelve: Twelve;
@@ -62,11 +63,13 @@ export function HowTheyWork({
   calendar: Calendar;
   self: boolean;
   now: number;
+  /** How many of the contributions were in private. */
+  inPrivate?: number;
   onRetry?: () => void;
 }) {
   const known = ready(checks) ? checks : [];
-  const finding = howFinding(twelve, known, self);
-  const also = alsoFits(known, calendar);
+  const finding = howFinding(twelve, checks, self);
+  const also = alsoFits(known, self ? null : calendar);
   const most = Math.max(1, twelve.reviews ?? 0, twelve.opened ?? 0, twelve.merged ?? 0);
   return (
     <div className="flex flex-col gap-4">
@@ -81,6 +84,14 @@ export function HowTheyWork({
       </dl>
       <hr className="m-0 border-0 border-t border-line-subtle" />
       <dl className="m-0 flex flex-col gap-2.5">
+        <Row
+          name="Contributions"
+          value={
+            inPrivate > 0
+              ? `${num(Math.max(0, twelve.contributions - inPrivate))} in public and ${num(inPrivate)} in private`
+              : num(twelve.contributions)
+          }
+        />
         <Row name="Active days" value={`${num(twelve.activeDays)} of ${num(twelve.days)}`} />
         <Row
           name="Longest streak"
@@ -102,6 +113,8 @@ export type StillRuns = {
   years: readonly [year: number, lines: number][] | null;
   repositories: number;
   counting: number;
+  /** Lines that still run in private repositories, in none of the sums. */
+  inPrivate?: number;
 };
 
 /** How much of what somebody wrote is still in the code, in the repositories where it is counted. */
@@ -126,7 +139,7 @@ export function StillRunsPane({
         )}
       </div>
     );
-  const { surviving, added, years, repositories, counting } = runs;
+  const { surviving, added, years, repositories, counting, inPrivate = 0 } = runs;
   const share =
     surviving !== null && added !== null && added > 0 && surviving <= added
       ? `${Math.round((surviving / added) * 100)}% of what ${yours} wrote still runs`
@@ -138,10 +151,14 @@ export function StillRunsPane({
   const title =
     share ?? left ?? (counting > 0 ? "The lines are being counted" : "No lines counted yet");
   const where = repositories === 1 ? "one repository" : `${word(repositories)} repositories`;
+  const apart =
+    inPrivate > 0
+      ? ` ${times(inPrivate, "more line")} ${inPrivate === 1 ? "runs" : "run"} in private repositories.`
+      : "";
   const note =
     left === null
-      ? "Counted in the repositories commitscape has read."
-      : `${share ? `${left}, in` : "Counted in"} ${where}.${years ? " A column is the year a line was written." : " The years are not kept yet."}${counting > 0 ? " Some are still being counted." : ""}`;
+      ? `Counted in the repositories commitscape has read.${apart}`
+      : `${share ? `${left}, in` : "Counted in"} ${where}.${years ? " A column is the year a line was written." : " The years are not kept yet."}${apart}${counting > 0 ? " Some are still being counted." : ""}`;
   return (
     <div className="flex flex-col gap-5">
       <Head title={title} note={note} />
@@ -238,7 +255,7 @@ export function OnlyYou({
         >
           <p>
             {own && own.total > 0
-              ? `In ${joined(own.names)}. ${SEEN[privateShow ?? "hidden"]}`
+              ? `${own.names.length > 0 ? `In ${joined(own.names)}. ` : "GitHub counts them and does not say where. "}${SEEN[privateShow ?? "hidden"]}`
               : "Private repositories count only for you, unless you choose otherwise."}
           </p>
           <More href="/me">Change what others see</More>

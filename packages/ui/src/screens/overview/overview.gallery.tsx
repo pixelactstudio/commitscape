@@ -106,6 +106,7 @@ const landscapeOf = (scale: number, huge = false): Landscape => {
       first_time: 9,
       lines_added: Math.round(412_300 * scale),
       lines_removed: Math.round(188_100 * scale),
+      uncounted_commits: 8,
     },
     before: {
       commits: Math.round(1890 * scale),
@@ -113,6 +114,7 @@ const landscapeOf = (scale: number, huge = false): Landscape => {
       first_time: 6,
       lines_added: Math.round(330_000 * scale),
       lines_removed: Math.round(120_000 * scale),
+      uncounted_commits: 0,
     },
     hills: {
       place: "",
@@ -169,7 +171,14 @@ const empty = (): Landscape => {
   const full = landscapeOf(0);
   return {
     ...full,
-    now: { commits: 0, people: 0, first_time: 0, lines_added: 0, lines_removed: 0 },
+    now: {
+      commits: 0,
+      people: 0,
+      first_time: 0,
+      lines_added: 0,
+      lines_removed: 0,
+      uncounted_commits: 0,
+    },
     hills: { ...full.hills, passed: null, commits: 0, most: 0 },
     river: {
       ...full.river,
@@ -218,13 +227,21 @@ const outline: Outline = {
   language: { name: "TypeScript", share: 0.91 },
   maintainers: [...crew],
   maintainers_total: 7,
-  year: { commits: 2184, people: 24, first_time: 9, lines_added: 412_300, lines_removed: 188_100 },
+  year: {
+    commits: 2184,
+    people: 24,
+    first_time: 9,
+    lines_added: 412_300,
+    lines_removed: 188_100,
+    uncounted_commits: 8,
+  },
   year_before: {
     commits: 1890,
     people: 21,
     first_time: 6,
     lines_added: 330_000,
     lines_removed: 120_000,
+    uncounted_commits: 0,
   },
   bus_factor: 3,
   bus_factor_before: 4,
@@ -296,7 +313,7 @@ const ages: Ages = {
 const found = findings({
   outline,
   you: maya.id,
-  anchor,
+  now: anchor,
   span: "1y",
   deps: {
     packages: ["left-pad", "request", "moment"].map((name) => ({
@@ -405,6 +422,7 @@ function Young({ rows, files }: { rows: CommitRow[]; files: [string, number][] }
     first_time: 1,
     lines_added: added,
     lines_removed: 0,
+    uncounted_commits: 0,
   };
   return (
     <Frame>

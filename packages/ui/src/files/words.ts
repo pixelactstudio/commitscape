@@ -1,4 +1,5 @@
 import { DAY, MONTHS, count, num } from "../drawings/format";
+import { dayAt } from "../format";
 
 const WINDOWS: Record<string, string> = {
   "30d": "in 30 days",
@@ -78,39 +79,37 @@ const LANGUAGES: Record<string, string> = {
 export const languageName = (lang: string): string =>
   LANGUAGES[lang] ?? (lang ? `${lang[0]!.toUpperCase()}${lang.slice(1)}` : "Text");
 
-const dayNumber = (seconds: number) => Math.floor(seconds / 86_400);
-
-/** A day as "8 December", with its year when it is not this one. */
-export function dayWords(seconds: number, now: number): string {
-  const d = new Date(dayNumber(seconds) * DAY);
+/** A day as "8 December", with its year when it is not this one, on a clock `offset` minutes east of UTC. */
+export function dayWords(seconds: number, now: number, offset = 0): string {
+  const d = new Date(dayAt(seconds, offset) * DAY);
   const words = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-  return d.getUTCFullYear() === new Date(now * 1000).getUTCFullYear()
+  return d.getUTCFullYear() === new Date(dayAt(now, offset) * DAY).getUTCFullYear()
     ? words
     : `${words} ${d.getUTCFullYear()}`;
 }
 
 /** When something last changed, as a table says it: "today", "yesterday", "8 December". */
-export function lastWords(at: number | null, now: number): string {
+export function lastWords(at: number | null, now: number, offset = 0): string {
   if (at === null) return "never";
-  const days = dayNumber(now) - dayNumber(at);
-  return days <= 0 ? "today" : days === 1 ? "yesterday" : dayWords(at, now);
+  const days = dayAt(now, offset) - dayAt(at, offset);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : dayWords(at, now, offset);
 }
 
 /** How long ago a line was written: "yesterday", "6 weeks ago", "14 months ago", "March 2024". */
-export function ago(at: number, now: number): string {
-  const days = dayNumber(now) - dayNumber(at);
+export function ago(at: number, now: number, offset = 0): string {
+  const days = dayAt(now, offset) - dayAt(at, offset);
   if (days <= 0) return "today";
   if (days === 1) return "yesterday";
   if (days < 14) return `${days} days ago`;
   if (days < 60) return `${Math.round(days / 7)} weeks ago`;
   if (days < 730) return `${Math.round(days / 30.44)} months ago`;
-  const d = new Date(at * 1000);
+  const d = new Date(dayAt(at, offset) * DAY);
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
 /** `ago`, with "in" before a month and year so that it follows "was": "was 6 weeks ago", "was in March 2024". */
-export function agoIn(at: number, now: number): string {
-  const words = ago(at, now);
+export function agoIn(at: number, now: number, offset = 0): string {
+  const words = ago(at, now, offset);
   return /^[A-Za-z]+ \d{4}$/.test(words) ? `in ${words}` : words;
 }
 
@@ -118,7 +117,7 @@ export const firstName = (name: string): string => name.trim().split(/\s+/)[0] |
 
 const ORDINAL = ["", "", "second", "third", "fourth", "fifth"];
 
-/** The sentence under a file's name: how long it is, and how much it changed beside the others. A file that no counted commit touched says so, and when commits of very many files at once did. */
+/** The sentence under a file's name: how long it is, and how much it changed beside the others. A file that no counted commit touched says so, and when commits of very many files at once did. `uncounted` says its history holds such commits, which the count leaves out. */
 export function fileSentence(of: {
   lines: number | null;
   language: string;
@@ -128,6 +127,8 @@ export function fileSentence(of: {
   last: number | null;
   since: number | null;
   now: number;
+  offset?: number;
+  uncounted?: boolean;
 }): string {
   const span = spanWords(of.window);
   const size =
@@ -137,7 +138,7 @@ export function fileSentence(of: {
   if (of.commits === null) return size;
   if (of.commits === 0) {
     if (of.last === null) return `${size} It did not change ${span}.`;
-    const when = agoIn(of.last, of.now);
+    const when = agoIn(of.last, of.now, of.offset);
     if (onlyBigCommits(0, of.last, of.since))
       return of.since === null
         ? `${size} Only ${BIG_COMMITS} ever touched it, the last one ${when}.`
@@ -150,5 +151,6 @@ export function fileSentence(of: {
       : of.rank === 1
         ? ", more than any other file"
         : `, the ${ORDINAL[of.rank]} most of any file`;
-  return `${size} It changed ${of.commits === 1 ? "once" : `${num(of.commits)} times`} ${span}${rank}.`;
+  const left = of.uncounted ? ` That leaves out ${BIG_COMMITS}.` : "";
+  return `${size} It changed ${of.commits === 1 ? "once" : `${num(of.commits)} times`} ${span}${rank}.${left}`;
 }

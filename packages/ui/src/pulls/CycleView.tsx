@@ -8,8 +8,10 @@ import { checksOf } from "./board";
 import {
   cycleLead,
   folderFinding,
+  folderNote,
   lateFinding,
   monthFinding,
+  monthNote,
   monthsOf,
   SIZE_RANGE,
   sizeFinding,
@@ -165,8 +167,8 @@ export function CycleView({
               <PaneHeader
                 title={both(folder.title, folder.short)}
                 note={both(
-                  "Opened to first review, slowest folders first, and the fastest.",
-                  "Opened to first review, the slowest folders and the fastest.",
+                  `Opened to first review, slowest folders first, and the fastest.${folderNote(waits)}`,
+                  `Opened to first review, the slowest folders and the fastest.${folderNote(waits)}`,
                 )}
               />
               <ul className="flex flex-col">
@@ -203,11 +205,7 @@ export function CycleView({
         <section className="flex flex-col gap-5 p-6 max-sm:hidden">
           <PaneHeader
             title={monthFinding(months)}
-            note={
-              usual !== null
-                ? `The wait for a first review by the month a pull request was opened. The dashed line is the ${took(usual)} of the year before.`
-                : "The wait for a first review by the month a pull request was opened."
-            }
+            note={monthNote(waits, usual)}
           />
           <Stems
             label="The wait for a first review, month by month"
@@ -266,8 +264,8 @@ export function CycleView({
                     <span className="w-35 shrink-0 max-md:hidden">
                       {p.author && <Person name={p.author} login={p.author} size={20} />}
                     </span>
-                    <span className="w-10 shrink-0 text-right type-body-14 text-primary">
-                      {waited(now - p.createdAt)}
+                    <span className="w-20 shrink-0 text-right type-body-14 whitespace-nowrap text-primary">
+                      open {waited(now - p.createdAt)}
                     </span>
                     <span className="flex w-22 shrink-0 justify-end">
                       <Button size="xs" href={links.pull(p.number)}>
@@ -287,7 +285,7 @@ export function CycleView({
                       title={p.title}
                       author={p.author ?? "someone"}
                       checks={row ? checksOf(row).state : "none"}
-                      waiting={waited(now - p.createdAt)}
+                      waiting={`open ${waited(now - p.createdAt)}`}
                       href={links.pull(p.number)}
                     />
                   );

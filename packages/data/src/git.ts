@@ -1,3 +1,4 @@
+import type { CheckCounts } from "./home";
 import type { PullChecks, PullCloses } from "./issues";
 import type { PullsReading } from "./pull-board";
 import type { Companion, PersonRef, Presence } from "./types";
@@ -68,6 +69,8 @@ export type GitBranch = {
   bot?: boolean;
   pull?: GitBranchPull | null;
   ticks?: number[];
+  openPull?: boolean;
+  pulledInto?: boolean;
 };
 
 export type GitBranchPull = {
@@ -75,6 +78,7 @@ export type GitBranchPull = {
   state: string;
   title: string;
   mergedAt: number | null;
+  updatedAt?: number | null;
   draft?: boolean | null;
 };
 
@@ -108,7 +112,44 @@ export type GitBranches = {
   branches: GitBranch[];
   tags: GitTag[];
   tagsTotal: number;
+  commitSets?: GitCommitSets;
+  pullsRead?: boolean;
+  everPulled?: boolean;
 };
+
+export type GitCommitSets = { names: string[]; sets: { commits: number; in: number[] }[] };
+
+/** How many commits the default branch lacks that the named branches hold between them, a shared one counted once; null when one of them was not counted. */
+export function heldBy(of: GitCommitSets, names: readonly string[]): number | null {
+  const at = new Map(of.names.map((name, i) => [name, i]));
+  const wanted = new Set<number>();
+  for (const name of names) {
+    const i = at.get(name);
+    if (i === undefined) return null;
+    wanted.add(i);
+  }
+  return of.sets.reduce((n, s) => (s.in.some((i) => wanted.has(i)) ? n + s.commits : n), 0);
+}
+
+export type KeptBack = "default" | "open-pull" | "base" | "long-lived" | "bot" | "unread";
+
+const LONG_LIVED =
+  /^(main|master|trunk|default|develop|development|dev|devel|staging|stage|production|prod|preview|live|next|canary|alpha|beta|stable|latest|nightly|qa|uat|integration|deploy|release|releases|gh-pages|pages|v?\d+(\.(\d+|x))*)$|^(releases?|support|lts|maintenance)\/|^releases?[-_]v?\d/i;
+
+const BOT_BRANCH = /^(release-please--|renovate\/|dependabot\/|changeset-release\/)/i;
+
+/** Why a branch must never be offered for deletion, or null when it may be: it is the default branch, an open pull request starts from it or goes into it, pull requests were merged into it, its name is a long-lived one, a Bot works on it, or not every pull request is read yet. */
+export function keptBack(
+  b: Pick<GitBranch, "name" | "pull" | "openPull" | "pulledInto">,
+  of: Pick<GitBranches, "default" | "pullsRead">,
+): KeptBack | null {
+  if (b.name === of.default) return "default";
+  if (b.openPull || b.pull?.state === "OPEN") return "open-pull";
+  if (b.pulledInto) return "base";
+  if (LONG_LIVED.test(b.name)) return "long-lived";
+  if (BOT_BRANCH.test(b.name)) return "bot";
+  return of.pullsRead ? null : "unread";
+}
 
 export type GitHolder = {
   name: string;
@@ -162,15 +203,19 @@ export const BRANCH_QUIET_DAYS = 30;
 
 export const BRANCH_STALE_DAYS = 90;
 
-/** Which question a branch answers: done with (merged), in flight (an open pull request or a commit within 30 days of `anchor`), waiting (up to 90 days) or abandoned. */
+/** When something last moved on a branch: its last commit, or its open pull request's last change. */
+export function movedAt(b: Pick<GitBranch, "at" | "pull">): number {
+  return b.pull?.state === "OPEN" ? Math.max(b.at, b.pull.updatedAt ?? 0) : b.at;
+}
+
+/** Which question a branch answers: done with (merged), in flight (something moved within 30 days of `now`, or within 90 with a pull request open), waiting (up to 90 days) or abandoned. */
 export function branchStateOf(
   b: Pick<GitBranch, "merged" | "at" | "pull">,
-  anchor: number,
+  now: number,
 ): BranchState {
   if (b.merged) return "merged";
-  if (b.pull?.state === "OPEN") return "flight";
-  const days = (anchor - b.at) / 86_400;
-  if (days <= BRANCH_QUIET_DAYS) return "flight";
+  const days = (now - movedAt(b)) / 86_400;
+  if (days <= (b.pull?.state === "OPEN" ? BRANCH_STALE_DAYS : BRANCH_QUIET_DAYS)) return "flight";
   return days <= BRANCH_STALE_DAYS ? "waiting" : "abandoned";
 }
 
@@ -746,6 +791,7 @@ export type PullHeader = PullRow & {
   git: boolean;
   closes?: PullCloses[];
   checks?: PullChecks | null;
+  checkCounts?: CheckCounts | null;
   headSha?: string | null;
 };
 
@@ -890,7 +936,7 @@ export const CODE_LOG_PAGE = 50;
 
 export type CommitChange = "added" | "modified" | "deleted" | "renamed";
 
-export type CommitFile = { path: string; role: string; change: CommitChange };
+export type CommitFile = { path: string; role: string; change: CommitChange; was?: string[] };
 
 export type CommitDetail = {
   sha: string;
@@ -925,6 +971,7 @@ export type CommitPatch = {
   files: CommitPatchFile[];
   added: number;
   removed: number;
+  more?: boolean;
 };
 
 /** Whether a text is a commit hash or the start of one: 7 to 64 hex characters. */

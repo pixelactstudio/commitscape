@@ -44,7 +44,7 @@ const rowsOf = (branches: GitBranch[], viewer: string | null = null) => {
     tags: [],
     tagsTotal: 0,
   };
-  return branchesOf(data, viewer).open;
+  return branchesOf(data, viewer, NOW).open;
 };
 
 const many = (n: number, days: (i: number) => number, who: (i: number) => string) =>
@@ -87,6 +87,13 @@ test("many branches of one person in one state are one piece that says how many"
   expect(maria?.filter).toEqual({ author: "maria ricks", state: "flight" });
   expect(maria?.newest).toBeCloseTo(0);
   expect(maria?.oldest).toBeCloseTo(1.17);
+});
+
+test("a group says the commits its branches hold once each, and no number when they were not counted", () => {
+  const rows = rowsOf([branch("a/1", 1), branch("a/2", 2), branch("a/3", 3)]);
+  const sets = { names: ["a/1", "a/2", "a/3"], sets: [{ commits: 4, in: [0, 1, 2] }] };
+  expect(piecesOf(rows, 1, sets)[0]?.ahead).toBe(4);
+  expect(piecesOf(rows, 1)[0]?.ahead).toBeNull();
 });
 
 test("a person's branches in two states are two pieces", () => {

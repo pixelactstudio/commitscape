@@ -69,7 +69,17 @@ export type VersusPerson = {
   archetypes: Archetype[];
   achievements: Achievement[];
   repositories: number;
-  read: { prs: number; prsTotal: number; complete: boolean };
+  read: {
+    prs: number;
+    prsTotal: number;
+    complete: boolean;
+    /** Years GitHub did not answer for, counted nowhere. */
+    missing?: number[];
+    /** More of this side is being read. */
+    reading?: boolean;
+    /** GitHub did not answer for the rest of this side. */
+    failed?: boolean;
+  };
   windows?: Record<VersusSpan, WindowTotals>;
   counted?: Record<VersusSpan, { commits: number; reviews: number }>;
   merged?: VersusMerged[] | null;

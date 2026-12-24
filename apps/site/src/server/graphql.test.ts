@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { forgetGitHubLimits, now, schema, type Db } from "@commitscape/server";
 import { testDb } from "#/test/deps";
-import { graphql, type GraphQL } from "./graphql";
+import { graphql, unanswered, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
 
 type Reply = { status?: number; body?: unknown; headers?: Record<string, string> };
@@ -119,6 +119,65 @@ describe("graphql", () => {
     await graphql(c, QUERY, { login: "alice" });
     await expect(graphql(c, QUERY, { login: "bob" })).rejects.toMatchObject({ status: 503 });
     expect(gh.sent).toHaveLength(1);
+  });
+
+  test("a 502 is asked once more, and an answer after it stands", async () => {
+    const gh = github([{ status: 502 }, { body: { data: { user: { login: "alice" } } } }]);
+    expect(await graphql(client(gh.fetcher, { cache: undefined }), QUERY)).toEqual({
+      user: { login: "alice" },
+    });
+    expect(gh.sent).toHaveLength(2);
+    const down = github([{ status: 502 }]);
+    const error = await graphql(client(down.fetcher, { cache: undefined }), QUERY).catch(
+      (e: unknown) => e,
+    );
+    expect(unanswered(error)).toBe(true);
+    expect(down.sent).toHaveLength(2);
+    const said = github([{ body: { errors: [{ message: "Field 'x' does not exist" }] } }]);
+    const refused = await graphql(client(said.fetcher, { cache: undefined }), QUERY).catch(
+      (e: unknown) => e,
+    );
+    expect(unanswered(refused)).toBe(false);
+    expect(said.sent).toHaveLength(1);
+  });
+
+  test("GitHub's rate limit is named only when no points are left", async () => {
+    const refused = (remaining: string) =>
+      graphql(
+        client(
+          github([
+            {
+              status: 403,
+              headers: {
+                "x-ratelimit-limit": "5000",
+                "x-ratelimit-remaining": remaining,
+                "x-ratelimit-reset": String(now() + 1800),
+                "x-ratelimit-resource": "graphql",
+              },
+            },
+          ]).fetcher,
+          { cache: undefined, token: `left-${remaining}` },
+        ),
+        QUERY,
+      );
+    await expect(refused("4998")).rejects.toThrow("slow down");
+    await expect(refused("0")).rejects.toThrow("rate limit");
+  });
+
+  test("a token asks at most eight questions at once", async () => {
+    let running = 0;
+    let most = 0;
+    const fetcher = (async () => {
+      most = Math.max(most, ++running);
+      await new Promise((go) => setTimeout(go, 5));
+      running--;
+      return Response.json({ data: {} });
+    }) as unknown as typeof fetch;
+    const c = client(fetcher, { cache: undefined });
+    await Promise.all(
+      Array.from({ length: 30 }, (_, i) => graphql(c, QUERY, { login: `person-${i}` })),
+    );
+    expect(most).toBe(8);
   });
 
   test("a missing token, an unaccepted one and a failure are SiteErrors", async () => {

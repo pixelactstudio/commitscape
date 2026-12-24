@@ -29,6 +29,10 @@ pub struct GatherArgs {
     /// Where to write the answers, as one JSON object.
     #[arg(long, value_name = "FILE")]
     out: PathBuf,
+
+    /// The answers of an earlier gather, for what nobody answers now.
+    #[arg(long, value_name = "FILE")]
+    before: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -223,14 +227,27 @@ fn vulns_of(
         .collect())
 }
 
-/// The Section `/api/deps?` of a repository's manifests and lockfiles: asks the registries and OSV when `registries` is given, and GitHub about each dependency's repository when `github` holds a client (else it holds why GitHub is not asked); `changes` is the manifests' history, or why it was not read.
+/// What an earlier gather's `/api/deps?` said of each package; a package it cannot be read for is left out.
+fn known_before(before: Option<&Value>) -> BTreeMap<(String, String), deps::Dependency> {
+    before
+        .and_then(|b| b.get(deps::KEY)?.get("packages")?.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|p| serde_json::from_value::<deps::Dependency>(p.clone()).ok())
+        .map(|d| ((d.ecosystem.clone(), d.name.clone()), d))
+        .collect()
+}
+
+/// The Section `/api/deps?` of a repository's manifests and lockfiles: asks the registries and OSV when `registries` is given, and GitHub about each dependency's repository when `github` holds a client (else it holds why GitHub is not asked); `changes` is the manifests' history, or why it was not read; `before` holds the answers of an earlier gather, for what nobody answers now.
 pub fn dependencies(
     files: &[(String, Vec<u8>)],
     changes: Result<Vec<ManifestChange>, String>,
     registries: Option<&Registries>,
     github: Result<&GitHubClient, String>,
     now: i64,
+    before: Option<&Value>,
 ) -> (Dependencies, GitHubAsked) {
+    let before = known_before(before);
     let own = own_names(files);
     let mut declared = Vec::new();
     let mut pinned: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
@@ -312,7 +329,20 @@ pub fn dependencies(
                 Ok(p) => p,
                 Err(RegistryError::NotFound(_)) => continue,
                 Err(_) => {
-                    unanswered.insert(named(*eco, name));
+                    let key = named(*eco, name);
+                    match before.get(&key).and_then(deps::Dependency::registered) {
+                        Some(known) => {
+                            if let Some(r) = known.repo.as_deref().and_then(|r| {
+                                Remote::parse(&format!("https://github.com/{r}"))
+                            }) {
+                                remotes.insert(depfacts::slug(&r), r);
+                            }
+                            registry.insert(key, known);
+                        }
+                        None => {
+                            unanswered.insert(key);
+                        }
+                    }
                     continue;
                 }
             };
@@ -396,6 +426,7 @@ pub fn dependencies(
         osv: osv_word,
         vulns,
         changes,
+        before,
     };
     (Dependencies::of(&declared, &facts, now), asked_github)
 }
@@ -518,11 +549,12 @@ pub fn signals(
     serde_json::to_value(s).unwrap_or(Value::Null)
 }
 
-/// Every Gathered Section of a repository, with whether GitHub answered: `remote` names it on GitHub (else its default remote does), and `github` asks with a token. A Section nobody could ask is null.
+/// Every Gathered Section of a repository, with whether GitHub answered: `remote` names it on GitHub (else its default remote does), `github` asks with a token, and `before` holds the answers of an earlier gather, for the packages nobody answers about now. A Section nobody could ask is null.
 pub fn gathered(
     repo: &GixRepo,
     remote: Option<&Remote>,
     github: Option<&GitHubClient>,
+    before: Option<&Value>,
 ) -> Gathered {
     let (answer, asked) = responses(repo, remote, github);
     let files = manifest_files(repo);
@@ -535,6 +567,7 @@ pub fn gathered(
         Some(&registries),
         github.ok_or_else(|| NO_TOKEN.to_string()),
         crate::now(),
+        before,
     );
     let asked = match (asked, deps_asked) {
         (GitHubAsked::Read, GitHubAsked::Failed(why)) => GitHubAsked::Failed(why),
@@ -570,7 +603,11 @@ pub fn gathered(
 pub fn run(args: GatherArgs) -> anyhow::Result<()> {
     let repo = GixRepo::open(&args.repo)?;
     let client = GitHubClient::from_env();
-    let g = gathered(&repo, None, client.as_ref());
+    let before: Option<Value> = args
+        .before
+        .and_then(|path| std::fs::read(path).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    let g = gathered(&repo, None, client.as_ref(), before.as_ref());
     std::fs::write(&args.out, serde_json::to_vec(&g.answers)?)?;
     let why = match &g.github {
         GitHubAsked::Read => String::new(),

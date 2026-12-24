@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import { expect, test } from "vite-plus/test";
 import { now, schema, seedIndex } from "@commitscape/server";
 import { fakeEngine, packed, signedIn, testDeps } from "#/test/deps";
@@ -17,7 +16,7 @@ const answers: Record<string, unknown> = {
     maintainers: [{}, {}],
     bus_factor: 1,
     code_lines: 900,
-    releases: { in_year: 2 },
+    releases: { in_year: 2, typical_gap_days: 6 },
     knowledge: { lines: 900, active_share: 0.75 },
   },
   "/api/people": {
@@ -34,7 +33,12 @@ const answers: Record<string, unknown> = {
     years: [new Date(AT * 1000).getUTCFullYear(), 2019],
     lines: [700, 300],
   },
-  "/api/outline": { language: { name: "Rust", share: 0.9 } },
+  "/api/outline": {
+    language: { name: "Rust", share: 0.9 },
+    year: { commits: 5 },
+    weeks_start: AT - 156 * 7 * DAY,
+    weeks: [...Array.from({ length: 155 }, () => 0), 5],
+  },
 };
 
 async function setUp() {
@@ -115,13 +119,12 @@ async function setUp() {
     additions: 1,
     deletions: 0,
   });
-  await deps.db.insert(pullReviews).values({
-    repoId: "acme/rocket",
-    number: 1,
-    reviewer: "ada",
-    reviews: 1,
-    firstAt: AT - 10 * DAY + 3600,
-  });
+  await deps.db.insert(pullReviews).values(
+    [
+      { reviewer: "ada", firstAt: AT - 10 * DAY + 3600 },
+      { reviewer: "scanner[bot]", firstAt: AT - 10 * DAY + 60 },
+    ].map((r) => ({ repoId: "acme/rocket", number: 1, reviews: 1, ...r })),
+  );
   return { deps, si };
 }
 
@@ -140,7 +143,7 @@ test("one answer holds every number, word and drawing of each repository, and no
     people: 2,
     lines: 900,
     stars: 12,
-    commits: 4,
+    commits: 5,
     merged: 1,
     firstReview: 3600,
     releases: 2,
@@ -150,7 +153,7 @@ test("one answer holds every number, word and drawing of each repository, and no
   });
   expect(rocket?.words).toMatchObject({
     status: "active",
-    language: { name: "Rust", share: 0.75 },
+    language: { name: "Rust", share: 0.9 },
     licence: "MIT",
   });
   expect(rocket?.people.map((p) => [p.name, p.held, p.you])).toEqual([
@@ -158,6 +161,7 @@ test("one answer holds every number, word and drawing of each repository, and no
     ["Bo", false, false],
   ]);
   expect(rocket?.age[0]).toEqual({ year: 2019, lines: 300 });
+  expect(rocket?.releaseGap).toBe(6);
   expect(rocket?.weeks?.commits).toHaveLength(156);
   expect(rocket?.weeks?.commits.reduce((a, b) => a + b, 0)).toBe(5);
   expect(rocket?.reviews).toEqual({ waits: [3600], pulls: 1, withinDay: 1 });
@@ -170,15 +174,13 @@ test("one answer holds every number, word and drawing of each repository, and no
   ).rejects.toMatchObject({ status: 400 });
 });
 
-test("the Report names the language where GitHub was not asked, and files are no lines", async () => {
+test("the language is the Report's, with GitHub's bytes only where it names none, and files are no lines", async () => {
   const { deps, si } = await setUp();
   await packed(deps.db, si, "packs/test/by-files/head-b1.pack");
-  await deps.db
-    .update(repositories)
-    .set({ facts: JSON.stringify({ fullName: "acme/rocket", languages: [] }) })
-    .where(eq(repositories.id, "acme/rocket"));
   const ages = answers["/api/ages"];
+  const outline = answers["/api/outline"];
   answers["/api/ages"] = { by: "files", years: [2019], lines: [300] };
+  answers["/api/outline"] = { language: null };
   const { sides } = await comparisonOf(
     deps,
     { ...signedIn(), login: async () => null },
@@ -186,7 +188,10 @@ test("the Report names the language where GitHub was not asked, and files are no
     AT,
   );
   answers["/api/ages"] = ages;
-  expect(sides[0]?.words.language).toEqual({ name: "Rust", share: 0.9 });
+  answers["/api/outline"] = outline;
+  expect(sides[0]?.words.language).toEqual({ name: "Rust", share: 0.75 });
+  expect(sides[0]?.numbers.commits).toBe(4);
+  expect(sides[0]?.weeks).toBeNull();
   expect(sides[0]?.numbers.oldCode).toBeNull();
   expect(sides[0]?.age).toEqual([]);
 });

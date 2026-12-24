@@ -223,15 +223,23 @@ function needsFor(requested: string) {
   };
 }
 
-const RECENT: Record<string, [kind: string, repo: string, ago: number, count: number][]> = {
+type Recent = [kind: string, repo: string, ago: number, count: number];
+
+const FORTNIGHTLY = Array.from(
+  { length: 20 },
+  (_, i): Recent => ["commit", "acme/ownership", 60 + i * 14, 3],
+);
+
+const RECENT: Record<string, Recent[]> = {
   alice: [
     ["commit", "acme/ownership", 10, 4],
     ["commit", "acme/private-thing", 5, 3],
     ["commit", "alice/dots", 40, 2],
     ["pull", "acme/ownership", 20, 1],
     ["review", "acme/ownership", 8, 1],
+    ...FORTNIGHTLY,
   ],
-  bob: [["commit", "acme/ownership", 12, 5]],
+  bob: [["commit", "acme/ownership", 12, 5], ...FORTNIGHTLY],
 };
 
 function daysFor(login: string, query: string, variables: Record<string, unknown>) {
@@ -291,6 +299,7 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       data: {
         user: login === "alice" || login === "bob" || QUIET[login] ? { w } : null,
         merged: { issueCount: merged },
+        opened: { issueCount: merged },
       },
     };
   }
@@ -435,6 +444,14 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       },
     };
   }
+  if (query.includes("pullRequests(first: $first") && String(variables.name ?? "") === "fuel")
+    return {
+      data: {
+        repository: {
+          pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+        },
+      },
+    };
   const cloned = query.includes("pullRequests(first: $first")
     ? remoteDirOf(String(variables.owner ?? ""), String(variables.name ?? ""))
     : null;
@@ -559,27 +576,7 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       },
     };
   }
-  if (query.includes("unshown: contributionsCollection("))
-    return {
-      data: {
-        user: {
-          unshown: {
-            commitContributionsByRepository: [
-              {
-                repository: { isPrivate: true },
-                contributions: {
-                  pageInfo: { hasNextPage: false },
-                  nodes: ["2026-06-03", "2026-06-06"].map((day) => ({
-                    occurredAt: `${day}T10:00:00Z`,
-                    commitCount: 3,
-                  })),
-                },
-              },
-            ],
-          },
-        },
-      },
-    };
+  if (query.includes("{ id contributionsCollection(")) return { data: { user: null } };
   if (query.includes("contributionsCollection(from")) {
     if (login === "bob")
       return {

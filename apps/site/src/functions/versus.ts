@@ -6,14 +6,11 @@ import { profileDeps, publicReader } from "#/server/viewer";
 
 const login = z.string().min(1).max(39);
 
-/** Two people side by side from what is read at once, without waiting on their pull requests. */
+/** Two people side by side from what is stored, each saying whether more is being read; `again` asks GitHub once more after it failed. */
 export const getVersus = createServerFn({ method: "GET" })
-  .validator(z.object({ a: login, b: login }))
+  .validator(z.object({ a: login, b: login, again: z.boolean().optional() }))
   .handler(({ data }) =>
-    versusFullOf(profileDeps(), data.a, data.b, publicReader(getRequest()), false),
+    versusFullOf(profileDeps(), data.a, data.b, publicReader(getRequest()), {
+      again: data.again ?? false,
+    }),
   );
-
-/** Two people side by side in full, with their pull requests of the last three years. */
-export const getVersusFull = createServerFn({ method: "GET" })
-  .validator(z.object({ a: login, b: login }))
-  .handler(({ data }) => versusFullOf(profileDeps(), data.a, data.b, publicReader(getRequest())));

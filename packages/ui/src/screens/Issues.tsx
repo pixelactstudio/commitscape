@@ -17,6 +17,7 @@ import {
   SearchField,
   SkeletonRow,
 } from "../ds";
+import { useReportClock } from "../ds/now";
 import { Stretch } from "../ds/Stretch";
 import { date, grouped, many, within } from "../format";
 import { pullWindowOf } from "../git/ask";
@@ -148,24 +149,22 @@ function IssueList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "go
 }
 
 function marksOf(t: NonNullable<IssueStats["trend"]>, values: number[]): StemMark[] {
-  return values.map((value, i) => {
-    const d = new Date(
+  const from = new Date(t.from * 1000);
+  const startOf = (i: number) =>
+    new Date(
       t.unit === "week"
         ? (t.from + i * 7 * DAY) * 1000
-        : Date.UTC(
-            new Date(t.from * 1000).getUTCFullYear(),
-            new Date(t.from * 1000).getUTCMonth() + i,
-            1,
-          ),
+        : Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + i, 1),
     );
+  const years = startOf(values.length - 1).getUTCFullYear() !== from.getUTCFullYear();
+  return values.map((value, i) => {
+    const d = startOf(i);
     const month = d.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
-    const name =
-      t.unit === "week"
-        ? `Week of ${d.getUTCDate()} ${month} ${d.getUTCFullYear()}`
-        : `${month} ${d.getUTCFullYear()}`;
+    const inYear = `${month} ${d.getUTCFullYear()}`;
+    const week = t.unit === "week";
     return {
-      label: t.unit === "week" ? `${d.getUTCDate()} ${month}` : month,
-      name,
+      label: week ? `${d.getUTCDate()} ${month}` : years ? inYear : month,
+      name: week ? `Week of ${d.getUTCDate()} ${inYear}` : inYear,
       value,
       words: grouped(value),
     };
@@ -368,6 +367,7 @@ function IssueMark({ state }: { state: string }) {
 }
 
 function IssueLine({ i, href }: { i: IssueRow; href: ReturnType<typeof useHref> }) {
+  const { offset } = useReportClock();
   return (
     <li className="relative flex min-h-11.5 items-center gap-3 border-b border-line-subtle pr-6 pl-5 hov:bg-surface-hover max-sm:min-h-14 max-sm:items-start max-sm:px-4 max-sm:py-2">
       <IssueMark state={i.state} />
@@ -396,7 +396,7 @@ function IssueLine({ i, href }: { i: IssueRow; href: ReturnType<typeof useHref> 
         <span className="sr-only">by {i.author ?? "someone"}</span>
       </span>
       <span className="w-24 shrink-0 text-right type-small-13 whitespace-nowrap text-secondary">
-        {date(i.createdAt)}
+        {date(i.createdAt, offset)}
       </span>
     </li>
   );
@@ -438,6 +438,7 @@ function IssuePage({ number, route }: { number: number; route: Route }) {
 
 function Issue({ d, route }: { d: IssueDetail; route: Route }) {
   const href = useHref(route);
+  const { offset } = useReportClock();
   return (
     <section
       aria-label={`Issue ${d.number}`}
@@ -454,8 +455,8 @@ function Issue({ d, route }: { d: IssueDetail; route: Route }) {
               {d.author ?? "Someone"}
             </A>
             <span>
-              opened it {date(d.createdAt)}
-              {d.closedAt !== null && `, closed ${date(d.closedAt)}`}
+              opened it {date(d.createdAt, offset)}
+              {d.closedAt !== null && `, closed ${date(d.closedAt, offset)}`}
               {d.comments !== null && `, ${many(d.comments, "comment", "comments")}`}
             </span>
           </p>

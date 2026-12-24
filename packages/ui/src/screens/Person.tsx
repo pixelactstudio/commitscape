@@ -133,7 +133,6 @@ export function PersonScreen({ params, meta, route, go, id }: ScreenProps & { id
       whole={whole}
       repo={repo}
       window={window}
-      anchor={meta.anchor}
       login={login}
       you={you}
       readerLogin={reader.login}

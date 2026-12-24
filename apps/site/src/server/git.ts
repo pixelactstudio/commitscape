@@ -144,7 +144,7 @@ async function fromEngine(
   return { packed: made.value.packed, object: null, etag: made.value.etag, cacheControl };
 }
 
-/** One JSON file of a repository's git data: the tree and Change Coupling from the engine service, its branches from their rows, each packed once per pack and build; its pull requests as stored. Kept for a year when the address names the build it is of. */
+/** One JSON file of a repository's git data: the tree and Change Coupling from the engine service, its branches from their rows, each packed once per pack and build; its pull requests as stored. Kept for a year when the address names the build it is of, but not the branches, which change with the pull requests. */
 export async function gitFile(
   deps: Deps,
   viewer: Viewer,
@@ -171,16 +171,10 @@ export async function gitFile(
       seen,
       cacheControl,
     );
+  if (file === "branches.json") return branchesFile(deps, row, git, seen);
   const etag = `"${git.builtAt}-${row.indexId ?? 0}-${file}"`;
   const sent = (packed: Packed): Served => ({ packed, object: null, etag, cacheControl });
   if (matches(seen, etag)) return { packed: null, object: null, etag, cacheControl };
-  if (file === "branches.json") {
-    const branches = await keptFile(`git:${row.id}@${git.builtAt}#branches`, () =>
-      readBranches(deps.db, row.id),
-    );
-    if (!branches) throw new SiteError(404, NO_GIT);
-    return sent(branches);
-  }
   const branch = /^branch-(\d+)\.json$/.exec(file);
   if (branch) {
     const detail = await keptFile(`git:${row.id}@${git.builtAt}#branch-${branch[1]}`, () =>
@@ -197,6 +191,30 @@ export async function gitFile(
   return { packed: null, object, etag, cacheControl };
 }
 
+async function branchesFile(
+  deps: Deps,
+  row: GitRepo["row"],
+  git: GitRepo["git"],
+  seen: string | null | undefined,
+): Promise<Served> {
+  const [pulls] = await deps.db
+    .select({
+      n: sql<number>`count(*)::int`,
+      at: sql<number>`coalesce(max(${pullRequests.updatedAt}), 0)`,
+    })
+    .from(pullRequests)
+    .where(eq(pullRequests.repoId, row.id));
+  const stamp = `${git.builtAt}-${row.indexId ?? 0}-${row.pullsReadAt ?? 0}-${pulls?.n ?? 0}-${pulls?.at ?? 0}`;
+  const etag = `"${stamp}-branches.json"`;
+  const cacheControl = row.isPrivate ? "private, max-age=60" : "public, max-age=60";
+  if (matches(seen, etag)) return { packed: null, object: null, etag, cacheControl };
+  const packed = await keptFile(`git:${row.id}@${stamp}#branches`, () =>
+    readBranches(deps.db, row.id, deps.storage),
+  );
+  if (!packed) throw new SiteError(404, NO_GIT);
+  return { packed, object: null, etag, cacheControl };
+}
+
 /** A readable repository's branches as its last Build stored them; a 404 when its git data was not kept. */
 export async function branchesOf(
   deps: Deps,
@@ -205,7 +223,7 @@ export async function branchesOf(
   name: string,
 ): Promise<GitBranches> {
   const { row } = await gitOf(deps, viewer, owner, name);
-  const branches = await readBranches(deps.db, row.id);
+  const branches = await readBranches(deps.db, row.id, deps.storage);
   if (!branches) throw new SiteError(404, NO_GIT, { reason: "no_git" });
   return branches;
 }

@@ -19,6 +19,26 @@ export function isOpenPage(path: string): boolean {
   return OPEN_PAGES.some((p) => p.test(path));
 }
 
+const ROUTED = [
+  /^\/(?:api|ingest|mcp|_serverfn)(?:\/|$)/,
+  /^\/(?:compare|dashboard|me|monday|privacy|repositories|sign-in|vs|welcome|you)?\/?$/,
+  /^\/(?:gh\/[^/]+\/[^/]+|org\/[^/]+|vs\/[^/]+\/[^/]+|compare)(?:\/copy\/[^/]+)?\/?$/,
+  /^\/s\/[^/]+\/?$/,
+  /^\/u\/[^/]+(?:\/(?:cards|work(?:\/[^/]+)?|copy\/[^/]+|[^/]+\/[^/]+))?\/?$/,
+];
+
+/** Whether something of the Site may answer this address, written any way the router reads it; one nothing has answers 404 to anyone, signed in or not. */
+export function isRouted(path: string): boolean {
+  let at = path;
+  try {
+    at = decodeURI(path);
+  } catch {
+    return true;
+  }
+  const plain = at.toLowerCase().replace(/\/{2,}/g, "/");
+  return ROUTED.some((p) => p.test(plain));
+}
+
 const ELSEWHERE = "https://site.invalid";
 
 function pathIn(next: string): string | null {

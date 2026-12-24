@@ -49,6 +49,8 @@ export type Side = {
   led: string | null;
   yours: number | null;
   numbers: ComparisonNumbers;
+  /** The median days between the releases of the last twelve months, as the Overview tells it. */
+  releaseGap: number | null;
   /** Why a number that is null is null, when the reason is not that it was not read. */
   why: Partial<Record<Measure, string>>;
   series: Series | null;
@@ -97,6 +99,7 @@ export function sideOfAnswer(side: ComparisonSide): Side {
     led: null,
     yours: side.yours,
     numbers: side.numbers,
+    releaseGap: side.releaseGap,
     why: {},
     series: side.weeks ? { from: side.weeks.from, step: "week", values: side.weeks.commits } : null,
     people: side.people,
@@ -160,6 +163,7 @@ export function sideOfReport(report: Report): Side {
       oldCode: null,
       scorecard: signals?.scorecard?.score ?? null,
     },
+    releaseGap: vitals?.releases.typical_gap_days ?? null,
     why: {
       people: NOT_IN_LINK,
       merged: NOT_IN_LINK,
@@ -275,17 +279,18 @@ export function valueWords(side: Side, row: Row): { text: string; known: boolean
   };
 }
 
-/** How much more or less `other` is than `base`: "7.8 times", "under half", "the same". */
+const timesOf = (t: number): string =>
+  `${t >= 10 ? grouped(Math.round(t)) : Number(t.toFixed(1))} times`;
+
+/** How much more or less `other` is than `base`: "7.8 times", "69 times smaller", "the same". */
 export function timesWords(base: number | null, other: number | null): string {
   if (base === null || other === null) return "";
   if (base === other) return "the same";
   if (base === 0) return "more";
   if (other === 0) return "none";
   const t = other / base;
-  if (t >= 1.95) return `${t >= 10 ? grouped(t) : Number(t.toFixed(1))} times`;
-  if (t > 1.05) return `${Number(t.toFixed(1))} times`;
-  if (t <= 0.55) return "under half";
-  if (t < 0.95) return "less";
+  if (t > 1.05) return timesOf(t);
+  if (t < 0.95) return `${timesOf(1 / t)} smaller`;
   return "the same";
 }
 
@@ -372,10 +377,10 @@ const names = (sides: Side[]) =>
 
 type Furthest = { side: Side; what: string; times: number };
 
-function furthest(sides: Side[], oldBefore: number): Furthest | null {
+function furthest(sides: Side[]): Furthest | null {
   const base = sides[0]!;
   let best: Furthest | null = null;
-  for (const m of measures(oldBefore)) {
+  for (const m of measures(0)) {
     if (!m.what) continue;
     const from = base.numbers[m.key];
     for (const side of sides.slice(1)) {
@@ -394,15 +399,22 @@ const whole = (times: number): string => {
   return n <= 12 ? spelled(n) : grouped(n);
 };
 
-function furthestWords(found: Furthest, base: Side): string {
-  const { side, what, times } = found;
-  if (times >= 1.95) return `${side.name} has ${whole(times)} times the ${what} of ${base.name}`;
-  if (times <= 0.1) return `${side.name} has under a tenth of the ${what} of ${base.name}`;
-  if (times <= 0.55) return `${side.name} has under half the ${what} of ${base.name}`;
-  return `${names([base, side])} are much of a size`;
+/** A sentence about one side beside another; `about` is null when it is about both. */
+type Said = { text: string; about: Side | null; beside: Side };
+
+function furthestWords(found: Furthest, base: Side): Said {
+  const { side, what } = found;
+  const more = found.times >= 1;
+  const [about, beside, by] = more ? [side, base, found.times] : [base, side, 1 / found.times];
+  if (by < 1.8) return { text: `${names([base, side])} are much of a size`, about: null, beside };
+  return {
+    text: `${about.name} has ${whole(by)} times the ${what} of ${beside.name}`,
+    about,
+    beside,
+  };
 }
 
-function sizeWords(a: Side, b: Side): string | null {
+function sizeWords(a: Side, b: Side): Said | null {
   const ratios = (["lines", "commits", "people"] as const).map((k) => {
     const from = a.numbers[k];
     const to = b.numbers[k];
@@ -413,24 +425,33 @@ function sizeWords(a: Side, b: Side): string | null {
   if (all.every((r) => r < 1 / 1.5)) return sizeWords(b, a);
   if (!all.every((r) => r >= 1.5))
     return all.every((r) => r <= 1.5 && r >= 1 / 1.5)
-      ? `${names([a, b])} are much of a size`
+      ? { text: `${names([a, b])} are much of a size`, about: null, beside: b }
       : null;
   const low = whole(Math.min(...all));
   const high = whole(Math.max(...all));
   const times = low === high ? low : `${low} to ${high}`;
-  return `${b.name} has ${times} times the code, commits and people of ${a.name}`;
+  return {
+    text: `${b.name} has ${times} times the code, commits and people of ${a.name}`,
+    about: b,
+    beside: a,
+  };
+}
+
+/** What two repositories are headed with, and which of them it is about. */
+function headed(sides: Side[]): Said | null {
+  const [a, b] = sides as [Side, Side];
+  if (sides.some((s) => s.state !== "ready" && s.state !== "reading")) return null;
+  const size = sizeWords(a, b);
+  if (size) return size;
+  const found = furthest(sides);
+  return found ? furthestWords(found, a) : null;
 }
 
 /** The sentence a comparison is headed with. */
-export function leadOf(sides: Side[], oldBefore: number): string {
+export function leadOf(sides: Side[]): string {
   const ready = sides.filter((s) => s.state === "ready" || s.state === "reading");
   if (ready.length < sides.length) return `${names(sides)}, side by side`;
-  if (sides.length === 2) {
-    const size = sizeWords(sides[0]!, sides[1]!);
-    if (size) return size;
-    const found = furthest(sides, oldBefore);
-    return found ? furthestWords(found, sides[0]!) : `${names(sides)}, side by side`;
-  }
+  if (sides.length === 2) return headed(sides)?.text ?? `${names(sides)}, side by side`;
   const measured = (["lines", "commits"] as const).find((k) =>
     sides.every((s) => s.numbers[k] !== null),
   );
@@ -452,27 +473,27 @@ export function subOf(sides: Side[], phone = false): string {
     return phone
       ? `Two fit beside each other. Choose which one stands beside ${sides[0]!.name}, the others keep their marks on the lines.`
       : "Every row is counted the same way for each. Nothing is added up to a score.";
-  const [a, b] = sides;
   const counted = phone
     ? "Every pair below has one scale."
     : "Both are counted the same way, over the same 12 months.";
-  const bigger = (b?.numbers.lines ?? 0) >= (a?.numbers.lines ?? 0) ? b : a;
-  const smaller = bigger === b ? a : b;
-  const from = smaller?.numbers.withoutActiveOwner;
-  const to = bigger?.numbers.withoutActiveOwner;
-  if (from == null || to == null || Math.abs(to - from) < 0.05) return counted;
-  return `${to < from ? "More" : "Less"} of its code is looked after, too. ${counted}`;
+  const said = sides.length === 2 ? headed(sides) : null;
+  const own = said?.about?.numbers.withoutActiveOwner;
+  const other = said?.beside.numbers.withoutActiveOwner;
+  if (own == null || other == null || Math.abs(own - other) < 0.05) return counted;
+  return own < other
+    ? `More of its code is looked after, too. ${counted}`
+    : `Less of its code is looked after, though. ${counted}`;
 }
 
-export function apartFinding(sides: Side[], oldBefore: number): string {
-  const found = furthest(sides, oldBefore);
+export function apartFinding(sides: Side[]): string {
+  const found = furthest(sides);
   const base = sides[0]!;
   if (!found || (found.times < 1.95 && found.times > 0.55))
     return `How far the others are from ${base.name}`;
-  const said = furthestWords(found, base);
-  const from = base.numbers.firstReview;
-  const to = found.side.numbers.firstReview;
-  return from && to && to / from >= 1.95 ? `${said} and ${whole(to / from)} times the wait` : said;
+  const { text, about, beside } = furthestWords(found, base);
+  const from = beside.numbers.firstReview;
+  const to = about?.numbers.firstReview;
+  return from && to && to / from >= 1.95 ? `${text} and ${whole(to / from)} times the wait` : text;
 }
 
 const busiest = (series: Series): string | null => {
@@ -602,20 +623,15 @@ export function reviewFinding(sides: Side[], phone = false): { title: string; no
   };
 }
 
-function period(perYear: number): { every: string; unit: string } {
-  const days = 365 / perYear;
-  if (perYear <= 1) return { every: "once a year", unit: "" };
+/** How often a side releases: the median days between its releases, else the year shared out between them. */
+function period(side: Side): { every: string; unit: string } {
+  const releases = side.numbers.releases ?? 0;
+  if (releases <= 1) return { every: "once a year", unit: "" };
+  const days = side.releaseGap ?? 365 / releases;
   if (days < 2) return { every: "every day or so", unit: "" };
-  if (days < 10) {
-    const n = Math.round(days);
-    return n >= 6
-      ? { every: "every week", unit: "" }
-      : { every: `every ${spelled(n)}`, unit: "days" };
-  }
-  if (days < 75) {
-    const n = Math.round(days / 7);
-    return { every: `every ${spelled(n)}`, unit: n === 1 ? "week" : "weeks" };
-  }
+  if (Math.round(days) === 7) return { every: "every week", unit: "" };
+  if (days < 14) return { every: `every ${spelled(Math.round(days))}`, unit: "days" };
+  if (days < 75) return { every: `every ${spelled(Math.round(days / 7))}`, unit: "weeks" };
   return { every: `every ${spelled(Math.round(days / 30))}`, unit: "months" };
 }
 
@@ -635,8 +651,8 @@ export function releaseFinding(sides: Side[]): { title: string; note: string } {
       note,
     };
   const [first, second] = y > x ? [b, a] : [a, b];
-  const p = period(first.numbers.releases!);
-  const q = period(second.numbers.releases!);
+  const p = period(first);
+  const q = period(second);
   const said = (words: { every: string; unit: string }) =>
     words.unit ? `${words.every} ${words.unit}` : words.every;
   return {

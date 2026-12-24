@@ -2,7 +2,7 @@ import { describe, expect, test } from "vite-plus/test";
 import { now, schema, type SurvivalJob } from "@commitscape/server";
 import { testDeps, viewer } from "#/test/deps";
 import type { EngineRepo } from "@commitscape/data";
-import { engineOf, LOST_AFTER, mergeRepo, wantsCount } from "./engine";
+import { engineOf, LOST_AFTER, mergeRepo, survivingTotal, wantsCount } from "./engine";
 
 const { repoPeople, repositories, surviving } = schema;
 
@@ -133,6 +133,43 @@ describe("the engine's numbers on a Profile", () => {
       added: null,
       years: null,
     });
+  });
+
+  test("the sum over public repositories is one number wherever it is asked, and leaves out a repository counted only in part", async () => {
+    const { deps } = await seeded();
+    const row = { reportKey: "r/rocket/b1", repoId: "acme/rocket", askedAt: now() };
+    await deps.db.insert(surviving).values([
+      { ...row, personId: 3, status: "counted", lines: 75, added: 120 },
+      {
+        repoId: "acme/secret",
+        reportKey: "r/secret/b1",
+        personId: 0,
+        status: "counted",
+        lines: 9,
+        added: 50,
+        askedAt: now(),
+      },
+    ]);
+    expect((await engineOf(deps, anyone, "alice")).surviving).toBe(75);
+    expect(await survivingTotal(deps.db, "alice")).toMatchObject({
+      surviving: 75,
+      repositories: 1,
+      ids: ["acme/rocket"],
+    });
+    await deps.db.insert(repoPeople).values({
+      repoId: "acme/rocket",
+      reportKey: "r/rocket/b1",
+      personId: 8,
+      name: "Alice at work",
+      login: "alice",
+      commits: 1,
+      linesAdded: 10,
+      linesRemoved: 1,
+      first: 1,
+      last: 2,
+    });
+    expect(await survivingTotal(deps.db, "alice")).toBeNull();
+    expect((await engineOf(deps, anyone, "alice")).surviving).toBeNull();
   });
 
   test("a count asked for half an hour ago and never answered is asked again", async () => {

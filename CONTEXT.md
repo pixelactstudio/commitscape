@@ -98,7 +98,7 @@ How the Risk map names a stretch of code that shares a verdict (owners left, own
 _Avoid_: module, component.
 
 **Top folder**:
-One of the folders a repository's code falls into first: the folders right under the root that hold a file people wrote at HEAD, or, while one folder holds at least 80% of the code lines and has two folders or more inside it, the folders right inside that one instead. Files outside them count as elsewhere. What falls and the Files screen use these, those with the most code lines first; the hills and the age of the lines use Places.
+One of the folders a repository's code falls into first: the folders right under the root that hold a file people wrote at HEAD, or, while one folder holds at least 80% of the code lines and has two folders or more inside it, the folders right inside that one instead. Files outside them count as elsewhere. What falls and the Files screen's strip use these, those with the most code lines first; the hills and the age of the lines use Places.
 _Avoid_: package, module, area (an Area shares a verdict).
 
 **Place**:
@@ -240,7 +240,7 @@ The one clock every date of a Report is told on: the offset from UTC that most o
 _Avoid_: anchor (the moment a Report was read), local time.
 
 **First review**:
-The first review of a pull request by a person other than its author. Bots never count, as nowhere: a security scanner that comments in four minutes reviewed nothing. How long it takes is the median over the pull requests opened in a Window that got one, the same number on every page that names the same Window; another Window is named beside its number.
+The first review of a pull request by a person other than its author. Bots never count, as nowhere: a security scanner that comments in four minutes reviewed nothing. How long it takes is the median over the pull requests opened in a Window that got one, the same number on every page that names the same Window; another Window is named beside its number. It is called usual, and a pull request late against it, from five of them on.
 _Avoid_: pickup time, first response (which counts comments too).
 
 **Commit count**:
@@ -288,7 +288,7 @@ When a commit's author made it, on the author's own clock and calendar: the time
 _Avoid_: timestamp, commit date, time of day.
 
 **Landing Day**:
-The day a commit entered history, on its author's calendar. It is what places a commit in a Window, so calendars, active days and streaks count Landing Days. It differs from the day of its Local Time only for a commit rebased or amended after it was written.
+The day a commit entered history, on the Report clock. It is what places a commit in a Window, so calendars, weeks, months, active days and streaks count Landing Days, and two people's commits of one moment are on the same day. It differs from the day of its Local Time for a commit rebased or amended after it was written, and for one made where the clock reads another day.
 _Avoid_: commit date, merge date.
 
 **Commit Kind**:
@@ -318,7 +318,7 @@ The code at HEAD drawn as nested rectangles, each as large as its lines of code,
 _Avoid_: treemap, tree view, file browser.
 
 **Card**:
-One of a set of images made for sharing, about a person, a person in a repository, a Versus or a repository: one React component, shown on the Site, embedded in a README as animated SVG, and used as a PNG link preview (ADR-0021). The tool's growth mechanism, treated as a product feature. Its words never touch its drawing: the drawing keeps to a box of its own, the words to the room left. The share of lines that still run is shown only by the rule of Surviving Lines' share, never above 100%.
+One of a set of images made for sharing, about a person, a person in a repository, a Versus or a repository: one React component, shown on the Site, embedded in a README as animated SVG, and used as a PNG link preview (ADR-0021). Each comes in three shapes, the Card, a strip and a link preview, all of the same drawing. The tool's growth mechanism, treated as a product feature. Its words never touch its drawing: the drawing keeps to a box of its own, the words to the room left. The share of lines that still run is shown only by the rule of Surviving Lines' share, never above 100%.
 _Avoid_: summary image, badge, widget (and report, which is the Report).
 
 **Embed**:
@@ -358,7 +358,7 @@ Six numbers of a repository told for 49 moments over four years, a twelfth of a 
 _Avoid_: health score, KPIs.
 
 **Digest**:
-One week of a repository, Monday 00:00 to Sunday 23:59:59 in UTC, made on the Site: its commits and people on the Mainline (Merge Commits aside), the people whose first commit came that week, the pull requests merged and the releases (tags of the week and GitHub releases published in it), and how its Vitals' status, Maintainers and Bus Factor changed from the week before. The Vitals are read once a week, when the last whole week is first asked, so a week before the first reading has nothing to compare. Issues are not counted week by week. A person can read it on its screen, in an RSS feed whose address carries one of their API tokens, or have it posted each Monday to a Slack or Discord incoming webhook of theirs.
+One week of a repository, Monday 00:00 to Sunday 23:59:59 in UTC (not on the Report clock, so the same week everywhere it is sent), made on the Site: its commits on the Mainline as **Commit count** counts them, the people who made those no Bot made, the people whose first commit came that week, the pull requests merged and the releases (tags of the week and GitHub releases published in it), and how its Vitals' status, Maintainers and Bus Factor changed from the week before. The Vitals are read once a week, when the last whole week is first asked, so a week before the first reading has nothing to compare. Issues are not counted week by week. A person can read it on its screen, in an RSS feed whose address carries one of their API tokens, or have it posted each Monday to a Slack or Discord incoming webhook of theirs.
 _Avoid_: newsletter, report (a Report is the whole), pulse.
 
 **Signals**:
@@ -382,7 +382,7 @@ One event in the project's life, on the Overview's story line: the first commit,
 _Avoid_: event, milestone.
 
 **Files** and **One file**:
-The two pages a repository's files are read on, at the Build's head. Files shows the whole repository as one strip that is also the way in (a folder as wide as its lines, its folders coloured by commits a file) and the tree of folders, each opened on demand, with who commits most, Hotspots marked, a search by name and the list of Hotspots. One file shows its text with the lines coloured by the year each was written or by who wrote it, blame beside them, a map of the whole file to jump in, its main owner, what changes with it and its History. The address says which folder is open, which file, which lines and how they are coloured (`code`, `line`, `end`, `by`, `view`).
+The two pages a repository's files are read on, at the Build's head. Files shows the whole repository as one strip that is also the way in (a folder as wide as its lines, its folders coloured by commits a file, saying which folder they are inside when the Top folders are not at the root) and the tree of folders and files from the repository's root, every one of them, counted or not, each folder opened on demand, with who commits most, Hotspots marked, a search by name and the list of Hotspots. One file shows its text with the lines coloured by the year each was written or by who wrote it, blame beside them, a map of the whole file to jump in, its main owner, what changes with it and its History. The address says which folder is open, which file, which lines and how they are coloured (`code`, `line`, `end`, `by`, `view`).
 _Avoid_: code window, code tab, file viewer, explorer.
 
 **Universe**:
@@ -395,7 +395,7 @@ The compact binary history the Universe is made from: the files, folders and peo
 _Avoid_: payload, snapshot, graph.
 
 **Branch state**:
-What a branch other than the default one is doing at the Build: In flight (an open pull request, or a commit within 30 days), Waiting (no open pull request, a commit 30 to 90 days old), Abandoned (older still), or Merged (the default branch already holds its work, by merge, squash or rebase, so it is safe to delete). A Bot's branches are left out of the open ones.
+What a branch other than the default one is doing now: In flight (a commit within 30 days, or an open pull request while something moved within 90), Waiting (no open pull request, a commit 30 to 90 days old), Abandoned (nothing moved for 90 days, a pull request open or not), or Merged (the default branch already holds its work, by merge, squash or rebase). A merged branch is offered for deletion only when nobody needs it kept: never the default branch, one an open pull request starts from or goes into, one pull requests were merged into, a long-lived name (main, develop, dev, staging, release/*, gh-pages and the like) or a Bot's working branch (release-please, Renovate, Dependabot, changesets), and none until every pull request is read. A Bot's branches are left out of the open ones. Commits that several branches hold are counted once.
 _Avoid_: stale branch, active branch, dead branch.
 
 **Version line**:
@@ -415,7 +415,7 @@ A pull request that says it closes an issue of the same repository, by a closing
 _Avoid_: fix, linked pull request.
 
 **Cycle stage**:
-A part of a merged pull request's life, from what the Site stores: first commit to open (the first commit's author date), open to first review (by someone other than the author), first review to first approval, and approval to merge. Each stage counts only the pull requests with both of its ends; one without them is unknown, never zero.
+A part of a merged pull request's life, from what the Site stores: first commit to open (the first commit's author date), open to First review (over those opened in the Window, as everywhere), First review to first approval, and approval to merge. Each stage counts only the pull requests with both of its ends; one without them is unknown, never zero.
 _Avoid_: lead time, DORA.
 
 ### Where it runs
@@ -451,7 +451,7 @@ _Avoid_: linked repo, imported repo, private repo.
 ### People
 
 **Profile**:
-Everything commitscape shows about one GitHub login: their totals, their Archetype and Achievements, and the per-project breakdown. GitHub's facts show at once; the engine's numbers stream in when their Builds finish. What others see counts public work only, next to how many private contributions GitHub itself shows everyone; its own person sees their private work too.
+Everything commitscape shows about one GitHub login: their totals, their Archetype and Achievements, and the per-project breakdown. GitHub's facts show at once; the engine's numbers stream in when their Builds finish. Every number others see counts public work only, whoever's token read it. Private work is a number of its own, never added in and always said to be private, and others see it only when its person chose to count it. Its own person sees how much of their work is in private too. The last 12 months are 365 days, ending today. A year GitHub did not answer for is left out and named, never counted as zero.
 _Avoid_: account, user page, dashboard.
 
 **Hidden**:
@@ -471,7 +471,7 @@ A person's Surviving Lines as a share of the lines they added in that repository
 _Avoid_: retention, survival rate, code quality.
 
 **Standing**:
-Where a person stands among a repository's people in one view, counted from the top; people who tie share the higher place. **Standings** are every person's Standing side by side, view by view, never combined into a score. A private repository's Standings are shown only to people who can see it.
+Where a person stands among a repository's people in one view, counted from the top; people who tie share the higher place. **Standings** are every person's Standing side by side, view by view, never combined into a score. A Bot has no Standing and is not counted among how many there are. A private repository's Standings are shown only to people who can see it.
 _Avoid_: score, rating, leaderboard position.
 
 **Proof of Work**:
@@ -479,11 +479,11 @@ What a person shipped in a chosen period, grouped by repository and month, with 
 _Avoid_: report (that is the Report), timesheet, invoice.
 
 **Versus**:
-Two Profiles side by side, with a winner for each view and no overall winner.
+Two Profiles side by side, with a winner for each view and no overall winner. Who leads a view is told only once both people are read; until then it says which one is still being read.
 _Avoid_: battle, duel, comparison score.
 
 **Archetype**:
-A label for how a person works, from a written rule over their numbers, shown with its rule. Nobody under 50 contributions has one. The rules are tried in this order, and the first that fits is theirs (the others show as "also"):
+A label for how a person works, from a written rule over their public work, shown with its rule and the same for everyone who looks, themselves too. Nobody under 50 contributions has one. The rules are tried in this order, and the first that fits is theirs (the others show as "also"):
 - **Reviewer**: gave more reviews than they opened pull requests, and at least 20 reviews.
 - **Janitor**: removed more lines than they added in their merged pull requests, and at least 1,000 lines.
 - **Firefighter**: at least half of their merged pull requests, and 10 or more, are fixes: titled fix, hotfix or bugfix, or a conventional fix:.

@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use commitscape_core::{AuthorId, FileClass, FileId, Index, PersonTraits};
 use commitscape_metrics::{
-    Analysis, CodeMap, Contribution, Contributor, Coupling, Mainline, Moment, Options, Ownership,
-    Span, Window, Work, ON_MAINLINE,
+    report_offset, Analysis, CodeMap, Contribution, Contributor, Coupling, Mainline, Moment,
+    Options, Ownership, Span, Window, Work, ON_MAINLINE,
 };
 use serde::Serialize;
 
@@ -22,6 +22,9 @@ pub struct Meta {
     pub history: String,
     pub lines: String,
     pub avatars: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub offset: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -515,7 +518,7 @@ fn hotspots_under(map: &CodeMap, hot: &std::collections::HashSet<FileId>) -> Vec
 }
 
 impl Shared {
-    /// Works out the contributors, ownership, contributions and code map of one Window, how many Hotspots each block of the map holds, and when each person last made a commit up to the Window's end.
+    /// Works out the contributors, ownership, contributions and code map of one Window, how many code Hotspots each block of the map holds, and when each person last made a commit up to the Window's end.
     pub fn of(a: &Analysis<'_>) -> Shared {
         let (((contributors, ownership), (lines, map)), (hot, lasts)) = rayon::join(
             || {
@@ -526,13 +529,12 @@ impl Shared {
             },
             || {
                 rayon::join(
-                    || crate::sections::risk::hot(a),
+                    || crate::sections::folders::hot_files(a),
                     || Lasts::of(a.index(), a.mainline().bits(), a.window().to),
                 )
             },
         );
         let contributions = commitscape_metrics::combine(&contributors, &ownership, &lines);
-        let hot: std::collections::HashSet<FileId> = hot.found.iter().map(|h| h.file).collect();
         Shared {
             contributors,
             ownership,
@@ -651,14 +653,14 @@ pub fn before_of<'i>(a: &Analysis<'i>) -> Option<Analysis<'i>> {
     ))
 }
 
-/// What a Window held, and the narrowest wider Window with a commit when it held none.
+/// What a Window held (its Commit count and its people), and the narrowest wider Window with a commit when it held none.
 pub fn window_basis(a: &Analysis<'_>, people: u32) -> WindowBasis {
-    let commits = a.commits().counted as u32;
+    let commits = a.commit_count();
     WindowBasis {
         commits,
         people,
         wider: if commits == 0 {
-            wider_where(a, |w| w.commits().counted > 0)
+            wider_where(a, |w| w.commit_count() > 0)
         } else {
             None
         },
@@ -777,14 +779,14 @@ impl Overview {
                 if n >= 10 && f64::from(n) >= 5.0 * usual {
                     facts.push(Fact {
                         other: Some((usual * 10.0).round() / 10.0),
-                        time: Some(day * DAY),
+                        time: Some(a.day_start(day)),
                         ..fact("busiest_day", f64::from(n))
                     });
                 }
             }
             if let Some(s) = pulse.longest_streak.filter(|s| s.days >= 21) {
                 facts.push(Fact {
-                    time: Some(s.first_day * DAY),
+                    time: Some(a.day_start(s.first_day)),
                     ..fact("streak", f64::from(s.days))
                 });
             }
@@ -941,7 +943,8 @@ impl Activity {
         person: AuthorId,
     ) -> Activity {
         let narrowed = person_bits(index, bits, person);
-        let a = Analysis::on(index, &narrowed, window, options);
+        let a = Analysis::on(index, &narrowed, window, options)
+            .on_offset(report_offset(index, Mainline::of(bits)));
         let mut out = Activity::of(&a, cx, &Shared::of(&a));
         let full = Mainline::of(bits);
         let start = window
@@ -1333,7 +1336,7 @@ pub fn size_of(
             );
         };
         lines = (lines + i64::from(delta.added) - i64::from(delta.removed)).max(0);
-        let start = commitscape_core::Month::of(c.time).start();
+        let start = commitscape_core::Month::of(a.clock(c.time)).start();
         match out.last_mut() {
             Some(p) if p.start == start => {
                 p.lines = lines;
@@ -1360,7 +1363,8 @@ impl File {
             crate::sections::risk::coupling::file_partners(a, coupling, id);
         let touching = a.commits_touching(&[id]);
         let lasts = Lasts::of(index, a.mainline().bits(), a.window().to);
-        let counted = touching.len() as u32;
+        let owners = a.owners_of(id);
+        let counted = (touching.len() as u32).max(owners.iter().map(|o| o.commits).sum());
         let (size, size_why) = size_of(a, id, cx.lines_counted);
         let code = head.is_some_and(|h| h.class.is_code());
         Some(File {
@@ -1375,8 +1379,7 @@ impl File {
             complexity_mean: head
                 .filter(|_| code)
                 .map(|h| (f64::from(h.indent_mean) * 100.0).round() / 100.0),
-            owners: a
-                .owners_of(id)
+            owners: owners
                 .iter()
                 .map(|o| FileOwner {
                     person: cx.person(index, o.author),
@@ -1624,7 +1627,7 @@ impl Stats {
             commitscape_metrics::Span::Month.window(anchor),
             options,
         );
-        let (commits_30d, people_30d, _) = month.activity();
+        let people_30d = month.activity().1;
         let cutoff = anchor - 5 * 365 * DAY;
         let untouched_5y = index
             .head
@@ -1641,7 +1644,7 @@ impl Stats {
             people: totals.people as u32,
             bus_factor: health.bus_factor,
             maintainers: health.maintainers.len() as u32,
-            commits_30d,
+            commits_30d: month.commit_count(),
             people_30d,
             code_lines: totals.code_lines,
             untouched_5y,

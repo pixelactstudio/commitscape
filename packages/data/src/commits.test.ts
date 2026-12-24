@@ -54,7 +54,7 @@ test("filters narrow by person, time and kind", () => {
   expect(rows({ text: "fix", kind: 1 })).toEqual([3]);
 });
 
-test("a chart's click narrows by merges, the author's day, weekday and hour", () => {
+test("a chart's click narrows by merges, the day a commit landed, and the author's weekday and hour", () => {
   expect(rows({ text: "", merges: 0 })).toEqual([0, 2, 3]);
   expect(rows({ text: "", hour: 1 })).toEqual([3]);
   expect(rows({ text: "", weekday: 3 })).toEqual([0, 1, 2, 3]);
@@ -125,6 +125,16 @@ test("a list in memory is paged newest first, a cursor after the last row shown"
   const third = await page({ limit: 2 }, second.next ?? undefined);
   expect(third.rows.map((r) => r.sha)).toEqual(["e5"]);
   expect(third.next).toBeNull();
+});
+
+test("days are those the commits landed on, on the Report clock", async () => {
+  const day = 86_400;
+  const late = { ...full, landed: [day + 60, day - 60, 300, 200, 100] };
+  const shas = async (clock: number, day: number) =>
+    (await listPager(late, undefined, clock)({ since: day, until: day })).rows.map((r) => r.sha);
+  expect(await shas(0, 1)).toEqual(["a1"]);
+  expect(await shas(60, 1)).toEqual(["a1", "b2"]);
+  expect(await shas(-60, 1)).toEqual([]);
 });
 
 test("a list in memory is searched as the Site searches its rows", async () => {

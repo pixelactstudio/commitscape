@@ -24,6 +24,8 @@ export type Work = {
   noReviews?: boolean;
   capped: WorkCapped;
   at: number;
+  /** Set while GitHub is still being read: the items are the ones read so far. */
+  reading?: boolean;
 };
 
 export type WorkMore = {
@@ -39,7 +41,17 @@ export type WorkMore = {
 export const workKeyOf = (i: Pick<WorkItem, "repo" | "number" | "sha">): string =>
   `${i.repo.toLowerCase()}${i.number === null ? `@${i.sha ?? ""}` : `#${i.number}`}`;
 
-export type WorkCapped = { prDays: string[]; repositoryDays: string[] };
+export type WorkUnread = { kind: "prs" | "commits"; repo: string | null; private: boolean };
+
+export type WorkCapped = { prDays: string[]; repositoryDays: string[]; unread?: WorkUnread[] };
+
+/** Why a period cannot be read, in words, or null when it can. */
+export function periodFault(from: string, to: string): string | null {
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  if (Number.isNaN(days)) return "That is not a date.";
+  if (days < 0) return "The period ends before it starts.";
+  return days > 365 ? "A Proof of Work covers a year at most." : null;
+}
 
 export type WorkGate = {
   gate: "sign_in_for_work";
@@ -71,8 +83,14 @@ export function publicWork(work: Work, counts: boolean): Work {
     ),
     scope: "public",
     shared: null,
-    capped: work.capped ?? { prDays: [], repositoryDays: [] },
+    capped: openly(work.capped),
   };
+}
+
+function openly(capped: WorkCapped | undefined): WorkCapped {
+  const { unread, ...rest } = capped ?? { prDays: [], repositoryDays: [] };
+  const open = unread?.filter((u) => !u.private) ?? [];
+  return open.length > 0 ? { ...rest, unread: open } : rest;
 }
 
 /** Whether a read came back as a Proof of Work or as the sign-in it needs. */
@@ -91,6 +109,21 @@ const dayWords = (days: string[]) => {
     : named.join(" and ");
 };
 
+function unreadWords(unread: WorkUnread[]): string {
+  const commits = unread.filter((u) => u.kind === "commits");
+  const names = [...new Set(commits.flatMap((u) => (u.repo ? [u.repo] : [])))];
+  const more = names.length - 3;
+  const where =
+    names.length === 0
+      ? "some commits"
+      : `commits in ${names.slice(0, 3).join(", ")}${more > 0 ? ` and ${more} more repositories` : ""}`;
+  const what = [
+    ...(unread.some((u) => u.kind === "prs") ? ["some merged pull requests"] : []),
+    ...(commits.length > 0 ? [where] : []),
+  ].join(" and ");
+  return `GitHub did not answer for ${what}, so they may be missing here.`;
+}
+
 /** What GitHub could not list in full, in words, or null when the Proof of Work is complete. */
 export function cappedWords(capped: WorkCapped | undefined): string | null {
   const parts: string[] = [];
@@ -102,6 +135,7 @@ export function cappedWords(capped: WorkCapped | undefined): string | null {
     parts.push(
       `On ${dayWords(capped.repositoryDays)}, commits went into more than 100 repositories in a single day, and GitHub lists at most 100 of them.`,
     );
+  if (capped?.unread?.length) parts.push(unreadWords(capped.unread));
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
@@ -337,8 +371,15 @@ export function chosenWork(work: Work, choice: WorkChoice): Work {
     const name = repo.toLowerCase();
     return off.has(name) || off.has(`${name.split("/")[0]}/*`);
   };
+  const unread = work.capped?.unread?.filter(
+    (u) =>
+      !(u.repo && left(u.repo)) &&
+      !(choice.prsOnly && u.kind !== "prs") &&
+      !(u.private && choice.show !== undefined),
+  );
   return {
     ...work,
+    capped: unread ? { ...work.capped, unread } : work.capped,
     items: work.items.flatMap((i) => {
       if (left(i.repo) || (choice.prsOnly && i.kind !== "pr")) return [];
       if (!i.private || choice.show === undefined) return [i];

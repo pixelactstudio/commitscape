@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import type { Signs, Vitals } from "@commitscape/data";
-import { checksOf, signsOf, signsTitle, stateTitle, stateWords } from "./model";
+import { checksOf, reviewAt, signsOf, signsTitle, stateTitle, stateWords } from "./model";
 
 const point = (at: number, commits: number, bus: number | null, gap: number | null) => ({
   at,
@@ -32,12 +32,22 @@ test("the state says why", () => {
     status: "active",
     last_commit: 100 * 86_400 - 12 * 60,
     maintainers: [{}, {}],
-    releases: { in_year: 1, typical_gap_days: null, since_last_days: 1.2 },
+    releases: { in_year: 1, typical_gap_days: null, since_last_days: 0.8 },
   } as unknown as Vitals;
   expect(stateTitle("atlas", "abandoned")).toBe("atlas has had no commit in a year");
-  expect(stateWords(vitals)).toBe(
+  expect(stateWords(vitals, { now: vitals.anchor, offset: 0 })).toBe(
     "Two people each made three commits or more in the last 90 days. The last commit is 12 minutes old, the last release came out yesterday.",
   );
+  expect(stateWords(vitals, { now: vitals.anchor + 5 * 86_400, offset: 0 })).toBe(
+    "Two people each made three commits or more in the last 90 days. The last commit is 5 days old, the last release came out 6 days ago.",
+  );
+});
+
+test("the last point has the trend's last wait, however old the Report is", () => {
+  const month = (until: number, median: number | null) => ({ until, pulls: 1, median });
+  const trend = { read: true, months: [month(0, 60), month(330 * 86_400, 90), month(400 * 86_400, 30)] };
+  expect(reviewAt(signs.points, trend)).toEqual([60, 30]);
+  expect(reviewAt(signs.points, null)).toEqual([null, null]);
 });
 
 test("the checks most asked about come first", () => {

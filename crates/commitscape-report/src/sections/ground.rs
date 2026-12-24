@@ -65,11 +65,12 @@ pub fn counted(a: &Analysis<'_>, c: &CommitMeta) -> bool {
     !c.is_merge() && !a.options().is_bulk(c)
 }
 
-/// The periods and days of a Window that commits are laid on by their Landing Day. A day just outside the Window, by its author's clock, counts on the Window's first or last.
+/// The periods and days of a Window that commits are laid on by their Landing Day, on the Report clock.
 pub struct Axis {
     pub periods: Periods,
     pub first_day: i64,
     pub days: usize,
+    clock: i64,
 }
 
 impl Axis {
@@ -80,16 +81,17 @@ impl Axis {
 
     /// The Window's calendar months.
     pub fn months(a: &Analysis<'_>) -> Axis {
-        Axis::with(a, Periods::stepped(Step::Month, first_of(a), a.window().to))
+        Axis::with(a, Periods::on_clock(a, Step::Month))
     }
 
     fn with(a: &Analysis<'_>, periods: Periods) -> Axis {
-        let first_day = first_of(a).div_euclid(DAY);
-        let last_day = a.window().to.div_euclid(DAY);
+        let first_day = a.day(first_of(a));
+        let last_day = a.day(a.window().to);
         Axis {
             periods,
             first_day,
             days: (last_day - first_day).max(0) as usize + 1,
+            clock: a.clock(0),
         }
     }
 
@@ -102,11 +104,11 @@ impl Axis {
     }
 
     pub fn period(&self, c: &CommitMeta) -> usize {
-        self.periods.at(c.landed_clock()).unwrap_or(0)
+        self.periods.at(c.time + self.clock).unwrap_or(0)
     }
 
     pub fn day(&self, c: &CommitMeta) -> usize {
-        let n = c.landed_clock().div_euclid(DAY) - self.first_day;
+        let n = (c.time + self.clock).div_euclid(DAY) - self.first_day;
         usize::try_from(n).unwrap_or(0).min(self.days - 1)
     }
 
@@ -157,6 +159,7 @@ pub struct Tally {
     pub counts: Vec<u32>,
     pub days: Vec<u32>,
     pub people: HashMap<AuthorId, u32>,
+    pub bulk: HashMap<AuthorId, u32>,
 }
 
 pub struct Tallied {
@@ -223,7 +226,7 @@ impl Groups {
         }
     }
 
-    /// The Window's counted commits of each group, each commit once however many of its files it changed: by period, by day when periods are weeks, and by the person who made it (`who` narrows all of it to one person's commits). `elsewhere` are the commits that changed no file of any group.
+    /// The Window's counted commits of each group, each commit once however many of its files it changed: by period, by day when periods are weeks, and by the person who made it (`who` narrows all of it to one person's commits), with who made its Bulk Commits beside. `elsewhere` are the commits that changed no file of any group.
     pub fn tally(&self, a: &Analysis<'_>, axis: &Axis, who: Option<AuthorId>) -> Tallied {
         let index = a.index();
         let days = if axis.by_week() { axis.days } else { 0 };
@@ -241,20 +244,28 @@ impl Groups {
             elsewhere: 0,
         };
         let mut touched: Vec<usize> = Vec::new();
-        for c in a.window_commits().filter(|c| counted(a, c)) {
+        for c in a.window_commits().filter(|c| !c.is_merge()) {
             let person = a.person_of(c);
             if who.is_some() && person != who {
                 continue;
             }
-            let fix = u32::from(c.kind == CommitKind::Fix);
-            out.commits += 1;
-            out.fixes += fix;
             touched.clear();
             for ch in index.changes_of(c) {
                 touched.extend(self.of(ch.file));
             }
             touched.sort_unstable();
             touched.dedup();
+            if !counted(a, c) {
+                for &g in &touched {
+                    if let (Some(t), Some(p)) = (out.groups.get_mut(g), person) {
+                        *t.bulk.entry(p).or_default() += 1;
+                    }
+                }
+                continue;
+            }
+            let fix = u32::from(c.kind == CommitKind::Fix);
+            out.commits += 1;
+            out.fixes += fix;
             if touched.is_empty() {
                 out.elsewhere += 1;
                 continue;
@@ -285,11 +296,15 @@ impl Tally {
         }
     }
 
-    /// The person with the most of these commits, ties to the lower id, their share of the commits people made here, and their Presence.
+    /// The person with the most of these commits (of the Bulk Commits when people made no other), ties to the lower id, their share of the commits people made here, and their Presence.
     pub fn main(&self, index: &Index, cx: &Context<'_>, lasts: &Lasts) -> Option<RowMain> {
-        let whole: u32 = self.people.values().sum();
-        let (&who, &commits) = self
-            .people
+        let made = if self.people.is_empty() {
+            &self.bulk
+        } else {
+            &self.people
+        };
+        let whole: u32 = made.values().sum();
+        let (&who, &commits) = made
             .iter()
             .max_by(|x, y| x.1.cmp(y.1).then(y.0.cmp(x.0)))?;
         Some(RowMain {

@@ -5,6 +5,7 @@ import { cx, ringInside } from "../ds/cx";
 import { Switch } from "../ds/Switch";
 import { Allowance, type AllowanceProps } from "../ds/frame/Allowance";
 import { A } from "../ds/Pressable";
+import { day, dayAt, month } from "../format";
 import type { Mode } from "../mode";
 import {
   SettingsAction,
@@ -28,6 +29,7 @@ const STARTS = [
 ] as const;
 
 const WINDOWS = [
+  { value: "each", label: "As each Report opens", days: null },
   { value: "30d", label: "30 days", days: 30 },
   { value: "90d", label: "90 days", days: 90 },
   { value: "1y", label: "12 months", days: 365 },
@@ -56,9 +58,6 @@ export type Start = (typeof STARTS)[number]["value"];
 export type Span = (typeof WINDOWS)[number]["value"];
 export type ClockChoice = (typeof CLOCKS)[number]["value"];
 export type Digest = (typeof DIGESTS)[number]["value"];
-
-const dateOf = (at: number, how: Intl.DateTimeFormatOptions) =>
-  new Date(at * 1000).toLocaleDateString("en-GB", { ...how, timeZone: "UTC" });
 
 function clockWords(mode: string, zone: string | null): string {
   if (mode === "utc") return "Hours of the day are drawn in UTC.";
@@ -200,11 +199,7 @@ export function SettingsScreen({
                 since:
                   span.days === null
                     ? undefined
-                    : `since ${dateOf(now - span.days * 86_400, {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}`,
+                    : `since ${day(dayAt(now) - span.days + 1)}`,
               }}
             />
           </SettingsPick>
@@ -351,7 +346,7 @@ export function SettingsScreen({
           title="Signed in with GitHub"
           note={`${account.login ? `@${account.login}` : account.name}${
             account.joined
-              ? `, since ${dateOf(account.joined, { month: "long", year: "numeric" })}`
+              ? `, since ${month(dayAt(account.joined))}`
               : ""
           }.`}
         >

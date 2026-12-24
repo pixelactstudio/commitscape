@@ -47,7 +47,7 @@ export interface GitSource {
   story(path: string): Promise<CodeStory>;
   log(path: string, page: number): Promise<CodeLog>;
   commit(sha: string): Promise<CommitDetail>;
-  patch?(sha: string): Promise<CommitPatch>;
+  patch?(sha: string, rest?: boolean): Promise<CommitPatch>;
   blame(path: string): Promise<CodeBlame>;
   branches(): Promise<GitBranches>;
   branch(index: number): Promise<GitBranchDetail>;

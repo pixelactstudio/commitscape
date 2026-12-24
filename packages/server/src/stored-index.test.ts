@@ -39,14 +39,14 @@ type Commit = {
   at: number;
   signature: number;
   files: number[];
-  added: number[] | null;
+  added: (number | null)[] | null;
   flags?: number;
   arrival?: number | null;
 };
 
 type Extra = {
   mainline?: { n: number; flags: number; arrival: number | null }[];
-  lines?: { n: number; added: number[] }[];
+  lines?: { n: number; added: (number | null)[] }[];
   releases?: Record<string, string>;
 };
 
@@ -77,7 +77,9 @@ function writeExport(
     changes_only: false,
     ...manifest,
   };
-  const arr = (xs: number[] | null) => (xs ? `{${xs.join(",")}}` : "\\N");
+  const arr = (xs: (number | null)[] | null) =>
+    xs ? `{${xs.map((x) => x ?? "NULL").join(",")}}` : "\\N";
+  const zeros = (xs: (number | null)[]) => xs.map((x) => (x === null ? null : 0));
   const tsv = (rows: (string | number)[][]) => rows.map((r) => `${r.join("\t")}\n`).join("");
   writeFileSync(join(dir, "manifest.json"), JSON.stringify(full));
   writeFileSync(
@@ -96,7 +98,7 @@ function writeExport(
         arr(c.files),
         arr(c.files.map(() => 1)),
         arr(c.added),
-        arr(c.added ? c.added.map(() => 0) : null),
+        arr(c.added ? zeros(c.added) : null),
         "\\N",
       ]),
     ),
@@ -107,7 +109,7 @@ function writeExport(
   );
   writeFileSync(
     join(dir, "lines.tsv"),
-    tsv((extra.lines ?? []).map((l) => [sha(l.n), arr(l.added), arr(l.added.map(() => 0))])),
+    tsv((extra.lines ?? []).map((l) => [sha(l.n), arr(l.added), arr(zeros(l.added))])),
   );
   writeFileSync(
     join(dir, "files.tsv"),
@@ -424,6 +426,34 @@ describe.skipIf(!url)("loading an export into Postgres", async () => {
     expect(
       await db.select().from(storedIndexes).where(eq(storedIndexes.repoId, repo)),
     ).toHaveLength(1);
+  });
+
+  test("a commit none of whose lines are counted has no lines, not zero, and loses the ones it had", async () => {
+    await fresh();
+    const first = await loadExport(
+      pool,
+      repo,
+      writeExport({}, [
+        { n: 1, at: 86_400, signature: 0, files: [0, 1], added: [null, null] },
+        { n: 2, at: 2 * 86_400, signature: 0, files: [0, 1], added: [null, 4] },
+        { n: 3, at: 3 * 86_400, signature: 0, files: [0], added: [0] },
+        { n: 4, at: 4 * 86_400, signature: 0, files: [], added: [] },
+      ]),
+    );
+    await makeLive(db, repo, first.si);
+    expect((await commitRows(first.si)).map((r) => [r.added, r.removed])).toEqual([
+      [null, null],
+      [4, 0],
+      [0, 0],
+      [0, 0],
+    ]);
+    const again = await loadExport(
+      pool,
+      repo,
+      writeExport({ full: false, total: 4 }, [], { lines: [{ n: 2, added: [null, null] }] }),
+    );
+    expect(again).toMatchObject({ lines: 1 });
+    expect((await commitRows(first.si)).map((r) => r.added)).toEqual([null, null, 0, 0]);
   });
 
   test("a full export from another lineage replaces the old Stored Index and its rows once published, not before", async () => {

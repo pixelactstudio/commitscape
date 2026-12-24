@@ -151,7 +151,7 @@ export function reviewNotes({
     });
   const yours = (insight.owners ?? []).filter((o) => same(o.person.login, you)).map((o) => o.path);
   if (yours.length > 0) {
-    const total = insight.filesTotal || insight.files.length;
+    const total = Math.max(insight.filesTotal, insight.files.length);
     const named = yours.slice(0, 2).map(nameOf).join(" and ");
     out.push({
       key: "yours",
@@ -159,7 +159,9 @@ export function reviewNotes({
       icon: "yours",
       title: it
         ? `${capital(spelled(yours.length))} of the files ${yours.length === 1 ? "is" : "are"} yours`
-        : `You look after ${grouped(yours.length)} of its ${many(total, "file", "files")}`,
+        : total < yours.length
+          ? `You look after ${grouped(yours.length)} of the files`
+          : `You look after ${grouped(yours.length)} of its ${many(total, "file", "files")}`,
       text:
         yours.length > 2
           ? `${named} are two of them. Read those first.`
@@ -171,7 +173,7 @@ export function reviewNotes({
       key: `island-${x.folder}`,
       level: "watch",
       icon: "island",
-      title: `${x.folder.replace(/\/$/, "")} is a Knowledge Island`,
+      title: `${x.folder.replace(/\/$/, "") || "The root"} is a Knowledge Island`,
       text: `${x.holder.name} holds it, with ${many(x.commits, "commit", "commits")} to ${many(x.files, "file", "files")}.`,
     });
   if (behind)

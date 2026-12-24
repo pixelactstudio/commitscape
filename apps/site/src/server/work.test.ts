@@ -11,6 +11,7 @@ import {
   windowsOf,
   WorkGateError,
   workOf,
+  workSoFar,
 } from "./work";
 
 type FakePr = {
@@ -28,22 +29,27 @@ const day = (start: string, n: number) =>
 function github(
   prs: FakePr[],
   commits: FakeCommit[],
-  { unlisted = [], viewer = "alice" }: { unlisted?: string[]; viewer?: string } = {},
+  {
+    unlisted = [],
+    viewer = "alice",
+    refused = [],
+    held,
+  }: { unlisted?: string[]; viewer?: string; refused?: string[]; held?: Promise<void> } = {},
 ) {
   const asked: {
-    kind: "first" | "repositories" | "prs" | "history" | "private";
+    kind: "repositories" | "prs" | "history" | "private";
     q?: string;
     repos?: string[];
   }[] = [];
-  const page = <T>(list: T[], after: string | null, cap = Infinity) => {
+  const page = <T>(list: T[], after: string | null, size: number, cap = Infinity) => {
     const start = Number(after ?? 0);
-    const end = Math.min(start + 100, list.length, cap);
+    const end = Math.min(start + size, list.length, cap);
     return {
       nodes: list.slice(start, end),
       pageInfo: { hasNextPage: end < Math.min(list.length, cap), endCursor: String(end) },
     };
   };
-  const search = (q: string, after: string | null) => {
+  const search = (q: string, after: string | null, size: number) => {
     const [, from = "", to = ""] = /merged:(\S+)\.\.(\S+)/.exec(q) ?? [];
     const repo = /repo:(\S+)/.exec(q)?.[1];
     const org = /org:(\S+)/.exec(q)?.[1];
@@ -54,7 +60,7 @@ function github(
         (!repo || p.repo === repo) &&
         (!org || p.repo.startsWith(`${org}/`)),
     );
-    const { nodes, pageInfo } = page(found, after, 1000);
+    const { nodes, pageInfo } = page(found, after, size, 1000);
     return {
       issueCount: found.length,
       pageInfo,
@@ -119,18 +125,16 @@ function github(
       });
     }
     if (query.includes("contributionsCollection")) {
-      const user = contributions(String(v.from), String(v.to));
-      if (query.includes("search(")) {
-        asked.push({ kind: "first", q: String(v.q) });
-        return Response.json({ data: { user, search: search(String(v.q), null) } });
-      }
       asked.push({ kind: "repositories" });
-      return Response.json({ data: { user } });
+      return Response.json({ data: { user: contributions(String(v.from), String(v.to)) } });
     }
     if (query.includes("search(")) {
       asked.push({ kind: "prs", q: String(v.q) });
-      return Response.json({ data: { search: search(String(v.q), v.after ?? null) } });
+      return Response.json({
+        data: { search: search(String(v.q), v.after ?? null, Number(v.first)) },
+      });
     }
+    await held;
     const data: Record<string, unknown> = {};
     const repos: string[] = [];
     for (let i = 0; `o${i}` in v; i++) {
@@ -142,7 +146,7 @@ function github(
           `${c.date}T12:00:00Z` >= String(v[`s${i}`]) &&
           `${c.date}T12:00:00Z` <= String(v[`u${i}`]),
       );
-      const { nodes, pageInfo } = page(list, v[`a${i}`] ?? null);
+      const { nodes, pageInfo } = page(list, v[`a${i}`] ?? null, Number(v[`f${i}`]));
       data[`r${i}`] = {
         defaultBranchRef: {
           target: {
@@ -162,6 +166,7 @@ function github(
       };
     }
     asked.push({ kind: "history", repos });
+    if (repos.some((r) => refused.includes(r))) return new Response("", { status: 502 });
     return Response.json({ data });
   }) as unknown as typeof fetch;
   const count = (kind: string) => asked.filter((a) => a.kind === kind).length;
@@ -302,7 +307,8 @@ describe("Proof of Work", () => {
       to: "2026-09-29",
       filter: "acme/rocket",
     });
-    expect(gh.asked[0]?.q).toBe(
+    const searched = () => gh.asked.filter((a) => a.kind === "prs").map((a) => a.q);
+    expect(searched()[0]).toBe(
       "author:alice is:pr is:merged merged:2026-09-01..2026-09-29 repo:acme/rocket",
     );
     expect(gh.asked.filter((a) => a.kind === "history").flatMap((a) => a.repos)).toEqual([
@@ -314,7 +320,7 @@ describe("Proof of Work", () => {
       to: "2026-09-28",
       filter: "acme",
     });
-    expect(gh.asked.at(-2)?.q).toContain(" org:acme");
+    expect(searched().at(-1)).toContain(" org:acme");
     expect(acme.items.map((i) => i.number ?? i.title)).toEqual([2, 1, "Fix the fins"]);
     const before = gh.asked.length;
     await workOf(d, anyone, "alice", { from: "2026-09-01", to: "2026-09-27" });
@@ -324,7 +330,7 @@ describe("Proof of Work", () => {
       filter: "other",
     });
     expect(derived.items.map((i) => i.number ?? i.title)).toEqual([9, "Elsewhere"]);
-    expect(gh.asked.length - before).toBe(2);
+    expect(gh.asked.length - before).toBe(3);
   });
 
   test("what is kept of a period names no repository that closed since it was read, with a filter or without", async () => {
@@ -373,7 +379,7 @@ describe("Proof of Work", () => {
         commits: 3 + r,
       })),
     ];
-    expect(windowsOf(places[0] as (typeof places)[0], "2025-01-01", "2025-12-31")).toHaveLength(4);
+    expect(windowsOf(places[0] as (typeof places)[0], "2025-01-01", "2025-12-31")).toHaveLength(8);
     expect(gh.count("history")).toBe(commitRequests(places, "2025-01-01", "2025-12-31"));
     expect(
       gh.asked.filter((a) => a.kind === "history").every((a) => (a.repos?.length ?? 0) <= 10),
@@ -395,7 +401,7 @@ describe("Proof of Work", () => {
     });
     expect(work.items).toHaveLength(130);
     expect(work.capped.repositoryDays).toEqual([]);
-    expect(gh.count("repositories")).toBe(2);
+    expect(gh.count("repositories")).toBe(3);
     const many: FakeCommit[] = Array.from({ length: 900 }, (_, r) => ({
       sha: `m${r}`,
       repo: `acme/m${r}`,
@@ -478,14 +484,14 @@ describe("Proof of Work", () => {
       signedIn: false,
       repositories: [{ repo: "acme/rocket", private: false, commits: 1 }],
     });
-    expect(gate.requests).toBe(1 + prRequests(4200) + 1);
+    expect(gate.requests).toBe(2 + prRequests(4200) + 1);
     expect(gate.requests).toBeGreaterThan(SITE_BUDGET);
     expect((refused as WorkGateError).status).toBe(401);
-    expect(gh.asked.map((a) => a.kind)).toEqual(["first"]);
+    expect(gh.asked.map((a) => a.kind).sort()).toEqual(["prs", "repositories"]);
     await expect(
       workOf(d, anyone, "frank", { from: "2025-01-01", to: "2025-12-31" }),
     ).rejects.toBeInstanceOf(WorkGateError);
-    expect(gh.asked).toHaveLength(1);
+    expect(gh.asked).toHaveLength(2);
     const stale = await workOf(d, { login: async () => "bob", token: async () => null }, "frank", {
       from: "2025-01-01",
       to: "2025-12-31",
@@ -498,9 +504,9 @@ describe("Proof of Work", () => {
 
   test("the cost of a read, estimated from the counts", () => {
     expect(prRequests(0)).toBe(0);
-    expect(prRequests(100)).toBe(0);
-    expect(prRequests(523)).toBe(5);
-    expect(prRequests(2500)).toBe(2 + 4 * 7);
+    expect(prRequests(50)).toBe(0);
+    expect(prRequests(523)).toBe(10);
+    expect(prRequests(2500)).toBe(2 + 4 * 13);
     expect(commitRequests([], "2025-01-01", "2025-12-31")).toBe(0);
     expect(
       commitRequests(
@@ -512,7 +518,7 @@ describe("Proof of Work", () => {
         "2025-01-01",
         "2025-12-31",
       ),
-    ).toBe(6);
+    ).toBe(7);
   });
 
   test("a shared link holds the public work, how much private work there was only when asked for, and its person alone makes and deletes it", async () => {
@@ -558,6 +564,43 @@ describe("Proof of Work", () => {
     ).rejects.toMatchObject({ status: 401 });
     expect(gh.asked).toEqual([]);
   });
+
+  test("a long read is answered with what is read so far, and with all of it once done", async () => {
+    let release = () => {};
+    const held = new Promise<void>((go) => (release = go));
+    const gh = github(
+      [{ number: 1, repo: "acme/rocket", private: false, mergedAt: "2026-09-02T00:00:00Z" }],
+      [{ sha: "z9", repo: "acme/rocket", private: false, message: "Slow", date: "2026-09-04" }],
+      { held },
+    );
+    const d = await deps(gh.fetcher);
+    const ask = { from: "2026-09-01", to: "2026-09-21" };
+    const early = await workSoFar(d, signedIn, "kim", ask, { soon: 1000 });
+    expect(early.reading).toBe(true);
+    expect(early.items.map((i) => i.number ?? i.title)).toEqual([1]);
+    release();
+    const whole = await workOf(d, signedIn, "kim", ask);
+    expect(whole.reading).toBeUndefined();
+    expect(whole.items.map((i) => i.number ?? i.title)).toEqual([1, "Slow"]);
+    expect(gh.count("history")).toBe(1);
+  });
+
+  test("a repository GitHub will not answer for is left out and said, and the rest stands", async () => {
+    const gh = github(
+      [{ number: 1, repo: "acme/rocket", private: false, mergedAt: "2026-09-02T00:00:00Z" }],
+      [
+        { sha: "k1", repo: "acme/rocket", private: false, message: "Fine", date: "2026-09-04" },
+        { sha: "k2", repo: "acme/huge", private: false, message: "Too big", date: "2026-09-05" },
+      ],
+      { refused: ["acme/huge"] },
+    );
+    const work = await workOf(await deps(gh.fetcher), signedIn, "lee", {
+      from: "2026-09-01",
+      to: "2026-09-20",
+    });
+    expect(work.items.map((i) => i.number ?? i.title)).toEqual([1, "Fine"]);
+    expect(work.capped.unread).toEqual([{ kind: "commits", repo: "acme/huge", private: false }]);
+  }, 30_000);
 
   test("its period and filter are checked", () => {
     expect(() => checkAsk({ from: "2026-9-1", to: "2026-09-30" })).toThrow("YYYY-MM-DD");

@@ -98,6 +98,14 @@ describe("one commit", () => {
     });
   });
 
+  test("says the other paths a file lived at, which GitHub may name it by", async () => {
+    const deps = await stored();
+    const [index] = await deps.db.select().from(schema.storedIndexes);
+    await deps.db.insert(schema.indexFilePaths).values({ si: index!.id, file: 0, path: "lib/a.ts" });
+    const found = await commitDetail(deps, viewer(), "acme", "rocket", one);
+    expect(found.files[0]).toMatchObject({ path: "src/a.ts", was: ["lib/a.ts"] });
+  });
+
   test("carries the checks of the pull request whose last commit it is, else of the one it came from", async () => {
     const deps = await stored();
     expect((await commitDetail(deps, viewer(), "acme", "rocket", "abababa")).checks).toBeNull();
@@ -164,9 +172,27 @@ describe("one commit's change", () => {
       ],
       added: 3,
       removed: 1,
+      more: false,
     });
     await commitPatch(deps, mine, "acme", "rocket", one);
     expect(github.asked).toHaveLength(1);
+  });
+
+  test("reads the pages after GitHub's first 300 files when asked for the rest", async () => {
+    const deps = await stored();
+    const asked: string[] = [];
+    deps.github.fetcher = (async (input: string | URL | Request) => {
+      const page = new URL(input instanceof Request ? input.url : input).searchParams.get("page");
+      asked.push(page ?? "1");
+      const size = page === "3" ? 5 : 300;
+      const files = Array.from({ length: size }, (_, i) => ({ filename: `p${page ?? 1}/${i}` }));
+      return Response.json({ ...answer, files });
+    }) as typeof fetch;
+    const mine = signedIn({ token: async () => "their-token" });
+    const first = await commitPatch(deps, mine, "acme", "rocket", one);
+    expect([first.files.length, first.more, asked]).toEqual([300, true, ["1"]]);
+    const rest = await commitPatch(deps, mine, "acme", "rocket", one, true);
+    expect([rest.files.length, rest.more, asked]).toEqual([305, false, ["1", "2", "3"]]);
   });
 
   test("asks nothing for someone signed out, and says when GitHub refuses", async () => {

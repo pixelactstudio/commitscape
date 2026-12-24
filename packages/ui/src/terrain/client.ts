@@ -84,12 +84,23 @@ export type TerrainState =
   | { phase: "failed"; message: string }
   | { phase: "ready"; source: TerrainSource };
 
-/** Opens a repository's history in a worker and follows it from loading to ready, to waiting while the Report has not read the whole history, or to what went wrong. A newer history takes the place of an older one only when it is ready. */
+let kept: { key: string; client: TerrainClient } | null = null;
+
+const readyWith = (client: TerrainClient): TerrainState => ({ phase: "ready", source: client });
+
+/** Opens a repository's history in a worker and follows it from loading to ready, to waiting while the Report has not read the whole history, or to what went wrong. A newer history takes the place of an older one only when it is ready, and the last one ready stays open, so coming back to it draws at once. */
 export function useTerrain(url: string, attempt = 0): TerrainState {
   const key = `${url} ${attempt}`;
-  const serving = useRef<TerrainClient | null>(null);
-  const [got, setGot] = useState<{ key: string; state: TerrainState } | null>(null);
+  const serving = useRef<TerrainClient | null>(kept?.key === key ? kept.client : null);
+  const [got, setGot] = useState<{ key: string; state: TerrainState } | null>(() =>
+    kept?.key === key ? { key, state: readyWith(kept.client) } : null,
+  );
   useEffect(() => {
+    if (kept?.key === key) {
+      serving.current = kept.client;
+      setGot({ key, state: readyWith(kept.client) });
+      return;
+    }
     let client: TerrainClient | null = null;
     let live = true;
     const put = (state: TerrainState) => {
@@ -97,12 +108,15 @@ export function useTerrain(url: string, attempt = 0): TerrainState {
     };
     try {
       const next = new TerrainClient(url, (m) => {
-        if (m.type === "failed") put({ phase: "failed", message: m.message });
-        else if (m.type === "waiting") put({ phase: "waiting", message: m.message });
+        if (m.type === "failed") {
+          if (kept?.client === next) kept = null;
+          put({ phase: "failed", message: m.message });
+        } else if (m.type === "waiting") put({ phase: "waiting", message: m.message });
         else if (live) {
-          const old = serving.current;
+          const old = kept?.client;
+          kept = { key, client: next };
           serving.current = next;
-          put({ phase: "ready", source: next });
+          put(readyWith(next));
           if (old) setTimeout(() => old.close(), 1000);
         }
       });
@@ -114,15 +128,8 @@ export function useTerrain(url: string, attempt = 0): TerrainState {
     }
     return () => {
       live = false;
-      if (client !== serving.current) client?.close();
+      if (client !== kept?.client) client?.close();
     };
   }, [key, url]);
-  useEffect(
-    () => () => {
-      serving.current?.close();
-      serving.current = null;
-    },
-    [],
-  );
   return got && (got.key === key || got.state.phase === "ready") ? got.state : { phase: "loading" };
 }

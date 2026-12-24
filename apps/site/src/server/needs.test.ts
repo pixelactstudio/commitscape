@@ -134,6 +134,11 @@ test("review requests and reviews on a person's own open pull requests come from
                   author: { login: "bob" },
                 },
                 { state: "APPROVED", submittedAt: "2026-12-07T10:00:00Z", author: { login: "cy" } },
+                {
+                  state: "APPROVED",
+                  submittedAt: "2026-12-05T10:00:00Z",
+                  author: { __typename: "Bot", login: "copilot" },
+                },
               ],
             },
           },

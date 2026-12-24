@@ -19,6 +19,7 @@ export function searcher(list: CommitList): Searcher {
           people: list.people,
           person: list.person,
           times: list.times,
+          landed: list.landed,
           offsets: list.offsets,
           merge: list.merge,
           mainline: list.mainline,

@@ -98,6 +98,8 @@ export type Profile = {
   years: ProfileYear[];
   months: ProfileMonth[];
   calendar: { firstDay: number; days: number[] };
+  /** Commits and reviews in public repositories on each of the last 365 days, when GitHub listed them by day. */
+  year?: { firstDay: number; commits: number[]; reviews: number[] };
   repositories: ProfileRepo[];
   partners: Partner[];
   prs: ProfilePr[];
@@ -109,6 +111,12 @@ export type Profile = {
     reviewed?: number;
     since?: number;
     branches?: boolean;
+    /** Years GitHub did not answer for: nothing here counts them. */
+    missing?: number[];
+    /** More is being read behind this copy: a newer one, or its pull requests. */
+    reading?: boolean;
+    /** What was to be read behind this copy could not be: GitHub did not answer. */
+    failed?: boolean;
   };
   privateWork?: PrivateWork;
 };
@@ -158,11 +166,14 @@ export type UnreadRepo = {
   canRead: boolean;
 };
 
+/** What is counted of a person's lines: the sums are over public repositories, the same for every reader. */
 export type EngineView = {
   repos: EngineRepo[];
   surviving: number | null;
   added: number | null;
   years: LinesByYear | null;
   counting: number;
+  /** Lines that still run in private repositories, apart from every sum above; only for the person themselves. */
+  inPrivate?: number;
   unread?: UnreadRepo[];
 };

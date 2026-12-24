@@ -13,17 +13,19 @@ import type { PersonRef, RowMain } from "@commitscape/data";
 import { FolderStrip, SmallHill, smallScale, type StripFolder } from "../drawings";
 import { count, num } from "../drawings/format";
 import { useShortcuts } from "../keys";
+import { Button } from "../ds/Button";
 import { Choice } from "../ds/Choice";
 import { cx, ringInside } from "../ds/cx";
 import { Filter } from "../ds/Filter";
 import { MenuItem } from "../ds/MenuItem";
 import { Person } from "../ds/Person";
+import { useReportClock } from "../ds/now";
 import { PhoneChoice } from "../ds/PhoneChoice";
 import { Presence } from "../ds/Presence";
 import { Pressable } from "../ds/Pressable";
 import { SearchField } from "../ds/SearchField";
 import { Refreshing, WaitingPane, WaitMark } from "../ds/waiting";
-import { parentRow, shownLines, type Found, type Row } from "./model";
+import { OUTSIDE, parentRow, shownLines, type Found, type Row } from "./model";
 import { BIG_COMMITS, lastWords, onlyBigCommits } from "./words";
 
 export type FilesMode = "folders" | "hotspots";
@@ -42,6 +44,8 @@ export type FilesViewProps = {
   title: string;
   note: string;
   strip: StripFolder[] | null;
+  /** The folder the strip's folders are inside, "" for the root. */
+  place: string;
   selected: string | null;
   mode: FilesMode;
   onMode: (mode: FilesMode) => void;
@@ -51,8 +55,13 @@ export type FilesViewProps = {
   filters: Record<FilterName, FilterChoice>;
   onFilter: (name: FilterName, value: string | null) => void;
   rows: Row[] | null;
-  /** The flat list in place of the tree: what a search, a filter or Hotspots leave. */
-  found: { rows: (Found & { counts: number[] | null })[]; total: number; words: string } | null;
+  /** The flat list in place of the tree: what a search, a filter or Hotspots leave, and how to read on. */
+  found: {
+    rows: (Found & { counts: number[] | null })[];
+    total: number;
+    words: string;
+    more?: (() => void) | null;
+  } | null;
   /** What stands in place of the list: still coming, could not be read, or not kept. */
   instead: ReactNode;
   columns: string;
@@ -136,7 +145,10 @@ function Who({
         className="relative z-10 min-w-0 flex-1"
       />
       {main.state !== "active" && <Presence state={main.state} word={false} />}
-      <span className="w-10 text-right type-small-13 text-secondary">
+      <span
+        title="Share of its commits by people"
+        className="w-10 text-right type-small-13 text-secondary"
+      >
         {Math.round(main.share * 100)}%
       </span>
     </span>
@@ -257,6 +269,7 @@ function FindRow({
   fileHref: FilesViewProps["fileHref"];
   personHref: FilesViewProps["personHref"];
 }) {
+  const { offset } = useReportClock();
   const main: RowMain | null = row.owner
     ? {
         person: row.owner.person,
@@ -333,7 +346,7 @@ function FindRow({
         role="gridcell"
         className="w-32 type-small-13 whitespace-nowrap text-secondary @max-5xl:hidden"
       >
-        {lastWords(row.last, p.now)}
+        {lastWords(row.last, p.now, offset)}
       </span>
       <Who main={main} isYou={p.isYou} href={p.personHref} />
     </div>
@@ -342,6 +355,7 @@ function FindRow({
 
 /** The files of a repository: the whole of it as one strip that is the way in, then its folders, each opened on demand. */
 export function FilesView(p: FilesViewProps) {
+  const { offset } = useReportClock();
   const [at, setAt] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
   const tree = p.found ? null : p.rows;
@@ -400,7 +414,20 @@ export function FilesView(p: FilesViewProps) {
     ),
     p.per,
   );
-  const top = Math.max(1, ...(tree ?? []).map((r) => (r.kind === "folder" ? r.lines : 0)));
+  const top = Math.max(1, ...(tree ?? []).map((r) => (r.kind === "folder" ? (r.lines ?? 0) : 0)));
+  const leftOut = p.found
+    ? p.found.rows.some((r) => onlyBigCommits(r.commits, r.last, p.since))
+    : (tree ?? []).some(
+        (r) =>
+          (r.kind === "folder" || r.kind === "file") &&
+          onlyBigCommits(r.commits, r.last, p.since),
+      );
+  const press = (id: string) => {
+    if (id !== OUTSIDE) return p.onOpenFolder(id.replace(/\*$/, ""), true);
+    if (p.found) return p.onMode("folders");
+    const i = tree?.findIndex((r) => !p.strip?.some((f) => f.id.startsWith(r.id))) ?? -1;
+    if (i >= 0) focusRow(i);
+  };
   const modes = [
     { value: "folders" as const, label: "Folders" },
     {
@@ -446,12 +473,13 @@ export function FilesView(p: FilesViewProps) {
           </div>
         </div>
         {p.strip && (
-          <div className="@max-2xl:hidden">
+          <div className="flex flex-col gap-1.5 @max-2xl:hidden">
+            {p.place && <p className="type-small-13 text-tertiary">Inside {p.place}</p>}
             <FolderStrip
               folders={p.strip}
               selected={p.strip.find((f) => f.id && p.selected?.startsWith(f.id))?.id}
               label={`${p.title}. A wider part has more lines, a stronger colour has more commits a file.`}
-              onSelect={(id) => p.onOpenFolder(id.replace(/\*$/, ""), true)}
+              onSelect={press}
               still
             />
           </div>
@@ -638,9 +666,11 @@ export function FilesView(p: FilesViewProps) {
                               Hotspot
                             </span>
                           )}
-                          <span className="shrink-0 type-body-14 whitespace-nowrap text-tertiary @2xl:hidden">
-                            {shownLines(row.lines)} lines
-                          </span>
+                          {row.lines !== null && (
+                            <span className="shrink-0 type-body-14 whitespace-nowrap text-tertiary @2xl:hidden">
+                              {shownLines(row.lines)} lines
+                            </span>
+                          )}
                         </span>
                         <span
                           style={{ "--depth": row.depth } as CSSProperties}
@@ -648,7 +678,7 @@ export function FilesView(p: FilesViewProps) {
                         >
                           <PhoneWho
                             main={row.main}
-                            lines={row.lines}
+                            lines={row.commits === null ? 0 : (row.lines ?? 0)}
                             you={you}
                             hot={!folder && row.hot}
                             big={onlyBigCommits(row.commits, row.last, p.since)}
@@ -660,9 +690,9 @@ export function FilesView(p: FilesViewProps) {
                         className="flex w-19 items-center gap-2.5 @5xl:w-49 @max-4xl:w-14 @max-2xl:hidden"
                       >
                         <span className="w-11 text-right type-body-14 text-primary">
-                          {shownLines(row.lines)}
+                          {row.lines === null ? "–" : shownLines(row.lines)}
                         </span>
-                        {folder && (
+                        {folder && !!row.lines && (
                           <span
                             aria-hidden
                             className="h-1.5 rounded-[1.5px] bg-data-amount-4 @max-5xl:hidden"
@@ -688,7 +718,7 @@ export function FilesView(p: FilesViewProps) {
                         role="gridcell"
                         className="w-32 type-small-13 whitespace-nowrap text-secondary @max-5xl:hidden"
                       >
-                        {lastWords(row.last, p.now)}
+                        {lastWords(row.last, p.now, offset)}
                       </span>
                       <Who main={row.main} isYou={p.isYou} href={p.personHref} />
                     </div>
@@ -697,11 +727,16 @@ export function FilesView(p: FilesViewProps) {
         </div>
       </Refreshing>
       {p.found && !p.instead && (
-        <p
-          role="status"
-          className="px-6 py-3 type-small-13 text-secondary @max-2xl:px-4 sm:@max-2xl:type-body-14"
-        >
-          {p.found.words}
+        <div className="flex flex-wrap items-center gap-4 px-6 py-3 @max-2xl:px-4">
+          <p role="status" className="type-small-13 text-secondary sm:@max-2xl:type-body-14">
+            {p.found.words}
+          </p>
+          {p.found.more && <Button onClick={p.found.more}>Show more</Button>}
+        </div>
+      )}
+      {leftOut && !p.instead && (
+        <p className="px-6 py-3 type-small-13 text-tertiary @max-2xl:px-4">
+          Commit counts leave out {BIG_COMMITS}.
         </p>
       )}
     </div>

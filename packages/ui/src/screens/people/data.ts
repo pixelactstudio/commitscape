@@ -1,8 +1,9 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { Params, PullStatsAsk, PullWindow } from "@commitscape/data";
 import { gitKey, useGitOptional } from "../../git/source";
 import type { Reviewing, Reviewers } from "./ReviewsPane";
 import * as to from "../../to";
+import { keptFor } from "../../data";
 import { useTo } from "../../entityLink";
 import { useReader } from "../../reader";
 
@@ -31,25 +32,23 @@ export function askOf(params: Params): PullStatsAsk {
   return { window: (WINDOWS.includes(window) ? window : "all") as PullWindow };
 }
 
-/** Who reviewed whom over the Window, where the Site has the pull requests; a failure is a value. */
+/** Who reviewed whom over the Window, where the Site has the pull requests; it never holds up the page. */
 export function useReviews(params: Params): Reviewing {
   const git = useGitOptional();
   const ask = askOf(params);
-  const { data } = useSuspenseQuery({
+  const { data, isError } = useQuery({
     queryKey: git
       ? gitKey(git, "review-pairs", JSON.stringify(ask))
       : ["git", "none", "review-pairs"],
-    queryFn: (): Promise<{ found: Reviewing }> =>
-      git?.reviewPairs
-        ? git.reviewPairs(ask).then(
-            (found) => ({ found }),
-            () => ({ found: "failed" as const }),
-          )
-        : Promise.resolve({ found: null }),
+    queryFn: () => git!.reviewPairs(ask),
+    enabled: !!git,
     staleTime: 5 * 60_000,
     retry: false,
+    placeholderData: keepPreviousData,
+    ...keptFor(),
   });
-  return data.found;
+  if (!git) return null;
+  return data ?? (isError ? "failed" : "reading");
 }
 
 /** How the reviews' logins read as people, and where each square leads. */

@@ -51,6 +51,7 @@ pub struct Numbers {
     pub first_time: u32,
     pub lines_added: Option<u64>,
     pub lines_removed: Option<u64>,
+    pub uncounted_commits: u32,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -169,20 +170,21 @@ pub fn firsts(a: &Analysis<'_>) -> HashMap<AuthorId, i64> {
 }
 
 impl Numbers {
-    /// A Window's commits (Merge Commits aside, Bots counted, as the Overview counts them), the people who made them, those whose first commit falls in it (none for the whole history), and its Lines Changed once they are counted.
+    /// A Window's commits (Merge Commits aside, Bots counted, as the Overview counts them), the people who made them, those whose first commit falls in it (none for the whole history), and its Lines Changed once they are counted with how many Bulk Commits they leave out.
     pub fn of(a: &Analysis<'_>, firsts: &HashMap<AuthorId, i64>, lines: bool) -> Numbers {
         let window = a.window();
         let rule = LineRule::of(a);
-        let (mut commits, mut added, mut removed) = (0u32, 0u64, 0u64);
+        let options = a.options();
+        let (mut added, mut removed, mut uncounted) = (0u64, 0u64, 0u32);
         for c in a.window_commits().filter(|c| !c.is_merge()) {
-            commits += 1;
+            uncounted += u32::from(options.is_bulk(c));
             if let Some((x, y)) = lines.then(|| rule.lines(a.index(), c)).flatten() {
                 added += x;
                 removed += y;
             }
         }
         Numbers {
-            commits,
+            commits: a.commit_count(),
             people: a.activity().1,
             first_time: if window.from.is_none() {
                 0
@@ -191,6 +193,7 @@ impl Numbers {
             },
             lines_added: lines.then_some(added),
             lines_removed: lines.then_some(removed),
+            uncounted_commits: uncounted,
         }
     }
 }
@@ -584,6 +587,20 @@ mod tests {
         let all = Landscape::of(&scripted::input(&index, &[]), &a, "all");
         assert_eq!(all.before, None);
         assert_eq!(all.now.first_time, 0);
+    }
+
+    #[test]
+    fn bulk_commits_and_bots_count_as_commits_and_what_lines_leave_out_is_said() {
+        let names: Vec<String> = (0..60).map(|n| format!("src/f{n}.rs")).collect();
+        let many: Vec<&str> = names.iter().map(String::as_str).collect();
+        let index = Script::new()
+            .commit(9, ANN, &many)
+            .commit(6, ("renovate[bot]", "bot@example.com"), &["src/f1.rs"])
+            .commits(2, 4, ANN, &["src/f1.rs"])
+            .index();
+        let now = landscape(&index, 30).now;
+        assert_eq!((now.commits, now.people), (4, 1));
+        assert_eq!(now.uncounted_commits, 1);
     }
 
     #[test]

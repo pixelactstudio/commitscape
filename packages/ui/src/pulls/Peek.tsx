@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowUpRight, ChevronDown, ChevronUp, XClose } from "@untitledui/icons";
-import type { PullAsked, PullInsight, PullReviewState, PullRow } from "@commitscape/data";
+import type { CheckCounts, PullAsked, PullInsight, PullReviewState, PullRow } from "@commitscape/data";
 import { Avatar, Button, Checks, IconButton, Person, Presence, Size, SkeletonRow } from "../ds";
 import { grouped, many, tight } from "../format";
 import { checksOf } from "./board";
@@ -12,7 +12,7 @@ import { ago, briefly, capital } from "./time";
 export type PeekPull = PullRow & {
   asked?: PullAsked[];
   checks?: string | null;
-  checkCounts?: { passed: number; failed: number; running: number; total: number } | null;
+  checkCounts?: CheckCounts | null;
 };
 
 const SAID: Record<PullReviewState, string> = {
@@ -223,7 +223,7 @@ export function Peek({
           </div>
           {usual !== null && usual !== undefined && (
             <p className="type-small-13 text-tertiary">
-              First reviews here come in {briefly(usual)}, by the median.
+              First reviews here came in {briefly(usual)}, by the median of 12 months.
             </p>
           )}
         </Part>

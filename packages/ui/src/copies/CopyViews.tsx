@@ -75,6 +75,7 @@ export function ProfileCopy({
       together={null}
       mergedLast={null}
       built={(owner, name) => read.has(`${owner}/${name}`.toLowerCase())}
+      missing={profile.read.missing}
       onShare={onCopyLink}
       footnote={copyFoot(copy)}
     />

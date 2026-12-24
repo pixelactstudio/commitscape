@@ -44,9 +44,12 @@ test("a long group is shown 50 at a time", () => {
 
 test("the finding says what waits for the viewer, or the count for a visitor", () => {
   const rows = [row(1, "you", 26), row(2, "first_review", 72)];
-  expect(leadOf(boardOf(rows)).title).toBe("1 of 2 waits for you");
-  expect(leadOf(boardOf([rows[1]!])).title).toBe("Nothing waits for you");
-  expect(leadOf(boardOf(rows, { you: null })).title).toBe("2 open pull requests");
+  expect(leadOf(boardOf(rows), PULLS_NOW).title).toBe("1 of 2 waits for you");
+  expect(leadOf(boardOf([rows[1]!]), PULLS_NOW).title).toBe("Nothing waits for you");
+  expect(leadOf(boardOf(rows, { you: null }), PULLS_NOW).title).toBe("2 open pull requests");
+  expect(leadOf(boardOf(rows), PULLS_NOW + 3 * 86_400).sub).toBe(
+    "The longest of yours has waited 4 days.",
+  );
 });
 
 test("checks say how many failed", () => {
@@ -54,6 +57,18 @@ test("checks say how many failed", () => {
     checksOf({ checks: "failure", checkCounts: { passed: 13, failed: 1, running: 0, total: 14 } })
       .words,
   ).toBe("1 of 14 checks failed");
+  const counts = { passed: 29, failed: 2, running: 0, total: 31 };
+  expect(checksOf({ checks: "pending", checkCounts: counts })).toEqual({
+    state: "failed",
+    failed: 2,
+    words: "2 of 31 checks failed",
+  });
+  expect(
+    checksOf({ checks: "pending", checkCounts: { ...counts, passed: 20, running: 9 } }).words,
+  ).toBe("2 of 31 checks failed, 9 running");
+  expect(checksOf({ checkCounts: { passed: 1, failed: 0, running: 0, total: 1 } }).words).toBe(
+    "1 check passed",
+  );
   expect(checksOf({ checks: "success" }).words).toBe("Checks passed");
   expect(checksOf({}).state).toBe("none");
 });

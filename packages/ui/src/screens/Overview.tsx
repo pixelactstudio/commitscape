@@ -11,7 +11,7 @@ import {
   type Yours,
 } from "@commitscape/data";
 import { dataQuery, sectionOf, useLazySection, useSource } from "../data";
-import { Notice } from "../ds";
+import { Notice, useReportClock } from "../ds";
 import { pullStatsAskOf } from "../git/ask";
 import { gitKey, useGitOptional } from "../git/source";
 import { useReader } from "../reader";
@@ -86,6 +86,7 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
   const landscape = sectionOf(landscapeAnswer.data);
   const outline = sectionOf(outlineAnswer.data).data;
   const { login: viewer, id: you } = useReader();
+  const { now } = useReportClock();
   const ranged = route.from !== undefined || route.to !== undefined;
   const span: Span = ranged ? "range" : (windowOf(route, meta) as Span);
   const tab = TABS.find((t) => t === route.tab) ?? "commits";
@@ -132,7 +133,7 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
       ? findings({
           outline,
           you,
-          anchor: meta.anchor,
+          now,
           span,
           deps: deps.data,
           stats: pulls.merged.stats,

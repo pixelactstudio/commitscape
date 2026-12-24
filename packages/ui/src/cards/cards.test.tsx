@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { CARD_FIXTURE, BEGINNER, NOBODY } from "./fixture";
-import { CARDS, cardAt, sizeOf, type DrawnKind } from "./kinds";
+import { CARDS, cardAt, shapeOf, sizeOf, type DrawnKind } from "./kinds";
 import {
   DEFAULT_OPTIONS,
   optionsKey,
@@ -11,7 +11,7 @@ import {
   type CardOptions,
 } from "./options";
 import { CARD_TOKENS } from "./palette";
-import { renderCard, renderWords, stillOf, type DrawContext } from "./render";
+import { composeCard, renderCard, renderWords, stillOf, type DrawContext } from "./render";
 
 const context = (theme: "light" | "dark", options: Partial<CardOptions> = {}): DrawContext => ({
   theme,
@@ -104,6 +104,46 @@ describe("every Card", () => {
   });
 });
 
+describe("a Card as a strip and as a link preview", () => {
+  const pictureOf = (svg: string) => svg.slice(svg.indexOf('<g class="cs-d">'));
+
+  test("shows the Card that was chosen, in its size and with its words", async () => {
+    for (const [shape, size] of [
+      ["strip", 'width="480" height="88"'],
+      ["preview", 'width="600" height="315"'],
+    ] as const) {
+      const seen = new Set<string>();
+      for (const kind of KINDS.filter((k) => shapeOf(k) === "card")) {
+        const card = await renderCard(kind, CARD_FIXTURE[kind] as never, context("light"));
+        const out = await renderCard(kind, CARD_FIXTURE[kind] as never, context("light", { shape }));
+        expect(out.svg, kind).toContain(size);
+        expect(out.alt, kind).toBe(card.alt);
+        expect(out.still, kind).not.toContain("NaN");
+        seen.add(pictureOf(out.still));
+      }
+      expect(seen.size).toBe(KINDS.filter((k) => shapeOf(k) === "card").length);
+    }
+  });
+
+  test("a strip keeps its shape whatever is asked", async () => {
+    const out = await renderCard(
+      "strip",
+      CARD_FIXTURE.strip,
+      context("light", { shape: "preview" }),
+    );
+    expect([out.width, out.height]).toEqual([480, 88]);
+  });
+
+  test("is told in two lines: whom it is about, and what the Card says", () => {
+    const strip = context("light", { shape: "strip" });
+    const languages = composeCard("languages", CARD_FIXTURE.languages, strip);
+    expect(languages.name).toBe(CARD_FIXTURE.languages.person.name);
+    expect(`${languages.name}, ${languages.says}`).toBe(languages.alt);
+    const land = composeCard("land", CARD_FIXTURE.land, strip);
+    expect(land.says).toMatch(/lines? in [\d,]+ folders?$/);
+  });
+});
+
 describe("a Card's address", () => {
   test("of an earlier design still names a Card", () => {
     expect(cardAt("person", "totals")?.kind).toBe("numbers");
@@ -142,11 +182,11 @@ describe("a Card's address", () => {
 
   test("carries its choices and leaves the defaults out", () => {
     expect(optionsQuery(DEFAULT_OPTIONS)).toBe("");
-    const options = { colour: "ink", photo: false, narrow: true } as const;
-    expect(optionsQuery(options, "dark")).toBe("theme=dark&colour=ink&photo=off&narrow");
+    const options = { colour: "ink", photo: false, shape: "strip", narrow: true } as const;
+    expect(optionsQuery(options, "dark")).toBe("theme=dark&colour=ink&photo=off&shape=strip&narrow");
     expect(parseOptions(new URLSearchParams(optionsQuery(options, "dark")))).toEqual(options);
     expect(optionsKey(DEFAULT_OPTIONS)).toBe("");
-    expect(optionsKey(options)).toBe("ink-nophoto-narrow");
+    expect(optionsKey(options)).toBe("ink-nophoto-strip-narrow");
   });
 });
 

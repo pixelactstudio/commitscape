@@ -148,10 +148,6 @@ fn busiest(counts: impl Iterator<Item = u32>) -> Option<usize> {
     best.map(|(i, _)| i)
 }
 
-fn landed_day(commit: &CommitMeta) -> i64 {
-    commit.landed_clock().div_euclid(DAY)
-}
-
 impl Analysis<'_> {
     pub fn pulse(&self, who: Option<AuthorId>) -> Pulse {
         let mut p = self.pulse_in_time(who);
@@ -203,14 +199,14 @@ impl Analysis<'_> {
 
         let last_day = commits
             .iter()
-            .map(|c| landed_day(c))
-            .chain([window.to.div_euclid(DAY)])
+            .map(|c| self.day(c.time))
+            .chain([self.day(window.to)])
             .max()
             .unwrap_or_default();
         let first_day = commits
             .iter()
-            .map(|c| landed_day(c))
-            .chain(window.from.map(|f| f.div_euclid(DAY)))
+            .map(|c| self.day(c.time))
+            .chain(window.from.map(|f| self.day(f)))
             .min()
             .unwrap_or(last_day);
 
@@ -221,7 +217,7 @@ impl Analysis<'_> {
             .map(|&kind| KindCount { kind, commits: 0 })
             .collect();
         for c in &commits {
-            if let Some(n) = days.get_mut((landed_day(c) - first_day) as usize) {
+            if let Some(n) = days.get_mut((self.day(c.time) - first_day) as usize) {
                 *n += 1;
             }
             let clock = c.author_clock();
@@ -284,7 +280,7 @@ impl Analysis<'_> {
                 .author_of(c)
                 .and_then(|a| people.iter().position(|&p| p == a))
                 .unwrap_or(people.len());
-            let Some(day) = days.get_mut((landed_day(c) - pulse.first_day) as usize) else {
+            let Some(day) = days.get_mut((self.day(c.time) - pulse.first_day) as usize) else {
                 continue;
             };
             if let Some(n) = day.get_mut(column) {

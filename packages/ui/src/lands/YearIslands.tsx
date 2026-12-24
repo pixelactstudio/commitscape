@@ -82,7 +82,7 @@ export function YearIslands({
     const { own, name: title, total, worked } = islands[island]!;
     const does = own ? "Click to open the repository" : undefined;
     const told = (made: number, reviewed: number) => [
-      ...(made > 0 ? [many(made, "commit or pull request", "commits and pull requests")] : []),
+      ...(made > 0 ? [many(made, "commit, pull request or issue", "commits, pull requests and issues")] : []),
       ...(reviewed > 0 ? [many(reviewed, "review", "reviews")] : []),
     ];
     if (column !== null) {
