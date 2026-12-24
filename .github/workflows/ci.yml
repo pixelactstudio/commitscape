@@ -125,9 +125,7 @@ jobs:
         run: |
           cargo build --workspace --all-targets
           target/debug/xtask fixtures --force
-          COMMITSCAPE_UPDATE_TYPES=1 cargo test -p commitscape-report --lib || echo "::warning::commitscape-report tests failed while writing types"
-          UPDATE_GOLDENS=1 cargo test -p commitscape-engine --test golden || echo "::warning::the engine's golden tests failed while writing goldens"
-          COMMITSCAPE_UPDATE_SNAPSHOTS=1 cargo test -p commitscape --bins || echo "::warning::commitscape tests failed while writing snapshots"
+          COMMITSCAPE_UPDATE_TYPES=1 UPDATE_GOLDENS=1 COMMITSCAPE_UPDATE_SNAPSHOTS=1 cargo test --workspace --lib --bins --test golden --no-fail-fast || echo "::warning::tests failed while writing types, goldens and snapshots"
 
       - name: Write every other generated file again
         run: |
@@ -291,6 +289,10 @@ jobs:
           COMPLETE: ${{ steps.unanswered.outputs.complete }}
         run: |
           [ "$COMPLETE" = false ]
+      - if: always()
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false
 
   deps-json:
     name: deps JSON (commitscape built from this commit)
@@ -314,6 +316,10 @@ jobs:
         run: |
           "$RUNNER_TEMP/commitscape" deps --format json --flagged --json-file "$RUNNER_TEMP/written.json" > "$RUNNER_TEMP/printed.json"
           cmp "$RUNNER_TEMP/written.json" "$RUNNER_TEMP/printed.json"
+      - if: always()
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false
 
   msrv:
     name: minimum Rust version
@@ -329,7 +335,7 @@ jobs:
       - run: cargo +1.98 check --workspace --all-targets --locked
 
   static:
-    name: web (typecheck, lint, format, migrations)
+    name: web (typecheck, lint, format, build, migrations)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -337,10 +343,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/web
         with:
-          cache: static
+          cache: build
 
-      - name: Typecheck, lint and format
-        run: pnpm exec turbo run typecheck lint format
+      - name: Typecheck, lint, format and build
+        run: pnpm exec turbo run typecheck lint format build
 
       - name: Every schema change has its migration
         run: |
@@ -351,18 +357,6 @@ jobs:
             exit 1
           fi
 
-  build:
-    name: web (build)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/web
-        with:
-          cache: build
-      - run: pnpm build
-
   unit:
     name: web (tests, ${{ matrix.group }})
     needs: changes
@@ -372,12 +366,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - group: site
-            filter: --filter=@commitscape/site
-          - group: builder
-            filter: --filter=@commitscape/builder
-          - group: rest
-            filter: --filter=!@commitscape/site --filter=!@commitscape/builder
+          - group: site 1 of 2
+            args: --filter=@commitscape/site -- --shard=1/2
+            cache: test-site-1
+          - group: site 2 of 2
+            args: --filter=@commitscape/site -- --shard=2/2
+            cache: test-site-2
+          - group: everything else
+            args: --filter=!@commitscape/site
+            cache: test-rest
     env:
       TEST_DATABASE_URL: postgres://commitscape:commitscape@localhost:5434/commitscape
       TEST_S3_ENDPOINT: http://localhost:9100
@@ -386,9 +383,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/web
         with:
-          cache: test-${{ matrix.group }}
+          cache: ${{ matrix.cache }}
       - run: docker compose -f compose.dev.yaml up -d --wait
-      - run: pnpm exec turbo run test ${{ matrix.filter }}
+      - run: pnpm exec turbo run test ${{ matrix.args }}
 
   e2e:
     name: web (end to end, ${{ matrix.shard }}/4)
@@ -439,7 +436,7 @@ jobs:
         working-directory: apps/site
         run: |
           pnpm exec playwright install --with-deps chromium
-          pnpm exec playwright test --shard=${{ matrix.shard }}/4
+          pnpm exec playwright test --reporter=list --shard=${{ matrix.shard }}/4
 
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -503,10 +500,8 @@ jobs:
         include:
           - group: site
             filter: --filter ./apps/site
-          - group: builder
-            filter: --filter ./apps/builder
-          - group: rest
-            filter: --filter "./packages/*" --filter "./apps/*" --filter "!./apps/site" --filter "!./apps/builder"
+          - group: everything else
+            filter: --filter "./packages/*" --filter "./apps/*" --filter "!./apps/site"
     env:
       TEST_DATABASE_URL: postgres://commitscape:commitscape@localhost:5434/commitscape
       TEST_S3_ENDPOINT: http://localhost:9100
@@ -515,7 +510,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/web
         with:
-          cache: coverage-${{ matrix.group }}
+          cache: coverage-${{ strategy.job-index }}
       - run: docker compose -f compose.dev.yaml up -d --wait
       - name: TypeScript
         run: pnpm -r ${{ matrix.filter }} exec vitest run --coverage --coverage.reporter=lcov --coverage.reportsDirectory=coverage
@@ -549,17 +544,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/binaries
-      - uses: ./.github/actions/binaries
         with:
           profile: dist
-          packages: commitscape
+          packages: commitscape xtask
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
       - name: npm
         run: |
-          target/release/xtask npm --out target/npm --repository "https://github.com/$GITHUB_REPOSITORY" --binary "linux-x64-gnu=target/dist/commitscape"
+          target/dist/xtask npm --out target/npm --repository "https://github.com/$GITHUB_REPOSITORY" --binary "linux-x64-gnu=target/dist/commitscape"
           mkdir -p /tmp/try && cd /tmp/try && npm init -y > /dev/null
           for dir in "$GITHUB_WORKSPACE"/target/npm/*/; do (cd "$dir" && npm pack --pack-destination /tmp/try > /dev/null); done
           npm install --no-audit --no-fund /tmp/try/*.tgz
