@@ -190,7 +190,7 @@ export async function runSurvival(
           ctx.log(`state of ${repo.id} not saved: ${(e as Error).message}`),
         );
   };
-  const counted = async (): Promise<
+  const countAside = async (): Promise<
     { ran: Ran; head: string | null; leaned: boolean } | "replaced" | "stale" | "failed"
   > => {
     holding.add(key);
@@ -308,7 +308,7 @@ export async function runSurvival(
       holding.delete(key);
     }
   };
-  const held = await counted();
+  const held = await countAside();
   if (held === "replaced") {
     await forget();
     return;
