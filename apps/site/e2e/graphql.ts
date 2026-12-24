@@ -516,6 +516,7 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       const login = authorOf(name, m[2] ?? "");
       fields[m[1] ?? ""] = { author: { user: login ? { login } : null } };
     }
+    if (query.includes("pullRequests { totalCount }")) fields.pullRequests = { totalCount: 4 };
     return { data: { repository: fields } };
   }
   if (query.includes("closed: search(")) {
