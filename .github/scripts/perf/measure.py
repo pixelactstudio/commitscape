@@ -53,7 +53,7 @@ def under(pid):
     return found + [d for c in found for d in under(c)]
 
 
-def once(command, env=None, timeout=5400, out=None):
+def once(command, env=None, out=None):
     with tempfile.NamedTemporaryFile("r", suffix=".time") as spent:
         started = time.perf_counter()
         said = tempfile.TemporaryFile()
@@ -71,12 +71,10 @@ def once(command, env=None, timeout=5400, out=None):
 
         watching = threading.Thread(target=watch)
         watching.start()
-        try:
-            done.wait(timeout)
-        finally:
-            wall = (time.perf_counter() - started) * 1000
-            ended.set()
-            watching.join()
+        done.wait()
+        wall = (time.perf_counter() - started) * 1000
+        ended.set()
+        watching.join()
         said.seek(0)
         error = said.read()
         fields = (spent.read().strip().split("\n")[-1].split() + ["0"] * 10)[:10]

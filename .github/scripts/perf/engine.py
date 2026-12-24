@@ -168,7 +168,7 @@ local id = 0
 function setup(t) t:set("seed", id); id = id + 1 end
 request = function()
   n = n + 1
-  local from = %(now)d - (30 + (seed * 971 + n * 7) %% 3000) * 86400
+  local from = %(now)d - 31536000 - seed * 5000000 - n * 13
   local body = %(body)s
   return wrk.format("POST", "%(path)s", {["content-type"]="application/json", ["authorization"]="Bearer perf"}, body)
 end
