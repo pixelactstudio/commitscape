@@ -60,10 +60,13 @@ export function thread(
   const stops = Array.from({ length: count + 1 }, (_, j) => {
     const i = at[Math.round((j / count) * (at.length - 1))]!;
     return {
-      offset: j / count,
+      offset: Math.round((j / count) * 1e4) / 1e4,
       token: tone(life, v[i]!, o.max, (v[i]! * scale) / o.height),
     };
-  });
+  }).filter(
+    ({ token }, j, all) =>
+      j === 0 || j === count || token !== all[j - 1]!.token || token !== all[j + 1]!.token,
+  );
   const beads = o.beads
     ? life.weeks.flatMap((w, i) =>
         w && !(i === last && life.state && life.state !== "Active")

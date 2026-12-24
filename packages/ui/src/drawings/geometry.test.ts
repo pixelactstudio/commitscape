@@ -371,14 +371,21 @@ test("the tide falls to zero at each release and the rest waits", () => {
   expect([...namedReleases(near)].sort((a, b) => a - b)).toEqual([1, 2]);
 });
 
-test("a life line is as long as the person's commits", () => {
+test("a life line is as long as the person's commits, with a colour where it changes", () => {
+  const weeks = (n: number, [from, to]: [number, number], high: number) =>
+    Array.from({ length: n }, (_, i) => (i >= from && i <= to ? high : 1));
   const options = { width: 400, height: 44, max: 10 };
   expect(thread({ id: "a", name: "A", weeks: [0, 0] }, options)).toBeNull();
   const one = thread({ id: "a", name: "A", weeks: days(100, { 50: 1 }) }, options);
   expect(one?.dot).toBe(true);
   const long = thread({ id: "a", name: "A", weeks: Array(520).fill(3) }, options);
   expect(long?.dot).toBe(false);
-  expect(long?.stops.length).toBeLessThanOrEqual(31);
+  expect(long?.stops.map((s) => s.offset)).toEqual([0, 1]);
+  const burst = thread({ id: "a", name: "A", weeks: weeks(520, [250, 270], 9) }, options);
+  const tokens = burst?.stops.map((s) => s.token) ?? [];
+  expect(tokens.length).toBeGreaterThan(3);
+  expect(tokens.length).toBeLessThan(10);
+  expect([tokens[0], tokens.at(-1)]).toEqual(["data-amount-4", "data-amount-4"]);
 });
 
 test("rows of the arrivals table stay 20 apart and inside the drawing", () => {
