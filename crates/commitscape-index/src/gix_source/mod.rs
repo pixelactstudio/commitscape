@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
 use commitscape_core::{Oid, RepoIdentity};
 use gix::objs::TreeRefIter;
@@ -21,10 +22,14 @@ macro_rules! git_ctx {
 mod blame;
 mod blobs;
 mod lines;
+#[cfg(test)]
+mod made;
+mod objects;
 mod review;
 mod tree_diff;
 mod walk;
 
+use objects::Packs;
 pub use review::TreeChange;
 
 const OBJECT_CACHE_BYTES: usize = 4 * 1024 * 1024;
@@ -65,6 +70,7 @@ pub struct GixRepo {
     repo: gix::Repository,
     sync: gix::ThreadSafeRepository,
     path: PathBuf,
+    packs: Arc<OnceLock<Packs>>,
 }
 
 impl GixRepo {
@@ -80,7 +86,13 @@ impl GixRepo {
             repo,
             sync,
             path: path.to_path_buf(),
+            packs: Arc::default(),
         })
+    }
+
+    /// The repository's packs, opened when first asked for. An object that is not in them may still be in the repository: gix finds it.
+    fn packs(&self) -> &Packs {
+        self.packs.get_or_init(|| Packs::open(&self.sync.objects))
     }
 
     fn to_oid(id: &gix::hash::oid) -> Result<Oid, GixError> {
@@ -598,6 +610,7 @@ impl RepoSource for GixRepo {
 pub struct GixThreads {
     sync: gix::ThreadSafeRepository,
     path: PathBuf,
+    packs: Arc<OnceLock<Packs>>,
 }
 
 impl GixRepo {
@@ -605,6 +618,7 @@ impl GixRepo {
         GixThreads {
             sync: self.sync.clone(),
             path: self.path.clone(),
+            packs: self.packs.clone(),
         }
     }
 }
@@ -620,6 +634,7 @@ impl BlameThreads for GixThreads {
             repo,
             sync: self.sync.clone(),
             path: self.path.clone(),
+            packs: self.packs.clone(),
         }
     }
 }

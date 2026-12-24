@@ -25,6 +25,7 @@ gix = { version = "0.91.0", default-features = false, features = [
     "parallel",
     "max-performance",
     "revision",
+    "zlib-sirocco",
 ] }
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
 globset = "0.4.22"
