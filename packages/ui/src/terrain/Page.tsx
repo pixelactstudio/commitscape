@@ -134,6 +134,7 @@ export function TerrainPage(props: TerrainPageProps) {
   const [lost, setLost] = useState(false);
   const flat = gl === false || lost;
   const [api, setApi] = useState<StageApi | null>(null);
+  const [landed, setLanded] = useState(false);
 
   const [box, size] = useSize<HTMLDivElement>();
   const stageEl = useRef<HTMLDivElement>(null);
@@ -706,7 +707,7 @@ export function TerrainPage(props: TerrainPageProps) {
       role="application"
       aria-roledescription="land"
       aria-label={`${landWords(name, laid)}. Arrow keys go from island to island and from file to file, Enter goes into a folder or opens a file, plus and minus come closer and go back, Escape goes one folder up.`}
-      aria-busy={!laid || (!flat && !api) ? true : undefined}
+      aria-busy={!laid || (!flat && !landed) ? true : undefined}
       onKeyDown={onKey}
       className="absolute inset-0 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
       style={{ background: SEA }}
@@ -726,9 +727,11 @@ export function TerrainPage(props: TerrainPageProps) {
               setApi(a);
               props.onStage?.(a);
             }}
+            onLand={() => setLanded(true)}
             onLost={() => {
               setLost(true);
               setApi(null);
+              setLanded(false);
               if (attempt < 2)
                 setTimeout(() => {
                   setAttempt((n) => n + 1);

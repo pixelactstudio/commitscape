@@ -47,7 +47,7 @@ const shown = (heights: number[]): Shown => ({
   there: Uint8Array.from([1]),
 });
 
-function stood() {
+function stood(laid = true) {
   const orders: Order[] = [];
   const pictures: { picture: Picture; done: () => void }[] = [];
   const press: Press = {
@@ -65,7 +65,7 @@ function stood() {
     hooks: { wake, drawn, pixels: (w, h, most) => [w * most, h * most] },
   });
   land.setLook(look);
-  land.lay(place, shown([3, EMPTY]));
+  if (laid) land.lay(place, shown([3, EMPTY]));
   land.setSize(400, 300, { top: 0, right: 0, bottom: 0, left: 0 });
   return { land, orders, pictures, drawn, wake };
 }
@@ -110,6 +110,17 @@ test("a picture waits for the one before it, and is asked for as soon as that is
   expect(wake).toHaveBeenCalledTimes(1);
   land.frame(32, 0);
   expect(pictures).toHaveLength(2);
+});
+
+test("a picture says whether land was in it when it was asked for", () => {
+  const { land, pictures, drawn } = stood(false);
+  land.frame(0, 0);
+  land.lay(place, shown([3, EMPTY]));
+  pictures[0]!.done();
+  expect(drawn.mock.lastCall![0].landed).toBe(false);
+  land.frame(16, 0);
+  pictures[1]!.done();
+  expect(drawn.mock.lastCall![0].landed).toBe(true);
 });
 
 test("a land that is gone gives back what it kept and draws nothing more", () => {

@@ -27,6 +27,7 @@ export type StageProps = {
   onPoint: (under: Under, x: number, y: number) => void;
   onPick: (under: Under) => void;
   onReady: (api: StageApi) => void;
+  onLand: () => void;
   onLost: () => void;
 };
 
@@ -164,6 +165,7 @@ function stand(
   canvas.setAttribute("aria-hidden", "true");
   canvas.className = "absolute inset-0 block size-full";
   let next = 0;
+  let landed = false;
   const run = (time: number) => {
     next = 0;
     if (land.frame(time)) wake();
@@ -183,6 +185,9 @@ function stand(
         hang(canvas, drawing);
         lettering.draw(d, land.travelling, bottom, right);
         if (!canvas.isConnected) el.prepend(canvas);
+        if (landed || !d.landed) return;
+        landed = true;
+        latest.current.onLand();
       },
       pixels: (width, height, most) => {
         const ratio = Math.min(window.devicePixelRatio || 1, most);

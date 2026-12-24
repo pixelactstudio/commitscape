@@ -50,6 +50,7 @@ export type Drawn = {
   width: number;
   height: number;
   resting: boolean;
+  landed: boolean;
   heightOf: (rank: number) => number;
   standing: (island: number) => boolean;
 };
@@ -723,6 +724,7 @@ export class Land {
       width,
       height: tall,
       resting,
+      landed: f !== null,
       heightOf: (rank) => f?.now[rank] ?? EMPTY,
       standing: (island) => f?.to?.there[island] === 1,
     };
