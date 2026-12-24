@@ -2,9 +2,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use clap::{Args, ValueEnum};
-use commitscape_index::{load, GixRepo};
 use commitscape_metrics::{Analysis, Span};
-use commitscape_report::api;
 use commitscape_report::lists::{self, Ask};
 use commitscape_report::sections::risk::{
     self, CoupledRow, DepartedFolder, Hotspot, Island, OwnerShare, Rank, Risk, Strength,
@@ -12,7 +10,7 @@ use commitscape_report::sections::risk::{
 use commitscape_report::sections::{Fresh, Input};
 
 use crate::format::{chosen, grouped, Format};
-use crate::{parse_span, repo_source, with_accounts, Common, ProgressLine};
+use crate::{make_report, parse_span, repo_source, Common};
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Ranking {
@@ -395,38 +393,30 @@ pub fn markdown(name: &str, r: &Risk, top: usize) -> String {
 pub fn run(args: RiskArgs) -> anyhow::Result<()> {
     let options = args.common.cache();
     let path = repo_source(&args.repo, false, &options, args.common.offline)?;
-    let repo = GixRepo::open(&path)?;
-    let mut meter = ProgressLine::new();
-    let mut loaded = load(&repo, &options, &mut |p| meter.show(p))?;
-    meter.clear();
-    let accounts = with_accounts(&repo, &options, &mut loaded.index, None)?;
-    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
-    let index = &loaded.index;
-    let anchor = args.common.anchor();
-    let login_of = api::login_of(&api::logins(index, &accounts));
+    let report = make_report(&path, &args.common, args.window, false)?;
     let input = Input {
-        index,
-        anchor,
-        options: args.common.metrics(),
+        index: &report.index,
+        anchor: report.anchor,
+        options: report.options,
         releases: &[],
         release_commits: &[],
-        mainline: &mainline.bits,
+        mainline: &report.mainline,
         arrival: &[],
         parents: commitscape_core::ParentTable::unknown(),
         lines_counted: false,
         commit_link: None,
         colours: Cow::Owned(HashMap::new()),
-        login_of: Cow::Owned(login_of),
+        login_of: Cow::Owned(report.people().login_of()),
     };
     let rank = match args.rank {
         Ranking::Lines => Rank::Lines,
         Ranking::Complexity => Rank::Complexity,
     };
     let a = Analysis::on(
-        index,
-        &mainline.bits,
-        args.window.window(anchor),
-        input.options,
+        &report.index,
+        &report.mainline,
+        args.window.window(report.anchor),
+        report.options,
     );
     let found = Risk::of(&input, &Fresh, &a, args.window.label(), rank);
     let name = std::fs::canonicalize(&path)

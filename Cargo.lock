@@ -603,6 +603,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "ts-rs",
+ "xxhash-rust",
 ]
 
 [[package]]

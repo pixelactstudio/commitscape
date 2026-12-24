@@ -1,6 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
-use std::io::{BufWriter, Write};
+use std::fs::File;
+use std::io::Write;
 use std::path::Path;
 
 use commitscape_core::{
@@ -9,17 +10,37 @@ use commitscape_core::{
 use commitscape_metrics::{
     is_lockfile, language_of, looks_generated, role_of, Analysis, Options, Role, Window,
 };
+use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::api;
+use crate::report::Known;
 
 pub const FORMAT: u32 = 5;
+
+pub const MANIFEST: &str = "manifest.json";
+
+/// Every file an export writes but its manifest.
+pub const FILES: [&str; 10] = [
+    "commits.tsv",
+    "mainline.tsv",
+    "lines.tsv",
+    "files.tsv",
+    "file_paths.tsv",
+    "folders.tsv",
+    "people.tsv",
+    "persons.tsv",
+    "snapshot.json",
+    "head_files.tsv",
+];
+
+const ROWS_AT_ONCE: usize = 2048;
 
 const REACHABLE: u8 = 8;
 
 pub struct Export<'a> {
     pub index: &'a Index,
-    pub accounts: &'a HashMap<String, String>,
+    pub people: &'a Known,
     pub options: Options,
     pub anchor: i64,
     pub releases: &'a [(String, i64)],
@@ -97,16 +118,24 @@ pub fn write(e: &Export<'_>, dir: &Path) -> std::io::Result<Manifest> {
         .map(|(i, _)| i)
         .collect();
 
-    write_commits(dir, index, &fresh, e)?;
-    write_mainline(dir, index, e)?;
-    write_lines(dir, index, e)?;
     let files = touched_files(index, &fresh, full);
-    write_files(dir, index, &files)?;
-    write_folders(dir, index)?;
-    write_people(dir, index, e.accounts)?;
-    write_persons(dir, index)?;
-    write_snapshot(dir, e)?;
-    write_head(dir, index)?;
+    let snapshot = std::sync::OnceLock::new();
+    rayon::scope(|s| {
+        s.spawn(|_| {
+            let _ = snapshot.set(write_snapshot(dir, e));
+        });
+        write_commits(dir, index, &fresh, e)?;
+        write_mainline(dir, index, e)?;
+        write_lines(dir, index, e)?;
+        write_files(dir, index, &files)?;
+        write_folders(dir, index)?;
+        write_people(dir, index, e.people)?;
+        write_persons(dir, index)?;
+        write_head(dir, index)
+    })?;
+    snapshot
+        .into_inner()
+        .unwrap_or_else(|| Err(std::io::Error::other("the snapshot was not written")))?;
 
     let manifest = Manifest {
         format: FORMAT,
@@ -129,7 +158,7 @@ pub fn write(e: &Export<'_>, dir: &Path) -> std::io::Result<Manifest> {
         changes_only: !full && e.since.moved.is_some() && e.since.counted.is_some(),
     };
     let json = serde_json::to_vec_pretty(&manifest).map_err(std::io::Error::other)?;
-    std::fs::write(dir.join("manifest.json"), json)?;
+    std::fs::write(dir.join(MANIFEST), json)?;
     Ok(manifest)
 }
 
@@ -174,51 +203,76 @@ fn depth(folder: &[u8]) -> usize {
     }
 }
 
+/// The rows of one stretch of a `COPY` file, as text.
+#[derive(Default)]
 struct Copy {
-    out: BufWriter<std::fs::File>,
-    line: String,
+    out: String,
     fields: usize,
 }
 
 impl Copy {
-    fn create(dir: &Path, name: &str) -> std::io::Result<Copy> {
-        Ok(Copy {
-            out: BufWriter::with_capacity(1 << 20, std::fs::File::create(dir.join(name))?),
-            line: String::new(),
-            fields: 0,
-        })
-    }
-
     fn field(&mut self) {
         if self.fields > 0 {
-            self.line.push('\t');
+            self.out.push('\t');
         }
         self.fields += 1;
     }
 
-    fn num(&mut self, v: impl std::fmt::Display) -> &mut Self {
+    fn digits(&mut self, v: i64) {
+        let mut buf = [0u8; 20];
+        let mut at = buf.len();
+        let mut left = v.unsigned_abs();
+        loop {
+            at -= 1;
+            if let Some(slot) = buf.get_mut(at) {
+                *slot = b'0' + (left % 10) as u8;
+            }
+            left /= 10;
+            if left == 0 {
+                break;
+            }
+        }
+        if v < 0 {
+            self.out.push('-');
+        }
+        self.out
+            .push_str(std::str::from_utf8(buf.get(at..).unwrap_or(&[])).unwrap_or_default());
+    }
+
+    fn num(&mut self, v: impl Into<i64>) -> &mut Self {
         self.field();
-        let _ = write!(self.line, "{v}");
+        self.digits(v.into());
+        self
+    }
+
+    fn real(&mut self, v: impl std::fmt::Display) -> &mut Self {
+        self.field();
+        let _ = write!(self.out, "{v}");
         self
     }
 
     fn null(&mut self) -> &mut Self {
         self.field();
-        self.line.push_str("\\N");
+        self.out.push_str("\\N");
         self
     }
 
     fn text(&mut self, v: &str) -> &mut Self {
         self.field();
-        for ch in v.chars() {
-            match ch {
-                '\\' => self.line.push_str("\\\\"),
-                '\t' => self.line.push_str("\\t"),
-                '\n' => self.line.push_str("\\n"),
-                '\r' => self.line.push_str("\\r"),
-                c => self.line.push(c),
-            }
+        let mut rest = v;
+        while let Some(at) = rest.find(['\\', '\t', '\n', '\r']) {
+            let (plain, special) = rest.split_at(at);
+            self.out.push_str(plain);
+            let mut chars = special.chars();
+            self.out.push_str(match chars.next() {
+                Some('\t') => "\\t",
+                Some('\n') => "\\n",
+                Some('\r') => "\\r",
+                _ => "\\\\",
+            });
+            rest = chars.as_str();
         }
+        self.out.push_str(rest);
         self
     }
 
@@ -228,53 +282,70 @@ impl Copy {
 
     fn oid(&mut self, v: Oid) -> &mut Self {
         self.field();
-        self.line.push_str("\\\\x");
-        self.line.push_str(&v.to_hex());
+        self.out.push_str("\\\\x");
+        self.out.push_str(&v.to_hex());
         self
     }
 
     fn bool(&mut self, v: bool) -> &mut Self {
         self.field();
-        self.line.push(if v { 't' } else { 'f' });
+        self.out.push(if v { 't' } else { 'f' });
         self
     }
 
-    fn array<T: std::fmt::Display>(&mut self, items: impl Iterator<Item = Option<T>>) -> &mut Self {
+    fn array(&mut self, items: impl Iterator<Item = Option<u32>>) -> &mut Self {
         self.field();
-        self.line.push('{');
+        self.out.push('{');
         for (i, item) in items.enumerate() {
             if i > 0 {
-                self.line.push(',');
+                self.out.push(',');
             }
             match item {
-                Some(v) => {
-                    let _ = write!(self.line, "{v}");
-                }
-                None => self.line.push_str("NULL"),
+                Some(v) => self.digits(i64::from(v)),
+                None => self.out.push_str("NULL"),
             }
         }
-        self.line.push('}');
+        self.out.push('}');
         self
     }
 
-    fn end(&mut self) -> std::io::Result<()> {
-        self.line.push('\n');
-        self.out.write_all(self.line.as_bytes())?;
-        self.line.clear();
+    fn end(&mut self) {
+        self.out.push('\n');
         self.fields = 0;
-        Ok(())
-    }
-
-    fn finish(mut self) -> std::io::Result<()> {
-        self.out.flush()
     }
 }
 
-fn kind_code(kind: CommitKind) -> usize {
+/// Writes one `COPY` file of a row or none for each of `items`, in their order, the rows made on every thread.
+fn write_rows<T: Sync>(
+    dir: &Path,
+    name: &str,
+    items: &[T],
+    row: impl Fn(&mut Copy, &T) + Sync,
+) -> std::io::Result<()> {
+    let mut out = File::create(dir.join(name))?;
+    for some in items.chunks(ROWS_AT_ONCE * 4 * rayon::current_num_threads()) {
+        let made: Vec<Copy> = some
+            .par_chunks(ROWS_AT_ONCE)
+            .map(|items| {
+                let mut copy = Copy::default();
+                for item in items {
+                    row(&mut copy, item);
+                }
+                copy
+            })
+            .collect();
+        for copy in made {
+            out.write_all(copy.out.as_bytes())?;
+        }
+    }
+    Ok(())
+}
+
+fn kind_code(kind: CommitKind) -> u32 {
     CommitKind::EVERY
         .iter()
         .position(|k| *k == kind)
-        .unwrap_or(0)
+        .unwrap_or(0) as u32
 }
 
 fn change_code(kind: ChangeKind) -> u8 {
@@ -287,12 +358,12 @@ fn write_commits(
     fresh: &[usize],
     e: &Export<'_>,
 ) -> std::io::Result<()> {
-    let mut out = Copy::create(dir, "commits.tsv")?;
-    for &at in fresh {
+    write_rows(dir, "commits.tsv", fresh, |out, &at| {
         let Some(c) = index.commits.get(at) else {
-            continue;
+            return;
         };
         let changes = index.changes_of(c);
+        let subject = index.subject_of(c);
         out.oid(c.id)
             .num(c.time)
             .num(c.offset_minutes)
@@ -304,17 +375,20 @@ fn write_commits(
             Some(t) => out.num(t),
             None => out.null(),
         };
-        out.text(index.subject_of(c))
+        out.text(subject)
             .array(changes.iter().map(|ch| Some(ch.file.0)))
-            .array(changes.iter().map(|ch| Some(change_code(ch.kind))));
-        lines_of(&mut out, changes, settled(e, at));
-        match commitscape_core::scope_of(index.subject_of(c)) {
+            .array(
+                changes
+                    .iter()
+                    .map(|ch| Some(u32::from(change_code(ch.kind)))),
+            );
+        lines_of(out, changes, settled(e, at));
+        match commitscape_core::scope_of(subject) {
             Some(scope) => out.text(&scope),
             None => out.null(),
         };
-        out.end()?;
-    }
-    out.finish()
+        out.end();
+    })
 }
 
 fn lines_of(out: &mut Copy, changes: &[FileChange], settled: bool) {
@@ -326,53 +400,68 @@ fn lines_of(out: &mut Copy, changes: &[FileChange], settled: bool) {
     }
 }
 
+/// The places of the commits the Site already holds that are among `wanted`.
+fn held(e: &Export<'_>, wanted: impl Fn(usize) -> bool + Sync) -> Vec<usize> {
+    let known = e.known.unwrap_or(&[]);
+    known
+        .par_iter()
+        .enumerate()
+        .filter(|&(at, &known)| known && wanted(at))
+        .map(|(at, _)| at)
+        .collect()
+}
+
 fn write_mainline(dir: &Path, index: &Index, e: &Export<'_>) -> std::io::Result<()> {
-    let mut out = Copy::create(dir, "mainline.tsv")?;
-    if let Some(known) = e.known {
-        for (at, c) in index.commits.iter().enumerate() {
-            let moved = e
-                .since
-                .moved
-                .is_none_or(|m| m.get(at).copied().unwrap_or(true));
-            if !moved || !known.get(at).copied().unwrap_or(false) {
-                continue;
-            }
-            out.oid(c.id).num(c.flags.0 | e.mainline.bits(at));
-            match e.mainline.arrival(at) {
-                Some(t) => out.num(t),
-                None => out.null(),
-            };
-            out.end()?;
-        }
-    }
-    out.finish()
+    let moved = held(e, |at| {
+        e.since
+            .moved
+            .is_none_or(|m| m.get(at).copied().unwrap_or(true))
+    });
+    write_rows(dir, "mainline.tsv", &moved, |out, &at| {
+        let Some(c) = index.commits.get(at) else {
+            return;
+        };
+        out.oid(c.id).num(c.flags.0 | e.mainline.bits(at));
+        match e.mainline.arrival(at) {
+            Some(t) => out.num(t),
+            None => out.null(),
+        };
+        out.end();
+    })
 }
 
 fn write_lines(dir: &Path, index: &Index, e: &Export<'_>) -> std::io::Result<()> {
-    let mut out = Copy::create(dir, "lines.tsv")?;
-    if let Some(known) = e.known {
-        for (at, c) in index.commits.iter().enumerate() {
-            let counted = e.since.counted.is_none_or(|s| s.contains(&c.id));
-            if !counted || !known.get(at).copied().unwrap_or(false) || !settled(e, at) {
-                continue;
-            }
-            out.oid(c.id);
-            lines_of(&mut out, index.changes_of(c), true);
-            out.end()?;
-        }
-    }
-    out.finish()
+    let counted = held(e, |at| {
+        settled(e, at)
+            && e.since.counted.is_none_or(|s| {
+                index
+                    .commits
+                    .get(at)
+                    .is_some_and(|commit| s.contains(&commit.id))
+            })
+    });
+    write_rows(dir, "lines.tsv", &counted, |out, &at| {
+        let Some(c) = index.commits.get(at) else {
+            return;
+        };
+        out.oid(c.id);
+        lines_of(out, index.changes_of(c), true);
+        out.end();
+    })
 }
 
-fn touched_files(index: &Index, fresh: &[usize], full: bool) -> BTreeSet<FileId> {
+fn touched_files(index: &Index, fresh: &[usize], full: bool) -> Vec<FileId> {
     if full {
         return (0..index.paths.len()).map(|i| FileId(i as u32)).collect();
     }
-    fresh
+    let mut files: Vec<FileId> = fresh
         .iter()
         .filter_map(|&at| index.commits.get(at))
         .flat_map(|c| index.changes_of(c).iter().map(|ch| ch.file))
-        .collect()
+        .collect();
+    files.sort_unstable();
+    files.dedup();
+    files
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -420,10 +509,9 @@ impl<'a> Files<'a> {
     }
 }
 
-fn write_files(dir: &Path, index: &Index, files: &BTreeSet<FileId>) -> std::io::Result<()> {
+fn write_files(dir: &Path, index: &Index, files: &[FileId]) -> std::io::Result<()> {
     let facts = Files::of(index);
-    let mut out = Copy::create(dir, "files.tsv")?;
-    for &file in files {
+    write_rows(dir, "files.tsv", files, |out, &file| {
         let f = facts.facts(file);
         out.num(file.0)
             .text(&f.path)
@@ -436,36 +524,31 @@ fn write_files(dir: &Path, index: &Index, files: &BTreeSet<FileId>) -> std::io::
             Some(l) => out.text(l),
             None => out.null(),
         };
-        out.bool(f.generated).bool(f.lockfile).end()?;
-    }
-    out.finish()?;
-    let mut out = Copy::create(dir, "file_paths.tsv")?;
-    for (file, path) in index.paths.departures() {
-        if files.contains(&file) {
-            out.num(file.0).text(&String::from_utf8_lossy(path)).end()?;
-        }
-    }
-    out.finish()
+        out.bool(f.generated).bool(f.lockfile).end();
+    })?;
+    let departed: Vec<(FileId, &[u8])> = index
+        .paths
+        .departures()
+        .filter(|(file, _)| files.binary_search(file).is_ok())
+        .collect();
+    write_rows(dir, "file_paths.tsv", &departed, |out, &(file, path)| {
+        out.num(file.0).bytes_text(path).end();
+    })
 }
 
 fn write_folders(dir: &Path, index: &Index) -> std::io::Result<()> {
-    let mut folders: BTreeSet<&[u8]> = BTreeSet::new();
-    for (_, path) in index.paths.iter() {
-        for a in ancestors(folder_of(path)) {
-            folders.insert(a);
-        }
-    }
-    let mut out = Copy::create(dir, "folders.tsv")?;
-    for f in folders {
+    let holding: HashSet<&[u8]> = index.paths.iter().map(|(_, p)| folder_of(p)).collect();
+    let folders: BTreeSet<&[u8]> = holding.into_iter().flat_map(ancestors).collect();
+    let folders: Vec<&[u8]> = folders.into_iter().collect();
+    write_rows(dir, "folders.tsv", &folders, |out, &f| {
         out.bytes_text(f);
         if f.is_empty() {
             out.null();
         } else {
             out.bytes_text(folder_of(f));
         }
-        out.num(depth(f)).end()?;
-    }
-    out.finish()
+        out.num(depth(f) as u32).end();
+    })
 }
 
 fn role_number(role: Role) -> u8 {
@@ -480,8 +563,9 @@ fn role_number(role: Role) -> u8 {
 
 fn write_persons(dir: &Path, index: &Index) -> std::io::Result<()> {
     let used = index.authors.used();
-    let mut out = Copy::create(dir, "persons.tsv")?;
-    for (id, author) in index.authors.iter() {
+    let persons: Vec<_> = index.authors.iter().collect();
+    write_rows(dir, "persons.tsv", &persons, |out, (id, author)| {
+        let id = *id;
         let commits: u32 = author
             .signatures
             .iter()
@@ -489,11 +573,10 @@ fn write_persons(dir: &Path, index: &Index) -> std::io::Result<()> {
             .sum();
         out.num(id.0)
             .num(author.traits.0)
-            .num(index.authors.addresses_of(id).len().max(1))
+            .num(index.authors.addresses_of(id).len().max(1) as u32)
             .num(commits)
-            .end()?;
-    }
-    out.finish()
+            .end();
+    })
 }
 
 #[derive(Serialize)]
@@ -554,19 +637,14 @@ fn write_snapshot(dir: &Path, e: &Export<'_>) -> std::io::Result<()> {
     std::fs::write(dir.join("snapshot.json"), json)
 }
 
-fn write_people(
-    dir: &Path,
-    index: &Index,
-    accounts: &HashMap<String, String>,
-) -> std::io::Result<()> {
-    let colours = api::colours(index);
-    let logins = api::logins(index, accounts);
-    let login_of = api::login_of(&logins);
-    let mut out = Copy::create(dir, "people.tsv")?;
-    for i in 0..index.authors.signature_count() {
-        let sig = SignatureId(i as u32);
+fn write_people(dir: &Path, index: &Index, people: &Known) -> std::io::Result<()> {
+    let (colours, login_of) = (people.colour_of(), people.login_of());
+    let signatures: Vec<SignatureId> = (0..index.authors.signature_count())
+        .map(|i| SignatureId(i as u32))
+        .collect();
+    write_rows(dir, "people.tsv", &signatures, |out, &sig| {
         let Some(signature) = index.authors.signature(sig) else {
-            continue;
+            return;
         };
         out.num(sig.0).text(signature.name);
         match index.authors.person_of(sig) {
@@ -575,7 +653,7 @@ fn write_people(
                 out.num(person.0)
                     .text(author.map(|a| a.name).unwrap_or(signature.name));
                 match colours.get(&person) {
-                    Some(c) => out.num(c),
+                    Some(&c) => out.num(c),
                     None => out.null(),
                 };
                 match login_of.get(&person) {
@@ -588,9 +666,8 @@ fn write_people(
                 out.null().null().null().null().bool(false);
             }
         }
-        out.end()?;
-    }
-    out.finish()
+        out.end();
+    })
 }
 
 fn class_label(class: FileClass) -> &'static str {
@@ -605,19 +682,17 @@ fn class_label(class: FileClass) -> &'static str {
 }
 
 fn write_head(dir: &Path, index: &Index) -> std::io::Result<()> {
-    let mut out = Copy::create(dir, "head_files.tsv")?;
-    for h in &index.head {
+    write_rows(dir, "head_files.tsv", &index.head, |out, h| {
         out.num(h.file.0)
             .oid(h.blob)
-            .num(h.bytes)
+            .num(h.bytes as i64)
             .num(h.loc)
             .text(class_label(h.class))
             .num(h.indent_levels)
-            .num(h.indent_mean)
-            .num(h.indent_stddev)
-            .end()?;
-    }
-    out.finish()
+            .real(h.indent_mean)
+            .real(h.indent_stddev)
+            .end();
+    })
 }
 
 #[cfg(test)]
@@ -627,6 +702,7 @@ mod tests {
     use super::*;
     use commitscape_index::source::RawChangeKind::{Added, Modified};
     use commitscape_index::{index_from_scratch, ScriptedRepo};
+    use std::collections::HashMap;
 
     const DAY0: i64 = 1_704_067_200;
     const DAY: i64 = 86_400;
@@ -703,7 +779,7 @@ mod tests {
         write(
             &Export {
                 index,
-                accounts: &HashMap::new(),
+                people: &Known::of(index, &HashMap::new()),
                 options: Options::default(),
                 anchor: 0,
                 releases: &[("v1.0".to_string(), DAY0 + DAY)],
@@ -888,7 +964,7 @@ mod tests {
         let m = write(
             &Export {
                 index: &index,
-                accounts: &HashMap::new(),
+                people: &Known::of(index, &HashMap::new()),
                 options: Options::default(),
                 anchor: 0,
                 releases: &[],
@@ -919,5 +995,33 @@ mod tests {
         assert_eq!(manifest["lines_mainline"], true);
         assert_eq!(manifest["lines_left"], 1);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn rows_made_on_every_thread_are_the_rows_made_one_by_one() {
+        let dir = scratch("rows");
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let items: Vec<i64> = (0..30_000)
+            .map(|i: i64| (i - 15_000) * 614_889_782_588_491)
+            .chain([i64::MIN, i64::MAX, 0])
+            .collect();
+        write_rows(&dir, "rows.tsv", &items, |out, &n| {
+            if n % 5 == 1 {
+                return;
+            }
+            out.num(n)
+                .text(&format!("a\t{n}\\\n\r é"))
+                .array([Some(n as u32), None].into_iter())
+                .end();
+        })
+        .expect("written");
+        let want: String = items
+            .iter()
+            .filter(|&n| n % 5 != 1)
+            .map(|&n| format!("{n}\ta\\t{n}\\\\\\n\\r é\t{{{},NULL}}\n", n as u32))
+            .collect();
+        let read = std::fs::read_to_string(dir.join("rows.tsv")).expect("read");
+        assert!(read == want);
+        std::fs::remove_dir_all(&dir).expect("removed");
     }
 }

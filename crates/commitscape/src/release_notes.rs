@@ -115,15 +115,7 @@ pub fn run(args: ReleaseNotesArgs) -> anyhow::Result<()> {
     let options = args.common.cache();
     let path = repo_source(&args.repo, args.partial, &options, args.common.offline)?;
     let count_lines = !(args.no_lines || args.partial);
-    let (_, report) = make_report(
-        &path,
-        &args.common,
-        Span::All,
-        count_lines,
-        None,
-        false,
-        None,
-    )?;
+    let report = make_report(&path, &args.common, Span::All, count_lines)?;
     let input = Input::of_report(&report);
     let row = known(&input, &args.tag)?;
     if let Some(base) = &args.base {

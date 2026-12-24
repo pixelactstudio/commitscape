@@ -343,9 +343,12 @@ fn printed_as(
 ) -> anyhow::Result<()> {
     let options = common.cache();
     let local = repo_source(repo, partial, &options, common.offline)?;
-    let (name, mut report) =
-        make_report(&local, common, Span::All, count_lines, None, false, None)?;
+    let mut report = make_report(&local, common, Span::All, count_lines)?;
+    let name = report.name.clone();
     let mut asked = asked.clone();
+    if sections::HEAD_KEYS.contains(&sections::key_of(path, &Asked::new()).as_str()) {
+        report.extra = sections::head::of(&report.index, &report.mainline, report.anchor);
+    }
     if path == OWNERS_FILE || path == owners_file::COMPARE_PATH {
         let file = owners_at_head(&GixRepo::open(&local)?);
         if path == OWNERS_FILE {

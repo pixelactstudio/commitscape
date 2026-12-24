@@ -373,8 +373,8 @@ impl CommitGraph {
     /// The parents of every commit of the Index, by place, as a pack holds them.
     pub fn parent_table(&self) -> ParentTable {
         ParentTable {
-            ends: self.ends.to_vec(),
-            parents: self.parents.to_vec(),
+            ends: self.ends.clone(),
+            parents: self.parents.clone(),
         }
     }
 

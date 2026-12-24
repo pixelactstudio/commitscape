@@ -1,3 +1,8 @@
+mod beside;
+mod chunks;
+mod planes;
+mod tables;
+
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
@@ -5,7 +10,7 @@ use std::path::Path;
 use commitscape_core::{
     CoAuthor, Column, CommitMeta, FileChange, Index, Oid, ParentTable, Record, SignatureId,
 };
-use commitscape_map::Records;
+use commitscape_map::{Laid, Laying, Records};
 use commitscape_metrics::Options;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
@@ -13,9 +18,15 @@ use flate2::Compression;
 use serde::{Deserialize, Serialize};
 
 use crate::api;
-use crate::report::Report;
+use crate::arrivals::Arrivals;
+use crate::report::{Known, Report};
 
-pub const MAGIC: &[u8] = b"commitscape pack 5\n";
+pub use beside::{keep, kept};
+pub use chunks::{write_again, Previous};
+
+pub const MAGIC: &[u8] = b"commitscape pack 6\n";
+
+const MAGIC_5: &[u8] = b"commitscape pack 5\n";
 
 const MAGIC_4: &[u8] = b"commitscape pack 4\n";
 
@@ -23,26 +34,20 @@ const MAGIC_3: &[u8] = b"commitscape pack 3\n";
 
 const MAGIC_2: &[u8] = b"commitscape pack 1\n";
 
-const UNPACKED: &[u8; 8] = b"CSUNPK05";
+const UNPACKED: [u8; 8] = *b"CSUNPK06";
 
-const UNPACKED_4: &[u8; 8] = b"CSUNPK04";
-
-const UNPACKED_3: &[u8; 8] = b"CSUNPK03";
-
-pub const FORMAT: u32 = 5;
+pub const FORMAT: u32 = 6;
 
 /// The pack formats this release reads: the one it writes, and the ones before, which an engine service of an earlier release reads.
-pub const FORMATS_READ: [u32; 4] = [2, 3, 4, FORMAT];
+pub const FORMATS_READ: [u32; 5] = [2, 3, 4, 5, FORMAT];
 
 const LEVEL: u32 = 6;
 
-const SECTIONS: usize = 8;
+const SECTIONS_5: usize = 8;
 
 const SECTIONS_4: usize = 7;
 
 const SECTIONS_3: usize = 5;
-
-const PAGE: u64 = 4096;
 
 const NO_ARRIVAL: i64 = i64::MIN;
 
@@ -64,8 +69,8 @@ pub struct Pack {
     pub colours: Vec<(u32, u8)>,
     pub releases: Vec<(String, i64)>,
     pub release_commits: Vec<(String, String)>,
-    pub mainline: Vec<u8>,
-    pub arrival: Vec<Option<i64>>,
+    pub mainline: Column<u8>,
+    pub arrival: Arrivals,
     #[serde(skip)]
     pub parents: ParentTable,
 }
@@ -120,37 +125,44 @@ impl From<std::io::Error> for PackError {
 impl Pack {
     /// Makes the pack of a Report's Index at its head, with what the same reading worked out beside it, and every email address in it blanked once the people and their logins are resolved.
     pub fn of(report: Report, reading: Reading) -> Pack {
-        let logins = api::logins(&report.index, &report.accounts);
-        let mut logins: Vec<(u32, String)> = api::login_of(&logins)
-            .into_iter()
-            .map(|(id, login)| (id.0, login))
-            .collect();
-        logins.sort();
-        let mut colours: Vec<(u32, u8)> = api::colours(&report.index)
-            .into_iter()
-            .map(|(id, colour)| (id.0, colour))
-            .collect();
-        colours.sort();
-        let mut index = report.index;
-        index.authors.blank_emails();
+        let mut pack = Pack::with_addresses(Report {
+            release_commits: reading.release_commits,
+            mainline: reading.mainline.into(),
+            arrival: reading.arrival.into(),
+            parents: reading.parents,
+            ..report
+        });
+        pack.lineage = reading.lineage;
+        pack.lines_complete = reading.lines_complete;
+        pack.lines_mainline = reading.lines_mainline;
+        pack.index.authors.blank_emails();
+        pack
+    }
+
+    /// Makes a pack of a Report as `of` does, with its people and logins resolved but every email address still in it: one that must not leave the machine.
+    pub fn with_addresses(report: Report) -> Pack {
+        let Known { logins, colours } = match report.known {
+            Some(known) => known,
+            None => Known::of(&report.index, &report.accounts),
+        };
         Pack {
             format: FORMAT,
             name: report.name,
-            head: index.head_commit.map(|h| h.to_hex()),
-            lineage: reading.lineage,
+            head: report.index.head_commit.map(|h| h.to_hex()),
+            lineage: 0,
             anchor: report.anchor,
             options: report.options,
             lines_counted: report.lines_counted,
-            lines_complete: reading.lines_complete,
-            lines_mainline: reading.lines_mainline,
-            index,
+            lines_complete: false,
+            lines_mainline: false,
+            index: report.index,
             logins,
             colours,
             releases: report.releases,
-            release_commits: reading.release_commits,
-            mainline: reading.mainline,
-            arrival: reading.arrival,
-            parents: reading.parents,
+            release_commits: report.release_commits,
+            mainline: report.mainline,
+            arrival: report.arrival,
+            parents: report.parents,
         }
     }
 
@@ -172,9 +184,10 @@ impl Pack {
                 .iter()
                 .map(|(n, c)| text(n) + text(c))
                 .sum::<usize>()
-            + self.mainline.capacity()
-            + self.arrival.capacity() * std::mem::size_of::<Option<i64>>()
-            + (self.parents.ends.capacity() + self.parents.parents.capacity()) * 4
+            + self.mainline.heap_bytes()
+            + self.arrival.heap_bytes()
+            + self.parents.ends.heap_bytes()
+            + self.parents.parents.heap_bytes()
     }
 }
 
@@ -234,17 +247,31 @@ fn records<T: Record>(out: &mut dyn Write, items: &[T]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Writes a pack: its magic line, the zlib of its bincode without the Index's long columns, then each column as zlib of its records (the commits' parents last), and a table of the sections' sizes at the end.
-pub fn write_pack(pack: &mut Pack, out: &mut impl Write) -> Result<(), PackError> {
-    write_columns(pack, FORMAT, out)
+/// Writes a pack: its magic line, its columns and what it holds beside them cut into chunks and packed on every thread, and a table of the chunks at the end.
+pub fn write_pack(pack: &Pack, out: &mut (impl Write + Send)) -> Result<(), PackError> {
+    chunks::write(pack, None, out)
 }
 
-/// Writes a pack in format 4, for an engine service that reads no newer one: as `write_pack` does, without the commits' co-authors.
+/// Writes a pack as `write_pack` does, taking every chunk that is the same as in an earlier pack from it rather than packing it again.
+pub fn write_pack_after(
+    pack: &Pack,
+    before: &Previous,
+    out: &mut (impl Write + Send),
+) -> Result<(), PackError> {
+    chunks::write(pack, Some(before), out)
+}
+
+/// Writes a pack in format 5, for an engine service that reads no newer one: its magic line, the zlib of its bincode without the Index's long columns, then each column as zlib of its records (the commits' parents and co-authors last), and a table of the sections' sizes at the end.
+pub fn write_pack_5(pack: &mut Pack, out: &mut impl Write) -> Result<(), PackError> {
+    write_columns(pack, 5, out)
+}
+
+/// Writes a pack in format 4, for an engine service that reads no newer one: as `write_pack_5` does, without the commits' co-authors.
 pub fn write_pack_4(pack: &mut Pack, out: &mut impl Write) -> Result<(), PackError> {
     write_columns(pack, 4, out)
 }
 
-/// Writes a pack in format 3, for an engine service that reads no newer one: as `write_pack` does, without the commits' parents.
+/// Writes a pack in format 3, for an engine service that reads no newer one: as `write_pack_4` does, without the commits' parents.
 pub fn write_pack_3(pack: &mut Pack, out: &mut impl Write) -> Result<(), PackError> {
     write_columns(pack, 3, out)
 }
@@ -263,9 +290,9 @@ fn write_columns(pack: &mut Pack, format: u32, out: &mut impl Write) -> Result<(
             commits: &commits,
             changes: &changes,
             subjects: &subjects,
-            arrival: &arrival,
+            arrival: arrival.times(),
             parents: (format >= 4).then_some(&parents),
-            co_authors: (format >= 5).then_some(&co_authors),
+            co_authors: (format >= 5).then_some(&*co_authors),
         },
         out,
     );
@@ -297,19 +324,19 @@ struct Columns<'c> {
     commits: &'c [CommitMeta],
     changes: &'c [FileChange],
     subjects: &'c [u8],
-    arrival: &'c [Option<i64>],
+    arrival: &'c [i64],
     parents: Option<&'c ParentTable>,
     co_authors: Option<&'c [CoAuthor]>,
 }
 
 fn write_sections(rest: &Pack, c: Columns<'_>, out: &mut impl Write) -> Result<(), PackError> {
     out.write_all(match (&c.parents, &c.co_authors) {
-        (Some(_), Some(_)) => MAGIC,
+        (Some(_), Some(_)) => MAGIC_5,
         (Some(_), None) => MAGIC_4,
         _ => MAGIC_3,
     })?;
     let mut out = Counting { inner: out, n: 0 };
-    let mut sizes = Vec::with_capacity(SECTIONS);
+    let mut sizes = Vec::with_capacity(SECTIONS_5);
     sizes.push(section(&mut out, &mut |mut w| {
         bincode::serde::encode_into_std_write(rest, &mut w, config())
             .map(|_| ())
@@ -318,16 +345,7 @@ fn write_sections(rest: &Pack, c: Columns<'_>, out: &mut impl Write) -> Result<(
     sizes.push(section(&mut out, &mut |w| records(w, c.commits))?);
     sizes.push(section(&mut out, &mut |w| records(w, c.changes))?);
     sizes.push(section(&mut out, &mut |w| w.write_all(c.subjects))?);
-    sizes.push(section(&mut out, &mut |w| {
-        for chunk in c.arrival.chunks(4096) {
-            let bytes: Vec<u8> = chunk
-                .iter()
-                .flat_map(|a| a.unwrap_or(NO_ARRIVAL).to_le_bytes())
-                .collect();
-            w.write_all(&bytes)?;
-        }
-        Ok(())
-    })?);
+    sizes.push(section(&mut out, &mut |w| records(w, c.arrival))?);
     if let Some(parents) = c.parents {
         sizes.push(section(&mut out, &mut |w| records(w, &parents.ends))?);
         sizes.push(section(&mut out, &mut |w| records(w, &parents.parents))?);
@@ -393,8 +411,8 @@ fn sections(
 }
 
 fn layout_of(head: &[u8]) -> Option<(u32, usize, usize)> {
-    if head.starts_with(MAGIC) {
-        Some((FORMAT, SECTIONS, MAGIC.len()))
+    if head.starts_with(MAGIC_5) {
+        Some((5, SECTIONS_5, MAGIC_5.len()))
     } else if head.starts_with(MAGIC_4) {
         Some((4, SECTIONS_4, MAGIC_4.len()))
     } else if head.starts_with(MAGIC_3) {
@@ -445,16 +463,18 @@ fn inflate(bytes: &[u8], raw: u64) -> Result<Vec<u8>, PackError> {
     Ok(out)
 }
 
+fn decoded<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, PackError> {
+    bincode::serde::decode_from_slice(bytes, config())
+        .map(|(value, _)| value)
+        .map_err(|e| PackError::Decode(e.to_string()))
+}
+
 fn decoded_rest(bytes: &[u8], want: u32) -> Result<Pack, PackError> {
-    let format: u32 = bincode::serde::decode_from_slice(bytes, config())
-        .map(|(f, _)| f)
-        .map_err(|e| PackError::Decode(e.to_string()))?;
+    let format: u32 = decoded(bytes)?;
     if format != want {
         return Err(PackError::Format(format));
     }
-    bincode::serde::decode_from_slice(bytes, config())
-        .map(|(pack, _)| pack)
-        .map_err(|e| PackError::Decode(e.to_string()))
+    decoded(bytes)
 }
 
 fn column<T: Record>(records: std::io::Result<Records<T>>) -> Result<Column<T>, PackError> {
@@ -487,8 +507,11 @@ fn numbers(bytes: &[u8]) -> Vec<u32> {
         .collect()
 }
 
-/// Reads a pack `write_pack` wrote, or one of format 3 or 2, whole into memory.
+/// Reads a pack `write_pack` wrote, or one of an earlier format, whole into memory.
 pub fn read_pack(bytes: &[u8]) -> Result<Pack, PackError> {
+    if bytes.starts_with(MAGIC) {
+        return chunks::read(bytes);
+    }
     if let Some(rest) = bytes.strip_prefix(MAGIC_2) {
         return read_pack_2(rest);
     }
@@ -502,19 +525,27 @@ pub fn read_pack(bytes: &[u8]) -> Result<Pack, PackError> {
         let to = at + usize::try_from(packed).map_err(|e| PackError::Decode(e.to_string()))?;
         inflate(bytes.get(at..to).unwrap_or(&[]), raw)
     };
-    let mut pack = decoded_rest(&part(0)?, format)?;
+    let mut pack = with_short_columns(decoded_rest(&part(0)?, format)?, count, part)?;
     pack.index.commits = column(Records::<CommitMeta>::copied(&part(1)?))?;
     pack.index.changes = column(Records::<FileChange>::copied(&part(2)?))?;
     pack.index.subjects = column(Records::<u8>::copied(&part(3)?))?;
-    pack.arrival = arrivals(&part(4)?);
+    Ok(pack)
+}
+
+fn with_short_columns(
+    mut pack: Pack,
+    count: usize,
+    part: impl Fn(usize) -> Result<Vec<u8>, PackError>,
+) -> Result<Pack, PackError> {
+    pack.arrival = arrivals(&part(4)?).into();
     if count >= SECTIONS_4 {
         pack.parents = ParentTable {
-            ends: numbers(&part(5)?),
-            parents: numbers(&part(6)?),
+            ends: numbers(&part(5)?).into(),
+            parents: numbers(&part(6)?).into(),
         };
     }
-    if count >= SECTIONS {
-        pack.index.co_authors = co_authors(&part(7)?);
+    if count >= SECTIONS_5 {
+        pack.index.co_authors = co_authors(&part(7)?).into();
     }
     Ok(pack)
 }
@@ -522,140 +553,110 @@ pub fn read_pack(bytes: &[u8]) -> Result<Pack, PackError> {
 fn read_pack_2(rest: &[u8]) -> Result<Pack, PackError> {
     let mut payload = Vec::with_capacity(rest.len().saturating_mul(4));
     ZlibDecoder::new(rest).read_to_end(&mut payload)?;
-    let format: u32 = bincode::serde::decode_from_slice(&payload, config())
-        .map(|(f, _)| f)
-        .map_err(|e| PackError::Decode(e.to_string()))?;
-    if format != 2 {
-        return Err(PackError::Format(format));
-    }
-    bincode::serde::decode_from_slice(&payload, config())
-        .map(|(pack, _)| pack)
-        .map_err(|e| PackError::Decode(e.to_string()))
+    decoded_rest(&payload, 2)
 }
 
-/// Unpacks a pack of format 5, 4 or 3 from `from` into `to`, its columns laid out on page boundaries to be mapped by `open_unpacked`, streaming each section so only a little of it is in memory at once. Returns the bytes written; a pack of an older format is `PackError::Format`, to be read whole instead.
+/// Unpacks a pack of any format but 2 from `from` into `to`, its columns laid out to be read in place by `open_unpacked`, every thread taking chunks of it. Returns the bytes written, which may not be on the disk yet: `sync_unpacked` waits for that. A pack of format 2 is `PackError::Format`, to be read whole instead.
 pub fn unpack(from: &Path, to: &Path) -> Result<u64, PackError> {
     let file = File::open(from)?;
-    let mut head = vec![0u8; MAGIC.len().max(MAGIC_2.len())];
+    let mut head = vec![0u8; MAGIC.len()];
     commitscape_map::read_exact_at(&file, &mut head, 0)?;
     if head.starts_with(MAGIC_2) {
         return Err(PackError::Format(2));
     }
+    if head.starts_with(MAGIC) {
+        return chunks::unpack(&file, to);
+    }
     let (format, sections) = footer(&file)?;
-    let part = to.with_extension("part");
-    let out = File::create(&part)?;
-    let mut placed: Vec<(u64, u64)> = Vec::with_capacity(sections.len());
-    let mut at = PAGE;
-    for &(from_at, packed, raw) in &sections {
-        let mut reader = BufReader::with_capacity(1 << 16, &file);
-        reader.seek(SeekFrom::Start(from_at))?;
-        let mut z = ZlibDecoder::new(reader.take(packed));
-        let mut buf = vec![0u8; 1 << 20];
-        let mut written = 0u64;
-        loop {
-            let n = z.read(&mut buf)?;
+    let part = |i: usize| -> Result<Vec<u8>, PackError> {
+        let &(at, packed, raw) = sections
+            .get(i)
+            .ok_or_else(|| PackError::Decode("a section is missing".into()))?;
+        let mut bytes = vec![0u8; usize::try_from(packed).unwrap_or(0)];
+        commitscape_map::read_exact_at(&file, &mut bytes, at)?;
+        inflate(&bytes, raw)
+    };
+    let pack = with_short_columns(decoded_rest(&part(0)?, format)?, sections.len(), part)?;
+    let rest = tables::rest_of(&pack, format)?;
+    let rows = tables::rows_of(&pack, &rest);
+    let mut lengths = lengths_of(&rows);
+    for (i, &long) in tables::LONG.iter().enumerate() {
+        if let (Some(slot), Some(&(_, _, raw))) = (lengths.get_mut(long), sections.get(i + 1)) {
+            *slot = raw;
+        }
+    }
+    let laying = Laying::start(to, UNPACKED, 0, &lengths)?;
+    for (i, row) in rows.iter().enumerate() {
+        if !tables::LONG.contains(&i) {
+            row.lay(&laying, i)?;
+        }
+    }
+    for (i, &long) in tables::LONG.iter().enumerate() {
+        if let Some(&placed) = sections.get(i + 1) {
+            stream(&file, placed, &laying, long)?;
+        }
+    }
+    Ok(laying.finish()?)
+}
+
+fn lengths_of(rows: &[Box<dyn tables::Rows + '_>]) -> Vec<u64> {
+    rows.iter()
+        .zip(&tables::SHAPES)
+        .map(|(row, shape)| (row.count() * shape.stride) as u64)
+        .collect()
+}
+
+fn stream(
+    file: &File,
+    (at, packed, raw): (u64, u64, u64),
+    laying: &Laying,
+    section: usize,
+) -> Result<(), PackError> {
+    let mut reader = BufReader::with_capacity(1 << 16, file);
+    reader.seek(SeekFrom::Start(at))?;
+    let mut z = ZlibDecoder::new(reader.take(packed));
+    let stride = tables::SHAPES.get(section).map_or(1, |s| s.stride);
+    let mut buf = vec![0u8; stride << 14];
+    let mut written = 0u64;
+    loop {
+        let mut have = 0;
+        while let Some(room) = buf.get_mut(have..).filter(|r| !r.is_empty()) {
+            let n = z.read(room)?;
             if n == 0 {
                 break;
             }
-            commitscape_map::write_all_at(&out, buf.get(..n).unwrap_or(&[]), at + written)?;
-            written += n as u64;
+            have += n;
         }
-        if written != raw {
-            let _ = std::fs::remove_file(&part);
-            return Err(PackError::Decode(
-                "a section is not as long as its table says".into(),
-            ));
+        let bytes = buf.get(..have).unwrap_or(&[]);
+        if bytes.is_empty() {
+            break;
         }
-        placed.push((at, raw));
-        at = (at + raw).div_ceil(PAGE) * PAGE;
+        if written + have as u64 > raw || !tables::valid(section, bytes) {
+            return Err(PackError::Decode("a record is not one".into()));
+        }
+        laying.write_at(section, written, bytes)?;
+        written += have as u64;
     }
-    let mut header = match format {
-        FORMAT => UNPACKED.to_vec(),
-        4 => UNPACKED_4.to_vec(),
-        _ => UNPACKED_3.to_vec(),
-    };
-    for (offset, len) in &placed {
-        header.extend_from_slice(&offset.to_le_bytes());
-        header.extend_from_slice(&len.to_le_bytes());
+    if written != raw {
+        return Err(PackError::Decode(
+            "a section is not as long as its table says".into(),
+        ));
     }
-    commitscape_map::write_all_at(&out, &header, 0)?;
-    out.set_len(at.max(PAGE))?;
-    out.sync_data()?;
-    drop(out);
-    std::fs::rename(&part, to)?;
-    Ok(at.max(PAGE))
+    Ok(())
 }
 
-/// Opens a pack `unpack` laid out, the Index's columns read in place from the file.
+/// Opens a pack `unpack` laid out, its columns read in place from the file.
 pub fn open_unpacked(path: &Path) -> Result<Pack, PackError> {
-    let file = File::open(path)?;
-    let mut magic = [0u8; 8];
-    commitscape_map::read_exact_at(&file, &mut magic, 0)?;
-    let (format, count) = if &magic == UNPACKED {
-        (FORMAT, SECTIONS)
-    } else if &magic == UNPACKED_4 {
-        (4, SECTIONS_4)
-    } else if &magic == UNPACKED_3 {
-        (3, SECTIONS_3)
-    } else {
-        return Err(PackError::NotAPack);
-    };
-    let mut header = vec![0u8; UNPACKED.len() + 16 * count];
-    commitscape_map::read_exact_at(&file, &mut header, 0)?;
-    let placed: Vec<(u64, usize)> = (0..count)
-        .filter_map(|i| {
-            let e = UNPACKED.len() + 16 * i;
-            let offset = u64::from_le_bytes(header.get(e..e + 8)?.try_into().ok()?);
-            let len = u64::from_le_bytes(header.get(e + 8..e + 16)?.try_into().ok()?);
-            Some((offset, usize::try_from(len).ok()?))
-        })
-        .collect();
-    let (Some(rest), Some(commits), Some(changes), Some(subjects), Some(arrival)) = (
-        placed.first(),
-        placed.get(1),
-        placed.get(2),
-        placed.get(3),
-        placed.get(4),
-    ) else {
-        return Err(PackError::Decode(
-            "the unpacked pack has no section table".into(),
-        ));
-    };
-    let mut bytes = vec![0u8; rest.1];
-    commitscape_map::read_exact_at(&file, &mut bytes, rest.0)?;
-    let mut pack = decoded_rest(&bytes, format)?;
-    drop(bytes);
-    pack.index.commits = column(Records::<CommitMeta>::open(
-        &file,
-        commits.0,
-        commits.1 / CommitMeta::SIZE,
-    ))?;
-    pack.index.changes = column(Records::<FileChange>::open(
-        &file,
-        changes.0,
-        changes.1 / FileChange::SIZE,
-    ))?;
-    pack.index.subjects = column(Records::<u8>::open(&file, subjects.0, subjects.1))?;
-    let mut times = vec![0u8; arrival.1];
-    commitscape_map::read_exact_at(&file, &mut times, arrival.0)?;
-    pack.arrival = arrivals(&times);
-    if let (Some(ends), Some(parents)) = (placed.get(5), placed.get(6)) {
-        let read = |&(offset, len): &(u64, usize)| -> Result<Vec<u32>, PackError> {
-            let mut bytes = vec![0u8; len];
-            commitscape_map::read_exact_at(&file, &mut bytes, offset)?;
-            Ok(numbers(&bytes))
-        };
-        pack.parents = ParentTable {
-            ends: read(ends)?,
-            parents: read(parents)?,
-        };
-    }
-    if let Some(&(offset, len)) = placed.get(7) {
-        let mut bytes = vec![0u8; len];
-        commitscape_map::read_exact_at(&file, &mut bytes, offset)?;
-        pack.index.co_authors = co_authors(&bytes);
-    }
-    Ok(pack)
+    let laid = Laid::open(path, UNPACKED).map_err(|e| match e.kind() {
+        std::io::ErrorKind::InvalidData => PackError::Decode(e.to_string()),
+        _ => PackError::Io(e),
+    })?;
+    tables::pack_of(&laid.bytes(0)?, &laid)
+}
+
+/// Waits until a pack `unpack` laid out is on the disk.
+pub fn sync_unpacked(path: &Path) -> std::io::Result<()> {
+    File::open(path)?.sync_data()
 }
 
 fn arrivals(bytes: &[u8]) -> Vec<Option<i64>> {
@@ -669,10 +670,9 @@ fn arrivals(bytes: &[u8]) -> Vec<Option<i64>> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::expect_used)]
+    #![allow(clippy::expect_used, clippy::indexing_slicing)]
 
     use super::*;
-    use commitscape_core::Oid;
     use commitscape_index::source::RawChangeKind::{Added, Modified};
     use commitscape_index::{index_from_scratch, ScriptedRepo};
     use std::collections::HashMap;
@@ -709,11 +709,12 @@ mod tests {
             releases: vec![("v1".into(), 1_704_153_600)],
             lines_counted: false,
             accounts: HashMap::from([("ada@example.com".to_string(), "ada".to_string())]),
+            known: None,
             avatars: false,
             commit_link: None,
             emails: false,
-            mainline: Vec::new(),
-            arrival: Vec::new(),
+            mainline: Default::default(),
+            arrival: Default::default(),
             release_commits: Vec::new(),
             parents: Default::default(),
             extra: Default::default(),
@@ -735,8 +736,8 @@ mod tests {
                 arrival: vec![Some(1), Some(2)],
                 release_commits: vec![("v1".into(), "ab".repeat(20))],
                 parents: ParentTable {
-                    ends: vec![0, 1],
-                    parents: vec![0],
+                    ends: vec![0, 1].into(),
+                    parents: vec![0].into(),
                 },
             },
         );
@@ -746,21 +747,229 @@ mod tests {
             pack.logins,
             vec![(0, "bob".to_string()), (1, "ada".to_string())]
         );
-        let mut pack = pack;
         let mut bytes = Vec::new();
-        write_pack(&mut pack, &mut bytes).expect("written");
+        write_pack(&pack, &mut bytes).expect("written");
         assert!(bytes.starts_with(MAGIC));
         let read = read_pack(&bytes).expect("read");
         assert_eq!(read, pack);
         let dir = tempfile::tempdir().expect("a folder");
         let (packed, unpacked) = (dir.path().join("a.pack"), dir.path().join("a.unpacked"));
         std::fs::write(&packed, &bytes).expect("a pack file");
-        unpack(&packed, &unpacked).expect("unpacked");
+        let written = unpack(&packed, &unpacked).expect("unpacked");
+        assert_eq!(
+            written,
+            std::fs::metadata(&unpacked).expect("a file").len()
+        );
+        sync_unpacked(&unpacked).expect("on the disk");
         let mapped = open_unpacked(&unpacked).expect("opened");
-        assert!(mapped.index.commits.is_mapped());
+        assert!(mapped.index.commits.is_mapped() && mapped.index.head.is_empty());
+        assert!(mapped.index.paths.names.bytes.is_mapped());
         assert_eq!(mapped, pack);
-        let payload = bincode::serde::encode_to_vec(&read, config()).expect("encoded");
+        let payload = std::fs::read(&unpacked).expect("read");
         assert!(!payload.contains(&b'@'));
+        assert!(!payload.windows(7).any(|w| w == b"example"));
+    }
+
+    fn long_pack(commits: u32) -> Pack {
+        let mut pack = Pack::of(report(), Reading::default());
+        let one = pack.index.commits[0];
+        pack.index.commits = (0..commits)
+            .map(|i| CommitMeta {
+                time: 1_704_067_200 + i64::from(i) * 60,
+                changes_start: i * 3,
+                changes_len: 3,
+                signature: SignatureId(i % 2),
+                subject_start: i * 5,
+                subject_len: 5,
+                ..one
+            })
+            .collect();
+        pack.index.changes = (0..commits * 3)
+            .map(|i| {
+                FileChange::new(
+                    commitscape_core::FileId(i % 97),
+                    commitscape_core::ChangeKind::Modified,
+                    (i % 5 != 0).then_some(commitscape_core::LineDelta {
+                        added: i % 13,
+                        removed: i % 300,
+                    }),
+                )
+            })
+            .collect();
+        pack.index.subjects = (0..commits * 5).map(|i| (i % 251) as u8).collect();
+        pack.arrival = (0..commits)
+            .map(|i| (i % 7 != 0).then_some(i64::from(i) * 61))
+            .collect::<Vec<_>>()
+            .into();
+        pack.mainline = (0..commits).map(|i| (i % 3) as u8 * 8).collect();
+        pack
+    }
+
+    #[test]
+    fn a_pack_of_many_chunks_reads_back_and_is_the_same_file_every_time() {
+        let pack = long_pack(150_000);
+        let mut bytes = Vec::new();
+        write_pack(&pack, &mut bytes).expect("written");
+        let mut again = Vec::new();
+        write_pack(&pack, &mut again).expect("written");
+        assert!(bytes == again);
+        assert!(read_pack(&bytes).expect("read") == pack);
+        let dir = tempfile::tempdir().expect("a folder");
+        let (packed, unpacked) = (dir.path().join("a.pack"), dir.path().join("a.unpacked"));
+        std::fs::write(&packed, &bytes).expect("a pack file");
+        unpack(&packed, &unpacked).expect("unpacked");
+        assert!(open_unpacked(&unpacked).expect("opened") == pack);
+    }
+
+    #[test]
+    fn a_pack_written_after_another_is_the_pack_written_alone() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let earlier = dir.path().join("earlier.pack");
+        let write = |pack: &Pack| {
+            let mut bytes = Vec::new();
+            write_pack(pack, &mut bytes).expect("written");
+            bytes
+        };
+        std::fs::write(&earlier, write(&long_pack(140_000))).expect("a pack file");
+        let before = Previous::open(&earlier).expect("a pack of this format");
+        let mut now = long_pack(150_000);
+        now.anchor += 86_400;
+        let mut after = Vec::new();
+        write_pack_after(&now, &before, &mut after).expect("written");
+        assert!(after == write(&now));
+        std::fs::write(&earlier, b"not a pack").expect("written");
+        assert!(Previous::open(&earlier).is_none());
+        assert!(Previous::open(&dir.path().join("none")).is_none());
+    }
+
+    #[test]
+    fn a_pack_written_again_with_another_anchor_is_the_pack_written_alone() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (earlier, later) = (dir.path().join("a.pack"), dir.path().join("b.pack"));
+        let write = |pack: &Pack| {
+            let mut bytes = Vec::new();
+            write_pack(pack, &mut bytes).expect("written");
+            bytes
+        };
+        let mut pack = long_pack(70_000);
+        let first = write(&pack);
+        std::fs::write(&earlier, &first).expect("a pack file");
+        pack.anchor += 1 << 40;
+        write_again(&earlier, &later, pack.anchor).expect("written again");
+        assert!(std::fs::read(&later).expect("read") == write(&pack));
+        assert!(std::fs::read(&earlier).expect("read") == first);
+        std::fs::write(&earlier, b"not a pack").expect("written");
+        assert!(write_again(&earlier, &later, 0).is_err());
+    }
+
+    #[test]
+    fn a_damaged_chunk_of_an_earlier_pack_is_packed_anew() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let earlier = dir.path().join("earlier.pack");
+        let pack = long_pack(70_000);
+        let mut bytes = Vec::new();
+        write_pack(&pack, &mut bytes).expect("written");
+        let mut damaged = bytes.clone();
+        for at in (MAGIC.len()..bytes.len() / 2).step_by(1000) {
+            damaged[at] ^= 0xff;
+        }
+        std::fs::write(&earlier, damaged).expect("a pack file");
+        let before = Previous::open(&earlier).expect("its table is whole");
+        let mut after = Vec::new();
+        write_pack_after(&pack, &before, &mut after).expect("written");
+        assert!(after == bytes);
+    }
+
+    #[test]
+    fn a_kept_pack_reads_back_whole_with_its_addresses_in_a_file_of_their_own() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let mut pack = Pack::with_addresses(report());
+        pack.arrival = vec![Some(1), None].into();
+        pack.mainline = vec![24, 24].into();
+        keep(&pack, &("a note".to_string(), 3u32), dir.path(), 7).expect("kept");
+        let (mut read, note) = kept::<(String, u32)>(dir.path(), 7).expect("read");
+        assert_eq!(note, ("a note".to_string(), 3));
+        assert!(read.index.commits.is_empty() && read.index.changes.is_empty());
+        read.index.commits = pack.index.commits.clone();
+        read.index.changes = pack.index.changes.clone();
+        read.index.subjects = pack.index.subjects.clone();
+        assert_eq!(read, pack);
+        let report = std::fs::read(dir.path().join("report")).expect("a file");
+        assert!(!report.contains(&b'@'));
+        let people = std::fs::read(dir.path().join("people")).expect("a file");
+        assert!(people.contains(&b'@'));
+        #[cfg(unix)]
+        for name in ["report", "people"] {
+            use std::os::unix::fs::PermissionsExt;
+            let meta = std::fs::metadata(dir.path().join(name)).expect("a file");
+            assert_eq!(meta.permissions().mode() & 0o077, 0);
+        }
+    }
+
+    #[test]
+    fn a_kept_pack_of_another_state_or_written_to_since_is_not_read() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let pack = Pack::with_addresses(report());
+        let read = |id| kept::<u32>(dir.path(), id).is_some();
+        assert!(!read(7));
+        for name in ["report", "people"] {
+            keep(&pack, &1u32, dir.path(), 7).expect("kept");
+            assert!(read(7) && !read(8));
+            let path = dir.path().join(name);
+            let bytes = std::fs::read(&path).expect("read");
+            std::fs::write(&path, &bytes[..bytes.len() / 2]).expect("cut short");
+            assert!(!read(7), "{name} cut short");
+            let mut damaged = bytes.clone();
+            damaged[bytes.len() - 1] ^= 1;
+            std::fs::write(&path, damaged).expect("damaged");
+            assert!(!read(7), "{name} damaged");
+            std::fs::remove_file(&path).expect("removed");
+            assert!(!read(7), "{name} gone");
+        }
+        keep(&pack, &1u32, dir.path(), 7).expect("kept");
+        let people = std::fs::read(dir.path().join("people")).expect("read");
+        keep(&pack, &1u32, dir.path(), 8).expect("kept");
+        std::fs::write(dir.path().join("people"), people).expect("the other state's");
+        assert!(!read(7) && !read(8));
+    }
+
+    #[test]
+    fn a_damaged_pack_is_refused_and_leaves_no_file() {
+        let pack = long_pack(3);
+        let mut bytes = Vec::new();
+        write_pack(&pack, &mut bytes).expect("written");
+        let dir = tempfile::tempdir().expect("a folder");
+        let (packed, unpacked) = (dir.path().join("a.pack"), dir.path().join("a.unpacked"));
+        for at in MAGIC.len()..bytes.len() {
+            let mut damaged = bytes.clone();
+            damaged[at] ^= 0x10;
+            if let Ok(read) = read_pack(&damaged) {
+                assert!(read == pack, "byte {at}");
+            }
+        }
+        for len in [MAGIC.len(), MAGIC.len() + 9, bytes.len() / 2, bytes.len() - 1] {
+            assert!(read_pack(&bytes[..len]).is_err(), "{len} bytes");
+            std::fs::write(&packed, &bytes[..len]).expect("a pack file");
+            assert!(unpack(&packed, &unpacked).is_err(), "{len} bytes");
+        }
+        std::fs::remove_file(&packed).expect("removed");
+        assert_eq!(std::fs::read_dir(dir.path()).expect("a folder").count(), 0);
+    }
+
+    #[test]
+    fn a_pack_written_in_format_5_reads_back_and_unpacks_as_the_same_pack() {
+        let mut pack = long_pack(40_000);
+        let mut bytes = Vec::new();
+        write_pack_5(&mut pack, &mut bytes).expect("written");
+        assert!(bytes.starts_with(MAGIC_5));
+        let mut want = pack.clone();
+        want.format = 5;
+        assert!(read_pack(&bytes).expect("read") == want);
+        let dir = tempfile::tempdir().expect("a folder");
+        let (packed, unpacked) = (dir.path().join("a.pack"), dir.path().join("a.unpacked"));
+        std::fs::write(&packed, &bytes).expect("a pack file");
+        unpack(&packed, &unpacked).expect("unpacked");
+        assert!(open_unpacked(&unpacked).expect("opened") == want);
     }
 
     #[test]
@@ -775,8 +984,8 @@ mod tests {
                 arrival: vec![Some(1), Some(2)],
                 release_commits: vec![("v1".into(), "ab".repeat(20))],
                 parents: ParentTable {
-                    ends: vec![0, 1],
-                    parents: vec![0],
+                    ends: vec![0, 1].into(),
+                    parents: vec![0].into(),
                 },
             },
         );
@@ -798,7 +1007,7 @@ mod tests {
             unpack(&packed, &dir.path().join("a.unpacked")),
             Err(PackError::Format(2))
         ));
-        assert_eq!(FORMATS_READ, [2, 3, 4, 5]);
+        assert_eq!(FORMATS_READ, [2, 3, 4, 5, 6]);
     }
 
     #[test]
@@ -808,8 +1017,8 @@ mod tests {
             Reading {
                 lineage: 9,
                 parents: ParentTable {
-                    ends: vec![0, 1],
-                    parents: vec![0],
+                    ends: vec![0, 1].into(),
+                    parents: vec![0].into(),
                 },
                 ..Reading::default()
             },
@@ -836,8 +1045,8 @@ mod tests {
             Reading {
                 lineage: 9,
                 parents: ParentTable {
-                    ends: vec![0, 1],
-                    parents: vec![0],
+                    ends: vec![0, 1].into(),
+                    parents: vec![0].into(),
                 },
                 ..Reading::default()
             },

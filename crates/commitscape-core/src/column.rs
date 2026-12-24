@@ -51,6 +51,30 @@ impl<T: Clone + 'static> Column<T> {
     }
 }
 
+impl<T: Clone + 'static> Column<T> {
+    /// Adds a record at the end, as `Vec::push` does, copying a mapped column onto the heap first.
+    pub fn push(&mut self, value: T) {
+        self.vec_mut().push(value);
+    }
+
+    /// Keeps only the records `keep` says to, as `Vec::retain` does, copying a mapped column onto the heap first.
+    pub fn retain(&mut self, keep: impl FnMut(&T) -> bool) {
+        self.vec_mut().retain(keep);
+    }
+
+    /// Lengthens or shortens the column to `len` records, as `Vec::resize` does, copying a mapped column onto the heap first.
+    pub fn resize(&mut self, len: usize, value: T) {
+        self.vec_mut().resize(len, value);
+    }
+
+    /// Drops every record.
+    pub fn clear(&mut self) {
+        *self = Column::default();
+    }
+}
+
+impl<T: Eq> Eq for Column<T> {}
+
 impl<T> Deref for Column<T> {
     type Target = [T];
 
@@ -116,6 +140,12 @@ impl<T: Serialize> Serialize for Column<T> {
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Column<T> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         Ok(Column::from(Vec::deserialize(d)?))
+    }
+}
+
+impl<T> FromIterator<T> for Column<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(items: I) -> Self {
+        Column::from(items.into_iter().collect::<Vec<T>>())
     }
 }
 

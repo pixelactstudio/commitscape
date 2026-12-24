@@ -916,7 +916,7 @@ fn pack_of(out: &Path) -> (Pack, Vec<u8>) {
     let mut pack = read_pack(&std::fs::read(out.join("pack.bin")).expect("a pack")).expect("read");
     pack.lineage = 0;
     let mut bytes = Vec::new();
-    write_pack(&mut pack, &mut bytes).expect("written");
+    write_pack(&pack, &mut bytes).expect("written");
     (pack, bytes)
 }
 

@@ -15,9 +15,9 @@ pub use column::{Column, Slab};
 pub use ids::{AuthorId, FileId, PathId, SignatureId};
 pub use index::{
     Author, AuthorRef, AuthorTable, ChangeKind, CoAuthor, CommitFlags, CommitKind, CommitMeta,
-    FileChange, FileClass, FileHistory, HeadFile, HistorySpan, Index, LineDelta, LinePass,
-    PathEvent, PathTable, PersonTraits, RepoIdentity, Signature, SignatureRef, SCHEMA_VERSION,
-    SUBJECT_CAP,
+    FileChange, FileClass, FileHistory, HeadFile, HistorySpan, Index, LineDelta, LinePass, Packed,
+    PathEvent, PathTable, PersonTraits, RepoIdentity, Signature, SignatureRef, NOWHERE,
+    SCHEMA_VERSION, SUBJECT_CAP,
 };
 pub use kinds::{
     classify, is_breaking, is_merge_subject, kind_by, kind_of_roles, read_subject,

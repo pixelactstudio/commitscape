@@ -333,7 +333,7 @@ impl IndexBuilder {
         let mut history: Vec<FileHistory> = self
             .base
             .as_mut()
-            .map(|b| std::mem::take(&mut b.file_history))
+            .map(|b| std::mem::take(&mut b.file_history).into_vec())
             .unwrap_or_default();
 
         for c in &self.commits {
@@ -422,15 +422,16 @@ impl IndexBuilder {
                 fresh
             }
         };
-        index.file_history = history;
+        index.file_history = history.into();
         index.repo = repo;
         index.frontier = frontier;
         index.schema_version = commitscape_core::SCHEMA_VERSION;
         index.paths = self.paths;
         index.authors = resolve_authors(self.signatures, self.used, &self.rules);
-        index.co_authors.append(&mut co_authors);
-        index.co_authors.sort_unstable();
-        index.co_authors.dedup();
+        let named = index.co_authors.vec_mut();
+        named.append(&mut co_authors);
+        named.sort_unstable();
+        named.dedup();
         Ok(index)
     }
 }

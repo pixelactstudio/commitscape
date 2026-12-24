@@ -1,3 +1,7 @@
+mod laid;
+
+pub use laid::{Laid, Laying, Stamp, PAGE};
+
 use std::fs::File;
 use std::io;
 use std::marker::PhantomData;
@@ -107,15 +111,42 @@ pub struct Records<T: Record> {
     map: Option<MmapMut>,
     len: usize,
     kind: PhantomData<T>,
+    held: Option<Held>,
 }
+
+/// Something that must outlive the records read under it, such as a lock on their file.
+pub type Held = std::sync::Arc<dyn std::any::Any + Send + Sync>;
 
 fn invalid(why: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why.to_string())
 }
 
 impl<T: Record> Records<T> {
+    /// The same records, keeping `held` for as long as they are read.
+    pub fn holding(self, held: Held) -> Records<T> {
+        Records {
+            held: Some(held),
+            ..self
+        }
+    }
+
     /// Maps `len` records of `file` from `offset`, which is a multiple of the page size, after checking every record is one: a kind byte outside its kinds, or a record of another size, refuses the whole stretch.
     pub fn open(file: &File, offset: u64, len: usize) -> io::Result<Records<T>> {
+        Records::mapped(file, offset, len, true)
+    }
+
+    /// Maps records as `open` does. They are not looked at when `file` still has the stamp it had once every record in it was known to be one, so no page is read until an answer needs it; a file with any other stamp is checked whole.
+    pub fn open_stamped(
+        file: &File,
+        offset: u64,
+        len: usize,
+        checked: &Stamp,
+    ) -> io::Result<Records<T>> {
+        let same = cfg!(not(windows)) && Stamp::of(file)? == *checked;
+        Records::mapped(file, offset, len, !same)
+    }
+
+    fn mapped(file: &File, offset: u64, len: usize, check: bool) -> io::Result<Records<T>> {
         if size_of::<T>() != T::SIZE {
             return Err(invalid("a record's size differs from its layout"));
         }
@@ -124,6 +155,7 @@ impl<T: Record> Records<T> {
                 map: None,
                 len: 0,
                 kind: PhantomData,
+                held: None,
             });
         }
         let bytes = len
@@ -133,13 +165,14 @@ impl<T: Record> Records<T> {
         if map.as_ptr().align_offset(align_of::<T>()) != 0 {
             return Err(invalid("records are not aligned"));
         }
-        if !map.chunks_exact(T::SIZE).all(T::valid) {
+        if check && !map.chunks_exact(T::SIZE).all(T::valid) {
             return Err(invalid("a record is not one"));
         }
         Ok(Records {
             map: Some(map),
             len,
             kind: PhantomData,
+            held: None,
         })
     }
 }
@@ -156,6 +189,7 @@ impl<T: Record> Records<T> {
                 map: None,
                 len: 0,
                 kind: PhantomData,
+                held: None,
             });
         }
         let mut map = MmapMut::map_anon(bytes.len())?;
@@ -170,6 +204,7 @@ impl<T: Record> Records<T> {
             map: Some(map),
             len,
             kind: PhantomData,
+            held: None,
         })
     }
 }

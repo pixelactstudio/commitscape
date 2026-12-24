@@ -22,6 +22,7 @@ mod blame;
 mod blobs;
 mod lines;
 mod review;
+mod state;
 mod tree_diff;
 mod walk;
 

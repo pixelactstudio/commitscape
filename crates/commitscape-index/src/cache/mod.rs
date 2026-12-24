@@ -26,7 +26,6 @@ pub use location::default_cache_root;
 
 const LOAD_LOCK: &str = "index.load";
 
-/// The folder a repository's cache lives in: named by the cache key when one is given, so every clone of one repository shares it, or else by the clone's path.
 /// The generations a repository's cache passed through, oldest first, the current one last: a generation in it was made from each before it, so the cache's ids extend that generation's. Empty without a cache.
 pub fn cache_generations(options: &CacheOptions, repo: &RepoIdentity) -> Vec<u64> {
     repo_dir(options, repo)
@@ -34,6 +33,7 @@ pub fn cache_generations(options: &CacheOptions, repo: &RepoIdentity) -> Vec<u64
         .unwrap_or_default()
 }
 
+/// The folder a repository's cache lives in: named by the cache key when one is given, so every clone of one repository shares it, or else by the clone's path.
 pub fn repo_dir(options: &CacheOptions, repo: &RepoIdentity) -> Option<PathBuf> {
     let root = options.root.as_deref()?;
     Some(match options.key.as_deref() {
@@ -207,6 +207,52 @@ fn uncached<S: RepoSource>(
     })
 }
 
+/// What a repository's cache holds now: its generation, and one number for everything that decides what is worked out from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Current {
+    pub generation: u64,
+    pub fingerprint: u64,
+}
+
+/// What a repository's cache holds now, told from the few small files that say so: the number covers its generation, the accounts that join and part its people, the repository's own `state` and the `program` that asks. None without a cache.
+pub fn current(
+    options: &CacheOptions,
+    repo: &RepoIdentity,
+    state: u64,
+    program: &str,
+) -> Option<Current> {
+    let dir = repo_dir(options, repo)?;
+    let generation = format::current_generation(&dir).ok()?;
+    let mut h = xxhash_rust::xxh3::Xxh3::new();
+    h.update(&commitscape_core::SCHEMA_VERSION.to_le_bytes());
+    h.update(&crate::classify::CLASSIFIER_VERSION.to_le_bytes());
+    h.update(&generation.to_le_bytes());
+    h.update(&state.to_le_bytes());
+    h.update(program.as_bytes());
+    for bytes in identity_store::files(&dir) {
+        h.update(&(bytes.len() as u64).to_le_bytes());
+        h.update(&bytes);
+    }
+    Some(Current {
+        generation,
+        fingerprint: h.digest(),
+    })
+}
+
+/// Keeps every Build from changing a cache while it is read, for as long as what this returns lives. None while a Build is at work on it.
+pub fn reading(dir: &Path) -> Option<commitscape_map::Held> {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join(LOAD_LOCK))
+        .ok()?;
+    match file.try_lock_shared() {
+        Err(std::fs::TryLockError::WouldBlock) => None,
+        _ => Some(Arc::new(LoadLock(file))),
+    }
+}
+
 struct LoadLock(std::fs::File);
 
 impl Drop for LoadLock {
@@ -290,7 +336,7 @@ fn build<S: RepoSource>(
     };
     progress(Progress::HeadFiles);
     let head = head_pass(source, &index.paths, None)?;
-    index.head = head.files;
+    index.head = head.files.into();
     index.head_commit = source.head_commit()?;
     Ok((index, head.context))
 }
@@ -531,7 +577,7 @@ fn resume<S: RepoSource>(
                 commit: index.head_commit,
             }),
         )?;
-        index.head = table.files;
+        index.head = table.files.into();
         index.head_commit = head_commit;
         classify = table.context;
     }

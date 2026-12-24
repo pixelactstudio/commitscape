@@ -294,7 +294,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         : null;
     if (seed) args.push("--lines-from", seed);
     const format = await deps.packFormat?.();
-    if (format !== undefined && format < 5) args.push("--pack-format", String(format));
+    if (format !== undefined && format < 6) args.push("--pack-format", String(format));
     if (appendable(before)) {
       const frontier = join(scratch, `${phase}.frontier`);
       await writeFile(frontier, before.frontier.join("\n"));

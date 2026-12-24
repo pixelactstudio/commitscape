@@ -135,7 +135,7 @@ impl<'a> Input<'a> {
 
     /// What a Report's Sections are worked out from.
     pub fn of_report(r: &'a Report) -> Input<'a> {
-        let logins = api::logins(&r.index, &r.accounts);
+        let known = r.people();
         Input {
             index: &r.index,
             anchor: r.anchor,
@@ -147,8 +147,8 @@ impl<'a> Input<'a> {
             parents: &r.parents,
             lines_counted: r.lines_counted,
             commit_link: r.commit_link.as_deref(),
-            colours: Cow::Owned(api::colours(&r.index)),
-            login_of: Cow::Owned(api::login_of(&logins)),
+            colours: Cow::Owned(known.colour_of()),
+            login_of: Cow::Owned(known.login_of()),
         }
     }
 

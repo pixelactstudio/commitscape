@@ -3,8 +3,9 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use commitscape_core::{Column, CommitFlags, CommitMeta, FileChange, Index, Record};
-use commitscape_map::Records;
+use commitscape_map::{Held, Records, Stamp};
 use serde::{Deserialize, Serialize};
+use xxhash_rust::xxh3::xxh3_64;
 
 const MAGIC: [u8; 8] = *b"CSCOLS01";
 const PAGE: u64 = 4096;
@@ -297,8 +298,7 @@ pub fn merge(
     open(&temp)
 }
 
-fn open(path: &Path) -> std::io::Result<(Mapped, Kept)> {
-    let mut file = File::open(path)?;
+fn trailer(file: &mut File) -> std::io::Result<(Trailer, usize, u64)> {
     let size = file.metadata()?.len();
     let mut tail = [0u8; 24];
     file.seek(SeekFrom::Start(
@@ -319,6 +319,12 @@ fn open(path: &Path) -> std::io::Result<(Mapped, Kept)> {
     let (trailer, _): (Trailer, usize) =
         bincode::serde::decode_from_slice(&body, bincode::config::standard())
             .map_err(std::io::Error::other)?;
+    Ok((trailer, files, xxh3_64(&body)))
+}
+
+fn open(path: &Path) -> std::io::Result<(Mapped, Kept)> {
+    let mut file = File::open(path)?;
+    let (trailer, files, _) = trailer(&mut file)?;
     let [c, ch, s, st] = trailer.sections;
     let count = |n: u64| usize::try_from(n).map_err(std::io::Error::other);
     let commits = Column::mapped(Box::new(Records::<CommitMeta>::open(
@@ -349,6 +355,64 @@ fn open(path: &Path) -> std::io::Result<(Mapped, Kept)> {
 pub fn read(dir: &Path, generation: u64, counts: (usize, usize)) -> Option<(Mapped, Kept)> {
     let (mapped, kept) = open(&path_of(dir, generation)).ok()?;
     ((mapped.0.len(), mapped.1.len()) == counts).then_some((mapped, kept))
+}
+
+/// Where a generation's columns lie, and what tells that nothing wrote to them since: enough to map them again without looking at a record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Place {
+    generation: u64,
+    sections: [(u64, u64); SECTIONS],
+    trailer: u64,
+    len: u64,
+    modified: u128,
+    file: u64,
+}
+
+impl Place {
+    /// Where the columns kept for `generation` lie now, which were read or written just before, under the same lock; None when there are none.
+    pub fn of(dir: &Path, generation: u64) -> Option<Place> {
+        let mut file = File::open(path_of(dir, generation)).ok()?;
+        let stamp = Stamp::of(&file).ok()?;
+        let (trailer, _, sum) = trailer(&mut file).ok()?;
+        Some(Place {
+            generation,
+            sections: trailer.sections,
+            trailer: sum,
+            len: stamp.len,
+            modified: stamp.modified,
+            file: stamp.file,
+        })
+    }
+
+    /// Maps the columns again, keeping `held` for as long as they are read; None when anything wrote to the file since.
+    pub fn open(&self, dir: &Path, held: &Held) -> Option<Mapped> {
+        let mut file = File::open(path_of(dir, self.generation)).ok()?;
+        let stamp = Stamp {
+            len: self.len,
+            modified: self.modified,
+            file: self.file,
+        };
+        if Stamp::of(&file).ok()? != stamp || trailer(&mut file).ok()?.2 != self.trailer {
+            return None;
+        }
+        let [commits, changes, subjects, _] = self.sections;
+        Some((
+            place(&file, commits, &stamp, held)?,
+            place(&file, changes, &stamp, held)?,
+            place(&file, subjects, &stamp, held)?,
+        ))
+    }
+}
+
+fn place<T: Record>(
+    file: &File,
+    (at, count): (u64, u64),
+    stamp: &Stamp,
+    held: &Held,
+) -> Option<Column<T>> {
+    let records =
+        Records::<T>::open_stamped(file, at, usize::try_from(count).ok()?, stamp).ok()?;
+    Some(Column::mapped(Box::new(records.holding(held.clone()))))
 }
 
 impl Kept {

@@ -9,14 +9,13 @@ use sha2::{Digest, Sha256};
 use tokio::sync::OnceCell;
 use tracing::Instrument;
 
-use commitscape_report::pack::{open_unpacked, unpack, PackError};
+use commitscape_report::pack::{open_unpacked, sync_unpacked, unpack, PackError};
 
 use crate::loaded::LoadedPack;
 use crate::lru::SizedLru;
-use crate::params;
+use crate::screens::Stored;
 use crate::s3::{Fetched, S3Source};
 use crate::work::{Work, WorkError};
-use axum::body::Bytes;
 
 pub enum Fetcher {
     Dir(PathBuf),
@@ -59,7 +58,7 @@ pub struct Held {
 pub struct Packs {
     fetcher: Fetcher,
     dir: PathBuf,
-    disk: Mutex<SizedLru<String, ()>>,
+    disk: Arc<Mutex<SizedLru<String, ()>>>,
     memory: Mutex<SizedLru<String, Arc<LoadedPack>>>,
     loading: Mutex<HashMap<String, Arc<OnceCell<Arc<LoadedPack>>>>>,
     work: Arc<Work>,
@@ -89,37 +88,14 @@ fn file_name(key: &str) -> String {
 }
 
 fn unpacked_name(name: &str) -> String {
-    format!("{}.unpacked", name.trim_end_matches(".pack"))
+    format!("{}.laid", name.trim_end_matches(".pack"))
 }
 
 fn screens_name(name: &str) -> String {
     format!(
-        "{}.screens",
-        name.trim_end_matches(".pack").trim_end_matches(".unpacked")
+        "{}.answers",
+        name.trim_end_matches(".pack").trim_end_matches(".laid")
     )
-}
-
-/// The standard screens a Build stored beside a pack, gzipped JSON of answers under the keys the Site asks them by, as the answers the engine keeps them by: each question's path and its parameters as `params::key` writes them.
-pub fn screens_of(gzipped: &[u8]) -> HashMap<String, Bytes> {
-    let mut text = Vec::new();
-    if std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(gzipped), &mut text).is_err() {
-        return HashMap::new();
-    }
-    let Ok(answers) = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&text)
-    else {
-        return HashMap::new();
-    };
-    answers
-        .into_iter()
-        .filter_map(|(key, value)| {
-            let (path, query) = key.split_once('?').unwrap_or((key.as_str(), ""));
-            let asked = params::asked(&params::from_query(query));
-            Some((
-                params::key(path, &asked),
-                Bytes::from(serde_json::to_vec(&value).ok()?),
-            ))
-        })
-        .collect()
 }
 
 fn io(e: std::io::Error) -> PackFailure {
@@ -140,9 +116,12 @@ impl Packs {
         let mut entries = tokio::fs::read_dir(&dir).await?;
         while let Some(entry) = entries.next_entry().await? {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name.ends_with(".part") {
+            if [".part", ".unpacked", ".screens"]
+                .iter()
+                .any(|gone| name.ends_with(gone))
+            {
                 let _ = tokio::fs::remove_file(entry.path()).await;
-            } else if name.ends_with(".pack") || name.ends_with(".unpacked") {
+            } else if name.ends_with(".pack") || name.ends_with(".laid") {
                 let meta = entry.metadata().await?;
                 found.push((
                     meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
@@ -163,7 +142,7 @@ impl Packs {
         Ok(Packs {
             fetcher,
             dir,
-            disk: Mutex::new(disk),
+            disk: Arc::new(Mutex::new(disk)),
             memory: Mutex::new(SizedLru::new(memory_bytes)),
             loading: Mutex::new(HashMap::new()),
             work,
@@ -228,14 +207,24 @@ impl Packs {
             .disk
             .lock()
             .is_ok_and(|mut d| d.get(&unpacked).is_some());
-        let loaded = if kept && tokio::fs::try_exists(&mapped).await.unwrap_or(false) {
-            self.open_unpacked(key, &mapped).await?
+        let opened = if kept && tokio::fs::try_exists(&mapped).await.unwrap_or(false) {
+            self.open_unpacked(key, &mapped).await.ok()
+        } else {
+            None
+        };
+        let loaded = if let Some(opened) = opened {
+            opened
         } else {
             let kept = self.disk.lock().is_ok_and(|mut d| d.get(&name).is_some());
             if !kept || !tokio::fs::try_exists(&path).await.unwrap_or(false) {
                 self.fetch(key, &name, &path).await?;
             }
-            let (from, to) = (path.clone(), mapped.clone());
+            let fresh = self.dir.join(format!(
+                "{unpacked}.{}.{}.part",
+                std::process::id(),
+                self.parts.fetch_add(1, Ordering::Relaxed)
+            ));
+            let (from, to) = (path.clone(), fresh.clone());
             let unpacking = self
                 .work
                 .run(move || {
@@ -258,7 +247,20 @@ impl Packs {
                         let _ = tokio::fs::remove_file(self.dir.join(&old)).await;
                         let _ = tokio::fs::remove_file(self.dir.join(screens_name(&old))).await;
                     }
-                    self.open_unpacked(key, &mapped).await?
+                    let opened = self.open_unpacked(key, &fresh).await?;
+                    let disk = self.disk.clone();
+                    tokio::task::spawn_blocking(move || {
+                        let kept = sync_unpacked(&fresh)
+                            .and_then(|()| std::fs::rename(&fresh, &mapped));
+                        if let Err(e) = kept {
+                            tracing::warn!(error = %e, "an unpacked pack was not kept");
+                            let _ = std::fs::remove_file(&fresh);
+                        }
+                        if !disk.lock().is_ok_and(|d| d.contains(&unpacked)) {
+                            let _ = std::fs::remove_file(&mapped);
+                        }
+                    });
+                    opened
                 }
                 Err(PackError::Format(_)) => self.decode(key, &name, &path).await?,
                 Err(e) => {
@@ -270,7 +272,7 @@ impl Packs {
         self.decodes.fetch_add(1, Ordering::Relaxed);
         let mut loaded = loaded;
         loaded.screens = self.screens(key, &name).await;
-        loaded.bytes += loaded.screens.values().map(|b| b.len() as u64).sum::<u64>();
+        loaded.bytes += loaded.screens.heap_bytes();
         let loaded = Arc::new(loaded);
         if let Ok(mut memory) = self.memory.lock() {
             memory.insert(key.to_string(), loaded.clone(), loaded.bytes);
@@ -278,27 +280,30 @@ impl Packs {
         Ok(loaded)
     }
 
-    async fn screens(&self, key: &str, name: &str) -> HashMap<String, Bytes> {
+    async fn screens(&self, key: &str, name: &str) -> Stored {
         let path = self.dir.join(screens_name(name));
-        if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
-            let part = self.dir.join(format!(
-                "{}.{}.{}.part",
-                screens_name(name),
-                std::process::id(),
-                self.parts.fetch_add(1, Ordering::Relaxed)
-            ));
-            let fetched = self.fetch_into(&format!("{key}.screens"), &part).await;
-            if !matches!(fetched, Ok(Fetched::Written(_)))
-                || tokio::fs::rename(&part, &path).await.is_err()
-            {
-                let _ = tokio::fs::remove_file(&part).await;
-                return HashMap::new();
-            }
+        if let Ok(stored) = Stored::open(&path) {
+            return stored;
         }
-        match tokio::fs::read(&path).await {
-            Ok(gzipped) => screens_of(&gzipped),
-            Err(_) => HashMap::new(),
-        }
+        let part = self.dir.join(format!(
+            "{}.{}.{}.part",
+            screens_name(name),
+            std::process::id(),
+            self.parts.fetch_add(1, Ordering::Relaxed)
+        ));
+        let fetched = self.fetch_into(&format!("{key}.screens"), &part).await;
+        let kept = if matches!(fetched, Ok(Fetched::Written(_))) {
+            let from = part.clone();
+            self.work
+                .run(move || Stored::keep(&std::fs::read(&from)?, &path))
+                .await
+                .ok()
+                .and_then(Result::ok)
+        } else {
+            None
+        };
+        let _ = tokio::fs::remove_file(&part).await;
+        kept.unwrap_or_default()
     }
 
     async fn forget(&self, name: &str, path: &Path) {

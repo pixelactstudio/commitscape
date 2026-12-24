@@ -6,7 +6,7 @@ use aes_gcm::{Aes256Gcm, KeyInit};
 use clap::Args;
 use commitscape_forge::{GitHubClient, Remote};
 use commitscape_index::GixRepo;
-use commitscape_report::sections::{deps, owners_file, Input};
+use commitscape_report::sections::{deps, head, owners_file, Input};
 use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 
@@ -336,15 +336,14 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
             return Ok(());
         }
     }
-    let (name, mut report) = make_report(
+    let mut report = make_report(
         &args.repo,
         &args.common,
         commitscape_metrics::Span::Quarter,
         true,
-        None,
-        false,
-        None,
     )?;
+    let name = report.name.clone();
+    report.extra = head::of(&report.index, &report.mainline, report.anchor);
     let asked = match &repo {
         Some(repo) => {
             let g = gathered(repo, remote.as_ref(), client.as_ref(), None);

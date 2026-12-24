@@ -3,12 +3,12 @@ use std::path::Path;
 
 use clap::Args;
 use commitscape_forge::{GitHub, Remote};
-use commitscape_index::{default_cache_root, load, GixRepo, RepoSource};
-use commitscape_metrics::{Analysis, Health, Window};
+use commitscape_index::{default_cache_root, GixRepo, RepoSource};
+use commitscape_metrics::{Analysis, Health, Span, Window};
 
 use crate::clone::{clone, remote, Clone};
 use crate::format::{ago, chosen, days, grouped, Format};
-use crate::{Common, ProgressLine};
+use crate::{report_of, Common};
 
 #[derive(Args)]
 pub struct HealthArgs {
@@ -62,9 +62,7 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
         (clone(&remote, &root, Clone::Partial)?, Some(remote))
     };
     let repo = GixRepo::open(&dir)?;
-    let mut meter = ProgressLine::new();
-    let loaded = load(&repo, &options, &mut |p| meter.show(p))?;
-    meter.clear();
+    let report = report_of(&repo, &args.common, Span::All, false)?;
 
     let github = match &remote {
         _ if args.common.offline => Err("--offline was given".to_string()),
@@ -77,22 +75,20 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
             .map(|i| (i.created, i.first_answer))
             .collect()
     });
-    let anchor = args.common.anchor();
-    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
     let analysis = Analysis::on(
-        &loaded.index,
-        &mainline.bits,
-        Window::all(anchor),
-        args.common.metrics(),
+        &report.index,
+        &report.mainline,
+        Window::all(report.anchor),
+        report.options,
     );
     let health = analysis.health(
-        &commitscape_report::sections::releases::rhythm_tags(&repo.version_tags()),
+        &commitscape_report::sections::releases::rhythm_tags(&report.releases),
         issues.as_deref(),
     );
     let affiliation = commitscape_report::sections::affiliation::Affiliation::of(
-        &loaded.index,
-        &mainline.bits,
-        anchor,
+        &report.index,
+        &report.mainline,
+        report.anchor,
     );
     let elephant = (affiliation.elephant, affiliation.elephant_left_out);
 
@@ -100,7 +96,7 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
     let format = chosen(args.format, args.json);
     let archived = github.as_ref().is_ok_and(|g| g.archived);
     if format == Format::Json {
-        let mut value = crate::with_names(serde_json::to_value(&health)?, &loaded.index.authors);
+        let mut value = crate::with_names(serde_json::to_value(&health)?, &report.index.authors);
         if let Some(o) = value.as_object_mut() {
             o.insert("elephant".into(), serde_json::json!(elephant.0));
             o.insert("elephant_left_out".into(), serde_json::json!(elephant.1));
@@ -111,7 +107,7 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
         return Ok(());
     }
     let name = |id| {
-        loaded
+        report
             .index
             .authors
             .get(id)
@@ -120,7 +116,7 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
     };
     let why = github.as_ref().err().map(String::as_str);
     let title = remote.as_ref().map_or_else(
-        || crate::repo_name(&loaded.index),
+        || report.name.clone(),
         |r| format!("{}/{}", r.owner, r.name),
     );
     let text = words(&title, &health, elephant, archived, why, &name);
