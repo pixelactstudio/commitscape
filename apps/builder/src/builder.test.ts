@@ -554,6 +554,26 @@ test("a server that keeps to the filter gives a blobless clone holding only HEAD
   expect(s.holds(join(s.home, "full"), s.old)).toBe(true);
 });
 
+test("a first Build asks for the logins of the authors git tells of while the engine walks the history, and then for what the engine says", async () => {
+  const s = await served(true);
+  const order: string[] = [];
+  const asked: string[][] = [];
+  const cold = s.building({}, async (c) => {
+    if (c.args[0] !== "signatures") return ok;
+    await pause(400);
+    order.push("walked");
+    return ok;
+  });
+  cold.f.deps.accounts = async (list) => {
+    asked.push(list.map((x) => `${x.email} ${x.commits}`));
+    order.push("asked");
+    return Object.fromEntries(list.map((x) => [x.email, "ada"]));
+  };
+  expect(await cold.done).toMatchObject({ published: "full" });
+  expect(order).toEqual(["asked", "walked", "asked"]);
+  expect(asked).toEqual([["a@x 2"], ["ada@example.com 3"]]);
+});
+
 test("a Build that died between its two clones is gone on from: the blobless clone it kept is used, and what it left half made is cleared", async () => {
   const s = await served(true);
   await s.building().done;

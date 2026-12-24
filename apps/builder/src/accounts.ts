@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { githubGraphql, keepAnswers, keptAnswers, sha256, type Db } from "@commitscape/server";
 import type { Lane } from "./admission";
 import type { GitHubApi } from "./github";
+import { eachLine } from "./lean";
 import type { run as runCommand } from "./run";
 
 export type Signature = { email: string; name: string; commits: number; sha: string };
@@ -113,6 +114,27 @@ export async function accountsFor(
     if (answers.includes(null)) break;
   }
   return { accounts, asked, requests };
+}
+
+/** About what `commitscape signatures` will say of a clone, told by `git log` in a fraction of the time: each author address, how many commits it made and its newest. It is only to ask GitHub for the logins while the engine walks the history: where the two differ, the login is asked for again. */
+export async function authorsIn(
+  dir: string,
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+): Promise<Signature[]> {
+  const authors = new Map<string, Signature>();
+  await eachLine(
+    { dir, env, deadline: Date.now() + timeoutMs },
+    ["-c", "mailmap.blob=HEAD:.mailmap", "log", "--all", "--format=%H%x09%aE"],
+    (line) => {
+      const [sha = "", address = ""] = line.split("\t");
+      const email = address.toLowerCase();
+      const seen = authors.get(email);
+      if (seen) seen.commits++;
+      else authors.set(email, { email, name: "", commits: 1, sha });
+    },
+  );
+  return [...authors.values()];
 }
 
 /** Runs `commitscape signatures` on a clone and reads what it wrote, deleting the file at once; null when it could not. */

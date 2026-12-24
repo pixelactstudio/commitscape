@@ -5,7 +5,7 @@ import { setPriority } from "node:os";
 import { join } from "node:path";
 import type { BuildFailure, BuildStep } from "@commitscape/data";
 import { appendable, type LiveIndex, type Loaded } from "@commitscape/server";
-import { readSignatures, writeAccountsFile, type Signature } from "./accounts";
+import { authorsIn, readSignatures, writeAccountsFile, type Signature } from "./accounts";
 import { peakMb, type Lane } from "./admission";
 import {
   clonedRefs,
@@ -233,7 +233,7 @@ const lastLine = (text: string) => text.trim().split("\n").at(-1);
 const failed = (c: Cloned): Step =>
   c.ok ? { ok: true } : { ok: false, reason: c.reason, ...(c.detail ? { detail: c.detail } : {}) };
 
-/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one, gives a Stored Index without Lines Changed to publish at once, and only once that clone is in does the full clone that fills its lines in start, so the two do not share the network and the cores; a server that leaves nothing out has sent the full clone already, and no second one is made. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the full clone beside it. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
+/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one, gives a Stored Index without Lines Changed to publish at once, and only once that clone is in does the full clone that fills its lines in start, so the two do not share the network and the cores; a server that leaves nothing out has sent the full clone already, and no second one is made. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the full clone beside it. On a first Build the logins are asked from what git says of the authors while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
 export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<Outcome> {
   const phases = deps.phases ?? new Phases();
   if (!NAME.test(req.owner) || !NAME.test(req.name) || req.name === "." || req.name === "..") {
@@ -368,6 +368,14 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
   };
 
   const accountsFrom = async (dir: string, lane: Lane): Promise<string | null> => {
+    const ahead =
+      lane === "first"
+        ? phases
+            .time("logins ahead", "http.client", async () =>
+              deps.accounts(await authorsIn(dir, env, CHECK_MS)),
+            )
+            .catch(() => undefined)
+        : Promise.resolve();
     await restoring;
     const events = join(scratch, "signatures.events");
     const signatures = await phases.time("signatures", "engine", async () => {
@@ -392,7 +400,10 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
     try {
       return await writeAccountsFile(
         scratch,
-        await phases.time("logins", "http.client", () => deps.accounts(signatures)),
+        await phases.time("logins", "http.client", async () => {
+          await ahead;
+          return deps.accounts(signatures);
+        }),
       );
     } catch (e) {
       deps.log?.(`accounts: ${(e as Error).message}`);

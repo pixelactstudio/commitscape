@@ -11,7 +11,8 @@ const PATHS_AT_ONCE = 500;
 const blobOf = (mode: string, oid: string) =>
   mode !== "160000" && mode !== "000000" && !ZERO.test(oid) ? oid : null;
 
-async function eachLine(
+/** Runs git in a clone and hands over what it prints line by line, as it comes; throws when it failed or ran out of time. */
+export async function eachLine(
   g: Git,
   args: string[],
   onLine: (line: string) => void,
