@@ -1,6 +1,7 @@
 import { use, type ComponentType } from "react";
 import { SCREENS, type Route, type Screen } from "../route";
 import type { BarProps, OwnBar } from "./bar";
+import { partsOf } from "./parts";
 import type { NamedProps, ScreenBar, ScreenProps } from "./props";
 
 export type ScreenView = {
@@ -68,7 +69,7 @@ const known = new Map<Screen, ScreenView>();
 const coming = new Map<Screen, Promise<ScreenView>>();
 
 /** Fetches the code of a screen, once. */
-export function loadScreen(screen: Screen): Promise<ScreenView> {
+function loadScreen(screen: Screen): Promise<ScreenView> {
   const had = coming.get(screen);
   if (had) return had;
   const asked = SCREEN_VIEWS[screen]().then(
@@ -84,6 +85,10 @@ export function loadScreen(screen: Screen): Promise<ScreenView> {
   coming.set(screen, asked);
   return asked;
 }
+
+/** Fetches the code of what an address shows: its screen, and the part of it the address asks for. */
+export const loadRoute = (route: Route): Promise<unknown> =>
+  Promise.all([loadScreen(route.screen), ...partsOf(route).map((part) => part.load())]);
 
 /** The parts of a screen; suspends while its code is on the way. */
 export function useScreen(screen: Screen): ScreenView {

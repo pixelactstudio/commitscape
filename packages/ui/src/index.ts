@@ -39,7 +39,7 @@ export {
   waitsQuery,
 } from "./pulls/queries";
 export { askOf as reviewsAskOf } from "./screens/people/data";
-export { loadScreen, ScreenSkeleton } from "./screens/registry";
+export { loadRoute, ScreenSkeleton } from "./screens/registry";
 export { date, grouped, many } from "./format";
 export {
   addressOf,

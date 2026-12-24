@@ -72,7 +72,7 @@ import {
   screensOf,
   statsQuery,
   chosenOpen,
-  loadScreen,
+  loadRoute,
   ScreenColumn,
   ScreenSkeleton,
   SourceContext,
@@ -167,7 +167,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     was: search.was,
   }),
   loader: async ({ params, context, deps }) => {
-    const drawn = loadScreen(toRoute(deps).screen).catch(() => null);
+    const drawn = loadRoute(toRoute(deps)).catch(() => null);
     const lookup = await context.queryClient.ensureQueryData(
       lookupQuery(params.owner, params.repo),
     );

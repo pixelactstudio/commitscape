@@ -39,7 +39,7 @@ import { ReportHrefContext, type UseReportHref } from "./reportHref";
 import { codePath, isFolderPath } from "./code/address";
 import { LinkContext } from "./entityLink";
 import { FocusBar } from "./screens/FocusBar";
-import { loadScreen, useScreen } from "./screens/registry";
+import { loadRoute, useScreen } from "./screens/registry";
 import { routeTo } from "./to";
 import { RepoContext } from "./repo";
 import { SCREEN_ICONS, Workspace, type WorkspaceSlots } from "./workspace";
@@ -165,7 +165,7 @@ function Shell({
   useEffect(() => {
     if (!awake) return;
     const waiting = setTimeout(() => {
-      for (const screen of screensOf(git !== null)) loadScreen(screen).catch(() => undefined);
+      for (const screen of screensOf(git !== null)) loadRoute({ screen }).catch(() => undefined);
     }, SETTLE_MS);
     return () => clearTimeout(waiting);
   }, [awake, git]);
