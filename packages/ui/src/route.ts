@@ -476,6 +476,10 @@ export function primaryRequest(route: Route, params: Params): [string, Params] |
         ? ["/api/folders", params]
         : ["/api/file", { ...params, path }];
     }
+    case "deps":
+      return ["/api/deps", {}];
+    case "vitals":
+      return ["/api/vitals", {}];
     default:
       return null;
   }
@@ -499,6 +503,12 @@ export function otherRequests(route: Route, params: Params): Asked[] {
         ["/api/falls", {}],
         ["/api/land", params],
         ["/api/risk", hotspotsAsked(route, params)],
+      ];
+    case "vitals":
+      return [
+        ["/api/signs", {}],
+        ["/api/signals", {}],
+        ["/api/responses", {}],
       ];
     default:
       return [];

@@ -6,7 +6,7 @@ import { pack, unpack, type Packed } from "./packed";
 type Left = { key: readonly unknown[]; href: string; at: number; bare?: true };
 
 const INLINE_MOST = 8_000;
-const SETTLING_MS = 50;
+const SETTLING_MS = 30;
 
 const kept = new WeakMap<QueryClient, string[]>();
 
@@ -29,7 +29,7 @@ async function settled(client: QueryClient): Promise<void> {
   const asked = client
     .getQueryCache()
     .getAll()
-    .flatMap((q) => (hrefOf(q) && q.state.status === "pending" && q.promise ? [q.promise] : []));
+    .flatMap((q) => (q.state.status === "pending" && q.promise ? [q.promise] : []));
   if (asked.length === 0) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const enough = new Promise((done) => (timer = setTimeout(done, SETTLING_MS)));

@@ -8,6 +8,7 @@ import {
   GROUPS,
   otherRequests,
   paramsOf,
+  primaryRequest,
   SCREENS,
   screensOf,
   TITLES,
@@ -132,4 +133,13 @@ test("the Files screen asks for the facts of every folder its address opens, out
   ]);
   expect(asked({ screen: "code", code: "src/app.ts" }, null)).toEqual([]);
   expect(asked({ screen: "people" }, null)).toEqual([]);
+});
+
+test("Dependencies and Vitals ask for every answer they are drawn from together", () => {
+  expect(primaryRequest({ screen: "deps" }, {})).toEqual(["/api/deps", {}]);
+  const vitals = [
+    primaryRequest({ screen: "vitals" }, {})?.[0],
+    ...otherRequests({ screen: "vitals" }, {}).map(([path]) => path),
+  ];
+  expect(vitals).toEqual(["/api/vitals", "/api/signs", "/api/signals", "/api/responses"]);
 });

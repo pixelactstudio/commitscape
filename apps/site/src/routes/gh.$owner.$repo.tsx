@@ -113,6 +113,9 @@ import { useOpenSearch } from "#/components/Frame";
 import { closeRepositories } from "#/lib/repositories";
 import { ShareCopy } from "#/components/ShareCopy";
 import { shareCard } from "#/lib/share-card";
+import { soon } from "#/lib/soon";
+
+const ANSWERS_WAIT = 150;
 
 /** A Report's search, with the old name the reader came by when the repository has another one now; the next step in the Report leaves it behind. */
 function withOldName(
@@ -327,9 +330,12 @@ async function warm(
     const asking = Promise.all(first.map((asked) => askAhead(queryClient, source, asked)));
     if (typeof window === "undefined") await asking;
     const asked = primaryRequest(route, paramsOf(route, head.meta));
-    if (asked) void askAhead(queryClient, source, asked);
-    for (const other of otherRequests(route, paramsOf(route, head.meta)))
-      void askAhead(queryClient, source, other);
+    const answers = Promise.all(
+      [...(asked ? [asked] : []), ...otherRequests(route, paramsOf(route, head.meta))].map((one) =>
+        askAhead(queryClient, source, one),
+      ),
+    );
+    if (typeof window === "undefined") await soon(answers, ANSWERS_WAIT);
     const reader =
       viewer === null
         ? null
