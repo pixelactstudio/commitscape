@@ -3,8 +3,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vite
 import { eachTime, hearing, now, schema, sha256, type Db } from "@commitscape/server";
 import { heard, heardDb, repoFacts, testDeps } from "#/test/deps";
 import { apiViewer, makeToken, revokeToken } from "./api-tokens";
-import { answer, json, SiteError } from "./http";
+import { digestOf } from "./digest";
+import { answer, json, Refused, SiteError } from "./http";
 import { isCall, keeping, keptCall, keptResponse, keptResult, keyOfRequest } from "./kept";
+import { pullLabels } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 import { kept, KEPT_MS, keptOf, Shelf, weigh } from "./shelf";
 
@@ -400,6 +402,25 @@ describe("what is kept", () => {
   });
 });
 
+test("a page drawn without what GitHub refused its reader is kept, and one drawn without what failed is not", async () => {
+  for (const [error, times] of [
+    [new Refused("GitHub said no."), 1],
+    [new SiteError(502, "GitHub could not be asked."), 2],
+  ] as const) {
+    let drawn = 0;
+    const how = async (request: Request) => {
+      drawn += 1;
+      await keptResult(request, `lines ${times}`, null, () => Promise.reject(error)).catch(
+        () => null,
+      );
+      return new Response("<head></head>drawn", { headers: { "content-type": "text/html" } });
+    };
+    await send(`/monday?lines=${times}`, as("z"), how);
+    await send(`/monday?lines=${times}`, as("z"), how);
+    expect(drawn).toBe(times);
+  }
+});
+
 describe("what is worked out about a repository from its rows", () => {
   test("is worked out once for all who may read it, and anew once a row of its changes", async () => {
     let worked = 0;
@@ -423,6 +444,48 @@ describe("what is worked out about a repository from its rows", () => {
     expect(await stars("acme/secret")).toBe(77);
     await stars("acme/other");
     expect(worked).toBe(4);
+  });
+
+  test("a digest writes down a week's Vitals when they changed, so the digest made from them is kept", async () => {
+    let worked = 0;
+    let status = "active";
+    const digest = () =>
+      keptOf("digest", "acme/secret", status, () => {
+        worked += 1;
+        return digestOf(
+          db,
+          { id: "acme/secret", owner: "acme", name: "secret", pullsReadAt: null, indexId: null },
+          {},
+          async (key) =>
+            key === "/api/vitals" ? { status, maintainers: [1, 2], bus_factor: 1 } : null,
+        );
+      });
+    for (let i = 0; i < 4; i++) {
+      expect((await digest()).vitals.now).toMatchObject({ status, maintainers: 2, bus_factor: 1 });
+      await heard();
+    }
+    expect(worked).toBe(2);
+    status = "quiet";
+    expect((await digest()).vitals.now?.status).toBe("quiet");
+  });
+
+  test("counts of a private repository kept for one who may read it are refused to everyone else", async () => {
+    const [alice, bob] = [await signIn("alice"), await signIn("bob")];
+    const labels = (headers: Record<string, string>) =>
+      send("/api/reports/acme/secret/labels", headers, (request) =>
+        answer(async () => json(await pullLabels(deps, browser(request), "acme", "secret"))),
+      );
+    expect((await labels(as(bob))).status).toBe(404);
+    for (const [who, status] of [
+      [as(alice), 200],
+      [as(bob), 404],
+      [{}, 404],
+      [as(alice), 200],
+    ] as const)
+      expect((await labels(who)).status).toBe(status);
+    await db.delete(session).where(eq(session.id, alice));
+    await heard();
+    expect((await labels(as(alice))).status).toBe(404);
   });
 
   test("whoever changes a row reads it anew in the same request, before the change is heard", async () => {

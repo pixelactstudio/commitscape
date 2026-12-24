@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { holds, isHearing, Ledger, ledger, sealed, takesIn, within } from "@commitscape/server";
-import { SiteError } from "./http";
+import { Refused, SiteError } from "./http";
 import { Sized } from "./sized";
 
 export const KEPT_MS = 60_000;
@@ -60,7 +60,8 @@ export class Shelf<T> {
   }
 }
 
-const isAnswer = (e: unknown) => e instanceof SiteError && e.status < 500 && e.status !== 429;
+const isAnswer = (e: unknown) =>
+  e instanceof Refused || (e instanceof SiteError && e.status < 500 && e.status !== 429);
 
 /** Gives the answer kept under a key, or makes it and keeps it: what `size` says it weighs, null for one not to keep. What has just changed something reads everything anew, since its own change may not be heard yet. Whatever it was made from counts for the answer being made with it, and `again` runs what is to be done each time it is given. */
 export async function kept<T>(
@@ -125,9 +126,4 @@ export const keptOf = <T>(
   ask: unknown,
   run: () => Promise<T>,
 ): Promise<T> =>
-  kept(
-    shared,
-    JSON.stringify([what, repoId, ask]),
-    (value) => 2 * weigh(value),
-    run,
-  ) as Promise<T>;
+  kept(shared, JSON.stringify([what, repoId, ask]), (value) => 2 * weigh(value), run) as Promise<T>;

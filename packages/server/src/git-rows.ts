@@ -384,28 +384,24 @@ async function tagsSince(
   if (!repo?.si || newest.size === 0) return new Map();
   const shas = [...new Set(newest.values())];
   const own = scoped(db, [repoId], [repo.si]);
-  const [tagged, landed] = await Promise.all([
-    own.execute(
+  const tagged = rowsOf<{ sha: string; arrival: number | string }>(
+    await own.execute(
       sql`SELECT encode(sha, 'hex') AS sha, arrival FROM index_commits WHERE si = ${repo.si} AND (flags & 8) = 8 AND arrival IS NOT NULL AND sha = ANY (SELECT decode(x, 'hex') FROM unnest(${sql.param(shas)}::text[]) AS x)`,
     ),
-    own.execute(
-      sql`SELECT arrival FROM index_commits WHERE si = ${repo.si} AND (flags & 9) = 8 AND arrival IS NOT NULL ORDER BY arrival`,
+  ).map((r) => ({ sha: r.sha, at: Number(r.arrival) }));
+  if (tagged.length === 0) return new Map();
+  const ats = [...new Set(tagged.map((t) => t.at))].sort((a, b) => a - b);
+  const landed = rowsOf<{ passed: number; commits: number }>(
+    await own.execute(
+      sql`SELECT width_bucket(arrival, ${sql.param(ats.map((at) => at + 1))}::bigint[]) AS passed, count(*)::int AS commits FROM index_commits WHERE si = ${repo.si} AND (flags & 9) = 8 AND arrival > ${ats[0]} GROUP BY 1`,
     ),
-  ]);
-  const arrivals = rowsOf<{ arrival: number | string }>(landed).map((r) => Number(r.arrival));
-  const out = new Map<string, number>();
-  for (const r of rowsOf<{ sha: string; arrival: number | string }>(tagged)) {
-    const at = Number(r.arrival);
-    let lo = 0;
-    let hi = arrivals.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if ((arrivals[mid] ?? 0) <= at) lo = mid + 1;
-      else hi = mid;
-    }
-    out.set(r.sha, arrivals.length - lo);
-  }
-  return out;
+  );
+  return new Map(
+    tagged.map((t) => [
+      t.sha,
+      landed.reduce((n, l) => n + (l.passed > ats.indexOf(t.at) ? l.commits : 0), 0),
+    ]),
+  );
 }
 
 const rowsOf = <T>(result: unknown): T[] => (result as { rows?: T[] } | null)?.rows ?? [];
