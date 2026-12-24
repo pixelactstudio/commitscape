@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { and, count, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
-import { now, schema, type Db } from "@commitscape/server";
+import { now, schema, sha256, type Db } from "@commitscape/server";
 import { expectedSeconds, progressOf } from "./build-progress";
 import { apiOf, type GitHubDeps } from "./github";
 import type { Mine } from "./me";
@@ -58,8 +58,32 @@ export type Dashboard = {
 
 type Limit = { remaining?: number; limit?: number; reset?: number };
 
-/** How much of their own GitHub allowance a person has left; asking GitHub this costs nothing. */
+type Said = { at: number; asked: Promise<Allowance>; last: Allowance };
+
+const ALLOWANCE_FRESH = 5_000;
+const ALLOWANCE_KEPT = 60_000;
+const ALLOWANCES = 500;
+const allowances = new Map<string, Said>();
+
+/** How much of their own GitHub allowance a person has left; asking GitHub this costs nothing. What GitHub said in the last minute is answered at once and asked for again behind it. */
 export async function allowanceOf(deps: GitHubDeps, token: string): Promise<Allowance> {
+  const key = sha256(token);
+  const said = allowances.get(key);
+  const age = said ? Date.now() - said.at : Number.POSITIVE_INFINITY;
+  if (said && age < ALLOWANCE_FRESH) return said.last ?? said.asked;
+  const last = age < ALLOWANCE_KEPT ? (said?.last ?? null) : null;
+  const next: Said = { at: Date.now(), asked: askAllowance(deps, token), last };
+  allowances.delete(key);
+  allowances.set(key, next);
+  if (allowances.size > ALLOWANCES) allowances.delete(allowances.keys().next().value as string);
+  void next.asked.then((found) => {
+    next.last = found;
+    if (!found && allowances.get(key) === next) allowances.delete(key);
+  });
+  return last ?? next.asked;
+}
+
+async function askAllowance(deps: GitHubDeps, token: string): Promise<Allowance> {
   const answer = await (deps.github.fetcher ?? fetch)(`${apiOf(deps.github)}/rate_limit`, {
     headers: {
       authorization: `Bearer ${token}`,
@@ -68,7 +92,9 @@ export async function allowanceOf(deps: GitHubDeps, token: string): Promise<Allo
     },
   }).catch(() => null);
   if (!answer?.ok) return null;
-  const { resources } = (await answer.json()) as { resources?: { core?: Limit; graphql?: Limit } };
+  const { resources } = (await answer.json().catch(() => ({}))) as {
+    resources?: { core?: Limit; graphql?: Limit };
+  };
   const of = (l?: Limit) => ({
     remaining: l?.remaining ?? 0,
     limit: l?.limit ?? 0,

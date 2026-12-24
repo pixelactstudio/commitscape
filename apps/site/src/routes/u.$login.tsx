@@ -1,10 +1,5 @@
 import { useEffect, useRef } from "react";
-import {
-  useQuery,
-  useQueryClient,
-  useSuspenseQuery,
-  type QueryKey,
-} from "@tanstack/react-query";
+import { useQuery, useQueryClient, useSuspenseQuery, type QueryKey } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Eye, Link01, Share07 } from "@untitledui/icons";
 import {

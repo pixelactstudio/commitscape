@@ -190,8 +190,8 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
     return (
       <OrgLoading
         owner={owner}
-        done={data?.state === "reading" ? data.done : null}
-        of={data?.state === "reading" ? data.of : null}
+        done={data?.of ? data.done : null}
+        of={data?.of || null}
       />
     );
   if (data.state === "sign_in")

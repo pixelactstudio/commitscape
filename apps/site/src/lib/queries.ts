@@ -98,8 +98,7 @@ export const profileLookupQuery = (login: string) =>
     gcTime: KEPT,
   });
 
-const readingEvery = ({ read }: ProfileSent) =>
-  read.waiting ? 700 : read.reading ? 2000 : false;
+const readingEvery = ({ read }: ProfileSent) => (read.waiting ? 700 : read.reading ? 2000 : false);
 
 export const profileQuery = (login: string, asOthers = false) =>
   queryOptions({
@@ -108,8 +107,7 @@ export const profileQuery = (login: string, asOthers = false) =>
     select: arrivedProfile,
     staleTime: 5 * 60_000,
     gcTime: KEPT,
-    refetchInterval: (q) =>
-      !q.state.error && q.state.data ? readingEvery(q.state.data) : false,
+    refetchInterval: (q) => (!q.state.error && q.state.data ? readingEvery(q.state.data) : false),
   });
 
 export const fullProfileQuery = (login: string, asOthers = false) =>
@@ -119,8 +117,7 @@ export const fullProfileQuery = (login: string, asOthers = false) =>
     select: arrivedProfile,
     staleTime: 5 * 60_000,
     gcTime: KEPT,
-    refetchInterval: (q) =>
-      !q.state.error && q.state.data ? readingEvery(q.state.data) : false,
+    refetchInterval: (q) => (!q.state.error && q.state.data ? readingEvery(q.state.data) : false),
   });
 
 export const engineQuery = (login: string, asOthers = false) =>

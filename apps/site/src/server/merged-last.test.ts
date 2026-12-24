@@ -103,8 +103,6 @@ test("what somebody was told comes again at once, for them alone, and is read ag
       .where(eq(schema.githubCache.key, row.key));
   }
   expect((await mergedLastOf(deps, bob, "alice")).reading).toBe(true);
-  await expect
-    .poll(async () => (await mergedLastOf(deps, bob, "alice")).reading)
-    .toBeUndefined();
+  await expect.poll(async () => (await mergedLastOf(deps, bob, "alice")).reading).toBeUndefined();
   expect(gh.tokens).toHaveLength(3);
 });

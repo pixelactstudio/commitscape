@@ -11,7 +11,8 @@ export const daysText = (days: readonly number[]): DaysText =>
   days.length === 1 ? String(days[0]) : days.map((n) => n || "").join(",");
 
 /** The days a text of them stands for. */
-export const daysOf = (text: DaysText): number[] => (text === "" ? [] : text.split(",").map(Number));
+export const daysOf = (text: DaysText): number[] =>
+  text === "" ? [] : text.split(",").map(Number);
 
 /** A year of a person's days on its way to a page, which draws neither commits nor pull requests apart from what was made. */
 export type PersonDaysSent = Omit<PersonDays, "made" | "reviewed" | "repositories"> & {

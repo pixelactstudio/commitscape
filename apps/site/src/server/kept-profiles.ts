@@ -67,7 +67,12 @@ async function readRow(db: Db, login: string, scope: Scope): Promise<Read & { si
     .select({ data: profiles.data, fetchedAt: profiles.fetchedAt })
     .from(profiles)
     .where(rowOf(login, scope));
-  const nothing = { fetchedAt: row?.fetchedAt ?? null, profile: null, months: false, listed: false };
+  const nothing = {
+    fetchedAt: row?.fetchedAt ?? null,
+    profile: null,
+    months: false,
+    listed: false,
+  };
   if (!row?.data) return { ...nothing, size: 0 };
   const size = row.data.length;
   const data = JSON.parse(row.data) as Profile & { marks?: Marks };

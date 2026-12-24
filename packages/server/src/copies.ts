@@ -167,10 +167,7 @@ export async function closedAmong(
       .from(repositories)
       .where(
         and(
-          or(
-            sql`${repositories.id} = any(${names})`,
-            sql`${repositories.githubId} = any(${ids})`,
-          ),
+          or(sql`${repositories.id} = any(${names})`, sql`${repositories.githubId} = any(${ids})`),
           or(
             eq(repositories.isPrivate, true),
             inArray(repositories.status, ["private", "not_found"]),

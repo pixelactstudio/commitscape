@@ -380,16 +380,36 @@ describe("reading an account from GitHub alone", () => {
     expect(left.total).toBe(2);
   });
 
-  test("with no time left it says how far it got, and the next call goes on from what was kept", async () => {
+  test("with no time to wait it says how far it is, and whoever asks meanwhile joins the one reading", async () => {
     const { deps, gh } = await setUp(many(40));
     const first = await readEstate(deps, ada, "acme", 0, AT);
-    if (first.state !== "ok") throw new Error("not ok");
-    expect([first.total, first.done, first.repos.length]).toEqual([40, 0, 0]);
-    const lists = gh.asked.filter((a) => a.name === "EstateList").length;
-    const second = await readEstate(deps, ada, "acme", 10_000, AT);
-    if (second.state !== "ok") throw new Error("not ok");
-    expect(second.done).toBe(40);
-    expect(gh.asked.filter((a) => a.name === "EstateList")).toHaveLength(lists);
+    expect(first).toEqual({ state: "reading", total: 0, done: 0 });
+    const both = await Promise.all([
+      readEstate(deps, ada, "acme", 10_000, AT),
+      readEstate(deps, ada, "acme", 10_000, AT),
+    ]);
+    expect(both.map((e) => e.state === "ok" && e.done)).toEqual([40, 40]);
+    expect(gh.asked.filter((a) => a.name === "EstateList")).toHaveLength(1);
+    expect(gh.asked.filter((a) => a.name === "EstateDetail")).toHaveLength(
+      Math.ceil(40 / ESTATE_BATCH),
+    );
+  });
+
+  test("a reading that could not finish is told to who asks next without waiting, not begun again", async () => {
+    let asked = 0;
+    const deps = await testDeps({
+      github: {
+        api: "http://github.test",
+        fetcher: (async () => {
+          asked++;
+          return new Response("{}", { status: 401 });
+        }) as typeof fetch,
+      },
+    });
+    expect(await readEstate(deps, ada, "acme", 0, AT)).toMatchObject({ state: "reading" });
+    expect(await readEstate(deps, ada, "acme", 1_000, AT)).toEqual({ state: "sign_in" });
+    expect(await readEstate(deps, ada, "acme", 0, AT)).toEqual({ state: "sign_in" });
+    expect(asked).toBe(1);
   });
 
   test("it stops kindly when GitHub says the reader's allowance is below what is kept back", async () => {

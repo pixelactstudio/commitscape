@@ -15,6 +15,7 @@ import { graphql, unanswered, type GraphQL } from "./graphql";
 import {
   keepIdentity,
   keepProfile,
+  keptIdentity,
   keptProfile,
   rawOf,
   withOutcomes,
@@ -539,9 +540,7 @@ export function assemble(
 }
 
 const pullsOf = (owner: Owner): number =>
-  (owner.merged?.totalCount ?? 0) +
-  (owner.open?.totalCount ?? 0) +
-  (owner.closed?.totalCount ?? 0);
+  (owner.merged?.totalCount ?? 0) + (owner.open?.totalCount ?? 0) + (owner.closed?.totalCount ?? 0);
 
 async function fetchOwner(gh: GraphQL, login: string): Promise<Owner | null> {
   const data = await graphql<{ repositoryOwner: Owner | null }>(
@@ -1206,7 +1205,9 @@ async function readOne(
     const at = now();
     const years = fetchYears(c, found);
     const [counted, read, reviewers, open] = await Promise.all([
-      scope === "public" ? countPublicPulls(c, found, at) : { owner: found },
+      scope === "public"
+        ? countPublicPulls(c, found, at)
+        : { owner: found, pulls: undefined },
       years,
       fetchReviewers(c, found.login, scope).catch(() => undefined),
       scope === "public"

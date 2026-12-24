@@ -143,7 +143,12 @@ test("a window GitHub was asked about once is not asked about again until the Pr
       });
     }) as unknown as typeof fetch,
   };
-  const open = { ...profile, scope: "public", prs: [], read: { complete: false } } as Profile;
+  const open = {
+    ...profile,
+    scope: "public",
+    prs: [],
+    read: { complete: false },
+  } as unknown as Profile;
   const first = await youWindowNow(db, open, "1y", gh);
   expect(first).toMatchObject({ commits: 12, prsMerged: 2, read: "github" });
   expect(await youWindowNow(db, { ...open }, "1y", gh)).toEqual(first);

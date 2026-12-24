@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { keepAnswers, keptAnswers, now, sha256 } from "@commitscape/server";
+import { keepAnswers, keptAnswers, now, sha256, type Db } from "@commitscape/server";
 import { apiOf } from "./github";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
@@ -8,14 +8,17 @@ import type { Deps } from "./repos";
 
 export const ESTATE_TTL = 6 * 3600;
 export const ESTATE_LIST_TTL = 600;
-const KEPT_AS = "4";
+const KEPT_AS = "5";
 export const ESTATE_PAGES = 10;
 export const ESTATE_PAGE = 100;
-export const ESTATE_BATCH = 15;
-export const ESTATE_BATCH_SHORT = 50;
+export const ESTATE_BATCH = 5;
+export const ESTATE_BATCH_SHORT = 12;
 export const ESTATE_MONTHS = 12;
 export const ESTATE_BUDGET_MS = 4_500;
-const AT_ONCE = 3;
+const AT_ONCE = 12;
+const MANY = 60;
+const AT_ONCE_OF_MANY = 4;
+const UNFINISHED_FOR = 5_000;
 const DAY = 86_400;
 const RECENT_DAYS = 90;
 const RESERVE_SHARE = 0.1;
@@ -54,6 +57,7 @@ export type EstateRepo = {
 export type Estate =
   | { state: "sign_in" }
   | { state: "not_found" }
+  | { state: "reading"; total: number; done: number }
   | {
       state: "ok";
       kind: AccountKind;
@@ -371,7 +375,8 @@ async function listAll(
   as: Asking,
   owner: string,
   scope: string,
-): Promise<Listed | "not_found"> {
+  ask = true,
+): Promise<Listed | "not_found" | null> {
   const gh = gqlOf(deps, as);
   const ids: Named[] = [];
   let after: string | null = null;
@@ -379,6 +384,7 @@ async function listAll(
   for (let page = 0; page < ESTATE_PAGES; page++) {
     const key = listKey(scope, owner, after);
     const [kept] = [...(await keptAnswers<ListAnswer>(deps.db, [key])).values()];
+    if (!kept && !ask) return null;
     const data: ListAnswer =
       kept ?? (await graphql<ListAnswer>(gh, LIST, { login: owner, after }, 0));
     if (!kept) {
@@ -427,7 +433,8 @@ async function detailOf(
     ...(tier === "light" ? {} : Object.fromEntries(starts.map((s, i) => [`s${i}`, iso(s)]))),
   };
   try {
-    const data = await graphql<DetailAnswer>(gqlOf(deps, as), DETAIL[tier], vars, 0);
+    const gh = { ...gqlOf(deps, as), later: true };
+    const data = await graphql<DetailAnswer>(gh, DETAIL[tier], vars, 0);
     noted(as.userId, data.rateLimit);
     return batch.map((b, i) => {
       const node = data.nodes[i];
@@ -453,7 +460,53 @@ const chunks = <T>(list: readonly T[], size: number): T[][] =>
     list.slice(i * size, (i + 1) * size),
   );
 
-/** Every repository of an account as GitHub alone describes it, for the signed-in reader's own token: its size, languages, stars, open pull requests and issues, its last push and change, and its commits on the default branch over twelve calendar months and the last ninety days with who made them. Read in the background a little at a time: each call asks for the list again every ten minutes (a repository that left it, or turned private or public, is seen then) and goes on from the details earlier calls kept for this reader (kept for six hours), stops after `budgetMs`, and stops kindly while the reader's GitHub allowance is below what is kept back for their other pages. */
+type Known = { scope: string; day: string; listed: Listed; whole: string };
+
+function known(as: Asking, owner: string, at: number, listed: Listed): Known {
+  const scope = `user:${as.userId}`;
+  const day = String(Math.floor(at / DAY));
+  const shape = sha256(
+    listed.ids.map((n) => `${n.id}:${n.private ? 1 : 0}${n.archived ? 1 : 0}`).join(","),
+  );
+  return { scope, day, listed, whole: keyOf(scope, "all", owner.toLowerCase(), day, shape) };
+}
+
+const listScope = (as: Asking, at: number) => `user:${as.userId}\n${Math.floor(at / DAY)}`;
+
+async function wholeOf(
+  deps: Deps,
+  as: Asking,
+  owner: string,
+  at: number,
+): Promise<Estate | undefined> {
+  const listed = await listAll(deps, as, owner, listScope(as, at), false);
+  if (!listed) return undefined;
+  if (listed === "not_found") return { state: "not_found" };
+  const { whole } = known(as, owner, at, listed);
+  return (await keptAnswers<Estate>(deps.db, [whole])).get(whole);
+}
+
+type Far = Extract<Estate, { state: "reading" }>;
+type Job = { answer: Promise<Estate>; far: Far };
+
+const jobs = new WeakMap<Db, Map<string, Job>>();
+
+function jobOf(deps: Deps, as: Asking, owner: string, at: number): Job {
+  const mine = jobs.get(deps.db) ?? new Map<string, Job>();
+  jobs.set(deps.db, mine);
+  const key = [as.userId, as.token, owner.toLowerCase()].join("\n");
+  const running = mine.get(key);
+  if (running) return running;
+  const far: Far = { state: "reading", total: 0, done: 0 };
+  const job = { answer: readAll(deps, as, owner, at, far), far };
+  mine.set(key, job);
+  const forget = () => void mine.delete(key);
+  const heard = () => setTimeout(forget, UNFINISHED_FOR).unref();
+  job.answer.then((e) => (e.state === "ok" && !e.stopped ? forget() : heard()), heard);
+  return job;
+}
+
+/** Every repository of an account as GitHub alone describes it, for the signed-in reader's own token: its size, languages, stars, open pull requests and issues, its last push and change, and its commits on the default branch over twelve calendar months and the last ninety days with who made them. It is read once behind whoever asks: a call waits `budgetMs` for it at most, then says how far it is, `total` being 0 until the list is there; a reading that could not finish says so to everyone who asks within five seconds, then is tried again. The list is asked for again every ten minutes (a repository that left it, or turned private or public, is seen then), the details are kept for this reader for six hours, and the reading stops kindly while the reader's GitHub allowance is below what is kept back for their other pages. */
 export async function readEstate(
   deps: Deps,
   as: Asking,
@@ -461,27 +514,50 @@ export async function readEstate(
   budgetMs = ESTATE_BUDGET_MS,
   at = now(),
 ): Promise<Estate> {
-  const scope = `user:${as.userId}`;
-  const day = String(Math.floor(at / DAY));
-  const first = listKey(`${scope}\n${day}`, owner, null);
-  if ((await keptAnswers(deps.db, [first])).size === 0 && !(await allow(deps.db, ORG_LIMIT, scope)))
+  const there = await wholeOf(deps, as, owner, at);
+  if (there) return there;
+  const { answer, far } = jobOf(deps, as, owner, at);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<Estate>((go) => {
+    timer = setTimeout(() => go({ ...far }), budgetMs);
+  });
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+}
+
+async function readAll(
+  deps: Deps,
+  as: Asking,
+  owner: string,
+  at: number,
+  far: Far,
+): Promise<Estate> {
+  const reader = `user:${as.userId}`;
+  const first = listKey(listScope(as, at), owner, null);
+  if (
+    (await keptAnswers(deps.db, [first])).size === 0 &&
+    !(await allow(deps.db, ORG_LIMIT, reader))
+  )
     throw new SiteError(429, "You have asked for many organisations this hour. Try again later.");
-  const deadline = Date.now() + budgetMs;
-  let listed: Listed | "not_found";
+  let found: Listed | "not_found" | null;
   try {
-    listed = await listAll(deps, as, owner, `${scope}\n${day}`);
+    found = await listAll(deps, as, owner, listScope(as, at));
   } catch (e) {
     if (e instanceof SiteError && e.detail.reason === "token_lost") return { state: "sign_in" };
     throw e;
   }
-  if (listed === "not_found") return { state: "not_found" };
+  if (!found || found === "not_found") return { state: "not_found" };
+  far.total = found.ids.length;
+  return detailsOf(deps, as, known(as, owner, at, found), at, far);
+}
+
+async function detailsOf(
+  deps: Deps,
+  as: Asking,
+  { scope, day, listed, whole }: Known,
+  at: number,
+  far: Far,
+): Promise<Estate> {
   const flags = new Map(listed.ids.map((n) => [n.id, n]));
-  const shape = sha256(
-    listed.ids.map((n) => `${n.id}:${n.private ? 1 : 0}${n.archived ? 1 : 0}`).join(","),
-  );
-  const whole = keyOf(scope, "all", owner.toLowerCase(), day, shape);
-  const [done] = [...(await keptAnswers<Estate>(deps.db, [whole])).values()];
-  if (done) return done;
   const tiers: Tier[] = ["full", "months", "light"];
   const batches = tiers.flatMap((tier) =>
     chunks(
@@ -498,11 +574,13 @@ export async function readEstate(
     const there = kept.get(keys[i]!);
     if (there) found.set(i, there);
   });
+  const count = () => [...found.values()].reduce((n, rows) => n + rows.length, 0);
+  far.done = count();
   let stopped: { resetAt: number } | null = null;
   const todo = batches.map((_, i) => i).filter((i) => !found.has(i));
   let next = 0;
   const worker = async () => {
-    while (next < todo.length && Date.now() < deadline) {
+    while (next < todo.length) {
       stopped = lowAllowance(as.userId);
       if (stopped) return;
       const i = todo[next++]!;
@@ -517,11 +595,13 @@ export async function readEstate(
         throw e;
       }
       found.set(i, rows);
+      far.done = count();
       await keepAnswers(deps.db, [{ key: keys[i]!, body: rows }], ESTATE_TTL);
     }
   };
   try {
-    await Promise.all(Array.from({ length: Math.min(AT_ONCE, todo.length) }, worker));
+    const workers = todo.length > MANY ? AT_ONCE_OF_MANY : AT_ONCE;
+    await Promise.all(Array.from({ length: Math.min(workers, todo.length) }, worker));
   } catch (e) {
     if (e instanceof SiteError && e.detail.reason === "token_lost") return { state: "sign_in" };
     throw e;

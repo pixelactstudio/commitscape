@@ -73,13 +73,13 @@ export async function mergedLastOf(
     own && made
       ? new Set<string>()
       : await closedAmong(
-        deps.db,
-        [...new Set(open.map((n) => n.repository.nameWithOwner))].map((name) => ({
-          name,
-          githubId: null,
-        })),
-        at,
-      );
+          deps.db,
+          [...new Set(open.map((n) => n.repository.nameWithOwner))].map((name) => ({
+            name,
+            githubId: null,
+          })),
+          at,
+        );
   const found = open
     .filter((n) => !closed.has(n.repository.nameWithOwner.toLowerCase()))
     .slice(0, SHOWN);

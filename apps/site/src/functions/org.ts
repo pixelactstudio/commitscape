@@ -29,7 +29,7 @@ export const getProjects = createServerFn({ method: "GET" })
       data.owner,
       undefined,
       null,
-      undefined,
+      0,
       env.GITHUB_APP_SLUG,
     ),
   );

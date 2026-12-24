@@ -41,7 +41,10 @@ function github(all: Given[], silent: (from: string, to: string) => boolean = ()
       data: {
         search: {
           issueCount: held.length,
-          pageInfo: { hasNextPage: at + first < Math.min(1000, held.length), endCursor: `${at + first}` },
+          pageInfo: {
+            hasNextPage: at + first < Math.min(1000, held.length),
+            endCursor: `${at + first}`,
+          },
           nodes: held.slice(at, at + first).map(({ private: isPrivate, ...p }) => ({
             ...p,
             repository: { nameWithOwner: "a/b", isPrivate },

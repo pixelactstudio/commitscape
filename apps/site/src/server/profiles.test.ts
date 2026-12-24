@@ -752,10 +752,7 @@ test("what is not read yet, or was read with the person's own token, tells nobod
     .toMatchObject({ complete: true });
   expect(seen.length).toBeGreaterThan(1);
   for (const said of seen) expect(said).not.toContain("secret");
-  const [kept] = await db
-    .select()
-    .from(schema.profiles)
-    .where(eq(schema.profiles.scope, "public"));
+  const [kept] = await db.select().from(schema.profiles).where(eq(schema.profiles.scope, "public"));
   expect(`${kept?.data}${kept?.raw}`).not.toContain("secret");
 }, 40_000);
 
@@ -772,9 +769,16 @@ test("somebody new whom GitHub does not answer for is said to be unread, and ask
     profileNow(deps, member, "alice", { full: true, wait: false, again });
   expect((await look()).read.waiting).toBe(true);
   await expect
-    .poll(() => look().then(() => "waiting", (e: { status: number }) => e.status), {
-      timeout: 20_000,
-    })
+    .poll(
+      () =>
+        look().then(
+          () => "waiting",
+          (e: { status: number }) => e.status,
+        ),
+      {
+        timeout: 20_000,
+      },
+    )
     .toBe(502);
   down = false;
   expect((await look(true)).read.waiting).toBe(true);

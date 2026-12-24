@@ -4,7 +4,15 @@ import type { PersonDays } from "./person-days";
 import type { Profile } from "./profile";
 
 test("days sent as text arrive as they were", () => {
-  for (const days of [[], [0], [7], [0, 0], [0, 3, 0], [12, 0, 0, 1], new Array<number>(365).fill(0)])
+  for (const days of [
+    [],
+    [0],
+    [7],
+    [0, 0],
+    [0, 3, 0],
+    [12, 0, 0, 1],
+    new Array<number>(365).fill(0),
+  ])
     expect(daysOf(daysText(days))).toEqual(days);
   expect(daysText([0, 0, 3, 0])).toBe(",,3,");
 });

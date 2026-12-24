@@ -67,7 +67,8 @@ type Page = {
 export type Span = { from: number; to: number; count: number | null };
 
 const isoDay = (d: number) => new Date(d * DAY * 1000).toISOString().slice(0, 10);
-const dayAt = (year: number, month: number, date: number) => Date.UTC(year, month, date) / 1000 / DAY;
+const dayAt = (year: number, month: number, date: number) =>
+  Date.UTC(year, month, date) / 1000 / DAY;
 
 const pieces = ({ from, to }: Span, n: number): Span[] => {
   const days = to - from + 1;
