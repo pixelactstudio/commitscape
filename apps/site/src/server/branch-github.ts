@@ -7,7 +7,7 @@ import {
 } from "@commitscape/data";
 import { readBranches } from "@commitscape/server";
 import { GITHUB_TTL } from "./github";
-import { SiteError } from "./http";
+import { Refused, SiteError } from "./http";
 import { readerFor, spendLines } from "./pull-github";
 import { readable, type Deps, type Viewer } from "./repos";
 
@@ -76,7 +76,7 @@ export async function branchLive(
       "GitHub no longer has this branch. It was deleted after the last read.",
     );
   if (got.status === 401 || got.status === 403)
-    throw new SiteError(502, "GitHub did not let your token read this branch.");
+    throw new Refused("GitHub did not let your token read this branch.");
   if (got.status < 200 || got.status >= 300 || !got.body)
     throw new SiteError(502, "GitHub could not be asked just now. Try again in a moment.");
   const commits = list(got.body.commits).map(commitOf).reverse();

@@ -30,7 +30,7 @@ import { pullFiles, unreadPull } from "./pull-github";
 import { pullsHave, pullsStateOf } from "./pull-reading";
 import { byPeople, human } from "./pull-reviews";
 import { TOKEN_LOST } from "#/lib/token-lost";
-import { SiteError } from "./http";
+import { Refused, SiteError } from "./http";
 import { readable, type Deps, type Viewer } from "./repos";
 
 const { pullCloses, pullRequests, pullReviews, repoGit } = schema;
@@ -440,7 +440,7 @@ export async function pullConversation(
     get<Gh[]>(`/pulls/${number}/reviews?per_page=50`),
   ]);
   if (pull.status === 404 || pull.status === 403 || pull.status === 401)
-    throw new SiteError(502, "GitHub did not let your token read this pull request.");
+    throw new Refused("GitHub did not let your token read this pull request.");
   if (pull.status < 200 || pull.status >= 300 || !pull.body)
     throw new SiteError(502, "GitHub could not be asked just now. Try again in a moment.");
   const p = pull.body;
