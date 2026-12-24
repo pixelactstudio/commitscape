@@ -22,6 +22,8 @@ pub struct Reading<'s> {
 
 const SCOPE_MAX: usize = 40;
 
+const WORD_MAX: usize = 16;
+
 const NOT_SCOPES: &[&str] = &[
     "note",
     "notes",
@@ -65,7 +67,7 @@ const MERGES: &[&str] = &[
 ];
 
 fn conventional_kind(word: &str) -> Option<CommitKind> {
-    Some(match word.to_ascii_lowercase().as_str() {
+    Some(match Word::of(word).as_str() {
         "feat" | "feature" => CommitKind::Feature,
         "fix" | "bugfix" | "hotfix" => CommitKind::Fix,
         "docs" | "doc" => CommitKind::Docs,
@@ -106,13 +108,32 @@ fn conventional(subject: &str) -> Option<Reading<'_>> {
     })
 }
 
-fn first_word(text: &str) -> (String, &str) {
+struct Word([u8; WORD_MAX], usize);
+
+impl Word {
+    fn of(word: &str) -> Word {
+        let mut lower = Word([0; WORD_MAX], 0);
+        if let Some(slot) = lower.0.get_mut(..word.len()) {
+            slot.copy_from_slice(word.as_bytes());
+            slot.make_ascii_lowercase();
+            lower.1 = word.len();
+        }
+        lower
+    }
+
+    fn as_str(&self) -> &str {
+        self.0
+            .get(..self.1)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .unwrap_or("")
+    }
+}
+
+fn first_word(text: &str) -> (Word, &str) {
     let text = text.trim_start();
     let end = text.find(char::is_whitespace).unwrap_or(text.len());
     let (word, after) = text.split_at(end);
-    let word = word
-        .trim_end_matches([':', ',', '.', ';', '!'])
-        .to_ascii_lowercase();
+    let word = Word::of(word.trim_end_matches([':', ',', '.', ';', '!']));
     (word, after.trim_start())
 }
 
@@ -164,7 +185,7 @@ pub fn word_kind(text: &str) -> Option<CommitKind> {
         "test" | "tests" => CommitKind::Test,
         "perf" | "optimize" | "optimizes" | "optimise" | "optimises" | "optimized"
         | "optimised" | "faster" => CommitKind::Performance,
-        "speed" | "speeds" if next == "up" => CommitKind::Performance,
+        "speed" | "speeds" if next.as_str() == "up" => CommitKind::Performance,
         "improve" | "improves" if matches!(next.as_str(), "perf" | "performance" | "speed") => {
             CommitKind::Performance
         }
@@ -238,6 +259,10 @@ pub fn is_merge_subject(subject: &str) -> bool {
     MERGES.iter().any(|m| subject.starts_with(m))
 }
 
+fn is_revert_subject(subject: &str) -> bool {
+    subject.starts_with("Revert \"") || subject.starts_with("Revert '")
+}
+
 /// What a commit subject says about its Commit Kind and scope, first match wins: a conventional prefix (`fix(parser):`), `Revert "…"`, then a leading scope (`[DevTools]`, `mm/slab:`) is taken off and kept and the first word of what is left (Fix, Add, Remove, Bump…) names the kind. A merge's subject says nothing.
 pub fn read_subject(subject: &str) -> Reading<'_> {
     let subject = subject.trim();
@@ -253,7 +278,7 @@ pub fn read_subject(subject: &str) -> Reading<'_> {
     if is_merge_subject(subject) {
         return nothing;
     }
-    if subject.starts_with("Revert \"") || subject.starts_with("Revert '") {
+    if is_revert_subject(subject) {
         return Reading {
             kind: Some(CommitKind::Revert),
             by: KindBy::Word,
@@ -276,7 +301,19 @@ pub fn read_subject(subject: &str) -> Reading<'_> {
 
 /// A commit's scope as it is counted and searched: the conventional scope or leading scope of its subject, lowercased.
 pub fn scope_of(subject: &str) -> Option<String> {
-    read_subject(subject).scope.map(str::to_lowercase)
+    scope_in(subject).map(str::to_lowercase)
+}
+
+/// The scope `read_subject` finds in a subject, as it is written there, without reading its Commit Kind.
+pub fn scope_in(subject: &str) -> Option<&str> {
+    let subject = subject.trim();
+    if let Some(r) = conventional(subject) {
+        return r.scope;
+    }
+    if is_merge_subject(subject) || is_revert_subject(subject) {
+        return None;
+    }
+    scoped(subject).0
 }
 
 /// The Commit Kind the Roles of a commit's files say: only tests is test, only docs is docs, only CI or dependency files is build; None when they say nothing or there are none.
@@ -318,10 +355,14 @@ pub fn classify(
 
 /// Which step gave a stored commit its Commit Kind, worked out again from its subject: the prefix or the first word when the subject says the kind it has, the files when it has a kind its subject does not say, else unclassified.
 pub fn kind_by(commit: &CommitMeta, subject: &str) -> KindBy {
+    kind_by_reading(commit, &read_subject(subject))
+}
+
+/// Which step gave a stored commit its Commit Kind, as `kind_by` says it, from its subject already read.
+pub fn kind_by_reading(commit: &CommitMeta, read: &Reading<'_>) -> KindBy {
     if commit.kind == CommitKind::Other || commit.is_merge() {
         return KindBy::Unclassified;
     }
-    let read = read_subject(subject);
     match read.kind {
         Some(k) if k == commit.kind => read.by,
         Some(_) => KindBy::Prefix,
@@ -353,6 +394,29 @@ pub fn reverted_subject(subject: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_scope_read_alone_is_the_one_the_whole_reading_finds() {
+        for subject in [
+            "feat(Parser)!: a",
+            "fix[ui]: b",
+            "[DevTools] Fix c",
+            "drm/i915: gem: Fix d",
+            "Fix: e",
+            "note: f",
+            "Merge branch 'x': y",
+            "Revert \"mm: g\"",
+            "  net: ipv4: h  ",
+            "Deduplicate: i",
+            "a-word-longer-than-any-kind: j",
+            "",
+        ] {
+            assert_eq!(scope_in(subject), read_subject(subject).scope, "{subject}");
+        }
+        assert_eq!(word_kind("DOCUMENTATION, more"), Some(CommitKind::Docs));
+        assert_eq!(word_kind("documentationdocumentation"), None);
+        assert_eq!(word_kind("Speed Up: x"), Some(CommitKind::Performance));
+    }
 
     #[test]
     fn breaking_changes_and_reverts_are_read_from_subjects() {

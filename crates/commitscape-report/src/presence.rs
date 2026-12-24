@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use commitscape_core::{AuthorId, Index};
 use commitscape_metrics::Mainline;
@@ -41,7 +41,7 @@ impl Presence {
 #[derive(Debug, Clone, Default)]
 pub struct Lasts {
     pub anchor: i64,
-    last: HashMap<AuthorId, i64>,
+    last: Vec<Option<i64>>,
 }
 
 impl Lasts {
@@ -58,7 +58,7 @@ impl Lasts {
     fn read(index: &Index, mainline: &[u8], anchor: i64, co: bool) -> Lasts {
         let on = Mainline::of(mainline);
         let end = index.commits.partition_point(|c| c.time <= anchor);
-        let mut last: HashMap<AuthorId, i64> = HashMap::new();
+        let mut last: Vec<Option<i64>> = vec![None; index.authors.len()];
         for (n, c) in index.commits.get(..end).unwrap_or(&[]).iter().enumerate() {
             if c.is_merge() || !on.holds(n) {
                 continue;
@@ -69,9 +69,8 @@ impl Lasts {
                 Vec::new()
             };
             for id in index.author_of(c).into_iter().chain(co_authors) {
-                let e = last.entry(id).or_insert(c.time);
-                if c.time > *e {
-                    *e = c.time;
+                if let Some(e) = last.get_mut(id.idx()) {
+                    *e = (*e).max(Some(c.time));
                 }
             }
         }
@@ -79,7 +78,7 @@ impl Lasts {
     }
 
     pub fn last(&self, id: AuthorId) -> Option<i64> {
-        self.last.get(&id).copied()
+        self.last.get(id.idx()).copied().flatten()
     }
 
     pub fn presence(&self, id: AuthorId) -> Presence {
@@ -88,9 +87,8 @@ impl Lasts {
 
     /// The people who are Active at the anchor, Bots left out.
     pub fn active(&self, index: &Index) -> HashSet<AuthorId> {
-        self.last
-            .keys()
-            .copied()
+        (0..self.last.len() as u32)
+            .map(AuthorId)
             .filter(|&id| !index.authors.is_bot(id))
             .filter(|&id| self.presence(id) == Presence::Active)
             .collect()

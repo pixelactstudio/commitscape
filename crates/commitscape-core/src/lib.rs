@@ -20,8 +20,8 @@ pub use index::{
     SUBJECT_CAP,
 };
 pub use kinds::{
-    classify, is_breaking, is_merge_subject, kind_by, kind_of_roles, read_subject,
-    reverted_subject, scope_of, word_kind, KindBy, Reading,
+    classify, is_breaking, is_merge_subject, kind_by, kind_by_reading, kind_of_roles, read_subject,
+    reverted_subject, scope_in, scope_of, word_kind, KindBy, Reading,
 };
 pub use oid::Oid;
 pub use parents::{ParentTable, NO_PARENT};
