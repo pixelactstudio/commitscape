@@ -124,7 +124,7 @@ fn made(dice: &mut Dice, commits: usize, tags: usize) -> Made {
         Err(never) => match never {},
     };
     if dice.roll(5) == 0 {
-        for p in &mut parents.parents {
+        for p in parents.parents.iter_mut() {
             if dice.roll(8) == 0 {
                 *p = NO_PARENT;
             }
@@ -221,6 +221,8 @@ struct Walked<'t, 'i> {
 }
 
 type Written = (Vec<u64>, bool, Vec<(u64, String)>);
+
+type Area = (HashSet<usize>, HashSet<FileId>, u64);
 
 fn written_as(v: &Version, other: &[u64]) -> Written {
     let numbers = (0..v.numbers.len().max(other.len()).max(3))
@@ -573,7 +575,7 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
             if holds == Some(true) {
                 tags += 1;
                 any = any.or(Some(tag.name.to_string()));
-                stable = stable.or(Some(tag.name.to_string()).filter(|_| self.r.listed(tag)));
+                stable = stable.or(self.r.listed(tag).then(|| tag.name.to_string()));
             }
         }
         (stable, any, tags, unknown)
@@ -596,6 +598,9 @@ fn checked(m: &Made, dice: &mut Dice, round: usize) {
     assert_eq!(found.tags.len(), r.tags.len());
     for (row, tag) in found.tags.iter().zip(r.newest()) {
         assert_eq!(*row, plain.row(tag), "round {round}: {}", tag.name);
+    }
+    for tag in r.newest().into_iter().take(8) {
+        reported(&plain, tag, round);
     }
     assert_eq!(found.unreleased, plain.unreleased(), "round {round}");
     assert_eq!(found.summary.wait, plain.wait(), "round {round}");
@@ -625,7 +630,7 @@ fn checked(m: &Made, dice: &mut Dice, round: usize) {
         .map(|_| {
             (
                 dice.roll(r.tags.len() + 1),
-                Some(dice.roll(r.tags.len())).filter(|_| dice.roll(2) == 0),
+                (dice.roll(2) == 0).then(|| dice.roll(r.tags.len())),
                 channels[dice.roll(3)],
             )
         })
@@ -668,6 +673,96 @@ fn checked(m: &Made, dice: &mut Dice, round: usize) {
     }
 }
 
+fn reported(plain: &Plain<'_, '_, '_>, tag: &Tag<'_>, round: usize) {
+    let input = plain.r.input;
+    let index = input.index;
+    let said = format!("round {round}: the report of {}", tag.name);
+    let Some(tag) = plain.r.named(tag.name) else {
+        panic!("{said}");
+    };
+    let row = plain.row(tag);
+    let Some(report) = ReleaseReport::of(input, None, tag.name) else {
+        assert_eq!(row.range, None, "{said}");
+        return;
+    };
+    assert_eq!(
+        (report.commits, report.merges, report.files),
+        (row.commits, row.merges, row.files),
+        "{said}"
+    );
+    assert_eq!(
+        (report.breaking, report.reverts),
+        (row.breaking, row.reverts),
+        "{said}"
+    );
+    let new = report.people.iter().filter(|p| p.first_time).count() as u32;
+    assert_eq!((report.people.len() as u32, new), (row.people, row.first_time), "{said}");
+    assert_eq!((&report.kinds, &report.why_empty), (&row.kinds, &row.why_empty), "{said}");
+    assert_eq!(
+        (report.lines_added, report.lines_removed, &report.lines_note),
+        (row.lines_added, row.lines_removed, &row.lines_note),
+        "{said}"
+    );
+    assert_eq!(
+        (report.wait_median_days, report.wait_p90_days),
+        (row.wait_median_days, row.wait_p90_days),
+        "{said}"
+    );
+    let Ok(w) = plain.ranged(tag, None) else {
+        panic!("{said}");
+    };
+    let kept = plain.kept(&w);
+    let read = kinds_read(index, kept.iter().map(|(_, c)| *c));
+    assert_eq!(report.classified, read.classified, "{said}");
+    assert_eq!(
+        (&report.scopes, report.scopes_total, report.scoped_commits),
+        (&read.scopes, read.scopes_total, read.scoped_commits),
+        "{said}"
+    );
+    let mut areas: BTreeMap<String, Area> = BTreeMap::new();
+    let mut people: BTreeMap<u32, u32> = BTreeMap::new();
+    let mut pulls = Vec::new();
+    for (at, c) in &kept {
+        for ch in index.changes_of(c) {
+            let area = areas
+                .entry(area_of(index.paths.path(ch.file).unwrap_or_default()))
+                .or_default();
+            area.0.insert(*at);
+            area.1.insert(ch.file);
+            area.2 += ch.lines().map_or(0, |d| u64::from(d.added));
+        }
+        if let Some(id) = index.author_of(c) {
+            *people.entry(id.0).or_default() += 1;
+        }
+        for number in pulls_of(index.subject_of(c)) {
+            pulls.push(NotePull {
+                number,
+                commit: c.id.to_hex(),
+            });
+        }
+    }
+    assert_eq!(report.pulls, pulls, "{said}");
+    assert_eq!(report.areas.len(), areas.len(), "{said}");
+    for area in &report.areas {
+        let (commits, files, added) = &areas[&area.folder];
+        assert_eq!(
+            (area.commits, area.files),
+            (commits.len() as u32, files.len() as u32),
+            "{said}"
+        );
+        assert!(area.lines_added.is_none_or(|n| n == *added), "{said}");
+    }
+    let made = report.people.iter().map(|p| (p.person.id, p.commits));
+    let bots = report.bots.iter().map(|b| (b.person.id, b.commits));
+    assert_eq!(made.chain(bots).collect::<BTreeMap<_, _>>(), people, "{said}");
+    let built: u32 = report
+        .build_up
+        .iter()
+        .flat_map(|d| d.kinds.iter().map(|k| k.commits))
+        .sum();
+    assert_eq!(built, report.commits, "{said}");
+}
+
 fn paged(input: &Input<'_>, tag: &str, base: Option<&str>, channel: BaseChannel, dice: &mut Dice) {
     let words = ["stable", "pre-release", "all"];
     let word = words
@@ -680,20 +775,21 @@ fn paged(input: &Input<'_>, tag: &str, base: Option<&str>, channel: BaseChannel,
         ("channel".to_string(), word.to_string()),
     ]);
     asked.extend(base.map(|b| ("base".to_string(), b.to_string())));
+    let list = dice.one(&["people", "areas", "commits"]);
+    let prefix = dice.one(&["", "src/", "docs/"]);
     let ask = Ask {
-        list: Some(dice.one(&["people", "areas", "commits"]).to_string())
-            .filter(|_| dice.0 & 64 == 0),
-        top: Some(dice.roll(6)).filter(|_| dice.0 & 128 == 0),
+        list: (dice.roll(2) == 0).then(|| list.to_string()),
+        top: (dice.roll(2) == 0).then(|| dice.roll(6)),
         offset: dice.roll(5),
-        prefix: Some(dice.one(&["", "src/", "docs/"]).to_string()).filter(|_| dice.0 & 256 == 0),
+        prefix: (dice.roll(2) == 0).then(|| prefix.to_string()),
         ..Ask::default()
     };
     for path in [PATH, COMMITS_PATH] {
         let held = &super::super::Fresh;
         let mut whole = super::super::answer(input, held, path, &asked).unwrap_or_default();
         lists::cut(path, &mut whole, &ask, false);
-        let page = super::super::page(input, path, &asked, &ask).unwrap_or_default();
-        let page: serde_json::Value = serde_json::from_slice(&page).unwrap_or_default();
+        let page = super::super::page(input, path, &asked, &ask);
+        let page = serde_json::to_value(page).unwrap_or_default();
         assert_eq!(page, whole, "{path} {tag} {ask:?}");
     }
 }

@@ -88,7 +88,8 @@ pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Value> {
 
 /// One Data Source answer from a pack with its lists already cut to the page `ask` names, as JSON, for the answers whose rows cost much more than a page of them; None for every other one.
 pub fn page(held: &LoadedPack, path: &str, asked: &Asked, ask: &Ask) -> Option<Vec<u8>> {
-    sections::page(&held.section_input(), path, &params::texts(asked), ask)
+    let page = sections::page(&held.section_input(), path, &params::texts(asked), ask)?;
+    serde_json::to_vec(&page).ok()
 }
 
 #[cfg(test)]

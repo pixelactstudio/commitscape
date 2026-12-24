@@ -22,8 +22,6 @@ pub struct Reading<'s> {
 
 const SCOPE_MAX: usize = 40;
 
-const WORD_MAX: usize = 16;
-
 const NOT_SCOPES: &[&str] = &[
     "note",
     "notes",
@@ -66,6 +64,35 @@ const MERGES: &[&str] = &[
     "Auto merge of ",
 ];
 
+const WORD_MAX: usize = 16;
+
+struct Word {
+    bytes: [u8; WORD_MAX],
+    len: usize,
+}
+
+impl Word {
+    fn of(text: &str) -> Word {
+        let mut bytes = [0; WORD_MAX];
+        let len = match bytes.get_mut(..text.len()) {
+            Some(kept) => {
+                kept.copy_from_slice(text.as_bytes());
+                kept.make_ascii_lowercase();
+                text.len()
+            }
+            None => 0,
+        };
+        Word { bytes, len }
+    }
+
+    fn as_str(&self) -> &str {
+        self.bytes
+            .get(..self.len)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .unwrap_or_default()
+    }
+}
+
 fn conventional_kind(word: &str) -> Option<CommitKind> {
     Some(match Word::of(word).as_str() {
         "feat" | "feature" => CommitKind::Feature,
@@ -106,27 +133,6 @@ fn conventional(subject: &str) -> Option<Reading<'_>> {
         scope: scope.map(str::trim).filter(|s| !s.is_empty()),
         rest: rest.trim_start(),
     })
-}
-
-struct Word([u8; WORD_MAX], usize);
-
-impl Word {
-    fn of(word: &str) -> Word {
-        let mut lower = Word([0; WORD_MAX], 0);
-        if let Some(slot) = lower.0.get_mut(..word.len()) {
-            slot.copy_from_slice(word.as_bytes());
-            slot.make_ascii_lowercase();
-            lower.1 = word.len();
-        }
-        lower
-    }
-
-    fn as_str(&self) -> &str {
-        self.0
-            .get(..self.1)
-            .and_then(|b| std::str::from_utf8(b).ok())
-            .unwrap_or("")
-    }
 }
 
 fn first_word(text: &str) -> (Word, &str) {
@@ -259,10 +265,6 @@ pub fn is_merge_subject(subject: &str) -> bool {
     MERGES.iter().any(|m| subject.starts_with(m))
 }
 
-fn is_revert_subject(subject: &str) -> bool {
-    subject.starts_with("Revert \"") || subject.starts_with("Revert '")
-}
-
 /// What a commit subject says about its Commit Kind and scope, first match wins: a conventional prefix (`fix(parser):`), `Revert "…"`, then a leading scope (`[DevTools]`, `mm/slab:`) is taken off and kept and the first word of what is left (Fix, Add, Remove, Bump…) names the kind. A merge's subject says nothing.
 pub fn read_subject(subject: &str) -> Reading<'_> {
     let subject = subject.trim();
@@ -278,7 +280,7 @@ pub fn read_subject(subject: &str) -> Reading<'_> {
     if is_merge_subject(subject) {
         return nothing;
     }
-    if is_revert_subject(subject) {
+    if subject.starts_with("Revert \"") || subject.starts_with("Revert '") {
         return Reading {
             kind: Some(CommitKind::Revert),
             by: KindBy::Word,
@@ -301,7 +303,7 @@ pub fn read_subject(subject: &str) -> Reading<'_> {
 
 /// A commit's scope as it is counted and searched: the conventional scope or leading scope of its subject, lowercased.
 pub fn scope_of(subject: &str) -> Option<String> {
-    scope_in(subject).map(str::to_lowercase)
+    read_subject(subject).scope.map(str::to_lowercase)
 }
 
 /// The scope `read_subject` finds in a subject, as it is written there, without reading its Commit Kind.
@@ -310,7 +312,8 @@ pub fn scope_in(subject: &str) -> Option<&str> {
     if let Some(r) = conventional(subject) {
         return r.scope;
     }
-    if is_merge_subject(subject) || is_revert_subject(subject) {
+    let reverts = subject.starts_with("Revert \"") || subject.starts_with("Revert '");
+    if reverts || is_merge_subject(subject) {
         return None;
     }
     scoped(subject).0
@@ -355,18 +358,21 @@ pub fn classify(
 
 /// Which step gave a stored commit its Commit Kind, worked out again from its subject: the prefix or the first word when the subject says the kind it has, the files when it has a kind its subject does not say, else unclassified.
 pub fn kind_by(commit: &CommitMeta, subject: &str) -> KindBy {
-    kind_by_reading(commit, &read_subject(subject))
-}
-
-/// Which step gave a stored commit its Commit Kind, as `kind_by` says it, from its subject already read.
-pub fn kind_by_reading(commit: &CommitMeta, read: &Reading<'_>) -> KindBy {
-    if commit.kind == CommitKind::Other || commit.is_merge() {
+    if commit.is_merge() {
         return KindBy::Unclassified;
     }
-    match read.kind {
-        Some(k) if k == commit.kind => read.by,
-        Some(_) => KindBy::Prefix,
-        None => KindBy::Files,
+    read_subject(subject).gave(commit.kind)
+}
+
+impl Reading<'_> {
+    /// Which step gave a commit that is not a merge the Commit Kind it is stored with, its subject read like this.
+    pub fn gave(&self, kind: CommitKind) -> KindBy {
+        match self.kind {
+            _ if kind == CommitKind::Other => KindBy::Unclassified,
+            Some(k) if k == kind => self.by,
+            Some(_) => KindBy::Prefix,
+            None => KindBy::Files,
+        }
     }
 }
 
@@ -413,9 +419,6 @@ mod tests {
         ] {
             assert_eq!(scope_in(subject), read_subject(subject).scope, "{subject}");
         }
-        assert_eq!(word_kind("DOCUMENTATION, more"), Some(CommitKind::Docs));
-        assert_eq!(word_kind("documentationdocumentation"), None);
-        assert_eq!(word_kind("Speed Up: x"), Some(CommitKind::Performance));
     }
 
     #[test]
@@ -624,6 +627,17 @@ mod tests {
             read("[compiler] Don't treat comparing a ref as a ref access"),
             (Some(Fix), KindBy::Word, Some("compiler"))
         );
+    }
+
+    #[test]
+    fn words_are_read_in_any_case_and_long_ones_say_nothing() {
+        assert_eq!(read("DOCUMENTATION for the flags").0, Some(Docs));
+        assert_eq!(read("Restructure: the parser").0, Some(Refactor));
+        assert_eq!(read("Fixfixfixfixfixfixfix the parser").0, None);
+        assert_eq!(read("Fi\u{e9} the parser").0, None);
+        assert_eq!(read("FEAT(Parser)!: b").2, Some("Parser"));
+        assert_eq!(read("").0, None);
+        assert_eq!(read("Add").0, Some(Feature));
     }
 
     #[test]

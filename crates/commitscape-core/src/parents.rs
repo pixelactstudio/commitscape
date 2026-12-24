@@ -148,12 +148,16 @@ mod tests {
                 of[places[i] as usize].push(parent);
             }
         }
-        let mut table = ParentTable::default();
-        for parents in of {
-            table.parents.extend(parents);
-            table.ends.push(table.parents.len() as u32);
+        let (mut ends, mut parents) = (Vec::new(), Vec::new());
+        for some in of {
+            parents.extend(some);
+            ends.push(parents.len() as u32);
         }
-        table
+        table(ends, parents)
+    }
+
+    fn table(ends: Vec<u32>, parents: Vec<u32>) -> ParentTable {
+        ParentTable { ends, parents }
     }
 
     fn walked(table: &ParentTable, from: usize) -> Vec<bool> {
@@ -207,10 +211,7 @@ mod tests {
 
     #[test]
     fn a_history_already_in_order_keeps_it_and_an_empty_one_has_none() {
-        let table = ParentTable {
-            ends: vec![0, 1, 2, 3, 5],
-            parents: vec![0, 1, 0, 2, 3],
-        };
+        let table = table(vec![0, 1, 2, 3, 5], vec![0, 1, 0, 2, 3]);
         assert!(table.known(5));
         assert!(!ParentTable::default().known(5));
         assert_eq!(table.of(4), &[2, 3]);
@@ -220,10 +221,7 @@ mod tests {
 
     #[test]
     fn parents_that_go_round_in_a_circle_still_end() {
-        let table = ParentTable {
-            ends: vec![1, 2, 3],
-            parents: vec![2, 0, 1],
-        };
+        let table = table(vec![1, 2, 3], vec![2, 0, 1]);
         assert_eq!(table.parents_first().len(), 3);
     }
 }

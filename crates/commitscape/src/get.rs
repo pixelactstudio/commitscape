@@ -229,8 +229,7 @@ pub fn whole(r: &Report, path: &str, asked: &Asked) -> Option<Value> {
 pub fn answer(r: &Report, path: &str, asked: &Asked) -> Option<Value> {
     let ask = ask_of(asked);
     if sections::pages(path, &ask) {
-        let page = sections::page(&Input::of_report(r), path, asked, &ask)?;
-        return serde_json::from_slice(&page).ok();
+        return value(sections::page(&Input::of_report(r), path, asked, &ask)?);
     }
     let mut found = whole(r, path, asked)?;
     lists::cut(path, &mut found, &ask, false);

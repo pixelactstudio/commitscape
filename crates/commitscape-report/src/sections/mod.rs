@@ -390,16 +390,24 @@ pub fn pages(path: &str, ask: &Ask) -> bool {
     ask.sort.is_none() && (path == releases::PATH || path == releases::COMMITS_PATH)
 }
 
-/// An answer's JSON with its lists cut to the page `ask` names, as `answer` and then `lists::cut` give it, without writing the rows left out; None for an answer `pages` does not name.
-pub fn page(input: &Input<'_>, path: &str, asked: &Asked, ask: &Ask) -> Option<Vec<u8>> {
+/// An answer whose lists are already cut to one page.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Page {
+    Release(Option<Box<releases::ReleaseReport>>),
+    Commits(Option<Box<releases::ReleaseCommits>>),
+}
+
+/// An answer with its lists cut to the page `ask` names, the same JSON as `answer` and then `lists::cut` give, without writing the rows left out; None for an answer `pages` does not name.
+pub fn page(input: &Input<'_>, path: &str, asked: &Asked, ask: &Ask) -> Option<Page> {
     if !pages(path, ask) {
         return None;
     }
-    match path {
-        releases::PATH => serde_json::to_vec(&releases::answer_page(input, asked, ask)),
-        _ => serde_json::to_vec(&releases::commits_page(input, asked, ask)),
-    }
-    .ok()
+    Some(if path == releases::PATH {
+        Page::Release(releases::answer_page(input, asked, ask).map(Box::new))
+    } else {
+        Page::Commits(releases::commits_page(input, asked, ask).map(Box::new))
+    })
 }
 
 fn asked_written(input: &Input<'_>, path: &str) -> Vec<Asked> {

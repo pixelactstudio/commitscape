@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::ops::Range;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use commitscape_core::{AuthorId, CommitFlags, CommitMeta, FileHistory, FileId, HeadFile, Index};
@@ -95,20 +95,17 @@ pub struct Analysis<'i> {
 
 /// The Report clock's offset from UTC, in minutes: the one most non-Merge commits by people on the Mainline carry, the newest commit's among those as common; None with no such commit.
 pub fn report_offset(index: &Index, mainline: Mainline<'_>) -> Option<i32> {
-    let mut by = vec![(0u32, 0usize); 1 << 16];
+    let mut by: HashMap<i16, (u32, usize)> = HashMap::new();
     for (at, c) in index.commits.iter().enumerate() {
         let person = || index.author_of(c).is_some_and(|p| !index.authors.is_bot(p));
         if mainline.holds(at) && !c.is_merge() && person() {
-            if let Some(e) = by.get_mut(usize::from(c.offset_minutes as u16)) {
-                *e = (e.0 + 1, at);
-            }
+            let e = by.entry(c.offset_minutes).or_default();
+            *e = (e.0 + 1, at);
         }
     }
     by.into_iter()
-        .enumerate()
-        .filter(|(_, (commits, _))| *commits > 0)
         .max_by_key(|&(_, newest)| newest)
-        .map(|(offset, _)| i32::from(offset as u16 as i16))
+        .map(|(offset, _)| i32::from(offset))
 }
 
 impl<'i> Analysis<'i> {

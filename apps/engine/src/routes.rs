@@ -199,18 +199,15 @@ impl Engine {
             Some(hit) => Some(hit),
             None => {
                 let held = self.pack(pack).await?;
+                let stored = held.screens.get(&params::key(&path, &uncut)).is_some();
+                if !stored && sections::pages(&path, &ask) {
+                    let page = move |held: &LoadedPack| answer::page(held, &path, &uncut, &ask);
+                    return Ok(self.made(key, held, page).await?);
+                }
                 match held.screens.get(&params::key(&path, &uncut)) {
                     Some(stored) => {
                         self.keep(whole_key, stored.clone());
                         Some(stored.clone())
-                    }
-                    None if sections::pages(&path, &ask) => {
-                        return self
-                            .made(key, held, move |held| {
-                                answer::page(held, &path, &uncut, &ask)
-                            })
-                            .await
-                            .map_err(Failure::from);
                     }
                     None => {
                         let (at, ask) = (path.clone(), uncut);

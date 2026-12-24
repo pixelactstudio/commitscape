@@ -64,7 +64,7 @@ const SPLIT: usize = 1 << 14;
 
 const PLANNED: usize = 64;
 
-const SAID: usize = 1024;
+const SAID: usize = if cfg!(test) { 5 } else { 1024 };
 
 const SIEVE: usize = 1 << 13;
 
@@ -1750,14 +1750,22 @@ pub fn notes_counted(
     link: Option<&str>,
     thanks: &str,
 ) -> (String, u32, u32) {
-    notes_said(index, &said(index, commits), link, thanks)
+    let (notes, written, left) = notes_said(index, &said(index, commits), link);
+    (thanked(notes, thanks), written, left)
+}
+
+fn thanked(mut notes: String, thanks: &str) -> String {
+    if !thanks.is_empty() {
+        notes.push_str(thanks);
+        notes.push('\n');
+    }
+    notes
 }
 
 fn notes_said(
     index: &Index,
     commits: &[Said<'_>],
     link: Option<&str>,
-    thanks: &str,
 ) -> (String, u32, u32) {
     let pulls = link.and_then(pull_link_of);
     let pulls = pulls.as_deref();
@@ -1826,10 +1834,6 @@ fn notes_said(
         out.push_str(&format!(
             "And {left} more, left out because these notes stop at {NOTE_LINES} lines.\n\n"
         ));
-    }
-    if !thanks.is_empty() {
-        out.push_str(thanks);
-        out.push('\n');
     }
     (out, written as u32, left as u32)
 }
@@ -2087,6 +2091,218 @@ struct AreaCount {
     last: Option<usize>,
 }
 
+#[derive(Default)]
+struct Part<'c> {
+    kinds: Kinds,
+    classified: Classified,
+    days: BTreeMap<i64, Kinds>,
+    scopes: HashMap<Cow<'c, str>, u32>,
+    people: Vec<(u32, u32, Lines)>,
+    areas: Vec<(Cow<'c, str>, AreaCount)>,
+    files: Vec<(u32, u32)>,
+    lines: Lines,
+    off: u32,
+    uncounted: u32,
+    breaking: u32,
+    pulls: Vec<NotePull>,
+}
+
+struct PartScratch<'i> {
+    areas: Areas<'i>,
+    places: Vec<u32>,
+    met: Vec<usize>,
+    people: Vec<u32>,
+}
+
+impl<'i> PartScratch<'i> {
+    fn new(index: &Index) -> PartScratch<'i> {
+        PartScratch {
+            areas: Areas::new(index.paths.len()),
+            places: Vec::new(),
+            met: vec![usize::MAX; index.paths.len()],
+            people: vec![NOBODY; index.authors.len()],
+        }
+    }
+}
+
+impl<'c> Part<'c> {
+    fn read(
+        input: &Input<'c>,
+        clock: i64,
+        n: usize,
+        commits: &[(usize, &'c CommitMeta)],
+        made: &[Said<'c>],
+        s: &mut PartScratch<'c>,
+    ) -> Part<'c> {
+        let index = input.index;
+        let mut part = Part::default();
+        s.places.fill(NOBODY);
+        for (&(at, c), said) in commits.iter().zip(made) {
+            let mut lines = Lines::default();
+            for ch in index.changes_of(c) {
+                let id = s.areas.of(index, ch.file) as usize;
+                if s.places.len() <= id {
+                    s.places.resize(id + 1, NOBODY);
+                }
+                let Some(place) = s.places.get_mut(id) else {
+                    continue;
+                };
+                if *place == NOBODY {
+                    *place = part.areas.len() as u32;
+                    let name = s.areas.names().get(id).cloned().unwrap_or_default();
+                    part.areas.push((name, AreaCount::default()));
+                }
+                let Some((_, area)) = part.areas.get_mut(*place as usize) else {
+                    continue;
+                };
+                if let Some(met) = s.met.get_mut(ch.file.idx()).filter(|met| **met != n) {
+                    *met = n;
+                    part.files.push((ch.file.0, *place));
+                }
+                if let Some(d) = ch.lines() {
+                    area.lines.add(Lines::of(d));
+                    lines.add(Lines::of(d));
+                }
+                if area.last != Some(at) {
+                    area.last = Some(at);
+                    area.commits += 1;
+                }
+            }
+            part.lines.add(lines);
+            let who = index.author_of(c).map(|id| id.0);
+            if let Some((id, place)) = who.and_then(|id| Some((id, s.people.get_mut(id as usize)?))) {
+                if *place == NOBODY {
+                    *place = part.people.len() as u32;
+                    part.people.push((id, 0, Lines::default()));
+                }
+                if let Some((_, commits, all)) = part.people.get_mut(*place as usize) {
+                    *commits += 1;
+                    if !c.flags.contains(CommitFlags::BLAME_IGNORED) {
+                        all.add(lines);
+                    }
+                }
+            }
+            let arrival = arrival_of(input, at);
+            if arrival.is_none() {
+                part.off += 1;
+                if !lines.seen && c.changes_len > 0 && !input.options.is_bulk(c) {
+                    part.uncounted += 1;
+                }
+            }
+            let day = (arrival.unwrap_or(c.time) + clock).div_euclid(DAY) * DAY;
+            for kinds in [&mut part.kinds, part.days.entry(day).or_default()] {
+                if let Some(n) = kinds.get_mut(c.kind as usize) {
+                    *n += 1;
+                }
+            }
+            part.classified.commits += 1;
+            match said.read.gave(c.kind) {
+                KindBy::Prefix => part.classified.prefix += 1,
+                KindBy::Word => part.classified.word += 1,
+                KindBy::Files => part.classified.files += 1,
+                KindBy::Unclassified => part.classified.unclassified += 1,
+            }
+            if let Some(scope) = said.read.scope {
+                *part.scopes.entry(lowered(scope)).or_default() += 1;
+            }
+            part.breaking += u32::from(said.breaking);
+            part.pulls
+                .extend(pulls_of(said.subject).into_iter().map(|number| NotePull {
+                    number,
+                    commit: c.id.to_hex(),
+                }));
+        }
+        for (id, _, _) in &part.people {
+            if let Some(place) = s.people.get_mut(*id as usize) {
+                *place = NOBODY;
+            }
+        }
+        part
+    }
+
+    fn joined(input: &Input<'c>, parts: Vec<Part<'c>>) -> Part<'c> {
+        let mut parts = parts.into_iter();
+        let mut all = parts.next().unwrap_or_default();
+        if parts.len() == 0 {
+            for &(_, area) in &all.files {
+                if let Some((_, area)) = all.areas.get_mut(area as usize) {
+                    area.files += 1;
+                }
+            }
+            return all;
+        }
+        let index = input.index;
+        let mut met = vec![false; index.paths.len()];
+        let mut people = vec![(0u32, Lines::default()); index.authors.len()];
+        let mut places: HashMap<Cow<'c, str>, usize> = HashMap::new();
+        let first = Part {
+            people: std::mem::take(&mut all.people),
+            areas: std::mem::take(&mut all.areas),
+            files: std::mem::take(&mut all.files),
+            ..Part::default()
+        };
+        for part in std::iter::once(first).chain(parts) {
+            for (n, more) in all.kinds.iter_mut().zip(part.kinds) {
+                *n += more;
+            }
+            let (n, more) = (&mut all.classified, part.classified);
+            n.commits += more.commits;
+            n.prefix += more.prefix;
+            n.word += more.word;
+            n.files += more.files;
+            n.unclassified += more.unclassified;
+            for (day, kinds) in part.days {
+                let of = all.days.entry(day).or_default();
+                of.iter_mut().zip(kinds).for_each(|(n, more)| *n += more);
+            }
+            for (scope, n) in part.scopes {
+                *all.scopes.entry(scope).or_default() += n;
+            }
+            for (id, commits, lines) in part.people {
+                if let Some(p) = people.get_mut(id as usize) {
+                    p.0 += commits;
+                    p.1.add(lines);
+                }
+            }
+            let mut of: Vec<usize> = Vec::with_capacity(part.areas.len());
+            for (name, area) in part.areas {
+                let next = all.areas.len();
+                let at = *places.entry(name.clone()).or_insert(next);
+                if at == next {
+                    all.areas.push((name, AreaCount::default()));
+                }
+                if let Some((_, all)) = all.areas.get_mut(at) {
+                    all.commits += area.commits;
+                    all.lines.add(area.lines);
+                }
+                of.push(at);
+            }
+            for (file, area) in part.files {
+                let new = met.get_mut(file as usize).filter(|met| !**met);
+                let area = of
+                    .get(area as usize)
+                    .and_then(|&at| all.areas.get_mut(at));
+                if let (Some(met), Some((_, area))) = (new, area) {
+                    *met = true;
+                    area.files += 1;
+                }
+            }
+            all.lines.add(part.lines);
+            all.off += part.off;
+            all.uncounted += part.uncounted;
+            all.breaking += part.breaking;
+            all.pulls.extend(part.pulls);
+        }
+        all.people = people
+            .into_iter()
+            .enumerate()
+            .filter(|(_, (commits, _))| *commits > 0)
+            .map(|(id, (commits, lines))| (id as u32, commits, lines))
+            .collect();
+        all
+    }
+}
+
 impl ReleaseReport {
     /// The Release range from `base` (by default the newest earlier stable tag of the tag's family that is on the Mainline before it, or, for a tag off the Mainline, that it reaches) to `tag` (`HEAD` names the head): its people, Bots, areas, Commit Kinds, Lines Changed, thank-you sentence and notes. A base the tag does not reach is still answered, as the commits the tag reaches that the base does not, and says the two diverged. None when either name is unknown or no range can be followed.
     pub fn of(input: &Input<'_>, base: Option<&str>, tag: &str) -> Option<ReleaseReport> {
@@ -2129,85 +2345,32 @@ impl ReleaseReport {
             },
         );
 
-        let mut areas = Areas::new(index.paths.len());
-        let mut counts: Vec<AreaCount> = Vec::new();
-        let mut met = vec![false; index.paths.len()];
-        let mut authors = vec![(0u32, Lines::default()); index.authors.len()];
-        let mut kinds = Kinds::default();
-        let mut scopes: HashMap<Cow<'_, str>, u32> = HashMap::new();
-        let mut classified = Classified::default();
         let clock = i64::from(offset.unwrap_or(0)) * 60;
-        let mut days: BTreeMap<i64, Kinds> = BTreeMap::new();
-        let mut total = Lines::default();
-        let (mut files, mut off, mut uncounted) = (0, 0, 0);
-        for (&(at, c), s) in kept.iter().zip(&made) {
-            let mut lines = Lines::default();
-            for ch in index.changes_of(c) {
-                let area = areas.of(index, ch.file) as usize;
-                if counts.len() <= area {
-                    counts.resize(area + 1, AreaCount::default());
-                }
-                let Some(area) = counts.get_mut(area) else {
-                    continue;
-                };
-                if let Some(met) = met.get_mut(ch.file.idx()).filter(|met| !**met) {
-                    *met = true;
-                    files += 1;
-                    area.files += 1;
-                }
-                if let Some(d) = ch.lines() {
-                    area.lines.add(Lines::of(d));
-                    lines.add(Lines::of(d));
-                }
-                if area.last != Some(at) {
-                    area.last = Some(at);
-                    area.commits += 1;
-                }
-            }
-            total.add(lines);
-            if let Some(a) = index.author_of(c).and_then(|id| authors.get_mut(id.idx())) {
-                a.0 += 1;
-                if !c.flags.contains(CommitFlags::BLAME_IGNORED) {
-                    a.1.add(lines);
-                }
-            }
-            let arrival = arrival_of(input, at);
-            if arrival.is_none() {
-                off += 1;
-                if !lines.seen && c.changes_len > 0 && !input.options.is_bulk(c) {
-                    uncounted += 1;
-                }
-            }
-            let day = (arrival.unwrap_or(c.time) + clock).div_euclid(DAY) * DAY;
-            for kinds in [&mut kinds, days.entry(day).or_default()] {
-                if let Some(n) = kinds.get_mut(c.kind as usize) {
-                    *n += 1;
-                }
-            }
-            classified.commits += 1;
-            match commitscape_core::kind_by_reading(c, &s.read) {
-                KindBy::Prefix => classified.prefix += 1,
-                KindBy::Word => classified.word += 1,
-                KindBy::Files => classified.files += 1,
-                KindBy::Unclassified => classified.unclassified += 1,
-            }
-            if let Some(scope) = s.read.scope {
-                *scopes.entry(lowered(scope)).or_default() += 1;
-            }
-        }
+        let size = (kept.len() / (rayon::current_num_threads() * 4)).max(SAID);
+        let ((notes, notes_lines, notes_left), parts) = rayon::join(
+            || notes_said(index, &made, input.commit_link),
+            || {
+                kept.par_chunks(size)
+                    .zip(made.par_chunks(size))
+                    .enumerate()
+                    .map_init(
+                        || PartScratch::new(index),
+                        |s, (n, (commits, made))| Part::read(input, clock, n, commits, made, s),
+                    )
+                    .collect::<Vec<Part<'_>>>()
+            },
+        );
+        let part = Part::joined(input, parts);
         let lines_note = input
             .lines_counted
-            .then(|| lines_note(uncounted, off))
+            .then(|| lines_note(part.uncounted, part.off))
             .flatten();
         let counted = input.lines_counted && lines_note.is_none();
 
         let mut people: Vec<ReleasePerson> = Vec::new();
         let mut bots: Vec<PersonCommits> = Vec::new();
-        for (id, (commits, lines)) in authors.into_iter().enumerate() {
-            let id = AuthorId(id as u32);
-            if commits == 0 {
-                continue;
-            }
+        for (id, commits, lines) in part.people {
+            let id = AuthorId(id);
             let person = cx.person(index, id);
             if index.authors.is_bot(id) {
                 bots.push(PersonCommits { person, commits });
@@ -2234,15 +2397,16 @@ impl ReleaseReport {
             y.commits
                 .cmp(&x.commits)
                 .then_with(|| x.person.name.cmp(&y.person.name))
+                .then(x.person.id.cmp(&y.person.id))
         });
-        let mut areas: Vec<ReleaseArea> = areas
-            .names()
-            .iter()
-            .zip(counts)
+        let files = part.areas.iter().map(|(_, area)| area.files).sum();
+        let mut areas: Vec<ReleaseArea> = part
+            .areas
+            .into_iter()
             .map(|(folder, area)| {
                 let (lines_added, lines_removed) = area.lines.known(counted);
                 ReleaseArea {
-                    folder: folder.to_string(),
+                    folder: folder.into_owned(),
                     commits: area.commits,
                     files: area.files,
                     lines_added,
@@ -2255,9 +2419,10 @@ impl ReleaseReport {
                 .cmp(&x.commits)
                 .then_with(|| x.folder.cmp(&y.folder))
         });
-        let scopes_total = scopes.len() as u32;
-        let scoped_commits = scopes.values().sum();
-        let mut scopes: Vec<ScopeCount> = scopes
+        let scopes_total = part.scopes.len() as u32;
+        let scoped_commits = part.scopes.values().sum();
+        let mut scopes: Vec<ScopeCount> = part
+            .scopes
             .into_iter()
             .map(|(scope, commits)| ScopeCount {
                 scope: scope.into_owned(),
@@ -2271,25 +2436,16 @@ impl ReleaseReport {
         });
         scopes.truncate(SCOPES_LISTED);
         let thanks = thanks_of(&people);
-        let (notes, notes_lines, notes_left) = notes_said(index, &made, input.commit_link, &thanks);
-        let (lines_added, lines_removed) = total.known(counted);
+        let notes = thanked(notes, &thanks);
+        let (lines_added, lines_removed) = part.lines.known(counted);
         let mut waits: Vec<i64> = made.iter().map(|s| (tag.time - s.c.time).max(0)).collect();
         waits.sort_unstable();
-        let build_up: Vec<BuildDay> = days
+        let build_up: Vec<BuildDay> = part
+            .days
             .iter()
             .map(|(&day, kinds)| BuildDay {
                 day,
                 kinds: kind_counts(kinds),
-            })
-            .collect();
-        let pulls: Vec<NotePull> = made
-            .par_iter()
-            .with_min_len(SAID)
-            .flat_map_iter(|s| {
-                pulls_of(s.subject).into_iter().map(move |number| NotePull {
-                    number,
-                    commit: s.c.id.to_hex(),
-                })
             })
             .collect();
         let commits = made.len() as u32;
@@ -2305,9 +2461,13 @@ impl ReleaseReport {
             people,
             bots,
             areas,
-            reverts: kinds.get(CommitKind::Revert as usize).copied().unwrap_or(0),
-            kinds: kind_counts(&kinds),
-            classified,
+            reverts: part
+                .kinds
+                .get(CommitKind::Revert as usize)
+                .copied()
+                .unwrap_or(0),
+            kinds: kind_counts(&part.kinds),
+            classified: part.classified,
             scopes,
             scopes_total,
             scoped_commits,
@@ -2324,8 +2484,8 @@ impl ReleaseReport {
             days_since_base: base.and_then(|b| u32::try_from((tag.time - b.time) / DAY).ok()),
             wait_median_days: quantile(&waits, 0.5).map(in_days),
             wait_p90_days: quantile(&waits, 0.9).map(in_days),
-            breaking: made.iter().filter(|s| s.breaking).count() as u32,
-            pulls,
+            breaking: part.breaking,
+            pulls: part.pulls,
             build_up,
             lists: Lists::new(),
         })
