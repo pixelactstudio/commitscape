@@ -1,0 +1,131 @@
+name: Eyes
+
+on:
+  push:
+    branches: ["perf/browser"]
+
+concurrency:
+  group: eyes-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      weight: ${{ steps.plan.outputs.weight }}
+      eyes: ${{ steps.plan.outputs.eyes }}
+      clone: ${{ steps.plan.outputs.clone }}
+      only: ${{ steps.plan.outputs.only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: plan
+        run: |
+          said="$(git log -1 --format=%B | sed -n 's/^Eyes: *//p')"
+          echo "weight=$(grep -qw weight <<< "$said" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "eyes=$(grep -qw look <<< "$said" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "clone=$(grep -o 'clone=[^ ]*' <<< "$said" | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+          echo "only=$(grep -o 'only=[^ ]*' <<< "$said" | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+
+  weight:
+    needs: plan
+    if: needs.plan.outputs.weight == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --no-frozen-lockfile
+      - run: mkdir -p "$RUNNER_TEMP/weight"
+      - run: pnpm --filter @commitscape/site build
+        env:
+          WEIGHT: ${{ runner.temp }}/weight/site
+      - run: pnpm --filter @commitscape/landing build
+        env:
+          WEIGHT: ${{ runner.temp }}/weight/landing
+      - run: |
+          cp -r apps/site/.output/public "$RUNNER_TEMP/weight/public"
+          cp -r apps/landing/dist "$RUNNER_TEMP/weight/dist"
+          rm -rf "$RUNNER_TEMP/weight/public/cards"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: weight
+          path: ${{ runner.temp }}/weight
+          retention-days: 7
+
+  look:
+    needs: plan
+    if: needs.plan.outputs.eyes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bench-binaries
+          path: bin
+          run-id: "51675825680"
+          github-token: ${{ github.token }}
+      - name: Fixtures, tools, Postgres and S3
+        run: |
+          mkdir -p target/release eyes
+          cp bin/new/* target/release/ && chmod +x target/release/commitscape target/release/commitscape-engine
+          git config --global user.name "commitscape ci"
+          git config --global user.email "ci@example.invalid"
+          git config --global init.defaultBranch main
+          cargo xtask fixtures --force
+          docker compose -f compose.dev.yaml up -d --wait
+          docker compose -f compose.dev.yaml exec -T postgres psql -U commitscape -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker compose -f compose.dev.yaml restart postgres
+          docker compose -f compose.dev.yaml up -d --wait
+          pnpm install --no-frozen-lockfile
+          pnpm --filter @commitscape/builder --filter @commitscape/landing --filter @commitscape/docs build
+          PLAIN_NAMES=1 pnpm --filter @commitscape/site build
+      - name: Clone
+        env:
+          CLONE: ${{ needs.plan.outputs.clone || 'facebook/react' }}
+        run: |
+          remotes=""
+          for repo in ${CLONE//,/ }; do
+            dir="$RUNNER_TEMP/remotes/${repo#*/}.git"
+            git clone --bare --quiet "https://github.com/$repo" "$dir"
+            remotes="${remotes:+$remotes,}$repo=$dir"
+          done
+          echo "E2E_REMOTES=$remotes" >> "$GITHUB_ENV"
+          (cd apps/site && pnpm exec playwright install --with-deps chromium)
+      - name: Look
+        working-directory: apps/site
+        env:
+          E2E_TIME_LIMIT_SECONDS: "900"
+          E2E_MAX_REPOSITORY_MB: "20000"
+          E2E_BUILDER_GITHUB_TOKEN: ${{ github.token }}
+          PULLS_TIME_LIMIT_SECONDS: "600"
+          EYES_ONLY: ${{ needs.plan.outputs.only }}
+        run: |
+          export PERF_OUT="$GITHUB_WORKSPACE/eyes" PERF_LOG="$GITHUB_WORKSPACE/eyes/stack.log"
+          node e2e/start.ts > "$PERF_LOG" 2>&1 &
+          for _ in $(seq 240); do curl -sf -o /dev/null http://127.0.0.1:8790/privacy && break; sleep 0.5; done
+          sed '/^if (process.env.E2E_SITE_GITHUB_TOKEN) {$/,$d' e2e/perf.ts > e2e/eyes.ts
+          cat e2e/eyes.part.txt >> e2e/eyes.ts
+          node e2e/eyes.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: eyes
+          path: eyes
+          retention-days: 14

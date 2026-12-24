@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, lazyPlugins, type Plugin, type TestUserConfig } from "vite-plus";
 import { testConfig } from "./test.ts";
+import { weight } from "./weight.ts";
 
 export interface RenderInDevOptions {
   template: URL;
@@ -49,7 +50,7 @@ export function staticSiteConfig(options: StaticSiteOptions = {}) {
       ? testConfig(options.test)
       : {
           envPrefix: "PUBLIC_",
-          plugins: lazyPlugins(() => [tailwindcss(), react(), ...(options.plugins?.() ?? [])]),
+          plugins: lazyPlugins(() => [tailwindcss(), react(), weight(), ...(options.plugins?.() ?? [])]),
           build: { target: "es2022", assetsInlineLimit: 0 },
         },
   );

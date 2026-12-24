@@ -10,6 +10,7 @@ import {
   type UserConfig,
 } from "vite-plus";
 import { testConfig } from "./test.ts";
+import { weight } from "./weight.ts";
 
 type NitroOptions = NonNullable<Parameters<typeof nitro>[0]>;
 
@@ -48,9 +49,11 @@ export function tanstackStartConfig(options: TanstackStartOptions) {
             nitro({ compressPublicAssets: { gzip: true, brotli: true }, ...options.nitro }),
             react(),
             own.monitoring,
+            weight(),
           ];
         }),
         build: {
+          ...(process.env.PLAIN_NAMES ? { minify: false } : {}),
           chunkSizeWarningLimit: 2000,
           rollupOptions: {
             onwarn(warning, warn) {
