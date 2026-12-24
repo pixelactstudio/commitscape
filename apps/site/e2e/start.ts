@@ -80,6 +80,12 @@ const builderEnv = {
   SEED_LANGUAGES: "Shell",
   SEED_PER_LANGUAGE: "5",
   GITHUB_TOKEN: "ghs_builder",
+  ...(process.env.E2E_BUILDER_GITHUB_TOKEN
+    ? {
+        GITHUB_API: "https://api.github.com",
+        GITHUB_TOKEN: process.env.E2E_BUILDER_GITHUB_TOKEN,
+      }
+    : {}),
 };
 writeFileSync(
   join(root, "target", "site-e2e-env.json"),
