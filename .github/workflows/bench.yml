@@ -28,6 +28,7 @@ jobs:
       stack: ${{ steps.plan.outputs.stack }}
       skip: ${{ steps.plan.outputs.skip }}
       only: ${{ steps.plan.outputs.only }}
+      filter: ${{ steps.plan.outputs.filter }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: plan
@@ -230,11 +231,16 @@ jobs:
       - name: Clone the repositories with their whole history
         env:
           CLONE: ${{ matrix.clone }}
+          FILTER: ${{ needs.plan.outputs.filter }}
         run: |
           remotes=""
           for repo in $CLONE; do
             dir="$RUNNER_TEMP/remotes/${repo#*/}.git"
             git clone --bare --quiet "https://github.com/$repo" "$dir"
+            if [ "$FILTER" = true ]; then
+              git -C "$dir" config uploadpack.allowFilter true
+              git -C "$dir" config uploadpack.allowAnySHA1InWant true
+            fi
             remotes="${remotes:+$remotes,}$repo=$dir"
           done
           echo "E2E_REMOTES=$remotes" >> "$GITHUB_ENV"
