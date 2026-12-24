@@ -184,12 +184,7 @@ impl Analysis<'_> {
         let track = self.track();
         let ever = clipped(self.by_file().of(file.idx()), &self.until());
         let here = clipped(ever, self.span());
-        let person = |p: u32| {
-            track
-                .who
-                .get(p as usize)
-                .and_then(|&w| Track::person(w))
-        };
+        let person = |p: u32| track.who.get(p as usize).and_then(|&w| Track::person(w));
         let counted = |p: u32| track.is_counted(p as usize);
         let mut authors: Vec<AuthorId> = each_once(here)
             .filter(|&p| counted(p))
@@ -261,11 +256,7 @@ pub(crate) fn each_once(positions: &[u32]) -> impl Iterator<Item = u32> + '_ {
 pub(crate) fn count(track: &Track, positions: &[u32], tally: &mut Tally) {
     for p in each_once(positions) {
         if track.is_counted(p as usize) {
-            if let Some(person) = track
-                .who
-                .get(p as usize)
-                .and_then(|&w| Track::person(w))
-            {
+            if let Some(person) = track.who.get(p as usize).and_then(|&w| Track::person(w)) {
                 tally.add(person);
             }
         }

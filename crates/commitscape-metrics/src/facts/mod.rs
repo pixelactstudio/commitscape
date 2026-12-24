@@ -245,7 +245,11 @@ impl Facts {
                 postings::pieces(track.len()),
                 || vec![NONE; tree.len()],
                 |seen, at, out| {
-                    if track.who.get(at).is_none_or(|&w| Track::person(w).is_none()) {
+                    if track
+                        .who
+                        .get(at)
+                        .is_none_or(|&w| Track::person(w).is_none())
+                    {
                         return;
                     }
                     for c in track.changes(index, at) {

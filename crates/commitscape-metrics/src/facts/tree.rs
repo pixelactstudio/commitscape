@@ -113,7 +113,12 @@ impl Tree {
     ) -> u32 {
         let mut parent = 0;
         let mut from = 0;
-        for (i, _) in path.iter().enumerate().take(cut).filter(|(_, &b)| b == b'/') {
+        for (i, _) in path
+            .iter()
+            .enumerate()
+            .take(cut)
+            .filter(|(_, &b)| b == b'/')
+        {
             let folder = path.get(..=i).unwrap_or_default();
             parent = match folders.get(folder) {
                 Some(&node) => node,
@@ -180,11 +185,7 @@ impl Tree {
         self.children = children;
     }
 
-    fn sorted(
-        &self,
-        children: &mut [u32],
-        order: impl Fn(u32, u32) -> std::cmp::Ordering + Sync,
-    ) {
+    fn sorted(&self, children: &mut [u32], order: impl Fn(u32, u32) -> std::cmp::Ordering + Sync) {
         let mut groups: Vec<(Range<usize>, &mut [u32])> = Vec::new();
         let mut rest = children;
         for nodes in spans(self.parent.len(), 8_000) {
@@ -277,9 +278,11 @@ impl Tree {
         while !rest.is_empty() {
             let slash = rest.iter().position(|&b| b == b'/');
             let name = rest.get(..slash.unwrap_or(rest.len())).unwrap_or_default();
-            let next = self.children(node).iter().copied().find(|&c| {
-                self.is_folder(c) == slash.is_some() && self.name(index, c) == name
-            });
+            let next = self
+                .children(node)
+                .iter()
+                .copied()
+                .find(|&c| self.is_folder(c) == slash.is_some() && self.name(index, c) == name);
             let Some(next) = next else {
                 return self.find_as_text(index, path);
             };
@@ -296,8 +299,7 @@ impl Tree {
         if !path.contains(char::REPLACEMENT_CHARACTER) {
             return None;
         }
-        (0..self.len() as u32)
-            .find(|&n| String::from_utf8_lossy(self.path(index, n)) == path)
+        (0..self.len() as u32).find(|&n| String::from_utf8_lossy(self.path(index, n)) == path)
     }
 
     pub(super) fn in_order(&self, index: &Index) -> Vec<u32> {
@@ -324,8 +326,7 @@ impl Tree {
             compare_text(entry(a), entry(b)).then(a.cmp(&b))
         });
         let mut out = Vec::with_capacity(self.len());
-        let mut open: Vec<Range<usize>> =
-            std::iter::once(self.held(0)..self.held(1)).collect();
+        let mut open: Vec<Range<usize>> = std::iter::once(self.held(0)..self.held(1)).collect();
         while let Some(folder) = open.last_mut() {
             let Some(at) = folder.next() else {
                 open.pop();

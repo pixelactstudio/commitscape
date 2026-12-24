@@ -60,10 +60,7 @@ mod tests {
 
     #[test]
     fn results_come_back_in_order() {
-        assert_eq!(
-            spread(vec![3, 1, 2], |n| n * 10),
-            vec![30, 10, 20]
-        );
+        assert_eq!(spread(vec![3, 1, 2], |n| n * 10), vec![30, 10, 20]);
         assert_eq!(spread(Vec::<u32>::new(), |n| n), Vec::<u32>::new());
     }
 }

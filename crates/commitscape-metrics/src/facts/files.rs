@@ -24,8 +24,7 @@ impl Files {
         let mut class = vec![None; files];
         let mut head = vec![NONE; files];
         for (row, h) in (0u32..).zip(&index.head) {
-            if let (Some(c), Some(slot)) =
-                (class.get_mut(h.file.idx()), head.get_mut(h.file.idx()))
+            if let (Some(c), Some(slot)) = (class.get_mut(h.file.idx()), head.get_mut(h.file.idx()))
             {
                 *c = Some(h.class);
                 *slot = row;

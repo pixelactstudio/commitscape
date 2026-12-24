@@ -105,7 +105,12 @@ pub fn churn_in(index: &Index, track: &Track, span: &Range<usize>, people: bool)
     let parts = spread(spans_of(span, PIECE), |span| {
         let mut out = vec![0u32; index.paths.len()];
         for at in span {
-            let theirs = || track.who.get(at).is_some_and(|&w| Track::person(w).is_some());
+            let theirs = || {
+                track
+                    .who
+                    .get(at)
+                    .is_some_and(|&w| Track::person(w).is_some())
+            };
             if !track.is_counted(at) || (people && !theirs()) {
                 continue;
             }

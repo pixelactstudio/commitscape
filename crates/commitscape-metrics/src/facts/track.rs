@@ -92,13 +92,11 @@ pub fn start_of(id: &Oid) -> u32 {
 /// Each Signature's author as a Track keeps one: the person's number, marked when it is a Bot.
 pub fn signers(index: &Index) -> Vec<u32> {
     (0..index.authors.signature_count())
-        .map(
-            |s| match index.authors.person_of(SignatureId(s as u32)) {
-                Some(a) if index.authors.is_bot(a) => a.0 | BOT,
-                Some(a) => a.0,
-                None => NONE,
-            },
-        )
+        .map(|s| match index.authors.person_of(SignatureId(s as u32)) {
+            Some(a) if index.authors.is_bot(a) => a.0 | BOT,
+            Some(a) => a.0,
+            None => NONE,
+        })
         .collect()
 }
 
@@ -110,11 +108,7 @@ impl Reader<'_> {
             tally: Vec::new(),
         };
         for (at, c) in (span.start..).zip(commits) {
-            let who = self
-                .signers
-                .get(c.signature.idx())
-                .copied()
-                .unwrap_or(NONE);
+            let who = self.signers.get(c.signature.idx()).copied().unwrap_or(NONE);
             match (self.mainline.holds(at), c.is_merge()) {
                 (true, false) => self.commit(&mut out, at as u32, who, c),
                 (true, true) => out.track.merges.push((at as u32, who)),
@@ -200,8 +194,7 @@ impl Track {
             signers: signers(index),
             helped: Helped::of(index),
         };
-        let mut parts =
-            spread(pieces(index.commits.len()), |span| reader.read(span)).into_iter();
+        let mut parts = spread(pieces(index.commits.len()), |span| reader.read(span)).into_iter();
         let Part {
             track: mut out,
             mut tally,
@@ -263,19 +256,20 @@ impl Track {
         self.merges.extend_from_slice(&part.merges);
         self.off.extend_from_slice(&part.off);
         self.off_mergers.extend_from_slice(&part.off_mergers);
-        self.co.extend(part.co.iter().map(|&(p, who)| (p + base, who)));
+        self.co
+            .extend(part.co.iter().map(|&(p, who)| (p + base, who)));
         let zones: Vec<u16> = part
             .zones
             .iter()
-            .map(|&minutes| {
-                match self.zones.iter().position(|&z| z == minutes) {
+            .map(
+                |&minutes| match self.zones.iter().position(|&z| z == minutes) {
                     Some(z) => z as u16,
                     None => {
                         self.zones.push(minutes);
                         (self.zones.len() - 1) as u16
                     }
-                }
-            })
+                },
+            )
             .collect();
         self.zone.extend(
             part.zone

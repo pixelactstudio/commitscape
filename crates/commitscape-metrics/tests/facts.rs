@@ -72,7 +72,10 @@ impl<'i> Plain<'i> {
 
     fn history(&self) -> impl Iterator<Item = &'i CommitMeta> + '_ {
         let to = self.window.to;
-        self.all.iter().map(|(_, c)| *c).filter(move |c| c.time <= to)
+        self.all
+            .iter()
+            .map(|(_, c)| *c)
+            .filter(move |c| c.time <= to)
     }
 
     fn window(&self) -> impl Iterator<Item = &'i CommitMeta> + '_ {
@@ -102,7 +105,9 @@ impl<'i> Plain<'i> {
 
     fn ranked(&self) -> BTreeSet<FileId> {
         let head = self.index.head.iter();
-        head.filter(|h| h.class.is_rankable()).map(|h| h.file).collect()
+        head.filter(|h| h.class.is_rankable())
+            .map(|h| h.file)
+            .collect()
     }
 
     fn most_first(&self, counts: &HashMap<FileId, u32>) -> Vec<(FileId, u32)> {
@@ -121,7 +126,10 @@ impl<'i> Plain<'i> {
 
     fn churn(&self, people: bool) -> HashMap<FileId, u32> {
         let mut out: HashMap<FileId, u32> = HashMap::new();
-        for c in self.counted().filter(|c| !people || self.person(c).is_some()) {
+        for c in self
+            .counted()
+            .filter(|c| !people || self.person(c).is_some())
+        {
             for ch in self.index.changes_of(c) {
                 *out.entry(ch.file).or_default() += 1;
             }
@@ -150,7 +158,12 @@ impl<'i> Plain<'i> {
     }
 
     fn skipped(&self, f: FileId) -> bool {
-        let class = self.index.head.iter().find(|h| h.file == f).map(|h| h.class);
+        let class = self
+            .index
+            .head
+            .iter()
+            .find(|h| h.file == f)
+            .map(|h| h.class);
         let generated = match class {
             Some(c) => matches!(c, FileClass::Generated | FileClass::Vendored),
             None => looks_generated(self.path(f)),
@@ -197,7 +210,10 @@ impl<'i> Plain<'i> {
         let churn = self.churn(people);
         let support = self.options.coupling_support.max(1);
         let mut out: BTreeMap<(FileId, FileId), u32> = BTreeMap::new();
-        for c in self.counted().filter(|c| !people || self.person(c).is_some()) {
+        for c in self
+            .counted()
+            .filter(|c| !people || self.person(c).is_some())
+        {
             let files: Vec<FileId> = self
                 .files(c)
                 .into_iter()
@@ -333,10 +349,18 @@ impl<'i> Plain<'i> {
 }
 
 fn named(language: &str) -> &'static str {
-    ["Rust", "TypeScript", "JavaScript", "Python", "Go", "C", "MDX"]
-        .into_iter()
-        .find(|l| *l == language)
-        .expect("a language of the made-up files")
+    [
+        "Rust",
+        "TypeScript",
+        "JavaScript",
+        "Python",
+        "Go",
+        "C",
+        "MDX",
+    ]
+    .into_iter()
+    .find(|l| *l == language)
+    .expect("a language of the made-up files")
 }
 
 fn around(path: &[u8]) -> Vec<Vec<u8>> {
@@ -358,7 +382,11 @@ fn pairs_of(owners: &[Owner]) -> Vec<(AuthorId, u32)> {
 
 fn each(many: usize, check: impl Fn(&Analysis<'_>, &Plain<'_>, &str)) {
     for (seed, made) in made_up::every() {
-        let many = if made.index.commits.len() > 1_000 { 1 } else { many };
+        let many = if made.index.commits.len() > 1_000 {
+            1
+        } else {
+            many
+        };
         for window in made_up::windows(seed, &made.index, many) {
             let a = Analysis::on(&made.index, &made.mainline, window, made.options);
             let plain = Plain::of(&made.index, &made.mainline, window, made.options);
@@ -422,7 +450,14 @@ fn people_are_counted_as_a_plain_pass_counts_them() {
                 .filter(|(p, _)| a.index().authors.is_bot(**p) == bots)
                 .map(|(p, e)| {
                     let (first, last) = (e.3.iter().min(), e.3.iter().max());
-                    (*p, e.0, e.1, e.2.len() as u32, first.copied(), last.copied())
+                    (
+                        *p,
+                        e.0,
+                        e.1,
+                        e.2.len() as u32,
+                        first.copied(),
+                        last.copied(),
+                    )
                 })
                 .collect();
             expected.sort_by_key(|e| (std::cmp::Reverse(e.1), e.0));
@@ -532,7 +567,12 @@ fn owners_of_folders_and_files_are_those_a_plain_pass_finds() {
                 .filter(|c| plain.files(c).contains(&f))
                 .map(|c| c.id)
                 .collect();
-            let found: Vec<_> = a.commits_touching(&[f]).iter().rev().map(|c| c.id).collect();
+            let found: Vec<_> = a
+                .commits_touching(&[f])
+                .iter()
+                .rev()
+                .map(|c| c.id)
+                .collect();
             assert_eq!(found, touching, "{at}");
         }
     });
@@ -575,7 +615,10 @@ fn each_authors_work_and_lines_are_those_a_plain_pass_finds() {
             let theirs = lines.get(&id).map_or((0, 0), |l| (l.0, l.1));
             assert_eq!(made[id.idx()], theirs, "{at}");
             let mut work: HashMap<FileId, u32> = HashMap::new();
-            for c in plain.counted().filter(|c| a.index().author_of(c) == Some(id)) {
+            for c in plain
+                .counted()
+                .filter(|c| a.index().author_of(c) == Some(id))
+            {
                 for ch in a.index().changes_of(c) {
                     if role_of(plain.path(ch.file)) != Role::Dependencies {
                         *work.entry(ch.file).or_default() += 1;
@@ -629,7 +672,10 @@ fn change_coupling_finds_the_pairs_a_plain_pass_finds() {
             assert_eq!(found, expected, "{at}");
         }
         let (ranked, churn) = (plain.ranked(), plain.churn(true));
-        for f in (0..a.index().paths.len()).step_by(17).map(|f| FileId(f as u32)) {
+        for f in (0..a.index().paths.len())
+            .step_by(17)
+            .map(|f| FileId(f as u32))
+        {
             let mut together: HashMap<FileId, u32> = HashMap::new();
             for c in plain.counted().filter(|c| plain.person(c).is_some()) {
                 let files = plain.files(c);
@@ -663,7 +709,10 @@ fn change_coupling_finds_the_pairs_a_plain_pass_finds() {
 
 #[test]
 fn the_pulse_and_the_timeline_are_those_of_a_plain_pass() {
-    let releases = [("v1".to_string(), made_up::windows(9, &made_up::history(9, 9).index, 0)[0].to)];
+    let releases = [(
+        "v1".to_string(),
+        made_up::windows(9, &made_up::history(9, 9).index, 0)[0].to,
+    )];
     each(6, |a, plain, at| {
         let people = a.index().authors.iter().map(|(id, _)| Some(id)).take(3);
         for who in std::iter::once(None).chain(people) {
@@ -704,7 +753,10 @@ fn the_pulse_and_the_timeline_are_those_of_a_plain_pass() {
                 let n = made.iter().filter(|c| c.kind == k.kind).count();
                 assert_eq!(k.commits as usize, n, "{at}");
             }
-            assert!(pulse.work.iter().zip(work).all(|(w, n)| w.commits == n), "{at}");
+            assert!(
+                pulse.work.iter().zip(work).all(|(w, n)| w.commits == n),
+                "{at}"
+            );
             if who.is_none() {
                 assert_eq!(a.work(), pulse.work, "{at}");
                 let split = a.commits_by_person_in(&pulse, &a.contributors(), 2);
@@ -719,7 +771,10 @@ fn the_pulse_and_the_timeline_are_those_of_a_plain_pass() {
             }
         }
         let timeline = a.timeline(&releases);
-        assert!(timeline.windows(2).all(|w| w[0].time() <= w[1].time()), "{at}");
+        assert!(
+            timeline.windows(2).all(|w| w[0].time() <= w[1].time()),
+            "{at}"
+        );
         let found: BTreeSet<String> = timeline.iter().map(|m| format!("{m:?}")).collect();
         assert_eq!(found.len(), timeline.len(), "{at}");
         assert_eq!(found, plain.timeline(&releases), "{at}");
@@ -731,7 +786,8 @@ fn totals_health_and_file_history_are_those_of_a_plain_pass() {
     each(4, |a, plain, at| {
         let t = a.totals();
         if plain.mainline.known() {
-            let on: HashSet<AuthorId> = plain.all.iter().filter_map(|e| plain.person(e.1)).collect();
+            let on: HashSet<AuthorId> =
+                plain.all.iter().filter_map(|e| plain.person(e.1)).collect();
             let off: Vec<&CommitMeta> = a
                 .index()
                 .commits
@@ -787,7 +843,11 @@ fn totals_health_and_file_history_are_those_of_a_plain_pass() {
         assert_eq!(health.trend.commits as usize, lately.len(), "{at}");
         assert_eq!(health.trend.commits_before as usize, earlier.len(), "{at}");
         assert_eq!(health.trend.people as usize, by(&lately).len(), "{at}");
-        assert_eq!(health.trend.people_before as usize, by(&earlier).len(), "{at}");
+        assert_eq!(
+            health.trend.people_before as usize,
+            by(&earlier).len(),
+            "{at}"
+        );
         let keeps: Vec<(AuthorId, u32)> = owners(&by(&lately))
             .into_iter()
             .filter(|&(_, n)| n >= 3)
@@ -805,7 +865,11 @@ fn totals_health_and_file_history_are_those_of_a_plain_pass() {
             held += o.1;
             f64::from(held) > 0.8 * f64::from(whole)
         });
-        assert_eq!(health.bus_factor.map(|n| n as usize), enough.map(|n| n + 1), "{at}");
+        assert_eq!(
+            health.bus_factor.map(|n| n as usize),
+            enough.map(|n| n + 1),
+            "{at}"
+        );
     });
 }
 
@@ -814,7 +878,8 @@ fn the_code_map_holds_what_a_plain_pass_finds_under_each_path() {
     each(2, |a, plain, at| {
         let map = a.code_map();
         let ranked = plain.ranked();
-        let mut paths: BTreeSet<Vec<u8>> = ranked.iter().flat_map(|f| around(plain.path(*f))).collect();
+        let mut paths: BTreeSet<Vec<u8>> =
+            ranked.iter().flat_map(|f| around(plain.path(*f))).collect();
         paths.insert(Vec::new());
         paths.extend(ranked.iter().map(|f| plain.path(*f).to_vec()));
         let found: BTreeSet<Vec<u8>> = map.nodes.iter().map(|n| n.path.clone().into()).collect();
@@ -856,10 +921,15 @@ fn the_code_map_holds_what_a_plain_pass_finds_under_each_path() {
             let size = |c: &usize| (std::cmp::Reverse(map.nodes[*c].lines), &map.nodes[*c].name);
             for w in n.children.windows(2) {
                 let ((x, p), (y, q)) = (size(&w[0]), size(&w[1]));
-                let order = x.cmp(&y).then_with(|| compare_text(p.as_bytes(), q.as_bytes()));
+                let order = x
+                    .cmp(&y)
+                    .then_with(|| compare_text(p.as_bytes(), q.as_bytes()));
                 assert!(order.is_le(), "{at}");
             }
-            assert!(n.children.iter().all(|c| map.nodes[*c].parent == Some(i)), "{at}");
+            assert!(
+                n.children.iter().all(|c| map.nodes[*c].parent == Some(i)),
+                "{at}"
+            );
         }
     });
 }
@@ -874,7 +944,10 @@ fn what_each_commit_says_is_what_a_plain_reading_says() {
             let c = track.commit(index, p).expect("a commit");
             assert_eq!(track.changes(index, p), index.changes_of(c), "{at}");
             let subject = index.subject_of(c);
-            assert_eq!(Subjects::STEPS[usize::from(subjects.by[p])], kind_by(c, subject));
+            assert_eq!(
+                Subjects::STEPS[usize::from(subjects.by[p])],
+                kind_by(c, subject)
+            );
             let scope = subjects.scope_named(subjects.scope[p]);
             assert_eq!(scope.map(str::to_string), scope_of(subject), "{at}");
             let lines = plain.lines(c);
@@ -891,7 +964,11 @@ fn what_each_commit_says_is_what_a_plain_reading_says() {
                 _ => 4,
             };
             assert_eq!(track.landed[p], slot, "{at}");
-            assert_eq!(track.zones[usize::from(track.zone[p])], c.offset_minutes, "{at}");
+            assert_eq!(
+                track.zones[usize::from(track.zone[p])],
+                c.offset_minutes,
+                "{at}"
+            );
         }
         for from in (0..track.len()).step_by(37) {
             for to in (from..=track.len()).step_by(53) {

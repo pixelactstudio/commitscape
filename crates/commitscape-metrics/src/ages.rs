@@ -117,7 +117,10 @@ impl Analysis<'_> {
     }
 
     pub fn code_age(&self) -> Vec<QuarterAge> {
-        self.facts().keep(|| CodeAge(self.count_code_age())).0.clone()
+        self.facts()
+            .keep(|| CodeAge(self.count_code_age()))
+            .0
+            .clone()
     }
 
     fn count_code_age(&self) -> Vec<QuarterAge> {

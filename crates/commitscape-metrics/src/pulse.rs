@@ -5,8 +5,6 @@ use crate::analysis::Analysis;
 use crate::facts::Track;
 use crate::roles::Role;
 
-const DAY: i64 = 86_400;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Streak {
     pub first_day: i64,
@@ -231,8 +229,8 @@ impl Analysis<'_> {
             }
         }
         let mut week = [[0u32; 24]; 7];
-        for (hours, own) in week.iter_mut().zip(slots.chunks_exact(24)) {
-            hours.copy_from_slice(own);
+        for (hours, own) in week.iter_mut().zip(slots.as_chunks::<24>().0) {
+            *hours = *own;
         }
 
         let mut longest_streak: Option<Streak> = None;

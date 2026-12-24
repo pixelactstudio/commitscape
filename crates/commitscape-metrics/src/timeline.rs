@@ -192,9 +192,8 @@ impl Analysis<'_> {
             else {
                 continue;
             };
-            let better = top.is_none_or(|(_, most, best)| {
-                lines > most || (lines == most && name < best)
-            });
+            let better =
+                top.is_none_or(|(_, most, best)| lines > most || (lines == most && name < best));
             if better {
                 top = Some((quarter, lines, name));
             }
@@ -233,7 +232,10 @@ impl Analysis<'_> {
         let (index, track, to) = (self.index(), self.track(), self.window().to);
         let theirs = self.by_author().within(author.idx(), &self.until());
         let time = |p: &u32| track.time.get(*p as usize).copied();
-        let on = theirs.first().and_then(time).zip(theirs.last().and_then(time));
+        let on = theirs
+            .first()
+            .and_then(time)
+            .zip(theirs.last().and_then(time));
         track
             .off
             .iter()

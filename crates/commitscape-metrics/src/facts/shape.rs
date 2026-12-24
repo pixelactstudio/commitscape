@@ -179,10 +179,7 @@ impl Shape {
         let mut parts = spread(pieces(track.len()), |span| reader.part(span)).into_iter();
         let mut out = parts.next().unwrap_or_default();
         for part in parts {
-            let (added, removed) = (
-                out.added.pop().unwrap_or(0),
-                out.removed.pop().unwrap_or(0),
-            );
+            let (added, removed) = (out.added.pop().unwrap_or(0), out.removed.pop().unwrap_or(0));
             out.work.extend_from_slice(&part.work);
             out.marks.extend_from_slice(&part.marks);
             out.cleanups.extend_from_slice(&part.cleanups);
