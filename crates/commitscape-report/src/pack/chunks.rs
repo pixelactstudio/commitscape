@@ -404,7 +404,7 @@ fn packed(
     Ok(Made {
         section,
         hash,
-        bytes: worker.packed.as_slice().to_vec(),
+        bytes: worker.packed.to_vec(),
     })
 }
 

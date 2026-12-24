@@ -468,13 +468,13 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
         releases,
         release_commits,
     } = read(&args, &repo, accounts.as_ref())?;
-    let whole = lines.as_ref().is_some_and(|l| l.left == 0);
+    let all_counted = lines.as_ref().is_some_and(|l| l.left == 0);
     let keeping = Keeping::of(
         &repo,
         &options,
         &loaded,
         state,
-        whole.then_some(bulk),
+        all_counted.then_some(bulk),
         given,
     );
     let dir = loaded.columns.at.as_ref().map(|(dir, _)| dir.clone());
@@ -508,13 +508,14 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
         logins: pack.logins.clone(),
         colours: pack.colours.clone(),
     };
+    let whole = &pack;
     let (manifest, is_kept) = std::thread::scope(|s| {
         let keeping = keeping
             .as_ref()
-            .map(|keeping| s.spawn(|| keeping.keep(&pack)));
+            .map(|keeping| s.spawn(move || keeping.keep(whole)));
         let manifest = write_export(
             &Exporting {
-                pack: &pack,
+                pack: whole,
                 people: &people,
                 release_commits: &release_commits,
                 lines: lines.as_ref(),

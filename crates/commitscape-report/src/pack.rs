@@ -17,7 +17,6 @@ use flate2::write::ZlibEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
 
-use crate::api;
 use crate::arrivals::Arrivals;
 use crate::report::{Known, Report};
 
