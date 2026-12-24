@@ -1,9 +1,10 @@
-use std::collections::HashMap;
-
-use commitscape_core::{AuthorId, CommitMeta, FileId};
+use commitscape_core::{AuthorId, FileId, Role};
+use rayon::prelude::*;
 use serde::Serialize;
 
-use crate::analysis::{counts, top, Analysis, Churn};
+use crate::analysis::{top, Analysis, Churn};
+use crate::facts::{clipped, Making, Tally, Track, NONE};
+use crate::quick::QuickMap;
 
 const BUS_FACTOR_LINE: f64 = 0.8;
 
@@ -39,24 +40,27 @@ pub struct Ownership {
 }
 
 impl Ownership {
+    /// The folders one person holds alone, leaving out those inside a folder the same person holds.
     pub fn held_alone(&self) -> Vec<&DirectoryOwnership> {
-        let held: Vec<&DirectoryOwnership> = self
-            .directories
-            .iter()
-            .filter(|d| d.bus_factor == 1)
-            .collect();
         let holder = |d: &DirectoryOwnership| d.owners.first().map(|o| o.author);
-        held.iter()
-            .copied()
+        let held = || self.directories.iter().filter(|d| d.bus_factor == 1);
+        let holders: QuickMap<&[u8], Option<AuthorId>> =
+            held().map(|d| (d.dir.as_slice(), holder(d))).collect();
+        held()
             .filter(|d| {
-                !held.iter().any(|outer| {
-                    outer.dir.len() < d.dir.len()
-                        && d.dir.starts_with(&outer.dir)
-                        && holder(outer) == holder(d)
-                })
+                let own = holder(d);
+                !around(&d.dir).any(|outer| holders.get(outer) == Some(&own))
             })
             .collect()
     }
+}
+
+fn around(folder: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let inside = folder.len().saturating_sub(1);
+    (0..inside + 1)
+        .take(folder.len())
+        .filter(move |&i| i == 0 || folder.get(i - 1) == Some(&b'/'))
+        .filter_map(move |i| folder.get(..i))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -76,101 +80,40 @@ pub struct SuspectedDuplicate {
 }
 
 impl Analysis<'_> {
+    /// Who made the Window's counted commits under each folder of HEAD with enough of them, and its Bus Factor: the folders fewest people hold first, then those with the most commits.
     pub fn ownership(&self) -> Ownership {
         let index = self.index();
-        let options = self.options();
-        let mut written = vec![false; index.paths.len()];
-        for h in self.ranked() {
-            if let Some(w) = written.get_mut(h.file.idx()) {
-                *w = true;
-            }
-        }
-
-        let mut dirs = DirTable::default();
-        let mut file_dirs: Vec<Option<(u32, u32)>> = vec![None; index.paths.len()];
-        let mut dir_list: Vec<u32> = Vec::new();
-        let mut last_seen: Vec<u32> = Vec::new();
-        let mut commits_per_dir: Vec<u32> = Vec::new();
-        let mut counted: std::collections::HashMap<(u32, AuthorId), u32> =
-            std::collections::HashMap::new();
-
-        for (n, commit) in self.window_commits().enumerate() {
-            if !counts(commit, &options) {
-                continue;
-            }
-            let Some(author) = self.person_of(commit) else {
-                continue;
-            };
-            let stamp = n as u32 + 1;
-            for change in index.changes_of(commit) {
-                let f = change.file.idx();
-                if !written.get(f).copied().unwrap_or(false) {
-                    continue;
-                }
-                let range = match file_dirs.get(f).copied().flatten() {
-                    Some(r) => r,
-                    None => {
-                        let start = dir_list.len() as u32;
-                        if let Some(path) = index.paths.path(change.file) {
-                            dirs.ancestors(path, &mut dir_list);
+        let (track, tree, by_node) = (self.track(), self.tree(), self.by_node());
+        let span = self.span();
+        let least = self.options().ownership_min_commits.max(1);
+        let folders: Vec<u32> = (0..tree.len() as u32)
+            .filter(|&n| tree.is_folder(n))
+            .collect();
+        let mut out: Vec<DirectoryOwnership> = folders
+            .par_iter()
+            .with_min_len(64)
+            .map_init(
+                || Tally::new(index.authors.len()),
+                |tally, &node| {
+                    let touched = by_node.within(node as usize, span);
+                    if touched.len() < least as usize {
+                        return None;
+                    }
+                    tally.clear();
+                    count(track, touched, tally);
+                    (tally.total() >= least).then(|| {
+                        let owners = tally.owners();
+                        DirectoryOwnership {
+                            dir: tree.path(index, node).to_vec(),
+                            commits: tally.total(),
+                            bus_factor: bus_factor(&owners, tally.total()),
+                            owners,
                         }
-                        let r = (start, dir_list.len() as u32 - start);
-                        if let Some(slot) = file_dirs.get_mut(f) {
-                            *slot = Some(r);
-                        }
-                        r
-                    }
-                };
-                let (start, len) = (range.0 as usize, range.1 as usize);
-                for &d in dir_list.get(start..start + len).unwrap_or(&[]) {
-                    let d_idx = d as usize;
-                    if last_seen.len() <= d_idx {
-                        last_seen.resize(d_idx + 1, 0);
-                        commits_per_dir.resize(d_idx + 1, 0);
-                    }
-                    if last_seen.get(d_idx) == Some(&stamp) {
-                        continue;
-                    }
-                    if let Some(s) = last_seen.get_mut(d_idx) {
-                        *s = stamp;
-                    }
-                    if let Some(c) = commits_per_dir.get_mut(d_idx) {
-                        *c += 1;
-                    }
-                    *counted.entry((d, author)).or_default() += 1;
-                }
-            }
-        }
-
-        let mut pairs: Vec<((u32, AuthorId), u32)> = counted.into_iter().collect();
-        pairs.sort_unstable();
-        let mut out: Vec<DirectoryOwnership> = Vec::new();
-        let mut i = 0;
-        while let Some(&((dir, _), _)) = pairs.get(i) {
-            let run = pairs
-                .get(i..)
-                .unwrap_or(&[])
-                .iter()
-                .take_while(|((d, _), _)| *d == dir)
-                .count();
-            let commits = commits_per_dir.get(dir as usize).copied().unwrap_or(0);
-            if commits >= options.ownership_min_commits {
-                let mut owners: Vec<Owner> = pairs
-                    .get(i..i + run)
-                    .unwrap_or(&[])
-                    .iter()
-                    .map(|&((_, author), commits)| Owner { author, commits })
-                    .collect();
-                owners.sort_by(|a, b| b.commits.cmp(&a.commits).then(a.author.cmp(&b.author)));
-                out.push(DirectoryOwnership {
-                    dir: dirs.path(dir),
-                    commits,
-                    bus_factor: bus_factor(&owners, commits),
-                    owners,
-                });
-            }
-            i += run.max(1);
-        }
+                    })
+                },
+            )
+            .flatten_iter()
+            .collect();
         let directory_count = out.len() as u32;
         let bus_factor_one = out.iter().filter(|d| d.bus_factor == 1).count() as u32;
         top(&mut out, |a, b| {
@@ -192,20 +135,8 @@ impl Analysis<'_> {
 
     /// The Window's non-Merge commits by people (Bots aside), how many people made them, and how many made or co-authored them.
     pub fn activity(&self) -> (u32, u32, u32) {
-        let index = self.index();
-        let mut people = std::collections::HashSet::new();
-        let mut helped = std::collections::HashSet::new();
-        let mut commits = 0;
-        for c in self.window_commits().filter(|c| !c.is_merge()) {
-            if let Some(a) = index.author_of(c).filter(|&a| !index.authors.is_bot(a)) {
-                commits += 1;
-                people.insert(a);
-            }
-            helped.extend(index.co_authors_of(c));
-        }
-        let made = people.len() as u32;
-        people.extend(helped);
-        (commits, made, people.len() as u32)
+        let made = self.made();
+        (made.commits, made.people, made.everyone)
     }
 
     pub fn bots(&self) -> Vec<Contributor> {
@@ -213,124 +144,59 @@ impl Analysis<'_> {
     }
 
     fn committers(&self, bots: bool) -> Vec<Contributor> {
-        let index = self.index();
-        let mut made: Vec<(AuthorId, i64, bool)> = Vec::new();
-        for c in self.window_commits().filter(|c| !c.is_merge()) {
-            let Some(author) = index.author_of(c) else {
-                continue;
-            };
-            if index.authors.is_bot(author) == bots {
-                made.push((author, c.time, false));
-            }
-            if !bots {
-                made.extend(
-                    index
-                        .co_authors_of(c)
-                        .into_iter()
-                        .map(|p| (p, c.time, true)),
-                );
-            }
-        }
-        let mut at: std::collections::HashMap<AuthorId, usize> = std::collections::HashMap::new();
-        let mut out: Vec<Contributor> = Vec::new();
-        let mut days: Vec<u64> = Vec::with_capacity(made.len());
-        for &(author, time, co) in &made {
-            let i = *at.entry(author).or_insert_with(|| {
-                out.push(Contributor {
-                    author,
-                    commits: 0,
-                    co_authored: 0,
-                    active_days: 0,
-                    first: time,
-                    last: time,
-                });
-                out.len() - 1
-            });
-            if let Some(c) = out.get_mut(i) {
-                c.commits += 1;
-                c.co_authored += u32::from(co);
-                c.first = c.first.min(time);
-                c.last = c.last.max(time);
-            }
-            let day = self.day(time) as i32 as u32;
-            days.push(((i as u64) << 32) | u64::from(day));
-        }
-        days.sort_unstable();
-        days.dedup();
-        for d in days {
-            if let Some(c) = out.get_mut((d >> 32) as usize) {
-                c.active_days += 1;
-            }
-        }
+        let authors = &self.index().authors;
+        let mut out: Vec<Contributor> = (0u32..)
+            .zip(&self.made().by)
+            .filter(|(_, m)| m.authored + m.helped > 0)
+            .map(|(id, m)| Contributor::of(AuthorId(id), m))
+            .filter(|c| authors.is_bot(c.author) == bots)
+            .collect();
         top(&mut out, |a, b| {
             b.commits.cmp(&a.commits).then(a.author.cmp(&b.author))
         });
         out
     }
 
+    /// The ranked files an author changed in the Window's counted commits, manifests left out, with their commits on each, the most first.
     pub fn work_of(&self, author: AuthorId) -> Vec<Churn> {
         let index = self.index();
-        let options = self.options();
-        let mut written = vec![false; index.paths.len()];
-        for h in self.ranked() {
-            let manifest = index
-                .paths
-                .path(h.file)
-                .is_some_and(|p| crate::role_of(p) == crate::Role::Dependencies);
-            if let Some(w) = written.get_mut(h.file.idx()) {
-                *w = !manifest;
-            }
-        }
+        let (track, files, order) = (self.track(), self.files(), self.order());
         let mut commits = vec![0u32; index.paths.len()];
-        for commit in self.window_commits() {
-            if !counts(commit, &options) || index.author_of(commit) != Some(author) {
+        for &p in self.by_author().within(author.idx(), self.span()) {
+            if !track.is_counted(p as usize) {
                 continue;
             }
-            for change in index.changes_of(commit) {
-                if written.get(change.file.idx()).copied().unwrap_or(false) {
-                    if let Some(n) = commits.get_mut(change.file.idx()) {
+            for change in track.changes(index, p as usize) {
+                let f = change.file.idx();
+                let ranked = order.rank.get(f).is_some_and(|&r| r != NONE);
+                if ranked && files.role_of(change.file) != Role::Dependencies {
+                    if let Some(n) = commits.get_mut(f) {
                         *n += 1;
                     }
                 }
             }
         }
-        let mut out: Vec<Churn> = self
-            .ranked()
-            .filter_map(|h| {
-                let n = commits.get(h.file.idx()).copied().unwrap_or(0);
-                (n > 0).then_some(Churn {
-                    file: h.file,
-                    commits: n,
-                })
-            })
-            .collect();
-        top(&mut out, |a, b| {
-            b.commits
-                .cmp(&a.commits)
-                .then_with(|| self.by_path(a.file, b.file))
-        });
-        out
+        self.most(|f| commits.get(f as usize).copied().unwrap_or(0))
     }
 
     /// The people who changed a file in the Window with their commits on it (Merge and Bulk Commits aside), most first; of a file only Bulk Commits changed up to the Window's end, those who made them.
     pub fn owners_of(&self, file: FileId) -> Vec<Owner> {
-        let options = self.options();
-        let mut authors: Vec<AuthorId> = self
-            .commits_touching(&[file])
-            .into_iter()
-            .filter_map(|c| self.person_of(c))
+        let track = self.track();
+        let ever = clipped(self.by_file().of(file.idx()), &self.until());
+        let here = clipped(ever, self.span());
+        let person = |p: u32| {
+            track
+                .who
+                .get(p as usize)
+                .and_then(|&w| Track::person(w))
+        };
+        let counted = |p: u32| track.is_counted(p as usize);
+        let mut authors: Vec<AuthorId> = each_once(here)
+            .filter(|&p| counted(p))
+            .filter_map(person)
             .collect();
-        let touches = |c: &CommitMeta| self.index().changes_of(c).iter().any(|ch| ch.file == file);
-        if authors.is_empty()
-            && !self
-                .history_commits()
-                .any(|c| counts(c, &options) && self.person_of(c).is_some() && touches(c))
-        {
-            authors = self
-                .window_commits()
-                .filter(|c| !c.is_merge() && touches(c))
-                .filter_map(|c| self.person_of(c))
-                .collect();
+        if authors.is_empty() && !ever.iter().any(|&p| counted(p) && person(p).is_some()) {
+            authors = each_once(here).filter_map(person).collect();
         }
         authors.sort_unstable();
         let mut owners: Vec<Owner> = Vec::new();
@@ -371,55 +237,38 @@ impl Analysis<'_> {
     }
 }
 
-#[derive(Default)]
-struct DirTable {
-    ids: HashMap<(u32, Vec<u8>), u32>,
-    entries: Vec<(u32, Vec<u8>)>,
-}
-
-impl DirTable {
-    fn ancestors(&mut self, path: &[u8], out: &mut Vec<u32>) {
-        if self.entries.is_empty() {
-            self.entries.push((0, Vec::new()));
-        }
-        out.push(0);
-        let mut parent = 0u32;
-        let mut components = path.split(|&b| b == b'/').peekable();
-        while let Some(component) = components.next() {
-            if components.peek().is_none() {
-                break;
-            }
-            let key = (parent, component.to_vec());
-            let next = match self.ids.get(&key) {
-                Some(&id) => id,
-                None => {
-                    let id = self.entries.len() as u32;
-                    self.entries.push(key.clone());
-                    self.ids.insert(key, id);
-                    id
-                }
-            };
-            out.push(next);
-            parent = next;
+impl Contributor {
+    fn of(author: AuthorId, m: &Making) -> Contributor {
+        Contributor {
+            author,
+            commits: m.authored + m.helped,
+            co_authored: m.helped,
+            active_days: m.days,
+            first: m.first,
+            last: m.last,
         }
     }
+}
 
-    fn path(&self, id: u32) -> Vec<u8> {
-        let mut names: Vec<&[u8]> = Vec::new();
-        let mut at = id;
-        while at != 0 {
-            let Some((parent, name)) = self.entries.get(at as usize) else {
-                break;
-            };
-            names.push(name);
-            at = *parent;
+pub(crate) fn each_once(positions: &[u32]) -> impl Iterator<Item = u32> + '_ {
+    let mut last = None;
+    positions
+        .iter()
+        .copied()
+        .filter(move |&p| last.replace(p) != Some(p))
+}
+
+pub(crate) fn count(track: &Track, positions: &[u32], tally: &mut Tally) {
+    for p in each_once(positions) {
+        if track.is_counted(p as usize) {
+            if let Some(person) = track
+                .who
+                .get(p as usize)
+                .and_then(|&w| Track::person(w))
+            {
+                tally.add(person);
+            }
         }
-        let mut out = Vec::new();
-        for name in names.iter().rev() {
-            out.extend_from_slice(name);
-            out.push(b'/');
-        }
-        out
     }
 }
 

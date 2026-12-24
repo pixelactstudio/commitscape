@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::aside::Aside;
 use crate::column::Column;
 use crate::{AuthorId, FileId, Oid, PathId, SignatureId};
 
@@ -686,6 +687,7 @@ pub struct LinePass {
 
 impl LinePass {
     pub fn apply(self, index: &mut Index) {
+        index.aside = Aside::default();
         if self.lines.len() == index.changes.len() {
             for (change, lines) in index.changes.iter_mut().zip(self.lines) {
                 change.set_lines(lines);
@@ -723,6 +725,8 @@ pub struct Index {
     pub span: HistorySpan,
     #[serde(skip)]
     pub co_authors: Vec<CoAuthor>,
+    #[serde(skip)]
+    pub aside: Aside,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -774,6 +778,7 @@ impl Index {
             history_truncated: false,
             span: HistorySpan::default(),
             co_authors: Vec::new(),
+            aside: Aside::default(),
         }
     }
 

@@ -4,6 +4,7 @@ use commitscape_core::{FileId, HeadFile, Month};
 use serde::Serialize;
 
 use crate::analysis::{top, Analysis};
+use crate::facts::NONE;
 
 const DAY: i64 = 86_400;
 
@@ -68,6 +69,8 @@ pub struct QuarterAge {
     pub files: u32,
 }
 
+struct CodeAge(Vec<QuarterAge>);
+
 impl Analysis<'_> {
     pub fn staleness(&self) -> Staleness {
         let mut files: Vec<StaleFile> = self.stale().collect();
@@ -80,8 +83,19 @@ impl Analysis<'_> {
                 b.files += 1;
             }
         }
-        top(&mut files, |a, b| self.stalest_first(a, b));
+        let order = self.order();
+        let rank = |f: FileId| order.rank.get(f.idx()).copied().unwrap_or(NONE);
+        top(&mut files, |a, b| {
+            b.days
+                .cmp(&a.days)
+                .then_with(|| rank(a.file).cmp(&rank(b.file)))
+        });
         Staleness { buckets, files }
+    }
+
+    /// The ranked file untouched for the most days, the first by path among equals.
+    pub fn stalest(&self) -> Option<StaleFile> {
+        self.stale().min_by(|a, b| self.stalest_first(a, b))
     }
 
     fn stale(&self) -> impl Iterator<Item = StaleFile> + '_ {
@@ -103,6 +117,10 @@ impl Analysis<'_> {
     }
 
     pub fn code_age(&self) -> Vec<QuarterAge> {
+        self.facts().keep(|| CodeAge(self.count_code_age())).0.clone()
+    }
+
+    fn count_code_age(&self) -> Vec<QuarterAge> {
         let mut quarters: BTreeMap<(i64, u32), (u64, u32)> = BTreeMap::new();
         for (h, key) in self.created() {
             let entry = quarters.entry(key).or_default();

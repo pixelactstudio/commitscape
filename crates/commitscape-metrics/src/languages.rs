@@ -22,6 +22,10 @@ pub struct Languages {
 
 impl Analysis<'_> {
     pub fn languages(&self) -> Languages {
+        (*self.facts().keep(|| self.count_languages())).clone()
+    }
+
+    fn count_languages(&self) -> Languages {
         let index = self.index();
         let mut out = Languages {
             languages: Vec::new(),
@@ -30,7 +34,7 @@ impl Analysis<'_> {
             other_files: 0,
             other_lines: 0,
         };
-        let mut seen: HashMap<&[u8], Written> = HashMap::new();
+        let mut tongues = Tongues::default();
         for h in self.code() {
             let lines = u64::from(h.loc);
             let name = index
@@ -38,14 +42,7 @@ impl Analysis<'_> {
                 .path_name(h.path)
                 .map(file_name)
                 .unwrap_or_default();
-            let written = match by_name(name) {
-                Some(written) => written,
-                None => match extension(name) {
-                    Some(e) => *seen.entry(e).or_insert_with(|| by_extension(e)),
-                    None => Written::Unknown,
-                },
-            };
-            match written {
+            match tongues.written(name) {
                 Written::Code(language) => {
                     match out.languages.iter_mut().find(|l| l.name == language) {
                         Some(l) => {
@@ -72,6 +69,30 @@ impl Analysis<'_> {
         out.languages
             .sort_by(|a, b| b.lines.cmp(&a.lines).then(a.name.cmp(b.name)));
         out
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Tongues<'p> {
+    seen: HashMap<&'p [u8], Written>,
+}
+
+impl<'p> Tongues<'p> {
+    fn written(&mut self, name: &'p [u8]) -> Written {
+        match by_name(name) {
+            Some(written) => written,
+            None => match extension(name) {
+                Some(e) => *self.seen.entry(e).or_insert_with(|| by_extension(e)),
+                None => Written::Unknown,
+            },
+        }
+    }
+
+    pub(crate) fn of(&mut self, path: &'p [u8]) -> Option<&'static str> {
+        match self.written(file_name(path)) {
+            Written::Code(language) => Some(language),
+            _ => None,
+        }
     }
 }
 

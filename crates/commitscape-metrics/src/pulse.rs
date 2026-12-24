@@ -1,8 +1,9 @@
-use commitscape_core::{AuthorId, CommitKind, CommitMeta};
+use commitscape_core::{AuthorId, CommitKind};
 use serde::Serialize;
 
 use crate::analysis::Analysis;
-use crate::roles::{role_of, Role};
+use crate::facts::Track;
+use crate::roles::Role;
 
 const DAY: i64 = 86_400;
 
@@ -149,86 +150,89 @@ fn busiest(counts: impl Iterator<Item = u32>) -> Option<usize> {
 }
 
 impl Analysis<'_> {
+    /// When and on what the Window's non-Merge commits were made, by everyone or by one author.
     pub fn pulse(&self, who: Option<AuthorId>) -> Pulse {
-        let mut p = self.pulse_in_time(who);
-        p.work = self.work(who);
-        p
-    }
-
-    fn work(&self, who: Option<AuthorId>) -> Vec<WorkCount> {
-        let index = self.index();
-        let mut work: Vec<WorkCount> = Work::EVERY
-            .iter()
-            .map(|&work| WorkCount { work, commits: 0 })
-            .collect();
-        let mut roles: Vec<Option<Role>> = vec![None; index.paths.len()];
-        let mut role = |file: commitscape_core::FileId| -> Role {
-            match roles.get(file.idx()).copied().flatten() {
-                Some(r) => r,
-                None => {
-                    let r = index.paths.path(file).map_or(Role::Code, role_of);
-                    if let Some(slot) = roles.get_mut(file.idx()) {
-                        *slot = Some(r);
-                    }
-                    r
-                }
+        let (track, span) = (self.track(), self.span());
+        match who {
+            None => {
+                let days = track
+                    .days_in(span.clone())
+                    .map(|(day, here)| (day, here.len() as u32))
+                    .collect();
+                self.pulse_of(days, span.clone())
             }
-        };
-        for c in self
-            .window_commits()
-            .filter(|c| !c.is_merge())
-            .filter(|c| who.is_none_or(|w| index.author_of(c) == Some(w)))
-        {
-            let mut here = index.changes_of(c).iter().map(|ch| role(ch.file));
-            let w = Work::of(&mut here, c.kind);
-            if let Some(n) = work.iter_mut().find(|x| x.work == w) {
-                n.commits += 1;
+            Some(author) => {
+                let theirs = self.by_author().within(author.idx(), span);
+                let mut days: Vec<(i64, u32)> = Vec::new();
+                for &p in theirs {
+                    let day = self.day(track.time.get(p as usize).copied().unwrap_or(0));
+                    match days.last_mut() {
+                        Some((last, n)) if *last == day => *n += 1,
+                        _ => days.push((day, 1)),
+                    }
+                }
+                self.pulse_of(days, theirs.iter().map(|&p| p as usize))
             }
         }
-        work
     }
 
-    fn pulse_in_time(&self, who: Option<AuthorId>) -> Pulse {
-        let index = self.index();
-        let window = self.window();
-        let commits: Vec<&CommitMeta> = self
-            .window_commits()
-            .filter(|c| !c.is_merge())
-            .filter(|c| who.is_none_or(|w| index.author_of(c) == Some(w)))
-            .collect();
+    /// How many of the Window's non-Merge commits are of each kind of work.
+    pub fn work(&self) -> Vec<WorkCount> {
+        let shape = self.shape();
+        let mut work = [0u32; Work::EVERY.len()];
+        for &w in shape.work.get(self.span().clone()).unwrap_or_default() {
+            add(&mut work, w);
+        }
+        work_counts(&work)
+    }
 
-        let last_day = commits
-            .iter()
-            .map(|c| self.day(c.time))
+    fn pulse_of(
+        &self,
+        made: Vec<(i64, u32)>,
+        positions: impl Iterator<Item = usize> + Clone,
+    ) -> Pulse {
+        let (track, shape) = (self.track(), self.shape());
+        let window = self.window();
+        let last_day = made
+            .last()
+            .map(|d| d.0)
+            .into_iter()
             .chain([self.day(window.to)])
             .max()
             .unwrap_or_default();
-        let first_day = commits
-            .iter()
-            .map(|c| self.day(c.time))
+        let first_day = made
+            .first()
+            .map(|d| d.0)
+            .into_iter()
             .chain(window.from.map(|f| self.day(f)))
             .min()
             .unwrap_or(last_day);
 
         let mut days = vec![0u32; (last_day - first_day + 1).max(0) as usize];
+        let mut commits = 0;
+        for (day, n) in made {
+            commits += n;
+            if let Some(d) = days.get_mut((day - first_day) as usize) {
+                *d = n;
+            }
+        }
+        let mut slots = [0u32; 7 * 24];
+        let mut kinds = [0u32; CommitKind::EVERY.len()];
+        let mut work = [0u32; Work::EVERY.len()];
+        for (counts, column) in [
+            (slots.as_mut_slice(), &track.slot),
+            (kinds.as_mut_slice(), &track.kind),
+            (work.as_mut_slice(), &shape.work),
+        ] {
+            for p in positions.clone() {
+                if let Some(&at) = column.get(p) {
+                    add(counts, at);
+                }
+            }
+        }
         let mut week = [[0u32; 24]; 7];
-        let mut kinds: Vec<KindCount> = CommitKind::EVERY
-            .iter()
-            .map(|&kind| KindCount { kind, commits: 0 })
-            .collect();
-        for c in &commits {
-            if let Some(n) = days.get_mut((self.day(c.time) - first_day) as usize) {
-                *n += 1;
-            }
-            let clock = c.author_clock();
-            let weekday = (clock.div_euclid(DAY) + 3).rem_euclid(7) as usize;
-            let hour = (clock.rem_euclid(DAY) / 3600) as usize;
-            if let Some(n) = week.get_mut(weekday).and_then(|h| h.get_mut(hour)) {
-                *n += 1;
-            }
-            if let Some(k) = kinds.iter_mut().find(|k| k.kind == c.kind) {
-                k.commits += 1;
-            }
+        for (hours, own) in week.iter_mut().zip(slots.chunks_exact(24)) {
+            hours.copy_from_slice(own);
         }
 
         let mut longest_streak: Option<Streak> = None;
@@ -244,18 +248,36 @@ impl Analysis<'_> {
         }
 
         Pulse {
-            commits: commits.len() as u32,
+            commits,
             first_day,
             active_days: days.iter().filter(|&&n| n > 0).count() as u32,
             busiest_day: busiest(days.iter().copied())
                 .and_then(|i| days.get(i).map(|&n| (first_day + i as i64, n))),
             days,
             week,
-            kinds,
-            work: Vec::new(),
+            kinds: CommitKind::EVERY
+                .iter()
+                .zip(kinds)
+                .map(|(&kind, commits)| KindCount { kind, commits })
+                .collect(),
+            work: work_counts(&work),
             longest_streak,
         }
     }
+}
+
+fn add(counts: &mut [u32], at: u8) {
+    if let Some(n) = counts.get_mut(usize::from(at)) {
+        *n += 1;
+    }
+}
+
+fn work_counts(work: &[u32]) -> Vec<WorkCount> {
+    Work::EVERY
+        .iter()
+        .zip(work)
+        .map(|(&work, &commits)| WorkCount { work, commits })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -273,18 +295,26 @@ impl Analysis<'_> {
         top: usize,
     ) -> CommitsByPerson {
         let people: Vec<AuthorId> = contributors.iter().take(top).map(|c| c.author).collect();
-        let index = self.index();
-        let mut days = vec![vec![0u32; people.len() + 1]; pulse.days.len()];
-        for c in self.window_commits().filter(|c| !c.is_merge()) {
-            let column = index
-                .author_of(c)
-                .and_then(|a| people.iter().position(|&p| p == a))
-                .unwrap_or(people.len());
-            let Some(day) = days.get_mut((self.day(c.time) - pulse.first_day) as usize) else {
+        let track = self.track();
+        let others = people.len();
+        let mut column = vec![others; self.index().authors.len()];
+        for (n, p) in people.iter().enumerate().rev() {
+            if let Some(slot) = column.get_mut(p.idx()) {
+                *slot = n;
+            }
+        }
+        let mut days = vec![vec![0u32; others + 1]; pulse.days.len()];
+        for (day, here) in track.days_in(self.span().clone()) {
+            let Some(counts) = days.get_mut((day - pulse.first_day) as usize) else {
                 continue;
             };
-            if let Some(n) = day.get_mut(column) {
-                *n += 1;
+            for &who in track.who.get(here).unwrap_or_default() {
+                let at = Track::author(who)
+                    .and_then(|a| column.get(a.idx()).copied())
+                    .unwrap_or(others);
+                if let Some(n) = counts.get_mut(at) {
+                    *n += 1;
+                }
             }
         }
         CommitsByPerson {

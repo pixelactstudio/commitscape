@@ -162,6 +162,7 @@ fn the_activity_reads_weeks_clocks_landing_and_what_it_leaves_out() {
     assert!(first.commits >= 1);
 
     let mut index = index;
+    index.aside = Default::default();
     for change in &mut index.changes {
         change.set_lines(Some(LineDelta {
             added: 1,

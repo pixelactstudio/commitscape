@@ -64,8 +64,37 @@ const MERGES: &[&str] = &[
     "Auto merge of ",
 ];
 
+const WORD_MAX: usize = 16;
+
+struct Word {
+    bytes: [u8; WORD_MAX],
+    len: usize,
+}
+
+impl Word {
+    fn of(text: &str) -> Word {
+        let mut bytes = [0; WORD_MAX];
+        let len = match bytes.get_mut(..text.len()) {
+            Some(kept) => {
+                kept.copy_from_slice(text.as_bytes());
+                kept.make_ascii_lowercase();
+                text.len()
+            }
+            None => 0,
+        };
+        Word { bytes, len }
+    }
+
+    fn as_str(&self) -> &str {
+        self.bytes
+            .get(..self.len)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .unwrap_or_default()
+    }
+}
+
 fn conventional_kind(word: &str) -> Option<CommitKind> {
-    Some(match word.to_ascii_lowercase().as_str() {
+    Some(match Word::of(word).as_str() {
         "feat" | "feature" => CommitKind::Feature,
         "fix" | "bugfix" | "hotfix" => CommitKind::Fix,
         "docs" | "doc" => CommitKind::Docs,
@@ -106,13 +135,11 @@ fn conventional(subject: &str) -> Option<Reading<'_>> {
     })
 }
 
-fn first_word(text: &str) -> (String, &str) {
+fn first_word(text: &str) -> (Word, &str) {
     let text = text.trim_start();
     let end = text.find(char::is_whitespace).unwrap_or(text.len());
     let (word, after) = text.split_at(end);
-    let word = word
-        .trim_end_matches([':', ',', '.', ';', '!'])
-        .to_ascii_lowercase();
+    let word = Word::of(word.trim_end_matches([':', ',', '.', ';', '!']));
     (word, after.trim_start())
 }
 
@@ -164,7 +191,7 @@ pub fn word_kind(text: &str) -> Option<CommitKind> {
         "test" | "tests" => CommitKind::Test,
         "perf" | "optimize" | "optimizes" | "optimise" | "optimises" | "optimized"
         | "optimised" | "faster" => CommitKind::Performance,
-        "speed" | "speeds" if next == "up" => CommitKind::Performance,
+        "speed" | "speeds" if next.as_str() == "up" => CommitKind::Performance,
         "improve" | "improves" if matches!(next.as_str(), "perf" | "performance" | "speed") => {
             CommitKind::Performance
         }
@@ -318,14 +345,21 @@ pub fn classify(
 
 /// Which step gave a stored commit its Commit Kind, worked out again from its subject: the prefix or the first word when the subject says the kind it has, the files when it has a kind its subject does not say, else unclassified.
 pub fn kind_by(commit: &CommitMeta, subject: &str) -> KindBy {
-    if commit.kind == CommitKind::Other || commit.is_merge() {
+    if commit.is_merge() {
         return KindBy::Unclassified;
     }
-    let read = read_subject(subject);
-    match read.kind {
-        Some(k) if k == commit.kind => read.by,
-        Some(_) => KindBy::Prefix,
-        None => KindBy::Files,
+    read_subject(subject).gave(commit.kind)
+}
+
+impl Reading<'_> {
+    /// Which step gave a commit that is not a merge the Commit Kind it is stored with, its subject read like this.
+    pub fn gave(&self, kind: CommitKind) -> KindBy {
+        match self.kind {
+            _ if kind == CommitKind::Other => KindBy::Unclassified,
+            Some(k) if k == kind => self.by,
+            Some(_) => KindBy::Prefix,
+            None => KindBy::Files,
+        }
     }
 }
 
@@ -560,6 +594,17 @@ mod tests {
             read("[compiler] Don't treat comparing a ref as a ref access"),
             (Some(Fix), KindBy::Word, Some("compiler"))
         );
+    }
+
+    #[test]
+    fn words_are_read_in_any_case_and_long_ones_say_nothing() {
+        assert_eq!(read("DOCUMENTATION for the flags").0, Some(Docs));
+        assert_eq!(read("Restructure: the parser").0, Some(Refactor));
+        assert_eq!(read("Fixfixfixfixfixfixfix the parser").0, None);
+        assert_eq!(read("Fi\u{e9} the parser").0, None);
+        assert_eq!(read("FEAT(Parser)!: b").2, Some("Parser"));
+        assert_eq!(read("").0, None);
+        assert_eq!(read("Add").0, Some(Feature));
     }
 
     #[test]

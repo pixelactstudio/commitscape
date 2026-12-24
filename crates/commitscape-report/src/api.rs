@@ -943,8 +943,8 @@ impl Activity {
         person: AuthorId,
     ) -> Activity {
         let narrowed = person_bits(index, bits, person);
-        let a = Analysis::on(index, &narrowed, window, options)
-            .on_offset(report_offset(index, Mainline::of(bits)));
+        let offset = report_offset(index, Mainline::of(bits));
+        let a = Analysis::once(index, &narrowed, window, options, offset);
         let mut out = Activity::of(&a, cx, &Shared::of(&a));
         let full = Mainline::of(bits);
         let start = window

@@ -101,7 +101,16 @@ pub fn role_of(path: &[u8]) -> Role {
     let ends = |a: &[u8], b: &str| {
         a.len() >= b.len() && is(a.get(a.len() - b.len()..).unwrap_or_default(), b)
     };
-    let contains = |a: &[u8], b: &str| a.windows(b.len().max(1)).any(|w| is(w, b));
+    let marked = |a: &[u8]| {
+        a.iter().enumerate().any(|(i, b)| {
+            let rest = a.get(i + 1..).unwrap_or_default();
+            match b {
+                b'.' if starts(rest, "expect.") => true,
+                b'.' | b'_' | b'-' => starts(rest, "test.") || starts(rest, "spec."),
+                _ => false,
+            }
+        })
+    };
     if DEPENDENCY_FILES.iter().any(|f| is(name, f))
         || starts(name, "requirements") && ends(name, ".txt")
     {
@@ -137,13 +146,7 @@ pub fn role_of(path: &[u8]) -> Role {
         "__fixtures__",
         "__snapshots__",
         "__mocks__",
-    ]) || contains(name, ".test.")
-        || contains(name, ".spec.")
-        || contains(name, "_test.")
-        || contains(name, "-test.")
-        || contains(name, "-spec.")
-        || contains(name, "_spec.")
-        || contains(name, ".expect.")
+    ]) || marked(name)
         || ends(name, ".snap")
         || starts(name, "test_")
     {
@@ -196,6 +199,27 @@ mod tests {
         ];
         for (path, role) in cases {
             assert_eq!(role_of(path.as_bytes()), role, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_mark_in_a_name_is_found_wherever_a_plain_search_finds_it() {
+        const MARKS: [&str; 7] = [
+            ".test.", ".spec.", "_test.", "-test.", "-spec.", "_spec.", ".expect.",
+        ];
+        const PIECES: [&str; 12] = [
+            "a", ".", "_", "-", "test", "Spec", "expect", "tes", "t", "..", ".rs", "latest",
+        ];
+        for n in 0..PIECES.len().pow(4) {
+            let mut at = n;
+            let mut name = String::from("x");
+            for _ in 0..4 {
+                name.push_str(PIECES.get(at % PIECES.len()).unwrap_or(&""));
+                at /= PIECES.len();
+            }
+            let lower = name.to_ascii_lowercase();
+            let marked = MARKS.iter().any(|m| lower.contains(m));
+            assert_eq!(role_of(name.as_bytes()) == Role::Test, marked, "{name}");
         }
     }
 

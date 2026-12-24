@@ -1,12 +1,11 @@
 use std::cmp::Ordering;
 use std::ops::Range;
-
-use std::collections::{HashMap, HashSet};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use commitscape_core::{AuthorId, CommitFlags, CommitMeta, FileHistory, FileId, HeadFile, Index};
 use serde::{Deserialize, Serialize};
 
+use crate::facts::{churn_in, Facts, Files, Made, Order, Postings, Shape, Subjects, Track, Tree};
 use crate::mainline::Mainline;
 use crate::window::Window;
 
@@ -81,31 +80,27 @@ pub struct Totals {
     pub off_mainline_people: usize,
 }
 
+struct Churned(Vec<u32>);
+
+struct ChurnedByPeople(Vec<u32>);
+
 pub struct Analysis<'i> {
     index: &'i Index,
     mainline: Mainline<'i>,
-    history: OnceLock<Option<Vec<Option<FileHistory>>>>,
-    offset: OnceLock<Option<i32>>,
+    facts: Arc<Facts>,
     window: Window,
     options: Options,
     range: Range<usize>,
-    churn: Vec<u32>,
-    counts: CommitCounts,
+    span: OnceLock<Range<usize>>,
+    counts: OnceLock<CommitCounts>,
+    churn: OnceLock<Arc<Churned>>,
+    people_churn: OnceLock<Arc<ChurnedByPeople>>,
+    made: OnceLock<Arc<Made>>,
 }
 
 /// The Report clock's offset from UTC, in minutes: the one most non-Merge commits by people on the Mainline carry, the newest commit's among those as common; None with no such commit.
 pub fn report_offset(index: &Index, mainline: Mainline<'_>) -> Option<i32> {
-    let mut by: HashMap<i16, (u32, usize)> = HashMap::new();
-    for (at, c) in index.commits.iter().enumerate() {
-        let person = || index.author_of(c).is_some_and(|p| !index.authors.is_bot(p));
-        if mainline.holds(at) && !c.is_merge() && person() {
-            let e = by.entry(c.offset_minutes).or_default();
-            *e = (e.0 + 1, at);
-        }
-    }
-    by.into_iter()
-        .max_by_key(|&(_, newest)| newest)
-        .map(|(offset, _)| i32::from(offset))
+    Facts::of(index, mainline, None).track(index).offset
 }
 
 impl<'i> Analysis<'i> {
@@ -117,49 +112,58 @@ impl<'i> Analysis<'i> {
     /// Every metric over one Window of an Index, counting only the commits of its Mainline: `mainline` holds each commit's Mainline bits, aligned with `index.commits`. With no commit on it known (an empty `mainline`), every commit counts.
     pub fn on(index: &'i Index, mainline: &'i [u8], window: Window, options: Options) -> Self {
         let mainline = Mainline::of(mainline);
+        let facts = Facts::of(index, mainline, Some(options.max_changeset_size));
+        Self::with(index, mainline, facts, window, options)
+    }
+
+    /// The same as `on`, over a Mainline that is asked for once, such as one narrowed to a person's commits, on a Report clock given.
+    pub fn once(
+        index: &'i Index,
+        mainline: &'i [u8],
+        window: Window,
+        options: Options,
+        offset: Option<i32>,
+    ) -> Self {
+        let mainline = Mainline::of(mainline);
+        let facts = Facts::once(index, mainline, options.max_changeset_size, offset);
+        Self::with(index, mainline, facts, window, options)
+    }
+
+    fn with(
+        index: &'i Index,
+        mainline: Mainline<'i>,
+        facts: Arc<Facts>,
+        window: Window,
+        options: Options,
+    ) -> Self {
         let start = window
             .from
             .map_or(0, |from| index.commits.partition_point(|c| c.time < from));
         let end = index.commits.partition_point(|c| c.time <= window.to);
-        let range = start..end.max(start);
-
-        let mut churn = vec![0u32; index.paths.len()];
-        let mut counts = CommitCounts::default();
-        for (n, commit) in index
-            .commits
-            .get(range.clone())
-            .unwrap_or(&[])
-            .iter()
-            .enumerate()
-        {
-            if !mainline.holds(range.start + n) {
-                continue;
-            }
-            counts.in_window += 1;
-            match exclusion(commit, &options) {
-                Some(Excluded::Merge) => counts.merges += 1,
-                Some(Excluded::Bulk) => counts.bulk += 1,
-                None => {
-                    counts.counted += 1;
-                    for change in index.changes_of(commit) {
-                        if let Some(n) = churn.get_mut(change.file.idx()) {
-                            *n += 1;
-                        }
-                    }
-                }
-            }
-        }
         Analysis {
             index,
             mainline,
-            history: OnceLock::new(),
-            offset: OnceLock::new(),
+            facts,
             window,
             options,
-            range,
-            churn,
-            counts,
+            range: start..end.max(start),
+            span: OnceLock::new(),
+            counts: OnceLock::new(),
+            churn: OnceLock::new(),
+            people_churn: OnceLock::new(),
+            made: OnceLock::new(),
         }
+    }
+
+    /// The same history over another Window.
+    pub fn over(&self, window: Window) -> Analysis<'i> {
+        Self::with(
+            self.index,
+            self.mainline,
+            self.facts.clone(),
+            window,
+            self.options,
+        )
     }
 
     pub fn index(&self) -> &'i Index {
@@ -174,19 +178,70 @@ impl<'i> Analysis<'i> {
         self.options
     }
 
-    /// The Report clock's offset from UTC in minutes, as `report_offset` finds it over the whole Mainline.
-    pub fn offset(&self) -> Option<i32> {
-        *self
-            .offset
-            .get_or_init(|| report_offset(self.index, self.mainline))
+    /// What is worked out once from the Index and its Mainline, whatever the Window.
+    pub fn facts(&self) -> &Facts {
+        &self.facts
     }
 
-    /// The same metrics on another Report clock: that of the whole Mainline, when this one is narrowed to a person's commits.
-    pub fn on_offset(self, offset: Option<i32>) -> Self {
-        Analysis {
-            offset: OnceLock::from(offset),
-            ..self
-        }
+    pub fn track(&self) -> &Track {
+        self.facts.track(self.index)
+    }
+
+    pub fn files(&self) -> &Files {
+        self.facts.files(self.index)
+    }
+
+    pub fn shape(&self) -> &Shape {
+        self.facts.shape(self.index)
+    }
+
+    pub fn subjects(&self) -> &Subjects {
+        self.facts.subjects(self.index)
+    }
+
+    pub fn tree(&self) -> &Tree {
+        self.facts.tree(self.index)
+    }
+
+    pub fn order(&self) -> &Order {
+        self.facts.order(self.index)
+    }
+
+    pub fn by_file(&self) -> &Postings {
+        self.facts.by_file(self.index)
+    }
+
+    pub fn by_node(&self) -> &Postings {
+        self.facts.by_node(self.index)
+    }
+
+    pub fn by_author(&self) -> &Postings {
+        self.facts.by_author(self.index)
+    }
+
+    /// Where the Window's non-Merge commits are in the Track.
+    pub fn span(&self) -> &Range<usize> {
+        self.span
+            .get_or_init(|| self.track().span(self.window.from, self.window.to))
+    }
+
+    /// Where the non-Merge commits up to the Window's end are in the Track, whatever the Window's start.
+    pub fn until(&self) -> Range<usize> {
+        0..self.span().end
+    }
+
+    /// What each author did in the Window.
+    pub fn made(&self) -> &Made {
+        self.made.get_or_init(|| {
+            let span = self.span();
+            self.facts
+                .for_span(span, || Made::of(self.index, self.track(), span))
+        })
+    }
+
+    /// The Report clock's offset from UTC in minutes, as `report_offset` finds it over the whole Mainline.
+    pub fn offset(&self) -> Option<i32> {
+        self.track().offset
     }
 
     /// A moment as the Report clock reads it: the seconds since 1970-01-01 00:00 on that clock.
@@ -247,72 +302,135 @@ impl<'i> Analysis<'i> {
 
     /// When a file was first and last changed by a counted commit: the Index's own file history when every commit counts.
     pub fn history_of(&self, file: FileId) -> Option<FileHistory> {
-        match self
-            .history
-            .get_or_init(|| self.mainline.file_history(self.index))
-        {
-            Some(history) => history.get(file.idx()).copied().flatten(),
-            None => self.index.history_of(file),
-        }
+        self.facts.history_of(self.index, file)
     }
 
     pub fn commits(&self) -> CommitCounts {
-        self.counts
+        *self.counts.get_or_init(|| {
+            let (track, span) = (self.track(), self.span());
+            let before = |at: usize| track.merges.partition_point(|&(m, _)| (m as usize) < at);
+            let merges = (before(self.range.end) - before(self.range.start)) as u64;
+            let flags = track.flags.get(span.clone()).unwrap_or_default();
+            let bulk = flags.iter().filter(|&f| f & Track::BULK != 0).count() as u64;
+            let commits = span.len() as u64;
+            CommitCounts {
+                in_window: commits + merges,
+                merges,
+                bulk,
+                counted: commits - bulk,
+            }
+        })
     }
 
     /// The Commit count: the Window's non-Merge commits on the Mainline, Bulk Commits and Bots' included.
     pub fn commit_count(&self) -> u32 {
-        (self.counts.in_window - self.counts.merges) as u32
+        self.span().len() as u32
     }
 
     pub fn churn(&self) -> Vec<Churn> {
-        let mut out: Vec<Churn> = self
-            .ranked()
-            .filter_map(|h| {
-                let commits = self.churn_of(h.file);
-                (commits > 0).then_some(Churn {
+        let churn = self.churned();
+        self.most(|f| churn.get(f as usize).copied().unwrap_or(0))
+    }
+
+    /// The ranked file with the most commits in the Window, the first by path among equals; None when no commit changed one.
+    pub fn hottest(&self) -> Option<Churn> {
+        let mut best: Option<Churn> = None;
+        for h in self.ranked() {
+            let commits = self.churn_of(h.file);
+            let better = match best {
+                _ if commits == 0 => false,
+                None => true,
+                Some(b) if commits == b.commits => self.by_path(h.file, b.file).is_lt(),
+                Some(b) => commits > b.commits,
+            };
+            if better {
+                best = Some(Churn {
                     file: h.file,
                     commits,
+                });
+            }
+        }
+        best
+    }
+
+    /// The ranked files a count gives any commits, the most first and then by path, as far as a ranking goes.
+    pub(crate) fn most(&self, commits: impl Fn(u32) -> u32) -> Vec<Churn> {
+        let order = self.order();
+        let mut keys: Vec<u64> = (0u32..)
+            .zip(&order.files)
+            .filter_map(|(rank, &f)| {
+                let n = commits(f);
+                (n > 0).then_some((u64::from(u32::MAX - n) << 32) | u64::from(rank))
+            })
+            .collect();
+        if keys.len() > RANKING_LIMIT {
+            keys.select_nth_unstable(RANKING_LIMIT);
+            keys.truncate(RANKING_LIMIT);
+        }
+        keys.sort_unstable();
+        keys.into_iter()
+            .filter_map(|key| {
+                Some(Churn {
+                    file: FileId(order.files.get(key as u32 as usize).copied()?),
+                    commits: u32::MAX - (key >> 32) as u32,
                 })
-            })
-            .collect();
-        top(&mut out, |a, b| {
-            b.commits
-                .cmp(&a.commits)
-                .then_with(|| self.by_path(a.file, b.file))
-        });
-        out
-    }
-
-    pub fn largest(&self) -> Vec<LargeFile> {
-        let mut out: Vec<LargeFile> = self
-            .code()
-            .map(|h| LargeFile {
-                file: h.file,
-                loc: h.loc,
-                bytes: h.bytes,
-            })
-            .collect();
-        top(&mut out, |a, b| {
-            b.loc.cmp(&a.loc).then_with(|| self.by_path(a.file, b.file))
-        });
-        out
-    }
-
-    pub fn commits_touching(&self, files: &[FileId]) -> Vec<&'i CommitMeta> {
-        let index = self.index;
-        self.window_commits()
-            .rev()
-            .filter(|c| counts(c, &self.options))
-            .filter(|c| {
-                let changes = index.changes_of(c);
-                files.iter().all(|f| changes.iter().any(|ch| ch.file == *f))
             })
             .collect()
     }
 
+    pub fn largest(&self) -> Vec<LargeFile> {
+        let mut out: Vec<LargeFile> = self.code().map(LargeFile::of).collect();
+        top(&mut out, |a, b| self.larger(a, b));
+        out
+    }
+
+    /// The code file with the most lines, the first by path among equals.
+    pub fn largest_file(&self) -> Option<LargeFile> {
+        self.code()
+            .map(LargeFile::of)
+            .min_by(|a, b| self.larger(a, b))
+    }
+
+    fn larger(&self, a: &LargeFile, b: &LargeFile) -> Ordering {
+        b.loc.cmp(&a.loc).then_with(|| self.by_path(a.file, b.file))
+    }
+
+    pub fn commits_touching(&self, files: &[FileId]) -> Vec<&'i CommitMeta> {
+        self.positions_touching(files)
+            .into_iter()
+            .rev()
+            .filter_map(|p| self.track().commit(self.index, p))
+            .collect()
+    }
+
+    /// The positions of the Window's counted commits that changed every one of some files, oldest first.
+    pub fn positions_touching(&self, files: &[FileId]) -> Vec<usize> {
+        let (track, span) = (self.track(), self.span());
+        let Some((first, others)) = files.split_first() else {
+            return span.clone().filter(|&p| track.is_counted(p)).collect();
+        };
+        let by_file = self.by_file();
+        let mut out: Vec<usize> = by_file
+            .within(first.idx(), span)
+            .iter()
+            .map(|&p| p as usize)
+            .filter(|&p| track.is_counted(p))
+            .filter(|&p| {
+                others
+                    .iter()
+                    .all(|f| by_file.of(f.idx()).binary_search(&(p as u32)).is_ok())
+            })
+            .collect();
+        out.dedup();
+        out
+    }
+
     /// The whole history's totals and HEAD's files. With a Mainline known, the commits, merges, first and last commit and people are the Mainline's, and the commits and people only other branches reach are counted apart.
     pub fn totals(&self) -> Totals {
+        *self.facts.keep(|| self.count_totals())
+    }
+
+    fn count_totals(&self) -> Totals {
         let index = self.index;
         let mut t = Totals {
             commits: index.span.commits,
@@ -333,30 +451,42 @@ impl<'i> Analysis<'i> {
             off_mainline_people: 0,
         };
         if self.mainline.known() {
-            let (mut on, mut off) = (HashSet::new(), HashSet::new());
-            t.commits = 0;
-            t.merges = 0;
-            t.first_commit = None;
-            t.last_commit = None;
-            for (at, c) in index.commits.iter().enumerate() {
-                let person = self.person_of(c);
-                if !self.mainline.holds(at) {
-                    if !c.is_merge() {
-                        t.off_mainline_commits += 1;
-                    }
-                    off.extend(person);
-                    continue;
+            let track = self.track();
+            let mut on = vec![false; index.authors.len()];
+            let mut off = on.clone();
+            let mark = |here: &mut Vec<bool>, who: u32| {
+                if let Some(slot) = Track::person(who).and_then(|p| here.get_mut(p.idx())) {
+                    *slot = true;
                 }
-                t.commits += 1;
-                if c.is_merge() {
-                    t.merges += 1;
-                }
-                t.first_commit = Some(t.first_commit.map_or(c.time, |f| f.min(c.time)));
-                t.last_commit = Some(t.last_commit.map_or(c.time, |l| l.max(c.time)));
-                on.extend(person);
+            };
+            for &who in track.who.iter().chain(track.merges.iter().map(|(_, w)| w)) {
+                mark(&mut on, who);
             }
-            t.people = on.len();
-            t.off_mainline_people = off.difference(&on).count();
+            for &who in track.off_mergers.iter().chain(track.off.iter().map(|(_, w)| w)) {
+                mark(&mut off, who);
+            }
+            let ends = |a: Option<u32>, b: Option<u32>, pick: fn(u32, u32) -> u32| {
+                let at = match (a, b) {
+                    (Some(a), Some(b)) => pick(a, b),
+                    (a, b) => a.or(b)?,
+                };
+                index.commits.get(at as usize).map(|c| c.time)
+            };
+            t.commits = (track.len() + track.merges.len()) as u64;
+            t.merges = track.merges.len() as u64;
+            t.first_commit = ends(
+                track.at.first().copied(),
+                track.merges.first().map(|m| m.0),
+                u32::min,
+            );
+            t.last_commit = ends(
+                track.at.last().copied(),
+                track.merges.last().map(|m| m.0),
+                u32::max,
+            );
+            t.people = on.iter().filter(|&&p| p).count();
+            t.off_mainline_commits = track.off.len() as u64;
+            t.off_mainline_people = off.iter().zip(&on).filter(|(&off, &on)| off && !on).count();
         }
         for h in &index.head {
             if !h.class.is_rankable() {
@@ -374,7 +504,29 @@ impl<'i> Analysis<'i> {
     }
 
     pub fn churn_of(&self, file: FileId) -> u32 {
-        self.churn.get(file.idx()).copied().unwrap_or(0)
+        self.churned().get(file.idx()).copied().unwrap_or(0)
+    }
+
+    /// How many of the Window's counted commits changed each file, by FileId.
+    pub fn churned(&self) -> &[u32] {
+        let kept = self.churn.get_or_init(|| {
+            let span = self.span();
+            self.facts.for_span(span, || {
+                Churned(churn_in(self.index, self.track(), span, false))
+            })
+        });
+        &kept.0
+    }
+
+    /// How many of the Window's counted commits by people changed each file, by FileId.
+    pub fn churned_by_people(&self) -> &[u32] {
+        let kept = self.people_churn.get_or_init(|| {
+            let span = self.span();
+            self.facts.for_span(span, || {
+                ChurnedByPeople(churn_in(self.index, self.track(), span, true))
+            })
+        });
+        &kept.0
     }
 
     pub(crate) fn ranked(&self) -> impl Iterator<Item = &'i HeadFile> {
@@ -393,6 +545,16 @@ impl<'i> Analysis<'i> {
     }
 }
 
+impl LargeFile {
+    fn of(h: &HeadFile) -> LargeFile {
+        LargeFile {
+            file: h.file,
+            loc: h.loc,
+            bytes: h.bytes,
+        }
+    }
+}
+
 pub(crate) fn top<T>(rows: &mut Vec<T>, order: impl FnMut(&T, &T) -> Ordering) {
     top_of(rows, RANKING_LIMIT, order);
 }
@@ -407,23 +569,4 @@ pub(crate) fn top_of<T>(
         rows.truncate(limit);
     }
     rows.sort_by(order);
-}
-
-enum Excluded {
-    Merge,
-    Bulk,
-}
-
-pub(crate) fn counts(commit: &CommitMeta, options: &Options) -> bool {
-    exclusion(commit, options).is_none()
-}
-
-fn exclusion(commit: &CommitMeta, options: &Options) -> Option<Excluded> {
-    if commit.is_merge() {
-        Some(Excluded::Merge)
-    } else if options.is_bulk(commit) {
-        Some(Excluded::Bulk)
-    } else {
-        None
-    }
 }

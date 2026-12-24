@@ -1,3 +1,4 @@
+mod aside;
 mod bots;
 mod column;
 mod ids;
@@ -10,6 +11,7 @@ mod roles;
 mod time;
 mod versions;
 
+pub use aside::Aside;
 pub use bots::{is_bot_name, AUTOMATION};
 pub use column::{Column, Slab};
 pub use ids::{AuthorId, FileId, PathId, SignatureId};
