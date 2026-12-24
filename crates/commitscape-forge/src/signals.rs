@@ -267,14 +267,21 @@ pub fn page_points(page: u64, dates: &[i64], whole: bool, last: bool) -> Vec<(i6
     out
 }
 
-/// A repository's stars or forks over time, from GitHub's lists of them oldest first: at most 30 pages of 100 are read, spread evenly over the list when it is longer; GitHub lists only the first 400 pages. `total` is today's count, which ends the line at `now`.
-pub fn growth(
+/// What was read of GitHub's list of a repository's stars or forks.
+#[derive(Debug, Clone)]
+pub struct Listing {
+    listed: Listed,
+    points: Vec<(i64, u64)>,
+    reached: u64,
+    whole: bool,
+}
+
+/// GitHub's list of a repository's stars or forks, oldest first: at most 30 pages of 100 are read, spread evenly over the list when it is longer; GitHub lists only the first 400 pages.
+pub fn listing(
     client: &GitHubClient,
     remote: &Remote,
     listed: Listed,
-    total: u64,
-    now: i64,
-) -> Result<Growth, String> {
+) -> Result<Listing, String> {
     let (list, accept, field) = match listed {
         Listed::Stars => (
             "stargazers?",
@@ -301,9 +308,6 @@ pub fn growth(
         return Err(refused(listed, first.status));
     }
     let first_dates = dates(&first.body, field).ok_or("GitHub's list could not be read")?;
-    if first_dates.is_empty() && total > 0 {
-        return Err(refused(listed, 403));
-    }
     let last = first.last.unwrap_or(1).clamp(1, PAGES_LISTED);
     let pages = pages_to_ask(last, PAGES_ASKED);
     let whole = pages.len() as u64 == last;
@@ -322,19 +326,34 @@ pub fn growth(
         points.extend(page_points(page, &found, whole, page == last));
     }
     points.sort_unstable();
-    let mut points = thinned(points, POINTS_KEPT);
-    if points
-        .last()
-        .is_none_or(|(at, count)| *count < total && *at <= now)
-    {
-        points.push((now, total.max(reached)));
-    }
-    Ok(Growth {
-        total,
+    Ok(Listing {
+        listed,
         points,
-        listed: reached,
-        sampled: !whole,
+        reached,
+        whole,
     })
+}
+
+impl Listing {
+    /// The stars or forks over time: the list's points, and today's count, `total`, which ends the line at `now`.
+    pub fn growth(self, total: u64, now: i64) -> Result<Growth, String> {
+        if self.points.is_empty() && self.reached == 0 && total > 0 {
+            return Err(refused(self.listed, 403));
+        }
+        let mut points = thinned(self.points, POINTS_KEPT);
+        if points
+            .last()
+            .is_none_or(|(at, count)| *count < total && *at <= now)
+        {
+            points.push((now, total.max(self.reached)));
+        }
+        Ok(Growth {
+            total,
+            points,
+            listed: self.reached,
+            sampled: !self.whole,
+        })
+    }
 }
 
 fn refused(listed: Listed, status: u16) -> String {

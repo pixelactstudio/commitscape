@@ -23,15 +23,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("ten requests run at once, and the next one starts when one ends", async () => {
+test("sixteen requests run at once, and the next one starts when one ends", async () => {
   const { open, gh } = github();
-  const all = Array.from({ length: 12 }, () => graphql(gh, "query { a }"));
+  const all = Array.from({ length: 18 }, () => graphql(gh, "query { a }"));
   await settle();
-  expect(open).toHaveLength(10);
+  expect(open).toHaveLength(16);
   open[3]?.end();
   await settle();
-  expect(open).toHaveLength(11);
-  for (let i = 0; i < 12; i++) {
+  expect(open).toHaveLength(17);
+  for (let i = 0; i < 18; i++) {
     open[i]?.end();
     await settle();
   }

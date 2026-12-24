@@ -1,6 +1,6 @@
 import type { GitHubApi } from "./github";
 
-const AT_ONCE = 10;
+const AT_ONCE = 16;
 const WINDOW_MS = 60_000;
 const GRAPHQL_BUSY_MS = 55_000;
 const ALL_BUSY_MS = 80_000;
@@ -9,7 +9,7 @@ const ASK_TIMEOUT_MS = 90_000;
 
 type Asked = { graphql: boolean; began: number; ended: number | null };
 
-/** The same GitHub, asked no faster than the limits it publishes for one token: at most ten requests at once, under a minute of its answering time a minute for GraphQL and under eighty seconds in all, and none at all until the time it told us to wait is over. Every reader given the same one shares them. */
+/** The same GitHub, asked no faster than the limits it publishes for one token: at most sixteen requests at once, under a minute of its answering time a minute for GraphQL and under eighty seconds in all, and none at all until the time it told us to wait is over. Every reader given the same one shares them. */
 export function paced(gh: GitHubApi): GitHubApi {
   const fetcher = gh.fetcher ?? fetch;
   let book: Asked[] = [];

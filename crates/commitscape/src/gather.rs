@@ -579,16 +579,19 @@ fn line_of(g: commitscape_forge::signals::Growth) -> GrowthLine {
 type Grown = Result<commitscape_forge::signals::Growth, String>;
 
 fn growths(client: &GitHubClient, remote: &Remote, now: i64) -> (Grown, Grown) {
-    use commitscape_forge::signals::{counts, growth};
-    let (stars, forks) = match counts(client, remote) {
-        Ok(counts) => counts,
-        Err(why) => return (Err(why.clone()), Err(why)),
-    };
-    std::thread::scope(|scope| {
-        let forks = scope.spawn(|| growth(client, remote, Listed::Forks, forks, now));
-        let stars = growth(client, remote, Listed::Stars, stars, now);
-        (stars, finished(forks))
-    })
+    use commitscape_forge::signals::{counts, listing};
+    let (counted, stars, forks) = std::thread::scope(|scope| {
+        let stars = scope.spawn(|| listing(client, remote, Listed::Stars));
+        let forks = scope.spawn(|| listing(client, remote, Listed::Forks));
+        (counts(client, remote), finished(stars), finished(forks))
+    });
+    match counted {
+        Ok((starred, forked)) => (
+            stars.and_then(|list| list.growth(starred, now)),
+            forks.and_then(|list| list.growth(forked, now)),
+        ),
+        Err(why) => (Err(why.clone()), Err(why)),
+    }
 }
 
 /// The Section `/api/signals?` of a repository on GitHub, null when it has none: its OpenSSF Scorecard result and how many packages depend on the packages it publishes (deps.dev), and with a GitHub token its community standards and its stars and forks over time. Each part not read says why.

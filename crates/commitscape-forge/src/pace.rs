@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-pub const AT_ONCE: usize = 10;
+pub const AT_ONCE: usize = 16;
 pub const WINDOW: Duration = Duration::from_secs(60);
 pub const GRAPHQL_BUSY: Duration = Duration::from_secs(55);
 pub const ALL_BUSY: Duration = Duration::from_secs(80);
@@ -65,7 +65,7 @@ impl Book {
     }
 }
 
-/// Keeps a token's requests under the limits GitHub publishes: at most ten run at once, and the time GitHub spent answering them stays under a minute a minute for GraphQL and under eighty seconds a minute in all.
+/// Keeps a token's requests under the limits GitHub publishes: at most sixteen run at once, and the time GitHub spent answering them stays under a minute a minute for GraphQL and under eighty seconds a minute in all.
 #[derive(Debug, Default)]
 pub struct Pace {
     book: Mutex<Book>,
@@ -166,7 +166,7 @@ mod tests {
     }
 
     #[test]
-    fn ten_requests_run_at_once_and_the_next_waits_for_one_to_end() {
+    fn sixteen_requests_run_at_once_and_the_next_waits_for_one_to_end() {
         let start = Instant::now();
         let mut full = book(&[(Api::Rest, 0, None); AT_ONCE], start);
         assert!(full.wait(start, Api::Rest).is_some());
