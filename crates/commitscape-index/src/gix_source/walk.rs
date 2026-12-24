@@ -443,9 +443,10 @@ mod tests {
 
     use super::super::made::{git, history, Random};
     use super::*;
+    use crate::graph::CommitGraph;
     use crate::message;
     use crate::source::RepoSource;
-    use crate::{IdentityRules, IndexBuilder};
+    use crate::{load, parent_table, CacheOptions, IdentityRules, IndexBuilder};
 
     #[derive(Debug, Clone, PartialEq, Eq)]
     struct Seen {
@@ -836,6 +837,19 @@ mod tests {
         let index = built(true);
         assert!(index.commits.len() > 100);
         assert_eq!(index, built(false));
+    }
+
+    #[test]
+    fn the_graph_of_a_history_just_read_is_the_graph_git_tells() {
+        let made = history(800, 250);
+        let source = GixRepo::open(made.path()).expect("a repository");
+        let options = CacheOptions::default();
+        let mut loaded = load(&source, &options, &mut |_| {}).expect("loaded");
+        assert!(loaded.parents.is_some());
+        let told = parent_table(&source, &loaded.index).expect("the parents");
+        let graph = CommitGraph::of_loaded(&source, &options, &mut loaded).expect("a graph");
+        assert_eq!(graph.parent_table(), told);
+        assert!(told.known(loaded.index.commits.len()));
     }
 
     #[test]

@@ -2,6 +2,8 @@ const MOST: usize = 16;
 
 const VARIABLE: &str = "COMMITSCAPE_THREADS";
 
+const SORTED_ALONE: usize = 1 << 14;
+
 /// How many threads to give `work` independent pieces of work: one per core, at most 16, and never more than `COMMITSCAPE_THREADS` says.
 pub fn threads(work: usize) -> usize {
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
@@ -54,6 +56,15 @@ pub(crate) fn of_each<P: Send, T: Send>(parts: Vec<P>, work: impl Fn(P) -> T + S
     slots.into_iter().flatten().collect()
 }
 
+/// Sorts parts of the items on several threads, and then the sorted parts into one.
+pub(crate) fn sort_on_threads<T: Ord + Send>(items: &mut [T]) {
+    let part = items.len().div_ceil(threads(items.len() / SORTED_ALONE));
+    of_each(items.chunks_mut(part.max(1)).collect(), |part: &mut [T]| {
+        part.sort_unstable();
+    });
+    items.sort();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,5 +76,16 @@ mod tests {
         let doubled: Vec<usize> = parts.iter().map(|n| n * 2).collect();
         assert_eq!(of_each(parts, |n| n * 2), doubled);
         assert!(of_each(Vec::<usize>::new(), |n| n).is_empty());
+    }
+
+    #[test]
+    fn items_sorted_on_several_threads_are_in_order() {
+        for count in [0, 1, 1000, 100_000] {
+            let mut items: Vec<u64> = (0..count).map(|n| (n * 7919) % 100_003).collect();
+            let mut expected = items.clone();
+            expected.sort();
+            sort_on_threads(&mut items);
+            assert_eq!(items, expected);
+        }
     }
 }

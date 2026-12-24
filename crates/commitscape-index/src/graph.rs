@@ -6,7 +6,7 @@ use foldhash::{HashMap, HashMapExt, HashSet};
 use tracing::field::Empty;
 use xxhash_rust::xxh3::{xxh3_64, Xxh3};
 
-use crate::cache::{repo_dir, CacheOptions};
+use crate::cache::{repo_dir, CacheOptions, Loaded};
 use crate::commit_at::CommitAt;
 use crate::mainline::{Mainline, FIRST_PARENT, REACHABLE};
 use crate::source::RepoSource;
@@ -109,6 +109,21 @@ impl CommitGraph {
         Ok(graph)
     }
 
+    /// The graph of an Index as it was loaded: from the parents the walk told, when the whole history was just read, and else as `of` finds it.
+    pub fn of_loaded<S: RepoSource>(
+        source: &S,
+        options: &CacheOptions,
+        loaded: &mut Loaded,
+    ) -> Result<CommitGraph, S::Error> {
+        let Some(table) = loaded.parents.take() else {
+            return Self::of(source, options, &loaded.index, loaded.lineage);
+        };
+        let _span = tracing::info_span!("graph", kept = "made").entered();
+        let mut graph = Self::from_table(&loaded.index, loaded.lineage, table);
+        graph.path = repo_dir(options, &loaded.index.repo).map(|d| d.join(FILE));
+        Ok(graph)
+    }
+
     fn made<S: RepoSource>(
         source: &S,
         index: &Index,
@@ -138,7 +153,15 @@ impl CommitGraph {
             ends.push(parents.len() as u32);
         }
         drop(edges);
-        Ok(CommitGraph {
+        Ok(Self::from_table(
+            index,
+            lineage,
+            ParentTable { ends, parents },
+        ))
+    }
+
+    fn from_table(index: &Index, lineage: u64, table: ParentTable) -> CommitGraph {
+        CommitGraph {
             lineage,
             hashes: index
                 .commits
@@ -146,13 +169,13 @@ impl CommitGraph {
                 .map(|c| short(&c.id))
                 .collect::<Vec<_>>()
                 .into(),
-            ends: ends.into(),
-            parents: parents.into(),
+            ends: table.ends.into(),
+            parents: table.parents.into(),
             line: None,
             path: None,
             changed: true,
             kept: Kept::Made,
-        })
+        }
     }
 
     fn parents(&self, i: u32) -> &[u32] {

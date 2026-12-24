@@ -229,6 +229,32 @@ impl GixRepo {
         Ok(tips)
     }
 
+    fn files_through_gix(&self, tree: gix::ObjectId) -> Result<Vec<HeadEntry>, GixError> {
+        let tree = git_ctx!(self.repo.find_tree(tree), "reading the HEAD tree")?;
+        let mut recorder = gix::traverse::tree::Recorder::default();
+        git_ctx!(
+            gix::traverse::tree::breadthfirst(
+                TreeRefIter::from_bytes(&tree.data, self.repo.object_hash()),
+                gix::traverse::tree::breadthfirst::State::default(),
+                &self.repo.objects,
+                &mut recorder,
+            ),
+            "walking the HEAD tree"
+        )?;
+        let mut files = Vec::with_capacity(recorder.records.len());
+        for entry in recorder.records {
+            if !entry.mode.is_blob_or_symlink() {
+                continue;
+            }
+            files.push(HeadEntry {
+                path: entry.filepath.into(),
+                blob: Self::to_oid(entry.oid.as_ref())?,
+                symlink: entry.mode.is_link(),
+            });
+        }
+        Ok(files)
+    }
+
     fn worktree_mailmap(&self) -> Result<Option<Vec<u8>>, GixError> {
         self.worktree_file(".mailmap")
     }
@@ -421,29 +447,11 @@ impl RepoSource for GixRepo {
 
     fn head_files(&self) -> Result<Vec<HeadEntry>, Self::Error> {
         let head = git_ctx!(self.repo.head_commit(), "resolving HEAD")?;
-        let tree = git_ctx!(head.tree(), "reading the HEAD tree")?;
-        let mut recorder = gix::traverse::tree::Recorder::default();
-        git_ctx!(
-            gix::traverse::tree::breadthfirst(
-                TreeRefIter::from_bytes(&tree.data, self.repo.object_hash()),
-                gix::traverse::tree::breadthfirst::State::default(),
-                &self.repo.objects,
-                &mut recorder,
-            ),
-            "walking the HEAD tree"
-        )?;
-        let mut files = Vec::with_capacity(recorder.records.len());
-        for entry in recorder.records {
-            if !entry.mode.is_blob_or_symlink() {
-                continue;
-            }
-            files.push(HeadEntry {
-                path: entry.filepath.into(),
-                blob: Self::to_oid(entry.oid.as_ref())?,
-                symlink: entry.mode.is_link(),
-            });
+        let tree = git_ctx!(head.tree_id(), "reading the HEAD tree")?.detach();
+        match folders::files_of(self.packs(), Self::to_oid(tree.as_ref())?) {
+            Some(files) => Ok(files),
+            None => self.files_through_gix(tree),
         }
-        Ok(files)
     }
 
     fn head_changes(&self, since: Oid) -> Result<Option<Vec<HeadChange>>, Self::Error> {

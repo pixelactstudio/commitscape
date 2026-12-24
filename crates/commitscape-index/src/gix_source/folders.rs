@@ -6,12 +6,14 @@ use foldhash::HashMap;
 use gix::bstr::ByteSlice;
 use gix::objs::tree::{name_order, EntryKind, EntryMode};
 
-use super::objects::{At, Delta, Entry, Inflater, Kind, Packs, Scratch, Step, Stored};
-use crate::source::RawChangeKind;
+use super::objects::{At, Delta, Entry, Inflater, Kind, Objects, Packs, Scratch, Step, Stored};
+use crate::source::{HeadEntry, RawChangeKind};
 
 const LONGEST_CHAIN: usize = 1 << 16;
 
 const FINDS: usize = 1 << 15;
+
+const LISTED_BYTES: usize = 1 << 20;
 
 const EMPTY: Oid = Oid([
     0x4b, 0x82, 0x5d, 0xc6, 0x42, 0xcb, 0x6e, 0xb9, 0xa0, 0x60, 0xe5, 0x4b, 0xf8, 0xd6, 0x92, 0x88,
@@ -808,6 +810,43 @@ impl<'p> Folders<'p> {
     }
 }
 
+/// Every file in a tree and in its folders, or None when one of them is not in the packs or not as git writes them.
+pub(super) fn files_of(packs: &Packs, tree: Oid) -> Option<Vec<HeadEntry>> {
+    let mut objects = Objects::new(packs, LISTED_BYTES);
+    let mut files = Vec::new();
+    let mut folders = vec![(Vec::new(), tree)];
+    while let Some((prefix, id)) = folders.pop() {
+        if id == EMPTY {
+            continue;
+        }
+        let (Kind::Tree, bytes) = objects.read(packs.find(&id)?)? else {
+            return None;
+        };
+        let mut at = 0;
+        while at < bytes.len() {
+            let line = line_at(bytes, at)?;
+            at = line.end;
+            let mut path = Vec::with_capacity(prefix.len() + line.name.len() + 1);
+            path.extend_from_slice(&prefix);
+            path.extend_from_slice(line.name);
+            let Held { mode, id } = line.held();
+            match mode {
+                EntryKind::Tree => {
+                    path.push(b'/');
+                    folders.push((path, id));
+                }
+                EntryKind::Commit => {}
+                _ => files.push(HeadEntry {
+                    path,
+                    blob: id,
+                    symlink: mode == EntryKind::Link,
+                }),
+            }
+        }
+    }
+    Some(files)
+}
+
 /// Notes what differs between two folders, passing over the lines they share without reading them.
 fn compare(first: &Page, last: &Page, log: &mut Log) {
     let (mut a, mut b) = (0, 0);
@@ -860,6 +899,7 @@ mod tests {
 
     use super::super::made::{git, history, Random};
     use super::super::tree_diff::TreeDiffer;
+    use super::super::GixRepo;
     use super::*;
 
     type Told = Vec<(Vec<u8>, RawChangeKind, Oid)>;
@@ -931,6 +971,25 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_tree_lists_the_files_gix_lists() {
+        let made = history(9, 60);
+        let source = GixRepo::open(made.path()).expect("a repository");
+        let mut listed = 0;
+        for n in 0..60 {
+            let name = format!("refs/made/{n}^{{tree}}");
+            let id = git(made.path(), &["rev-parse", &name]);
+            let tree = gix::ObjectId::from_hex(id.trim().as_bytes()).expect("an id");
+            let mut expected = source.files_through_gix(tree).expect("its files");
+            let mut found = files_of(source.packs(), oid(tree)).expect("its files");
+            expected.sort_by(|a, b| a.path.cmp(&b.path));
+            found.sort_by(|a, b| a.path.cmp(&b.path));
+            assert_eq!(found, expected);
+            listed += found.len();
+        }
+        assert!(listed > 300, "{listed}");
     }
 
     type Named = (Vec<u8>, bool, Held);

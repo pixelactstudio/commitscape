@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
 use crate::head_pass::ClassifyContext;
+use crate::threads::{of_each, sort_on_threads};
 
 const HEAD_MAGIC: [u8; 8] = *b"CSCAPEH\x02";
 const DATA_MAGIC: [u8; 8] = *b"CSCAPED\x02";
@@ -99,13 +100,12 @@ fn encode_head(head: &Head) -> std::io::Result<Vec<u8>> {
         blocks: head.blocks.clone(),
         id_runs: head.id_runs.clone(),
     };
-    let encode = |v: &dyn erased::Encode| v.encode();
-    let sections = [
-        encode(&meta)?,
-        encode(&head.paths)?,
-        encode(&(&head.authors, &head.co_authors))?,
-        encode(&(&head.head, &head.file_history))?,
-    ];
+    let people = (&head.authors, &head.co_authors);
+    let files = (&head.head, &head.file_history);
+    let parts: Vec<&(dyn erased::Encode + Sync)> = vec![&meta, &head.paths, &people, &files];
+    let sections = of_each(parts, |part| part.encode())
+        .into_iter()
+        .collect::<std::io::Result<Vec<Vec<u8>>>>()?;
     let mut out = Vec::with_capacity(sections.iter().map(|s| s.len() + 8).sum());
     for section in &sections {
         out.extend_from_slice(&(section.len() as u64).to_le_bytes());
@@ -304,7 +304,7 @@ pub(super) struct SortedIds {
 impl SortedIds {
     pub fn run_of(ids: impl Iterator<Item = Oid>) -> Vec<u8> {
         let mut ids: Vec<[u8; 20]> = ids.map(|id| id.0).collect();
-        ids.sort_unstable();
+        sort_on_threads(&mut ids);
         ids.concat()
     }
 
@@ -348,28 +348,25 @@ pub(super) fn read_ids(dir: &Path, head: &Head) -> Result<SortedIds, Unusable> {
     Ok(SortedIds { runs })
 }
 
-pub(super) type Fresh<'a> = Box<dyn Iterator<Item = (Month, u32, u32, Vec<u8>)> + 'a>;
+/// The commits of one month, encoded: the month, how many commits and changes it has, and its bytes.
+pub(super) type Fresh = (Month, u32, u32, Vec<u8>);
 
-pub(super) fn no_blocks<'a>() -> Fresh<'a> {
-    Box::new(std::iter::empty())
-}
-
-pub(super) fn encode_blocks<'a>(
-    commits: &'a [CommitMeta],
-    changes: &'a [FileChange],
-    subjects: &'a [u8],
-) -> Fresh<'a> {
-    let mut i = 0;
-    Box::new(std::iter::from_fn(move || {
-        let first = commits.get(i)?;
+/// Encodes commits, which are in order of time, month by month.
+pub(super) fn encode_blocks(
+    commits: &[CommitMeta],
+    changes: &[FileChange],
+    subjects: &[u8],
+) -> Vec<Fresh> {
+    let mut runs: Vec<(Month, &[CommitMeta])> = Vec::new();
+    let mut left = commits;
+    while let Some(first) = left.first() {
         let month = Month::of(first.time);
-        let len = commits
-            .get(i..)
-            .unwrap_or(&[])
-            .iter()
-            .take_while(|c| Month::of(c.time) == month)
-            .count();
-        let run = commits.get(i..i + len).unwrap_or(&[]);
+        let len = left.partition_point(|c| Month::of(c.time) <= month);
+        let (run, rest) = left.split_at(len.max(1));
+        runs.push((month, run));
+        left = rest;
+    }
+    of_each(runs, |(month, run)| {
         let mut block = Block {
             commits: Vec::with_capacity(run.len()),
             changes: Vec::new(),
@@ -388,9 +385,8 @@ pub(super) fn encode_blocks<'a>(
         }
         let (n_commits, n_changes) = (block.commits.len() as u32, block.changes.len() as u32);
         let bytes = bincode::serde::encode_to_vec(&block, config()).unwrap_or_default();
-        i += len.max(1);
-        Some((month, n_commits, n_changes, bytes))
-    }))
+        (month, n_commits, n_changes, bytes)
+    })
 }
 
 pub(super) struct Previous {
@@ -403,7 +399,7 @@ pub(super) struct Previous {
 pub(super) struct Writing<'a> {
     pub head: Head,
     pub previous: Option<Previous>,
-    pub fresh: Fresh<'a>,
+    pub fresh: Vec<Fresh>,
     pub new_ids: Vec<u8>,
     pub dir: &'a Path,
 }
@@ -427,7 +423,7 @@ fn lock(dir: &Path) -> std::io::Result<WriteLock> {
     Ok(WriteLock(f))
 }
 
-pub(super) fn write(mut w: Writing<'_>) -> std::io::Result<u64> {
+pub(super) fn write(w: Writing<'_>) -> std::io::Result<u64> {
     std::fs::create_dir_all(w.dir)?;
     let _lock = lock(w.dir)?;
     let mut head = w.head;
@@ -451,7 +447,7 @@ pub(super) fn write(mut w: Writing<'_>) -> std::io::Result<u64> {
             let mut out = std::io::BufWriter::with_capacity(1 << 20, &mut file);
             head.data_file = prev.data_file.clone();
             head.blocks = prev.blocks.clone();
-            append_blocks(&mut out, &mut at, &mut w.fresh, &mut head.blocks)?;
+            append_blocks(&mut out, &mut at, &w.fresh, &mut head.blocks)?;
             head.id_runs = prev.id_runs.clone();
             if prev.id_runs.len() >= MAX_ID_RUNS {
                 let merged = prev.ids.merged_with(&w.new_ids);
@@ -485,7 +481,7 @@ pub(super) fn write(mut w: Writing<'_>) -> std::io::Result<u64> {
                 }
                 None => w.new_ids.clone(),
             };
-            append_blocks(&mut out, &mut at, &mut w.fresh, &mut head.blocks)?;
+            append_blocks(&mut out, &mut at, &w.fresh, &mut head.blocks)?;
             head.id_runs = vec![append(&mut out, &mut at, &ids)?];
             out.flush()?;
         }
@@ -521,11 +517,11 @@ fn append(out: &mut impl std::io::Write, at: &mut u64, bytes: &[u8]) -> std::io:
 fn append_blocks(
     out: &mut impl std::io::Write,
     at: &mut u64,
-    fresh: &mut dyn Iterator<Item = (Month, u32, u32, Vec<u8>)>,
+    fresh: &[Fresh],
     blocks: &mut Vec<BlockEntry>,
 ) -> std::io::Result<()> {
-    for (month, commits, changes, bytes) in fresh {
-        let extent = append(out, at, &bytes)?;
+    for &(month, commits, changes, ref bytes) in fresh {
+        let extent = append(out, at, bytes)?;
         blocks.retain(|b| b.month != month);
         blocks.push(BlockEntry {
             month,

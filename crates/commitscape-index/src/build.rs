@@ -1,137 +1,22 @@
-use std::fs::File;
-use std::io::{BufWriter, Write};
-use std::mem::{offset_of, size_of};
 use std::ops::ControlFlow;
-use std::path::{Path, PathBuf};
 
 use commitscape_core::{
     ChangeKind, CoAuthor, Column, CommitFlags, CommitKind, CommitMeta, FileChange, FileHistory,
-    HistorySpan, Index, Oid, PathEvent, PathId, PathTable, Record, RepoIdentity, Signature,
-    SignatureId,
+    HistorySpan, Index, Oid, ParentTable, PathEvent, PathId, PathTable, RepoIdentity, Signature,
+    SignatureId, NO_PARENT,
 };
-use commitscape_map::Records;
 
 use crate::hash_index::HashIndex;
 use crate::identity::resolve_authors;
 use crate::identity::IdentityRules;
 use crate::source::{CommitSink, Numbers, RawChange, RawChangeKind, RawCommit};
+use crate::threads::sort_on_threads;
 
 #[derive(Debug, Clone, Copy)]
-#[repr(C)]
 struct PendingChange {
     path: PathId,
     from: PathId,
     kind: ChangeKind,
-}
-
-impl Record for PendingChange {
-    const SIZE: usize = size_of::<PendingChange>();
-
-    fn write_to(&self, out: &mut [u8]) {
-        out.fill(0);
-        for (at, bytes) in [
-            (offset_of!(PendingChange, path), self.path.0.to_ne_bytes()),
-            (offset_of!(PendingChange, from), self.from.0.to_ne_bytes()),
-        ] {
-            if let Some(slot) = out.get_mut(at..at + 4) {
-                slot.copy_from_slice(&bytes);
-            }
-        }
-        if let Some(slot) = out.get_mut(offset_of!(PendingChange, kind)) {
-            *slot = self.kind as u8;
-        }
-    }
-
-    fn valid(bytes: &[u8]) -> bool {
-        bytes
-            .get(offset_of!(PendingChange, kind))
-            .is_some_and(|&k| k < 4)
-    }
-}
-
-/// Records kept in memory, or appended to a file and mapped once all are written, so a long history does not sit on the heap.
-enum Spill<T: Record> {
-    Memory(Vec<T>),
-    File {
-        out: BufWriter<File>,
-        path: PathBuf,
-        len: usize,
-        buf: Vec<u8>,
-        failed: Option<std::io::Error>,
-    },
-}
-
-impl<T: Record> Spill<T> {
-    fn at(dir: Option<&Path>, name: &str) -> std::io::Result<Spill<T>> {
-        let Some(dir) = dir else {
-            return Ok(Spill::Memory(Vec::new()));
-        };
-        let path = dir.join(format!("building.{name}"));
-        Ok(Spill::File {
-            out: BufWriter::with_capacity(1 << 20, File::create(&path)?),
-            path,
-            len: 0,
-            buf: vec![0; T::SIZE],
-            failed: None,
-        })
-    }
-
-    fn len(&self) -> usize {
-        match self {
-            Spill::Memory(v) => v.len(),
-            Spill::File { len, .. } => *len,
-        }
-    }
-
-    fn extend(&mut self, items: &[T]) {
-        match self {
-            Spill::Memory(v) => v.extend_from_slice(items),
-            Spill::File {
-                out,
-                len,
-                buf,
-                failed,
-                ..
-            } => {
-                for item in items {
-                    item.write_to(buf);
-                    if let Err(e) = out.write_all(buf) {
-                        failed.get_or_insert(e);
-                    }
-                }
-                *len += items.len();
-            }
-        }
-    }
-
-    fn push(&mut self, item: T) {
-        self.extend(&[item]);
-    }
-
-    fn done(self) -> std::io::Result<Column<T>> {
-        match self {
-            Spill::Memory(v) => Ok(v.into()),
-            Spill::File {
-                out,
-                path,
-                len,
-                failed,
-                ..
-            } => {
-                if let Some(e) = failed {
-                    return Err(e);
-                }
-                let file = out
-                    .into_inner()
-                    .map_err(std::io::IntoInnerError::into_error)?;
-                drop(file);
-                let file = File::open(&path)?;
-                let records = Records::<T>::open(&file, 0, len)?;
-                let _ = std::fs::remove_file(&path);
-                Ok(Column::mapped(Box::new(records)))
-            }
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -198,13 +83,13 @@ pub struct IndexBuilder {
     used: Vec<u32>,
     signature_ids: HashIndex,
     commits: Vec<PendingCommit>,
-    pending: Spill<PendingChange>,
-    subjects: Spill<u8>,
-    spill: Option<PathBuf>,
+    pending: Vec<PendingChange>,
+    subjects: Vec<u8>,
     base: Option<Index>,
     co_authors: Vec<CoAuthor>,
     numbered_paths: Ids,
     numbered_signatures: Ids,
+    walked_parents: ParentTable,
 }
 
 impl IndexBuilder {
@@ -217,24 +102,14 @@ impl IndexBuilder {
             used: Vec::new(),
             signature_ids: HashIndex::default(),
             commits: Vec::new(),
-            pending: Spill::Memory(Vec::new()),
-            subjects: Spill::Memory(Vec::new()),
-            spill: None,
+            pending: Vec::new(),
+            subjects: Vec::new(),
             base: None,
             co_authors: Vec::new(),
             numbered_paths: Ids::default(),
             numbered_signatures: Ids::default(),
+            walked_parents: ParentTable::default(),
         }
-    }
-
-    /// A builder that keeps the changes and subjects it gathers, and the columns it lays out, in files in `dir` rather than on the heap; `finish_spilled` finishes it.
-    pub fn spilling(rules: IdentityRules, dir: &Path) -> std::io::Result<Self> {
-        Ok(IndexBuilder {
-            pending: Spill::at(Some(dir), "pending")?,
-            subjects: Spill::at(Some(dir), "text")?,
-            spill: Some(dir.to_path_buf()),
-            ..IndexBuilder::new(rules)
-        })
     }
 
     pub fn resume(mut index: Index, rules: IdentityRules) -> Self {
@@ -252,20 +127,13 @@ impl IndexBuilder {
             );
         }
         IndexBuilder {
-            rules,
             paths,
             path_ids,
             signatures,
             used,
             signature_ids,
-            commits: Vec::new(),
-            pending: Spill::Memory(Vec::new()),
-            subjects: Spill::Memory(Vec::new()),
-            spill: None,
             base: Some(index),
-            co_authors: Vec::new(),
-            numbered_paths: Ids::default(),
-            numbered_signatures: Ids::default(),
+            ..IndexBuilder::new(rules)
         }
     }
 
@@ -350,6 +218,26 @@ impl IndexBuilder {
         self.finish_merging(repo, frontier, history_truncated, &mut |_, _, _, _| None)
     }
 
+    /// Finishes as `finish` does, and says where the parents of each commit are when the walk told that.
+    pub fn finish_with_parents(
+        self,
+        repo: RepoIdentity,
+        frontier: Vec<Oid>,
+        history_truncated: bool,
+    ) -> (Index, Option<ParentTable>) {
+        let order = self.in_index_order();
+        let known = self.base.is_none() && self.walked_parents.known(order.len());
+        let parents = known.then(|| placed(&self.walked_parents, &order));
+        let index = self.finished(
+            &order,
+            repo,
+            frontier,
+            history_truncated,
+            &mut |_, _, _, _| None,
+        );
+        (index, parents)
+    }
+
     /// Finishes as `finish` does, handing the earlier Index and the new commits, changes and subjects to `merge` first: what it returns become the Index's columns, and when it returns none they are merged in memory.
     pub fn finish_merging(
         self,
@@ -358,48 +246,44 @@ impl IndexBuilder {
         history_truncated: bool,
         merge: &mut Merge<'_>,
     ) -> Index {
-        let empty = Index::empty(repo.clone());
-        self.finished(repo, frontier, history_truncated, merge)
-            .unwrap_or(empty)
+        let order = self.in_index_order();
+        self.finished(&order, repo, frontier, history_truncated, merge)
     }
 
-    /// Finishes a builder made by `spilling`, its columns read in place from the files it laid them out in.
-    pub fn finish_spilled(
-        self,
-        repo: RepoIdentity,
-        frontier: Vec<Oid>,
-        history_truncated: bool,
-    ) -> std::io::Result<Index> {
-        self.finished(repo, frontier, history_truncated, &mut |_, _, _, _| None)
+    /// Which commit comes in each place of an Index, where they lie by time and then by id.
+    fn in_index_order(&self) -> Vec<u32> {
+        let mut keys: Vec<(i64, [u8; 20], u32)> = self
+            .commits
+            .iter()
+            .zip(0u32..)
+            .map(|(c, n)| (c.time, c.id.0, n))
+            .collect();
+        sort_on_threads(&mut keys);
+        keys.into_iter().map(|(_, _, n)| n).collect()
     }
 
     fn finished(
         mut self,
+        order: &[u32],
         repo: RepoIdentity,
         frontier: Vec<Oid>,
         history_truncated: bool,
         merge: &mut Merge<'_>,
-    ) -> std::io::Result<Index> {
-        self.commits.sort_by_key(|c| (c.time, c.id.0));
-        let mut co_authors = std::mem::take(&mut self.co_authors);
-        let dir = self.spill.clone();
-        let dir = dir.as_deref();
-        let pending = std::mem::replace(&mut self.pending, Spill::Memory(Vec::new())).done()?;
-        let text = std::mem::replace(&mut self.subjects, Spill::Memory(Vec::new())).done()?;
-
-        let mut changes: Spill<FileChange> = Spill::at(dir, "changes")?;
-        let mut commits: Spill<CommitMeta> = Spill::at(dir, "commits")?;
-        let mut subjects: Spill<u8> = Spill::at(dir, "subjects")?;
+    ) -> Index {
+        let mut changes: Vec<FileChange> = Vec::with_capacity(self.pending.len());
+        let mut commits: Vec<CommitMeta> = Vec::with_capacity(self.commits.len());
+        let mut subjects: Vec<u8> = Vec::with_capacity(self.subjects.len());
         let mut history: Vec<FileHistory> = self
             .base
             .as_mut()
             .map(|b| std::mem::take(&mut b.file_history))
             .unwrap_or_default();
+        let mut merges = 0;
 
-        for c in &self.commits {
+        for c in order.iter().filter_map(|&n| self.commits.get(n as usize)) {
             let start = changes.len() as u32;
             let range = c.changes_start as usize..(c.changes_start + c.changes_len) as usize;
-            for p in pending.get(range).unwrap_or(&[]) {
+            for p in self.pending.get(range).unwrap_or(&[]) {
                 let event = match p.kind {
                     ChangeKind::Added => PathEvent::Added(p.path),
                     ChangeKind::Modified => PathEvent::Modified(p.path),
@@ -413,17 +297,11 @@ impl IndexBuilder {
                 match history.get_mut(file.idx()) {
                     Some(h) => *h = h.touched(c.time),
                     None => {
-                        history.resize(
-                            file.idx(),
-                            FileHistory {
-                                first_seen: c.time,
-                                last_touched: c.time,
-                            },
-                        );
-                        history.push(FileHistory {
+                        let first = FileHistory {
                             first_seen: c.time,
                             last_touched: c.time,
-                        });
+                        };
+                        history.resize(file.idx() + 1, first);
                     }
                 }
                 changes.push(FileChange::new(file, p.kind, None));
@@ -433,7 +311,9 @@ impl IndexBuilder {
             }
             let subject_start = subjects.len() as u32;
             let from = c.subject_start as usize;
-            subjects.extend(text.get(from..from + c.subject_len as usize).unwrap_or(&[]));
+            let text = self.subjects.get(from..from + c.subject_len as usize);
+            subjects.extend_from_slice(text.unwrap_or(&[]));
+            merges += u64::from(c.flags.contains(CommitFlags::MERGE));
             commits.push(CommitMeta {
                 id: c.id,
                 time: c.time,
@@ -448,11 +328,13 @@ impl IndexBuilder {
                 subject_len: c.subject_len,
             });
         }
-        drop(pending);
-        drop(text);
-        let (commits, changes, subjects) = (commits.done()?, changes.done()?, subjects.done()?);
 
-        let added = HistorySpan::of(&commits);
+        let added = HistorySpan {
+            commits: commits.len() as u64,
+            merges,
+            oldest: commits.first().map(|c| c.time),
+            newest: commits.last().map(|c| c.time),
+        };
         let mut index = match self.base.take() {
             Some(mut base) => {
                 match merge(&base, &commits, &changes, &subjects) {
@@ -461,38 +343,56 @@ impl IndexBuilder {
                         base.changes = ch;
                         base.subjects = s;
                     }
-                    None => merge_history(
-                        &mut base,
-                        commits.into_vec(),
-                        changes.into_vec(),
-                        subjects.into_vec(),
-                    ),
+                    None => merge_history(&mut base, commits, changes, subjects),
                 }
                 base.span = base.span.joined(added);
-                base.history_truncated = history_truncated;
                 base
             }
             None => {
                 let mut fresh = Index::empty(repo.clone());
-                fresh.commits = commits;
-                fresh.changes = changes;
-                fresh.subjects = subjects;
+                fresh.commits = commits.into();
+                fresh.changes = changes.into();
+                fresh.subjects = subjects.into();
                 fresh.span = added;
-                fresh.history_truncated = history_truncated;
                 fresh
             }
         };
+        index.history_truncated = history_truncated;
         index.file_history = history;
         index.repo = repo;
         index.frontier = frontier;
         index.schema_version = commitscape_core::SCHEMA_VERSION;
         index.paths = self.paths;
-        index.authors = resolve_authors(self.signatures, self.used, &self.rules);
-        index.co_authors.append(&mut co_authors);
+        index.authors = {
+            let _span = tracing::info_span!("resolve_authors").entered();
+            resolve_authors(self.signatures, self.used, &self.rules)
+        };
+        index.co_authors.append(&mut self.co_authors);
         index.co_authors.sort_unstable();
         index.co_authors.dedup();
-        Ok(index)
+        index
     }
+}
+
+/// The parents of each commit in the order given, from those of the walk: which place each has in that order, in place of which it had in the walk.
+fn placed(walked: &ParentTable, order: &[u32]) -> ParentTable {
+    let mut places = vec![NO_PARENT; order.len()];
+    for (place, &n) in (0u32..).zip(order) {
+        if let Some(slot) = places.get_mut(n as usize) {
+            *slot = place;
+        }
+    }
+    let mut out = ParentTable {
+        ends: Vec::with_capacity(order.len()),
+        parents: Vec::with_capacity(walked.parents.len()),
+    };
+    for &n in order {
+        let parents = walked.of(n as usize).iter();
+        out.parents
+            .extend(parents.map(|&p| places.get(p as usize).copied().unwrap_or(NO_PARENT)));
+        out.ends.push(out.parents.len() as u32);
+    }
+    out
 }
 
 fn merge_history(
@@ -618,6 +518,11 @@ impl CommitSink for IndexBuilder {
         if commit.parent_count > 1 {
             flags = flags.with(CommitFlags::MERGE);
         }
+        if let Some(numbers) = numbers {
+            let ParentTable { ends, parents } = &mut self.walked_parents;
+            parents.extend_from_slice(numbers.parents);
+            ends.push(parents.len() as u32);
+        }
 
         self.commits.push(PendingCommit {
             id: commit.id,
@@ -643,7 +548,7 @@ impl CommitSink for IndexBuilder {
             subject_start: self.subjects.len() as u32,
             subject_len: commit.subject.len().min(commitscape_core::SUBJECT_CAP) as u8,
         });
-        self.subjects.extend(
+        self.subjects.extend_from_slice(
             commit
                 .subject
                 .as_bytes()

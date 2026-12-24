@@ -9,7 +9,7 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
-use commitscape_core::{Index, Month, RepoIdentity};
+use commitscape_core::{Index, Month, ParentTable, RepoIdentity};
 
 use crate::build::IndexBuilder;
 use crate::head_pass::{head_pass, ClassifyContext, Previous as PreviousHead};
@@ -85,6 +85,8 @@ pub struct Loaded {
     pub lineage: u64,
     pub kept: bool,
     pub columns: Columns,
+    /// The parents of each commit by place, when the whole history was read just now.
+    pub parents: Option<ParentTable>,
     held: Option<Arc<LoadLock>>,
 }
 
@@ -194,15 +196,16 @@ fn uncached<S: RepoSource>(
     progress: &mut dyn FnMut(Progress),
 ) -> Result<Loaded, S::Error> {
     let rules = IdentityRules::from_mailmap(source.mailmap()?);
-    let (index, _) = build(source, identity, rules, progress, None)?;
+    let built = build(source, identity, rules, progress)?;
     Ok(Loaded {
-        index,
+        index: built.index,
         freshness: Freshness::Built {
             reason: RebuildReason::Disabled,
         },
         lineage: format::new_generation(),
         kept: false,
         columns: Columns::default(),
+        parents: built.parents,
         held: None,
     })
 }
@@ -259,19 +262,19 @@ impl Context<'_> {
     }
 }
 
+struct Built {
+    index: Index,
+    classify: ClassifyContext,
+    parents: Option<ParentTable>,
+}
+
 fn build<S: RepoSource>(
     source: &S,
     identity: RepoIdentity,
     rules: IdentityRules,
     progress: &mut dyn FnMut(Progress),
-    spill: Option<&Path>,
-) -> Result<(Index, ClassifyContext), S::Error> {
-    let spilling = spill.and_then(|dir| {
-        std::fs::create_dir_all(dir).ok()?;
-        IndexBuilder::spilling(rules.clone(), dir).ok()
-    });
-    let spilled = spilling.is_some();
-    let mut builder = spilling.unwrap_or_else(|| IndexBuilder::new(rules.clone()));
+) -> Result<Built, S::Error> {
+    let mut builder = IndexBuilder::new(rules);
     let walking = tracing::info_span!("walk").entered();
     let stats = source.walk_history(
         &std::collections::HashSet::new(),
@@ -286,20 +289,18 @@ fn build<S: RepoSource>(
         source.tips()?
     };
     let finishing = tracing::info_span!("finish").entered();
-    let mut index = if spilled {
-        match builder.finish_spilled(identity.clone(), tips, stats.history_truncated) {
-            Ok(index) => index,
-            Err(_) => return build(source, identity, rules, progress, None),
-        }
-    } else {
-        builder.finish(identity, tips, stats.history_truncated)
-    };
+    let (mut index, parents) =
+        builder.finish_with_parents(identity, tips, stats.history_truncated);
     drop(finishing);
     progress(Progress::HeadFiles);
     let head = head_pass(source, &index.paths, None)?;
     index.head = head.files;
     index.head_commit = source.head_commit()?;
-    Ok((index, head.context))
+    Ok(Built {
+        index,
+        classify: head.context,
+        parents: parents.filter(|_| !stats.history_truncated),
+    })
 }
 
 fn rebuild<S: RepoSource>(
@@ -308,13 +309,11 @@ fn rebuild<S: RepoSource>(
     reason: RebuildReason,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<Loaded, S::Error> {
-    let (index, classify) = build(
-        source,
-        ctx.identity.clone(),
-        ctx.rules(source)?,
-        progress,
-        Some(ctx.dir),
-    )?;
+    let Built {
+        index,
+        classify,
+        parents,
+    } = build(source, ctx.identity.clone(), ctx.rules(source)?, progress)?;
     let lineage = format::new_generation();
     let _writing = tracing::info_span!("cache_write").entered();
     let head = format::head_of(
@@ -341,6 +340,7 @@ fn rebuild<S: RepoSource>(
             at: written.map(|g| (ctx.dir.to_path_buf(), g)),
             kept: None,
         },
+        parents,
         held: None,
     })
 }
@@ -417,7 +417,7 @@ fn warm(
                     id_runs: previous.id_runs,
                     ids,
                 }),
-                fresh: format::no_blocks(),
+                fresh: Vec::new(),
                 new_ids: Vec::new(),
                 dir: ctx.dir,
             });
@@ -435,6 +435,7 @@ fn warm(
         lineage,
         kept: true,
         columns: Columns { at, kept },
+        parents: None,
         held: None,
     })
 }
@@ -567,7 +568,7 @@ fn resume<S: RepoSource>(
                     .collect(),
             )
         }
-        None => (format::no_blocks(), old_blocks.clone()),
+        None => (Vec::new(), old_blocks.clone()),
     };
     let written = format::write(format::Writing {
         head: format::head_of(
@@ -602,6 +603,7 @@ fn resume<S: RepoSource>(
             at: written.map(|g| (ctx.dir.to_path_buf(), g)),
             kept: merged.filter(|_| written.is_some()),
         },
+        parents: None,
         held: None,
     })
 }
@@ -642,44 +644,6 @@ mod tests {
     }
 
     #[test]
-    fn a_history_built_through_files_is_the_history_built_in_memory() {
-        let blob = |n: u8| Oid([n; 20]);
-        let repo = ScriptedRepo::new()
-            .commit(
-                10,
-                ("Ada", "ada@example.com"),
-                &[(b"src/a.rs", Added, blob(1))],
-            )
-            .commit(
-                30,
-                ("Bob", "bob@example.com"),
-                &[(b"src/b.rs", Added, blob(2))],
-            )
-            .commit(
-                20,
-                ("Ada", "ada@example.com"),
-                &[(b"docs/c.md", Added, blob(3))],
-            );
-        let dir = tempfile::tempdir().expect("a folder");
-        let build_in = |spill: Option<&Path>| match build(
-            &repo,
-            RepoIdentity {
-                git_dir: "/scripted/.git".to_string(),
-            },
-            IdentityRules::default(),
-            &mut |_| {},
-            spill,
-        ) {
-            Ok(built) => built.0,
-            Err(never) => match never {},
-        };
-        let (memory, files) = (build_in(None), build_in(Some(dir.path())));
-        assert!(files.changes.is_mapped() && !memory.changes.is_mapped());
-        assert_eq!(files, memory);
-        assert_eq!(files.commits.len(), 3);
-    }
-
-    #[test]
     fn a_cache_classified_by_older_rules_is_classified_again_without_rewalking() {
         let repo = ScriptedRepo::new()
             .commit(
@@ -714,7 +678,7 @@ mod tests {
         format::write(format::Writing {
             head,
             previous: Some(previous),
-            fresh: format::no_blocks(),
+            fresh: Vec::new(),
             new_ids: Vec::new(),
             dir: &cache,
         })
