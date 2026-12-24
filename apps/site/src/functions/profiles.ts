@@ -3,7 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import type { Profile } from "@commitscape/data";
 import { siteAnalytics } from "#/server/context";
-import { lookupProfile, readProfile } from "#/server/profiles";
+import { lookupProfile, profileNow } from "#/server/profiles";
 import { engineOf } from "#/server/engine";
 import { personDaysOf } from "#/server/person-days";
 import { togetherOf } from "#/server/together";
@@ -25,12 +25,14 @@ export const getProfileLookup = createServerFn({ method: "GET" })
   .validator(person)
   .handler(({ data }) => lookupProfile(profileDeps(), profileViewer(getRequest()), data.login));
 
-/** A person's Profile from GitHub's yearly totals, quickly; each one served is counted once in ten minutes per person, cold (read from GitHub) or warm (the stored copy). */
+/** A person's Profile from GitHub's yearly totals, at once from the stored copy when there is one, a newer one read behind it; the person's own visit reads the copy others see too, so that it is there when they look at it; each one served is counted once in ten minutes per person, cold (read from GitHub) or warm (the stored copy). */
 export const getProfile = createServerFn({ method: "GET" })
   .validator(seen)
   .handler(async ({ data }) => {
     const request = getRequest();
-    const profile = await readProfile(profileDeps(), viewerFor(data.public), data.login);
+    const profile = await profileNow(profileDeps(), viewerFor(data.public), data.login);
+    if (profile.scope === "self")
+      void profileNow(profileDeps(), publicReader(request), data.login).catch(() => null);
     const s = await profileViewer(request).session();
     siteAnalytics().capture(
       "profile served",
@@ -45,18 +47,19 @@ export const getProfile = createServerFn({ method: "GET" })
 export const getFullProfile = createServerFn({ method: "GET" })
   .validator(seen)
   .handler(async ({ data }) =>
-    withoutPrs(await readProfile(profileDeps(), viewerFor(data.public), data.login, true)),
+    withoutPrs(await profileNow(profileDeps(), viewerFor(data.public), data.login, { full: true })),
   );
 
 /** What the engine knows of a person in the repositories the Site has built, and which of the repositories they committed to wait to be read. */
 export const getEngine = createServerFn({ method: "GET" })
-  .validator(person)
+  .validator(seen)
   .handler(async ({ data }) => {
     const viewer = profileViewer(getRequest());
-    const profile = await readProfile(profileDeps(), viewer, data.login).catch(() => null);
+    const as = data.public ? { ...viewer, login: async () => null } : viewer;
+    const profile = await profileNow(profileDeps(), as, data.login).catch(() => null);
     return profile
-      ? survivalOf(deps(), viewer, data.login, profile.repositories)
-      : engineOf(deps(), viewer, data.login);
+      ? survivalOf(deps(), as, data.login, profile.repositories)
+      : engineOf(deps(), as, data.login);
   });
 
 /** A person's Archetypes and Achievements. */
@@ -69,7 +72,7 @@ export const getYouWindow = createServerFn({ method: "GET" })
   .validator(seen.extend({ span: z.enum(["30d", "90d", "1y", "all"]) }))
   .handler(async ({ data }) => {
     const viewer = viewerFor(data.public);
-    const profile = await readProfile(profileDeps(), viewer, data.login);
+    const profile = await profileNow(profileDeps(), viewer, data.login);
     const token = await viewer.token().catch(() => null);
     const github = profileDeps().github;
     return youWindowOf(

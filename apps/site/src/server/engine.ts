@@ -81,18 +81,7 @@ export async function engineOf(
   }
   if (visible.length === 0)
     return { repos: [], surviving: null, added: null, years: null, counting: 0 };
-  const newestOf = new Map<string, (typeof rows)[number]["repo"]>();
-  const keyOf = (repo: (typeof rows)[number]["repo"]) => {
-    const { owner, name } = currentName(repo);
-    return `${owner}/${name}`.toLowerCase();
-  };
-  for (const v of visible) {
-    const kept = newestOf.get(keyOf(v.repo));
-    if (!kept || (v.repo.reportAt ?? 0) > (kept.reportAt ?? 0)) newestOf.set(keyOf(v.repo), v.repo);
-  }
-  const named = visible
-    .filter((v) => newestOf.get(keyOf(v.repo))?.id === v.repo.id)
-    .map((v) => ({ ...v, ...currentName(v.repo) }));
+  const named = newestOf(visible).map((v) => ({ ...v, ...currentName(v.repo) }));
   const counts = await deps.db
     .select()
     .from(surviving)
@@ -170,6 +159,30 @@ export function currentName(repo: { owner: string; name: string; facts: string |
     : { owner: repo.owner, name: repo.name };
 }
 
+/** The rows of each repository's newest read, when it has several because it was renamed or moved. */
+function newestOf<
+  T extends {
+    repo: {
+      id: string;
+      owner: string;
+      name: string;
+      facts: string | null;
+      reportAt: number | null;
+    };
+  },
+>(rows: T[]): T[] {
+  const newest = new Map<string, T["repo"]>();
+  const keyOf = (repo: T["repo"]) => {
+    const { owner, name } = currentName(repo);
+    return `${owner}/${name}`.toLowerCase();
+  };
+  for (const { repo } of rows) {
+    const kept = newest.get(keyOf(repo));
+    if (!kept || (repo.reportAt ?? 0) > (kept.reportAt ?? 0)) newest.set(keyOf(repo), repo);
+  }
+  return rows.filter(({ repo }) => newest.get(keyOf(repo))?.id === repo.id);
+}
+
 const STATUS_ORDER: EngineRepo["surviving"]["status"][] = [
   "counting",
   "stale",
@@ -227,23 +240,24 @@ function yearsOf(rows: EngineRepo[]): LinesByYear | null {
 }
 
 function totalsOf(repos: EngineRepo[]): EngineView {
-  const counted = repos.filter(
-    (r) => r.surviving.status === "counted" && r.surviving.lines !== null,
-  );
+  const lines = (list: EngineRepo[]) => list.reduce((n, r) => n + (r.surviving.lines ?? 0), 0);
+  const all = repos.filter((r) => r.surviving.status === "counted" && r.surviving.lines !== null);
+  const counted = all.filter((r) => !r.private);
+  const hidden = all.filter((r) => r.private);
   return {
     repos,
-    surviving:
-      counted.length > 0 ? counted.reduce((n, r) => n + (r.surviving.lines ?? 0), 0) : null,
+    surviving: counted.length > 0 ? lines(counted) : null,
     added:
       counted.length > 0 && counted.every((r) => r.surviving.added !== null)
         ? counted.reduce((n, r) => n + (r.surviving.added ?? 0), 0)
         : null,
     years: counted.length > 0 ? yearsOf(counted) : null,
     counting: repos.filter((r) => r.surviving.status === "counting").length,
+    ...(hidden.length > 0 ? { inPrivate: lines(hidden) } : {}),
   };
 }
 
-/** A person's Surviving Lines and lines added over every public repository where they are counted, from the stored counts alone. */
+/** A person's Surviving Lines and lines added over every public repository where they are counted, from the stored counts alone: the same sum `engineOf` gives. */
 export async function survivingTotal(
   db: Deps["db"],
   login: string,
@@ -254,44 +268,67 @@ export async function survivingTotal(
   oldest: number | null;
   ids: string[];
 } | null> {
-  const counted = await db
-    .select({
-      id: surviving.repoId,
-      lines: surviving.lines,
-      added: surviving.added,
-      oldest: surviving.oldest,
-    })
-    .from(surviving)
-    .innerJoin(
-      repoPeople,
-      and(
-        eq(repoPeople.repoId, surviving.repoId),
-        eq(repoPeople.reportKey, surviving.reportKey),
-        eq(repoPeople.personId, surviving.personId),
+  const rows = newestOf(
+    await db
+      .select({
+        repo: {
+          id: repositories.id,
+          owner: repositories.owner,
+          name: repositories.name,
+          facts: repositories.facts,
+          reportAt: repositories.reportAt,
+        },
+        count: {
+          status: surviving.status,
+          lines: surviving.lines,
+          added: surviving.added,
+          oldest: surviving.oldest,
+        },
+      })
+      .from(repoPeople)
+      .innerJoin(
+        repositories,
+        and(
+          eq(repositories.id, repoPeople.repoId),
+          eq(repositories.reportKey, repoPeople.reportKey),
+        ),
+      )
+      .leftJoin(
+        surviving,
+        and(
+          eq(surviving.repoId, repoPeople.repoId),
+          eq(surviving.reportKey, repoPeople.reportKey),
+          eq(surviving.personId, repoPeople.personId),
+        ),
+      )
+      .where(
+        and(
+          sql`lower(${repoPeople.login}) = ${login.toLowerCase()}`,
+          eq(repositories.isPrivate, false),
+          eq(repositories.status, "ok"),
+        ),
       ),
-    )
-    .innerJoin(
-      repositories,
-      and(eq(repositories.id, surviving.repoId), eq(repositories.reportKey, surviving.reportKey)),
-    )
-    .where(
-      and(
-        sql`lower(${repoPeople.login}) = ${login.toLowerCase()}`,
-        eq(surviving.status, "counted"),
-        eq(repositories.isPrivate, false),
-      ),
-    );
+  );
+  const partly = new Set(
+    rows.flatMap(({ repo, count }) =>
+      count?.status === "counted" && count.lines !== null ? [] : [repo.id],
+    ),
+  );
+  const counted = rows.flatMap(({ repo, count }) =>
+    count && !partly.has(repo.id) ? [{ id: repo.id, ...count }] : [],
+  );
   if (counted.length === 0) return null;
   const sum = (f: (c: (typeof counted)[number]) => number | null) =>
     counted.reduce((n, c) => n + (f(c) ?? 0), 0);
   const oldest = counted.flatMap((c) =>
     c.oldest !== null && (c.lines ?? 0) > 0 ? [c.oldest] : [],
   );
+  const ids = [...new Set(counted.map((c) => c.id))];
   return {
     surviving: sum((c) => c.lines),
     added: counted.every((c) => c.added !== null) ? sum((c) => c.added) : null,
-    repositories: counted.length,
+    repositories: ids.length,
     oldest: oldest.length > 0 ? Math.min(...oldest) : null,
-    ids: [...new Set(counted.map((c) => c.id))],
+    ids,
   };
 }

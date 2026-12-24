@@ -150,7 +150,7 @@ impl Analysis<'_> {
 
         let mut per_day: HashMap<i64, u32> = HashMap::new();
         for c in &commits {
-            *per_day.entry(c.landed_clock().div_euclid(DAY)).or_default() += 1;
+            *per_day.entry(self.day(c.time)).or_default() += 1;
         }
         if let Some((&day, &n)) = per_day
             .iter()
@@ -158,7 +158,7 @@ impl Analysis<'_> {
         {
             if n >= 2 {
                 out.push(Moment::BusiestDay {
-                    time: day * DAY,
+                    time: self.day_start(day),
                     commits: n,
                 });
             }

@@ -40,7 +40,7 @@ export function foldOf(f: PullFile): Folded {
         ? f.status === "renamed" && f.old
           ? `Renamed from ${f.old}. No line changed.`
           : "No line changed."
-        : "GitHub sends no lines for this file: it is binary or too large.",
+        : "GitHub leaves these lines out: the diff of this file, or of the whole pull request, is over its size limit.",
     };
   }
   if (LOCK.test(f.path)) return { folded: true, word: "A lockfile, folded." };

@@ -71,8 +71,10 @@ export function TerraceSwatch({ tone, tall = false }: { tone: string; tall?: boo
   );
 }
 
-const byLevel = (p: TerracePackage, days: number): string =>
-  days ? `${p.name}, ${grouped(days)} days behind` : `${p.name}, on the latest`;
+const byLevel = (p: TerracePackage, days: number): string => {
+  if (days) return `${p.name}, ${grouped(days)} days behind`;
+  return p.level === "latest" ? `${p.name}, on the latest` : p.name;
+};
 
 /**
  * How far behind the packages are, a step down for every kind of version further behind. A block is
@@ -90,7 +92,11 @@ export function Terraces(props: TerracesProps) {
     props.describe ??
     ((p: TerracePackage) => ({
       title: p.name,
-      detail: p.days ? `${grouped(p.days)} days behind the latest` : "On the latest",
+      ...(p.days
+        ? { detail: `${grouped(p.days)} days behind the latest` }
+        : p.level === "latest"
+          ? { detail: "On the latest" }
+          : {}),
     }));
 
   const steps = useMemo(() => {
@@ -182,7 +188,13 @@ export function Terraces(props: TerracesProps) {
           </text>
         ))}
         {layout.steps.map((s, i) => {
-          const days = !s.count ? null : i ? `up to ${grouped(s.days)} days` : "nothing newer";
+          const days = !s.count
+            ? null
+            : i
+              ? s.days
+                ? `up to ${grouped(s.days)} days`
+                : null
+              : "nothing newer";
           const named = layout.labels.some((l) => l.step === i);
           return layout.stack ? (
             <g key={s.level}>

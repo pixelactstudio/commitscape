@@ -1,6 +1,6 @@
 import { ChevronRight } from "@untitledui/icons";
 import type { Ages } from "@commitscape/data";
-import { PaneHeader, Pressable, WaitingPane, cx, ringInside } from "../../ds";
+import { PaneHeader, Pressable, WaitingPane, cx, ringInside, useReportClock } from "../../ds";
 import { CodeAge, CodeAgeList } from "../../drawings";
 import { useGitOptional } from "../../git/source";
 import { useTo } from "../../entityLink";
@@ -13,11 +13,12 @@ export const AGE_HEIGHT = 416;
 export function AgePane({ ages, firstCommit }: { ages: Later<Ages>; firstCommit: number | null }) {
   const { href, go } = useTo();
   const git = useGitOptional() !== null;
+  const { now } = useReportClock();
   const data = ages.data;
   const model = data ? ageModel(data, firstCommit) : null;
   const dated = !!model && model.total > 0 && model.places.length > 0;
   if (model && model.total > 0 && ageIsOnePeriod(model)) return null;
-  const title = model && dated ? ageTitle(model) : "How old the code is";
+  const title = model && dated ? ageTitle(model, now) : "How old the code is";
   const note = model ? ageNote(model) : "";
   const open = git ? href({ screen: "code", code: "/" }) : undefined;
   const openFolder = (folder: string) => {

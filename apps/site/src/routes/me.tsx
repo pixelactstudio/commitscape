@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useRouteContext, useRouter } from "@tanstack/react-router";
 import { PRODUCT, type PrivateShow } from "@commitscape/data";
 import { ModeContext } from "@commitscape/ui";
-import { Button, PageFailed } from "@commitscape/ui/ds";
+import { Button, PageFailed, useNow } from "@commitscape/ui/ds";
 import {
   AsOthersSee,
   betweenWords,
@@ -66,7 +66,6 @@ export const Route = createFileRoute("/me")({
       if (context.queryClient.getQueryData(choicesQuery().queryKey)?.hidden === false)
         void context.queryClient.prefetchQuery(personDaysQuery(login, true));
     }
-    return { now: Math.floor(Date.now() / 1000) };
   },
   head: () => ({ meta: [{ title: `Settings · ${PRODUCT}` }] }),
   pendingComponent: () => (
@@ -119,7 +118,7 @@ function Page({ children }: { children: ReactNode }) {
 }
 
 function Me() {
-  const { now } = Route.useLoaderData();
+  const now = useNow();
   const { user } = useRouteContext({ from: "__root__" });
   const router = useRouter();
   const client = useQueryClient();
@@ -152,8 +151,8 @@ function Me() {
     await router.invalidate();
   };
   const signOut = useMutation({
-    mutationFn: () => endSession(),
-    onSuccess: () => after("Signed out."),
+    mutationFn: () => endSession(client),
+    onSuccess: () => window.location.assign("/sign-in"),
   });
   const remove = useMutation({
     mutationFn: () => deleteMe(),
@@ -296,12 +295,12 @@ function Me() {
         }}
         opens={{
           start: s.start,
-          span: s.window ?? "1y",
+          span: s.window ?? "each",
           mode,
           clock: s.clock,
           error: save.error?.message,
           onStart: (start) => save.mutate({ start }),
-          onSpan: (span) => save.mutate({ window: span }),
+          onSpan: (span) => save.mutate({ window: span === "each" ? null : span }),
           onMode: chooseMode,
           onClock: (next) => {
             const zone = next === "browser" ? browserZone() : null;

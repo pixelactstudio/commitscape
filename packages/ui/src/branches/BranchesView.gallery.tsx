@@ -48,6 +48,8 @@ const row = (
   behind,
   state,
   pull,
+  moved: NOW - days * DAYS,
+  kept: pull === null ? null : "open-pull",
 });
 
 const atlasOpen = BRANCHES.map((b, i) =>
@@ -62,6 +64,7 @@ const merged: MergedRow[] = [
     how: how as MergedRow["how"],
     pull,
     at: NOW - days * DAYS,
+    kept: null,
   })),
   ...Array.from({ length: 99 }, (_, i) => ({
     name: `feat/older-work-${i + 1}`,
@@ -70,10 +73,13 @@ const merged: MergedRow[] = [
     how: "Merged" as const,
     pull: 2600 - i,
     at: NOW - (100 + i) * DAYS,
+    kept: null,
   })),
 ];
 
-const atlas: Branches = { trunk: "main", anchor: NOW, open: atlasOpen, merged, bots: 0 };
+const read = { trunk: "main", anchor: NOW, now: NOW, pullsRead: true, everPulled: true };
+
+const atlas: Branches = { ...read, open: atlasOpen, merged, bots: 0 };
 
 const atlasSilent = silentBranches(
   atlas,
@@ -101,8 +107,7 @@ const CHANGED: Record<string, string> = {
 };
 
 const kestrel: Branches = {
-  trunk: "main",
-  anchor: NOW,
+  ...read,
   open: KESTREL_BRANCHES.map((b, i) =>
     row(
       b.name ?? `spike/idea-${i}`,
@@ -121,8 +126,7 @@ const kestrel: Branches = {
 };
 
 const talk: Branches = {
-  trunk: "main",
-  anchor: NOW,
+  ...read,
   open: [row("talks-page", PEOPLE.maya, 2 / 24, 2, 5, 3, "flight", null, 0)],
   merged: [],
   bots: 0,
@@ -176,7 +180,7 @@ const gallery: Gallery = {
     {
       name: "None",
       width: 1198,
-      node: view({ trunk: "main", anchor: NOW, open: [], merged: [], bots: 0 }),
+      node: view({ ...read, open: [], merged: [], bots: 0 }),
     },
     { name: "Nothing found", width: 1198, node: view(atlas, { find: "kafka" }) },
     { name: "Loading", width: 1198, node: <BranchesSkeleton /> },

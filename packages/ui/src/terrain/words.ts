@@ -21,15 +21,15 @@ const MONTHS = [
 const count = (n: number, one: string, more = `${one}s`): string =>
   `${grouped(n)} ${n === 1 ? one : more}`;
 
-/** A day as "2 April 2019". */
-export function fullDate(seconds: number): string {
-  const d = new Date(seconds * 1000);
+/** A day as "2 April 2019", on the Report's clock. */
+export function fullDate(seconds: number, offset = 0): string {
+  const d = new Date((seconds + offset * 60) * 1000);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-/** A month as "Mar 2021". */
-export function shortMonth(seconds: number): string {
-  const d = new Date(seconds * 1000);
+/** A month as "Mar 2021", on the Report's clock. */
+export function shortMonth(seconds: number, offset = 0): string {
+  const d = new Date((seconds + offset * 60) * 1000);
   return `${MONTHS[d.getUTCMonth()]!.slice(0, 3)} ${d.getUTCFullYear()}`;
 }
 

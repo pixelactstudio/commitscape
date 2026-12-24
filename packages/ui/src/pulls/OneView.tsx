@@ -32,15 +32,15 @@ import {
   Size,
   SkeletonRow,
   Step,
+  useReportClock,
   ViewTab,
 } from "../ds";
 import { date, grouped, many, tight } from "../format";
 import { PullLand } from "../lands/PullLand";
-import { checksOf } from "./board";
 import { changeAnchor, filesUnknown } from "./changes";
 import { foldersOf, nameOf, namesOf, reviewNotes, type ChangedFolder } from "./insight";
-import { journeyOf } from "./journey";
-import { landingOf } from "./land";
+import { checksNow, journeyOf } from "./journey";
+import { landingOf, PLACES_DRAWN, placesOf } from "./land";
 import { NEW_TAB, type PullLinks } from "./links";
 import { Notes } from "./Notes";
 import { reviewersRows, Who } from "./Peek";
@@ -114,7 +114,7 @@ export function OneView({
   const nameOfLogin = (login: string | null) => (login ? names.get(lower(login)) : undefined);
   const author = nameOfLogin(h.author) ?? h.author ?? "Someone";
   const lines = h.additions + h.deletions;
-  const checks = checksOf({ checks: h.checks ?? null, checkCounts: live?.counts ?? null });
+  const checks = checksNow(h, live);
   const open = h.state === "open";
   const journey = journeyOf({ h, waits, live, now });
   const notes = insight
@@ -128,8 +128,8 @@ export function OneView({
       })
     : [];
   const placed = insight?.files.length !== 0;
-  const nothingToSay =
-    !insightFailed && !!insight && notes.length === 0 && filesUnknown(h, insight);
+  const unknown = filesUnknown(h, insight);
+  const nothingToSay = !open && !insightFailed && notes.length === 0 && unknown;
   const opened =
     h.state === "merged"
       ? `opened it ${ago(now, h.createdAt)}, merged ${h.mergedAt ? ago(now, h.mergedAt) : ""}`
@@ -157,9 +157,6 @@ export function OneView({
             </span>
             <span className="-ml-2 sm:hidden">, {ago(now, h.createdAt)}</span>
           </div>
-          {description && (
-            <div className="max-w-170 type-body-14 text-primary max-sm:hidden">{description}</div>
-          )}
           <div className="flex flex-wrap items-center gap-4 pt-1">
             {h.checks && <Checks state={checks.state} words={checks.words} />}
             <span className="flex items-center gap-2 type-small-13 text-secondary">
@@ -176,6 +173,11 @@ export function OneView({
               <Label key={l.name} name={l.name} className="max-sm:hidden" />
             ))}
           </div>
+          {description && (
+            <div className="min-h-15 max-w-170 type-body-14 text-primary max-sm:hidden">
+              {description}
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap gap-2 max-sm:w-full">
           {branch && (
@@ -239,10 +241,20 @@ export function OneView({
                 <SkeletonRow shape="two" />
                 <SkeletonRow shape="two" />
               </div>
-            ) : notes.length > 0 ? (
-              <Notes notes={notes} roomy wide={!placed} />
             ) : (
-              <p className="type-body-14 text-secondary">Nothing in its files asks for care.</p>
+              <div className="min-h-17">
+                {notes.length > 0 ? (
+                  <Notes notes={notes} roomy wide={!placed} />
+                ) : open && live === undefined ? (
+                  <div aria-busy="true" aria-label="Loading">
+                    <SkeletonRow shape="two" />
+                  </div>
+                ) : (
+                  <p className="type-body-14 text-secondary">
+                    {unknown ? NOT_BUILT : "Nothing in its files asks for care."}
+                  </p>
+                )}
+              </div>
             )}
           </section>
           {placed && <Lands insight={insight} tree={tree} you={you} links={links} />}
@@ -326,26 +338,27 @@ function Lands({
     () => (insight && tree ? landingOf(tree, insight, you) : null),
     [insight, tree, you],
   );
-  const places = landing?.places ?? 0;
+  const places = insight && tree !== null ? placesOf(insight).length : 0;
+  const drawn = Math.min(PLACES_DRAWN, places);
   return (
     <section aria-labelledby="pull-lands" className="flex min-w-0 flex-1 flex-col max-sm:hidden">
       <div className="flex flex-wrap items-start gap-4 px-6 pt-6">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h2 id="pull-lands" className="type-heading-16 text-primary">
-            {landing
+            {places > 0
               ? `It lands in ${places === 1 ? "one place" : `${spelled(places)} places`}`
               : "Where it lands"}
           </h2>
           <p className="type-small-13 text-secondary">
-            {landing && places > landing.drawn
-              ? `The ${spelled(landing.drawn)} folders it changes most. A column is a file, as tall as it has lines.`
+            {places > drawn
+              ? `The ${spelled(drawn)} folders it changes most. A column is a file, as tall as it has lines.`
               : "The folders it touches. A column is a file, as tall as it has lines. The named ones change most."}
           </p>
         </div>
-        {landing && (
+        {places > 0 && (
           <div className="flex h-5.5 gap-4">
             <Key tone="changed">It changes</Key>
-            {landing.mine && <Key tone="you">And you look after it</Key>}
+            {landing?.mine && <Key tone="you">And you look after it</Key>}
           </div>
         )}
       </div>
@@ -454,7 +467,7 @@ function Files({
             commits ? "text-secondary" : "text-tertiary",
           )}
         >
-          {commits ? many(commits, "commit", "commits") : "–"}
+          {commits ? many(commits, "commit", "commits") : tree === undefined ? "" : "–"}
         </span>
         <span className="w-33 shrink-0 @max-xl:hidden">
           {owner ? (
@@ -589,9 +602,14 @@ function Listed({
   const tab = links.pullTab(h.number, "changes");
   if (!listed || listed.loading)
     return (
-      <div aria-busy="true" aria-label="Loading">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <SkeletonRow key={i} />
+      <div aria-busy="true" aria-label="Loading" className="pb-11">
+        {Array.from({ length: Math.min(h.changedFiles ?? 5, FILES_SHOWN) }, (_, i) => (
+          <div
+            key={i}
+            className="flex min-h-9 items-center border-b border-line-subtle px-6 max-sm:min-h-11 max-sm:px-4"
+          >
+            <span className="block h-2.5 w-65 max-w-[50%] rounded-[3px] bg-data-track" />
+          </div>
         ))}
       </div>
     );
@@ -685,6 +703,7 @@ function Beside({
 > & {
   nameOfLogin: (login: string | null) => string | undefined;
 }) {
+  const { offset } = useReportClock();
   const [allRuns, setAllRuns] = useState(false);
   const [allCommits, setAllCommits] = useState(false);
   const reviewers = reviewersRows({ ...h, asked: live?.read ? live.asked : asked }, now);
@@ -707,8 +726,10 @@ function Beside({
         : `${name} ${grouped(r.pulls)}`;
     })
     .join(", ");
-  const runs = [...(live?.runs ?? [])].sort((a, b) => RUN_ORDER[a.state] - RUN_ORDER[b.state]);
-  const counts = checksOf({ checks: h.checks ?? null, checkCounts: live?.counts ?? null });
+  const runs = (live?.runs ?? [])
+    .filter((r) => r.state !== "skipped")
+    .sort((a, b) => RUN_ORDER[a.state] - RUN_ORDER[b.state]);
+  const ran = Math.max(runs.length, live?.counts?.total ?? 0);
   const issues = (h.closes ?? []).map((c) => ({
     number: c.issue,
     title: c.title,
@@ -752,7 +773,7 @@ function Beside({
         {readWords && <p className="type-small-13 text-tertiary">{readWords}.</p>}
       </Part>
       {h.checks && (
-        <Part title={counts.words}>
+        <Part title={checksNow(h, live).words}>
           {runs.length > 0 ? (
             <ul className="flex flex-col gap-3">
               {runs.slice(0, allRuns ? runs.length : RUNS_SHOWN).map((r, i) => {
@@ -786,6 +807,14 @@ function Beside({
                 );
               })}
             </ul>
+          ) : live === undefined ? (
+            <ul aria-busy="true" aria-label="Loading" className="flex flex-col gap-3">
+              {Array.from({ length: Math.min(h.checkCounts?.total ?? 3, RUNS_SHOWN) }, (_, i) => (
+                <li key={i} className="flex h-5 items-center">
+                  <span className="block h-2.5 w-40 rounded-[3px] bg-data-track" />
+                </li>
+              ))}
+            </ul>
           ) : (
             <p className="type-small-13 text-secondary">
               {live && !live.read
@@ -795,7 +824,10 @@ function Beside({
           )}
           {runs.length > RUNS_SHOWN && !allRuns && (
             <Button onClick={() => setAllRuns(true)} size="xs" className="self-start max-sm:h-11">
-              All {grouped(runs.length)} checks
+              {runs.length < ran
+                ? `${grouped(runs.length)} of ${grouped(ran)}`
+                : `All ${grouped(ran)}`}{" "}
+              checks
             </Button>
           )}
         </Part>
@@ -859,7 +891,7 @@ function Beside({
                   ) : (
                     <span className="truncate type-body-14 text-primary">{c.subject}</span>
                   )}
-                  <span className="type-small-13 text-tertiary" title={date(c.at)}>
+                  <span className="type-small-13 text-tertiary" title={date(c.at, offset)}>
                     {ago(now, c.at)}
                   </span>
                 </li>

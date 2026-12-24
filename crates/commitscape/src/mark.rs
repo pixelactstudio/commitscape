@@ -5,6 +5,8 @@ use commitscape_index::LogMark;
 use commitscape_report::export::FORMAT;
 use sha2::{Digest, Sha256};
 
+const ROWS: u32 = 1;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Mark {
     pub(crate) head: Option<Oid>,
@@ -60,7 +62,7 @@ impl fmt::Display for Mark {
     }
 }
 
-/// What an export's rows depend on beside the commits themselves: the export format, the Bulk Commit size, the commits blame passes through, whether the history was cut short, and the files, by id and path, whose lines are left out (generated, vendored and lockfiles, as the head says).
+/// What an export's rows depend on beside the commits themselves: the export format, how the loader reads its rows (`ROWS`), the Bulk Commit size, the commits blame passes through, whether the history was cut short, and the files, by id and path, whose lines are left out (generated, vendored and lockfiles, as the head says).
 pub(crate) fn fingerprint(
     max_changeset_size: u32,
     ignored: &[Oid],
@@ -73,6 +75,7 @@ pub(crate) fn fingerprint(
     left_out.sort_unstable();
     let mut h = Sha256::new();
     h.update(FORMAT.to_le_bytes());
+    h.update(ROWS.to_le_bytes());
     h.update(max_changeset_size.to_le_bytes());
     h.update([u8::from(truncated)]);
     for id in &ignored {

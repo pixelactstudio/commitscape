@@ -15,9 +15,11 @@ import {
   ringInside,
   rowRing,
   Stretch,
+  useReportClock,
 } from "../../ds";
 import { AmongAll } from "../../drawings";
 import { date, grouped, short } from "../../format";
+import { longDate } from "../overview/words";
 import { ago, firstName, fraction, inWindow, percent, windowName } from "../people/words";
 import type { Reviewing } from "../people/ReviewsPane";
 import { PersonLand, type Whole } from "./PersonLand";
@@ -31,7 +33,6 @@ export type PersonViewProps = {
   whole: Whole | "loading" | null;
   repo: string;
   window: string;
-  anchor: number;
   login: string | null;
   you: boolean;
   readerLogin: string | null;
@@ -61,20 +62,14 @@ const PHONE_PARTS = 5;
 
 const PHONE_HEADER = "max-sm:[&_a]:hidden";
 
-const longDate = (seconds: number) =>
-  new Date(seconds * 1000).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-
 const STATE_WORD = { active: "Active", quiet: "Quiet", gone: "Gone" } as const;
 
 function Head(p: PersonViewProps) {
-  const { parts, you, login, readerLogin, anchor } = p;
+  const { parts, you, login, readerLogin } = p;
+  const { now, offset } = useReportClock();
   const name = you ? "You" : parts.person.name;
-  const last = parts.last === null ? "" : `, last commit ${ago(parts.last, anchor, date)}`;
+  const last =
+    parts.last === null ? "" : `, last commit ${ago(parts.last, now, (at) => date(at, offset))}`;
   return (
     <div className="flex flex-col gap-4 px-6 pt-7 max-lg:order-1 max-lg:px-4 max-lg:pt-4 max-lg:pb-4">
       <div className="flex flex-col gap-4 max-lg:flex-row max-lg:items-center">
@@ -104,8 +99,9 @@ function Head(p: PersonViewProps) {
 }
 
 function Facts({ parts, window, merged, reviews, login }: PersonViewProps) {
+  const { offset } = useReportClock();
   const listed =
-    reviews !== null && reviews !== "failed" && reviews.read && reviews.pairs.length > 0
+    typeof reviews === "object" && reviews !== null && reviews.read && reviews.pairs.length > 0
       ? reviews
       : null;
   const readers = [...(listed?.people ?? [])].sort((a, b) => b.reviewed - a.reviewed);
@@ -128,7 +124,7 @@ function Facts({ parts, window, merged, reviews, login }: PersonViewProps) {
           }
           detail={
             <>
-              {percent(parts.share)} of all<span className="max-sm:hidden"> commits</span>
+              {percent(parts.share)} of commits<span className="max-sm:hidden"> by people</span>
             </>
           }
           className="max-lg:order-1"
@@ -136,7 +132,7 @@ function Facts({ parts, window, merged, reviews, login }: PersonViewProps) {
         {parts.first !== null && (
           <Fact
             name="Since"
-            value={longDate(parts.first)}
+            value={longDate(parts.first, offset)}
             detail={`${grouped(parts.commits)} ${parts.commits === 1 ? "commit" : "commits"}`}
             className="max-lg:order-4"
           />
@@ -178,7 +174,7 @@ function Reviewed({
   links,
   parts,
 }: PersonViewProps) {
-  if (!login || reviews === null) return null;
+  if (!login || reviews === null || reviews === "reading") return null;
   if (reviews !== "failed" && reviews.read && reviews.pairs.length === 0) return null;
   const whose = you ? "your" : "their";
   const title = `Who reviews ${whose} work`;
@@ -244,7 +240,8 @@ function Reviewed({
   );
 }
 
-function MergedLast({ merged, anchor, login, links, you }: PersonViewProps) {
+function MergedLast({ merged, login, links, you }: PersonViewProps) {
+  const { now, offset } = useReportClock();
   if (!login || merged === null || (merged !== "failed" && !merged.mine.read)) return null;
   const rows = merged === "failed" ? [] : merged.mine.rows.slice(0, 4);
   if (merged !== "failed" && rows.length === 0) return null;
@@ -265,7 +262,7 @@ function MergedLast({ merged, anchor, login, links, you }: PersonViewProps) {
                 </Stretch>
                 <span className="type-small-13 text-tertiary">
                   #{r.number}
-                  {r.mergedAt === null ? "" : `, ${ago(r.mergedAt, anchor, date)}`}
+                  {r.mergedAt === null ? "" : `, ${ago(r.mergedAt, now, (at) => date(at, offset))}`}
                 </span>
               </li>
             ))}
@@ -301,7 +298,9 @@ function PartsLand({
   const drawn = whole !== null || parts.parts.some((p) => p.land.length > 0);
   const who = subject.you ? "You" : firstName(subject.name);
   const owner =
-    parts.parts_total > 0 ? `${subject.you ? "You are" : "They are"} the main owner of ` : "";
+    parts.parts_total > 0
+      ? `${subject.you ? "You are" : "They are"} the main owner of `
+      : "That is ";
   const owns =
     parts.files > 0
       ? `${owner}${grouped(parts.files)} of ${grouped(parts.files_all)} ${parts.files_all === 1 ? "file" : "files"}, ${fraction(parts.lines_all > 0 ? parts.lines / parts.lines_all : 0)} of the code.`

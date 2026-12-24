@@ -21,6 +21,11 @@ export type Loaded<T> = {
 
 export type Answer<T> = { data: T; error: null } | { data: null; error: string };
 
+const KEPT = 30 * 60_000;
+
+/** How long an answer of one Report stays in the browser after its screen is left; the server keeps its own for the one request. */
+export const keptFor = () => (typeof window === "undefined" ? {} : { gcTime: KEPT });
+
 /** The TanStack Query options for one answer, shared by loaders and screens; a missing answer is a value, not a throw. */
 export function dataQuery<T>(source: DataSource, path: string, params: Params) {
   return {
@@ -33,6 +38,7 @@ export function dataQuery<T>(source: DataSource, path: string, params: Params) {
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     retry: false,
+    ...keptFor(),
   };
 }
 

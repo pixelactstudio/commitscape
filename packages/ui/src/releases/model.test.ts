@@ -116,6 +116,12 @@ test("headline", () => {
   expect(headline(undefined, 0, 0)).toBe("No releases yet");
 });
 
+test("a release's day is told on the Report's clock", () => {
+  const [late] = linesOf([tag("v1.0.0", 9, { time: 10 * DAY - 3600 })], { pre: false });
+  expect(headline(late, 0, 10 * DAY + 60, 120)).toBe("v1.0.0 came out today, nothing waits");
+  expect(headline(late, 0, 10 * DAY + 60)).toBe("v1.0.0 came out yesterday, nothing waits");
+});
+
 describe("tideOf", () => {
   const waiting = (counts: number[], releases: WaitingDays["releases"]): WaitingDays => ({
     window: "1y",

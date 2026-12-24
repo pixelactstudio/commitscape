@@ -9,7 +9,7 @@ import {
   type Meta,
   type PullHeader,
 } from "@commitscape/data";
-import { grouped, many } from "../format";
+import { dayAt, grouped, many } from "../format";
 import type { Route } from "../route";
 import { clock, DAY, KIND_WORDS } from "./stream";
 
@@ -75,9 +75,6 @@ export function windowQueryOf(window: string, meta: Meta): CommitQuery | null {
   };
 }
 
-export const landedDay = (r: Pick<CommitRow, "landed" | "offset">): number =>
-  Math.floor((r.landed + r.offset * 60) / DAY);
-
 /** A subject without the pull request it names, and that pull request. */
 export function titleOf(subject: string): { title: string; pull: number | null } {
   const pull = pullOf(subject);
@@ -97,11 +94,11 @@ export const kindLine = (kind: string | undefined, scope: string | null | undefi
 
 export type DayOfCommits = { day: number; rows: CommitRow[] };
 
-/** The loaded commits a day at a time, the newest day first. A day is its author's, so rows from two time zones can come out of order. */
-export function dayGroups(rows: readonly CommitRow[]): DayOfCommits[] {
+/** The loaded commits a day at a time on the Report's clock, the newest day first. */
+export function dayGroups(rows: readonly CommitRow[], offset = 0): DayOfCommits[] {
   const days = new Map<number, CommitRow[]>();
   for (const row of rows) {
-    const day = landedDay(row);
+    const day = dayAt(row.landed, offset);
     const held = days.get(day);
     if (held) held.push(row);
     else days.set(day, [row]);
@@ -183,8 +180,11 @@ export function listSub({
   return parts.join(" ");
 }
 
-export const listTitle = (commits: number, people: number): string =>
-  `${many(commits, "commit", "commits")} by ${many(people, "person", "people")}`;
+/** The headline of the list: how many commits people made, and how many Bots made beside them. */
+export function listTitle(commits: number, people: number, bots = 0): string {
+  const made = `${many(commits - bots, "commit", "commits")} by ${many(people, "person", "people")}`;
+  return bots > 0 ? `${made}, ${grouped(bots)} by bots` : made;
+}
 
 const TRAILER = /^(co-authored-by|signed-off-by|reviewed-by|acked-by|tested-by|reported-by):\s*/i;
 const LIST_LINE = /^\s*([-*•]|\d+[.)])\s/;
@@ -235,9 +235,9 @@ export function spanWords(seconds: number): string {
   return "less than a minute";
 }
 
-/** "Today, 09:48" or "8 December, 16:20" on the clock of the commit's author. */
+/** "Today, 09:48" or "8 December, 16:20" on the Report's clock. */
 export function momentWords(at: number, offset: number, today: number): string {
-  const day = Math.floor((at + offset * 60) / DAY);
+  const day = dayAt(at, offset);
   const date = day === today ? "Today" : day === today - 1 ? "Yesterday" : dayMonth(day, today);
   return `${date}, ${clock(at, offset)}`;
 }
@@ -307,7 +307,7 @@ export function journeyOf({
     });
   } else if (tags.length > 0) {
     const last = tags.at(-1)!;
-    const ago = today - Math.floor(last.time / DAY);
+    const ago = today - dayAt(last.time, offset);
     steps.push({
       key: "released",
       state: "next",
@@ -321,6 +321,10 @@ export function journeyOf({
 export type ChangedFile = {
   path: string;
   old: string | null;
+  /** The name GitHub gives the file when it counts this path as the old one of a rename. */
+  movedTo: string | null;
+  /** GitHub's answer holds this file. */
+  listed: boolean;
   change: CommitDetail["files"][number]["change"] | null;
   added: number | null;
   removed: number | null;
@@ -329,34 +333,59 @@ export type ChangedFile = {
   churn: number;
 };
 
-/** A commit's files with what each source knows of them: the lines from GitHub, the Hotspots from the Report. Most changed first once the lines are known. */
+/** A commit's files with what each source knows of them: the lines from GitHub, the Hotspots from the Report. GitHub names a file as it was then, the Report as it is now, so each is looked for under every path it lived at. Most changed first once the lines are known. */
 export function changedFiles(
-  detail: Pick<CommitDetail, "files"> | null,
+  detail: Pick<CommitDetail, "files" | "filesTotal"> | null,
   patch: CommitPatch | null,
   facts: CommitFacts | null,
 ): ChangedFile[] {
   const fact = new Map(facts?.files.map((f) => [f.path, f]));
   const lines = new Map(patch?.files.map((f) => [f.path, f]));
-  const change = new Map(detail?.files.map((f) => [f.path, f.change]));
-  const paths = [detail?.files, patch?.files, facts?.files]
-    .find((list) => !!list?.length)
-    ?.map((f) => f.path);
-  const out = (paths ?? []).map((path): ChangedFile => {
-    const l = lines.get(path);
+  const renamed = new Map(patch?.files.flatMap((f) => (f.old ? [[f.old, f.path] as const] : [])));
+  const named = detail?.files.length ? detail.files : null;
+  const used = new Set<string>();
+  const changed = (path: string, known?: CommitDetail["files"][number]): ChangedFile => {
+    const paths = [path, ...(known?.was ?? [])];
+    const l = paths.map((p) => lines.get(p)).find((f) => f !== undefined);
+    if (l) used.add(l.path);
+    const silent = !!l && !l.patch && !l.old && l.added + l.removed === 0;
     return {
       path,
       old: l?.old ?? null,
-      change: change.get(path) ?? null,
-      added: l?.added ?? null,
-      removed: l?.removed ?? null,
+      movedTo: l ? null : (paths.map((p) => renamed.get(p)).find((p) => p !== undefined) ?? null),
+      listed: !!l,
+      change: known?.change ?? null,
+      added: !l || silent ? null : l.added,
+      removed: !l || silent ? null : l.removed,
       patch: l?.patch ?? null,
       hotspot: fact.get(path)?.hotspot ?? false,
       churn: fact.get(path)?.churn ?? 0,
     };
-  });
+  };
+  const unnamed: readonly { path: string }[] = patch?.files.length
+    ? patch.files
+    : (facts?.files ?? []);
+  const out = named ? named.map((f) => changed(f.path, f)) : unnamed.map((f) => changed(f.path));
+  if (named && detail && detail.filesTotal > named.length)
+    for (const f of patch?.files ?? []) if (!used.has(f.path)) out.push(changed(f.path));
   return patch
     ? out.sort((a, b) => (b.added ?? 0) + (b.removed ?? 0) - ((a.added ?? 0) + (a.removed ?? 0)))
     : out;
+}
+
+/** Why there are no lines to draw for a file once GitHub has answered; `cut` says its answer stops before the commit's last file. */
+export function whyNoLines(file: ChangedFile, cut: boolean): string {
+  if (!file.listed) {
+    if (file.movedTo)
+      return `GitHub counts this as a rename to ${file.movedTo}, and sends its lines there.`;
+    return cut
+      ? "GitHub's answer stops before this file: it sends only so many files of one commit."
+      : "GitHub does not list this file for this commit.";
+  }
+  if ((file.added ?? 0) + (file.removed ?? 0) > 0)
+    return "GitHub leaves these lines out: the diff of this file, or of the whole commit, is over its size limit.";
+  if (file.old) return `Renamed from ${file.old}. No line of text changed.`;
+  return "No lines to show: the file is binary or empty, or only its mode changed.";
 }
 
 export const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);

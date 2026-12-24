@@ -27,6 +27,8 @@ export type ProfileYoursProps = {
   runs: Loaded<StillRuns>;
   days: Loaded<PersonDays>;
   privateShow: PrivateShow | undefined;
+  /** Years GitHub did not answer for. */
+  missing?: readonly number[];
   built: (owner: string, name: string) => boolean;
   onShow: () => void;
   onShare: () => void;
@@ -142,6 +144,7 @@ export function ProfileYours(props: ProfileYoursProps) {
   const { identity, calendar, years, now, twelve, checks, achievements, runs, days } = props;
   const rings = yearsOf(calendar);
   const contributions = rings.reduce((n, y) => n + y.total, 0);
+  const inPrivate = ready(days) ? privateWork(days).total : 0;
   return (
     <div className="flex flex-col divide-y divide-line-default">
       <Head identity={identity} onShow={props.onShow} onShare={props.onShare} />
@@ -150,6 +153,8 @@ export function ProfileYours(props: ProfileYoursProps) {
         achievements={achievements}
         joined={identity.createdAt}
         contributions={contributions}
+        inPrivate={inPrivate > 0}
+        missing={props.missing}
       />
       <div className="grid grid-cols-1 divide-line-default max-xl:divide-y max-sm:hidden xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:divide-x">
         <div className="min-w-0 p-6">
@@ -159,6 +164,7 @@ export function ProfileYours(props: ProfileYoursProps) {
             calendar={calendar}
             self
             now={now}
+            inPrivate={inPrivate}
             onRetry={props.onRetry}
           />
         </div>

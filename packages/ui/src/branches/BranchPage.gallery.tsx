@@ -23,8 +23,9 @@ const facts: BranchFacts = {
   subject: "Add the cache header to the page format",
   parent: null,
   pull: { number: 2851, state: "OPEN", title: "Columnar cache for the planner", mergedAt: null },
-  anchor: NOW,
+  now: NOW,
   trunk: "main",
+  kept: null,
 };
 
 const authors = ["Oda Lindqvist", "Nikola Brandt", "Oda Lindqvist"];

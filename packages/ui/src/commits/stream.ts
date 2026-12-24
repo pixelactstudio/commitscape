@@ -16,7 +16,7 @@ export const KIND_WORDS: Record<string, { label: string; key: string }> = {
   other: { label: "Other", key: "other" },
 };
 
-/** The time of day on the author's own clock, "13:31". */
+/** The time of day on a clock `offset` minutes east of UTC, "13:31". */
 export function clock(at: number, offset: number): string {
   const local = (((at + offset * 60) % DAY) + DAY) % DAY;
   return `${String(Math.floor(local / 3600)).padStart(2, "0")}:${String(Math.floor((local % 3600) / 60)).padStart(2, "0")}`;

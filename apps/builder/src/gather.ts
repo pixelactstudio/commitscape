@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
@@ -7,6 +7,7 @@ import {
   gatheredKey,
   now,
   randomId,
+  readGathered,
   schema,
   type Db,
   type GatherJob,
@@ -45,7 +46,23 @@ export function githubStatusOf(stderr: string): GitHubStatus {
   return word === "read" || word === "not_asked" ? word : "failed";
 }
 
-/** Gathers a repository's Gathered Sections with `commitscape gather`, from its kept clone or else a shallow blobless one, asking GitHub with the repository's installation token or the token a signed-in person lent, never the Site's own; stores them gzipped in R2 under the Report's head, records them in its `gathered` row and deletes the object they replace. */
+/** Writes the answers of a repository's last gather to `path`; false when there are none to read. */
+async function writeBefore(ctx: GatherContext, repoId: string, path: string): Promise<boolean> {
+  try {
+    const [row] = await ctx.db
+      .select({ key: gathered.key })
+      .from(gathered)
+      .where(eq(gathered.repoId, repoId));
+    const answers = row?.key ? await readGathered(ctx.storage, row.key) : null;
+    if (!answers) return false;
+    await writeFile(path, JSON.stringify(answers));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Gathers a repository's Gathered Sections with `commitscape gather`, from its kept clone or else a shallow blobless one, with the answers of the gather before for what nobody answers now, asking GitHub with the repository's installation token or the token a signed-in person lent, never the Site's own; stores them gzipped in R2 under the Report's head, records them in its `gathered` row and deletes the object they replace. */
 export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gathered> {
   const { db, cfg } = ctx;
   const [repo] = await db.select().from(repositories).where(eq(repositories.id, job.repoId));
@@ -98,9 +115,11 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
           };
       }
       const asked: NodeJS.ProcessEnv = token ? { ...env, GITHUB_TOKEN: token } : env;
+      const before = join(scratch, "before.json");
+      const known = (await writeBefore(ctx, repo.id, before)) ? ["--before", before] : [];
       const done = await ctx.run(
         cfg.bin,
-        ["gather", "--out", out, "--", dir],
+        ["gather", "--out", out, ...known, "--", dir],
         asked,
         cfg.timeLimit * 1000,
         { nice: cfg.nice, memoryMb: peakMb("gather", { commits: 0, sizeKb: 0 }) },

@@ -93,33 +93,48 @@ type Gh = Record<string, unknown>;
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" ? v : 0);
 
-/** A commit's whole message and each file's changed lines, which only GitHub has, asked with the signed-in person's own token and kept for them. Addresses written in the message are left out. */
+const FILES_A_PAGE = 300;
+const FILE_PAGES = 10;
+
+/** A commit's whole message and each file's changed lines, which only GitHub has, asked with the signed-in person's own token and kept for them. Addresses written in the message are left out. GitHub lists 300 files a page: the first page, or with `rest` every page after it up to GitHub's 3,000 files. `more` says it lists more files than these hold. */
 export async function commitPatch(
   deps: Deps,
   viewer: Viewer,
   owner: string,
   name: string,
   sha: string,
+  rest = false,
 ): Promise<CommitPatch> {
   const row = await readable(deps, viewer, owner, name);
   const s = await viewer.session();
   const token = s ? await viewer.token() : null;
   if (!s) throw new SiteError(401, "Sign in with GitHub to read the change.");
   if (!token) throw new SiteError(401, TOKEN_LOST, { reason: "token_lost" });
-  const answer = await cachedGet<Gh>(deps.db, {
-    url: `${apiOf(deps.github)}/repos/${row.owner}/${row.name}/commits/${sha}`,
-    token,
-    scope: `user:${s.userId}`,
-    ttl: COMMIT_TTL,
-    fetcher: deps.github.fetcher,
-  });
-  if ([401, 403, 404, 422].includes(answer.status))
-    throw new SiteError(502, "GitHub did not let your token read this commit.");
-  const body = answer.status >= 200 && answer.status < 300 ? answer.body : null;
-  if (!body?.commit || !Array.isArray(body.files))
-    throw new SiteError(502, "GitHub could not be asked just now. Try again in a moment.");
+  const url = `${apiOf(deps.github)}/repos/${row.owner}/${row.name}/commits/${sha}`;
+  const read = async (page: number) => {
+    const answer = await cachedGet<Gh>(deps.db, {
+      url: page === 1 ? url : `${url}?page=${page}`,
+      token,
+      scope: `user:${s.userId}`,
+      ttl: COMMIT_TTL,
+      fetcher: deps.github.fetcher,
+    });
+    if ([401, 403, 404, 422].includes(answer.status))
+      throw new SiteError(502, "GitHub did not let your token read this commit.");
+    const body = answer.status >= 200 && answer.status < 300 ? answer.body : null;
+    if (!body?.commit || !Array.isArray(body.files))
+      throw new SiteError(502, "GitHub could not be asked just now. Try again in a moment.");
+    return { body, files: body.files as Gh[] };
+  };
+  let page = rest ? 2 : 1;
+  const { body, files } = await read(page);
+  let more = files.length === FILES_A_PAGE;
+  while (rest && more && page < FILE_PAGES) {
+    const next = (await read(++page)).files;
+    files.push(...next);
+    more = next.length === FILES_A_PAGE;
+  }
   const stats = (body.stats ?? {}) as Gh;
-  const files = body.files as Gh[];
   return {
     message: text((body.commit as Gh).message).replace(/ ?<([^<>\s]*)>/g, (all, held: string) =>
       held.includes("@") ? "" : all,
@@ -133,5 +148,6 @@ export async function commitPatch(
     })),
     added: num(stats.additions),
     removed: num(stats.deletions),
+    more,
   };
 }

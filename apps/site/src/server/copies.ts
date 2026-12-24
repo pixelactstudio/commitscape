@@ -183,7 +183,7 @@ async function askedOf(
   later("reviewTrend", () => reviewTrend(deps, viewer, owner, name));
   later("pullLabels", () => pullLabels(deps, viewer, owner, name));
   later(askedName("pullAuthors", ""), () => pullAuthors(deps, viewer, owner, name, ""));
-  const branches = await readBranches(deps.db, id);
+  const branches = await readBranches(deps.db, id, deps.storage);
   if (branches) {
     kept.branches = branches;
     later("branchConflicts", () => branchConflicts(deps, viewer, owner, name));
@@ -409,7 +409,7 @@ async function profileCopy(deps: Deps, viewer: Viewer, login: string): Promise<M
     daysOf(deps, reader, login),
     Promise.all(
       WINDOWS.map(async (span): Promise<CopiedWindow> => {
-        const { read: _, failed: __, ...figures } = await youWindowOf(shown, span, site);
+        const { read: _, failed: __, ...figures } = await youWindowOf(profile, span, site);
         return figures;
       }),
     ),

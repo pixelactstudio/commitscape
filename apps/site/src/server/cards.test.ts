@@ -180,6 +180,7 @@ describe("a Card as an image", () => {
     await cardImage(deps, "numbers", alice, "light", "svg", {
       colour: "ink",
       photo: false,
+      shape: "card",
       narrow: true,
     });
     await cardImage(deps, "years", alice, "light", "svg", { ...DEFAULT_OPTIONS, narrow: true });
@@ -188,6 +189,22 @@ describe("a Card as an image", () => {
       `cards/u/alice/years-light-narrow-d${CARD_DESIGN}.svg`,
     ]);
     expect(deps.faces).toEqual(["alice"]);
+  });
+
+  test("a strip and a link preview of a Card are each stored apart from it, and are never narrow", async () => {
+    const deps = await cardDeps();
+    await store(deps);
+    for (const shape of ["card", "strip", "preview"] as const)
+      await cardImage(deps, "years", alice, "light", "svg", {
+        ...DEFAULT_OPTIONS,
+        shape,
+        narrow: shape !== "card",
+      });
+    expect([...deps.storage.objects.keys()].filter((k) => k.endsWith(".svg")).sort()).toEqual([
+      `cards/u/alice/years-light-d${CARD_DESIGN}.svg`,
+      `cards/u/alice/years-light-preview-d${CARD_DESIGN}.svg`,
+      `cards/u/alice/years-light-strip-d${CARD_DESIGN}.svg`,
+    ]);
   });
 
   test("a stale one is served while a new one is drawn; with nothing stored, a Card that says so for a minute", async () => {
@@ -355,6 +372,20 @@ describe("a repository's and an organisation's Cards", () => {
     await expect(
       cardImage(deps, "people", { owner: "acme", repo: "nothing" }, "light", "svg"),
     ).rejects.toThrow("no Cards");
+  });
+
+  test("a Bot is neither drawn nor counted among the people of a repository", async () => {
+    const deps = await cardDeps();
+    await builtRepo(deps, "acme/shuttle", {
+      "/api/people?window=1y": {
+        window: "1y",
+        basis: { commits: 124, people: 3 },
+        people: [person(1, "ada", 4), person(2, "renovate[bot]", 90), person(3, null, 30)],
+      },
+    });
+    const data = await peopleCardData(deps, "acme", "shuttle");
+    expect(data?.people.map((p) => p.login)).toEqual([null, "ada"]);
+    expect(data?.total).toBe(2);
   });
 
   test("a repository held as private gets the same words and status as one with no Report or none at all", async () => {

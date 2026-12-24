@@ -1,10 +1,11 @@
 import { useRef, type ReactNode } from "react";
 import { ChevronRight } from "@untitledui/icons";
 import type { Days, Hill, Landscape, PullStats, Yours } from "@commitscape/data";
-import { Key, PaneHeader, Pressable, cx, ringInside } from "../../ds";
+import { Key, PaneHeader, Pressable, cx, ringInside, useReportClock } from "../../ds";
 import { ActivityDays, Columns, Hills, HistoryStrip, type HillRow } from "../../drawings";
 import { layoutHills, rankRows } from "../../drawings/hillsLayout";
 import { textWidth } from "../../drawings/format";
+import { dayAt } from "../../format";
 import { useTo } from "../../entityLink";
 import * as to from "../../to";
 import {
@@ -34,16 +35,15 @@ export const NOT_COUNTED = "This Report was written before commitscape counted t
 
 type Placed = { base: number; length: number; from: number; to: number };
 
-/** Where the Window lies in a series that begins with the history, so two Windows share their days. */
-function place(landscape: Landscape, history: History | null, anchor: number): Placed {
+/** Where the Window lies in a series that begins with the history, so two Windows share their days. `today` and `end` are the days of the anchor and of the Window's end. */
+function place(landscape: Landscape, history: History | null, today: number, end: number): Placed {
   const base = history ? Math.min(history.firstDay, landscape.first_day) : landscape.first_day;
-  const last = Math.max(dayNumber(anchor), dayNumber(landscape.to));
-  const length = Math.max(1, last - base + 1);
+  const length = Math.max(1, Math.max(today, end) - base + 1);
   return {
     base,
     length,
     from: Math.max(0, landscape.first_day - base),
-    to: Math.min(length, dayNumber(landscape.to) - base + 1),
+    to: Math.min(length, end - base + 1),
   };
 }
 
@@ -62,6 +62,7 @@ function hillRows(
   landscape: Landscape,
   yours: Yours | null,
   placed: Placed,
+  end: number,
   kept: Kept,
 ): HillRow[] {
   const monthly = isMonthly(landscape.periods.step);
@@ -69,7 +70,7 @@ function hillRows(
     base: placed.base,
     length: placed.length,
     from: landscape.first_day,
-    to: dayNumber(landscape.to),
+    to: end,
   };
   const series = (
     key: string,
@@ -133,9 +134,11 @@ export function CommitsDrawing({
 }) {
   const { go } = useTo();
   const kept = useKept();
-  const placed = place(landscape, history, anchor);
+  const { now, offset } = useReportClock();
+  const end = dayAt(landscape.to, offset);
+  const placed = place(landscape, history, dayAt(anchor, offset), end);
   const monthly = isMonthly(landscape.periods.step);
-  const rows = hillRows(landscape, yours, placed, kept);
+  const rows = hillRows(landscape, yours, placed, end, kept);
   const labelWidth = Math.min(
     230,
     Math.max(84, ...rows.map((r) => Math.ceil(textWidth(r.name)) + 14)),
@@ -153,9 +156,9 @@ export function CommitsDrawing({
   });
   const { ceiling, own } = shared;
   const hills = landscape.hills;
-  const title = hillsTitle(hills, span, anchor);
+  const title = hillsTitle(hills, span, now);
   const releases = landscape.releases.map((r) => ({
-    day: dayNumber(r.time) - placed.base,
+    day: dayAt(r.time, offset) - placed.base,
     name: r.name,
   }));
   const yourPart = rows.some((r) => r.mine);
@@ -243,7 +246,9 @@ export function CommitsDrawing({
           width={358}
         />
       </div>
-      {history && onRange && <Strip history={history} landscape={landscape} onRange={onRange} />}
+      {history && onRange && (
+        <Strip history={history} first={landscape.first_day} last={end} onRange={onRange} />
+      )}
       <div className="flex items-center justify-between gap-3 sm:hidden">
         <span className="[&_button]:min-h-11">{windowControl}</span>
         {rows.length > 6 && (
@@ -265,15 +270,17 @@ export function CommitsDrawing({
 
 function Strip({
   history,
-  landscape,
+  first,
+  last,
   onRange,
 }: {
   history: History;
-  landscape: Landscape;
+  first: number;
+  last: number;
   onRange: (from: number, to: number) => void;
 }) {
   const weeks = historyWeeks(history);
-  const [from, until] = weekSpan(weeks, landscape.first_day, dayNumber(landscape.to));
+  const [from, until] = weekSpan(weeks, first, last);
   const pick = (a: number, b: number) => {
     const [x, y] = daysOfWeeks(weeks, history, a, b);
     onRange(x * DAY, y * DAY);
@@ -310,6 +317,7 @@ export function DaysDrawing({
 }) {
   const now = landscape.now;
   const d = days.data;
+  const { offset } = useReportClock();
   const counted = !lines || (now.lines_added !== null && d?.added !== null);
   const title = lines
     ? now.lines_added === null
@@ -338,7 +346,7 @@ export function DaysDrawing({
           plural={lines ? "lines" : "people"}
           combine={lines ? "sum" : "max"}
           releases={d.releases.map((r) => ({
-            day: dayNumber(r.time) - d.first_day,
+            day: dayAt(r.time, offset) - d.first_day,
             name: r.name,
           }))}
           width={810}

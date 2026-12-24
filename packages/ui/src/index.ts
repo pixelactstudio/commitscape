@@ -25,6 +25,8 @@ export {
   type Route,
 } from "./route";
 export { commitscapeTheme, MODE_COOKIE, ModeContext, themeCss, type Mode } from "./theme";
+export { chosenOpen } from "./screens/Pulls";
+export { askOf as reviewsAskOf } from "./screens/people/data";
 export { SCREEN_SKELETONS } from "./screens/registry";
 export { date, grouped, many } from "./format";
 export {
@@ -32,6 +34,7 @@ export {
   CARD_DESIGN,
   cardAt,
   CARDS,
+  shapeOf,
   sizeOf,
   type CardShape,
   type CardSubject,

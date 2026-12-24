@@ -3,6 +3,7 @@ import {
   type GitBranch,
   type GitBranchDetail,
   type GitBranches,
+  type GitCommitSets,
   type GitTag,
 } from "@commitscape/data";
 import { git, Late, pooled, text, type Git } from "./exec";
@@ -54,16 +55,20 @@ async function remoteRefs(g: Git): Promise<Ref[]> {
     { maxBytes: 128 * 1024 * 1024 },
   );
   const refs: Ref[] = [];
+  const names = new Map<string, string>();
   for (const line of out.split("\n")) {
     const [ref = "", sha = "", at = "0", author = "", email = "", ...subject] = line.split(SEP);
     const name = ref.slice("refs/remotes/origin/".length);
     if (!sha || !name || name === "HEAD") continue;
+    const address = email.replace(/^<|>$/g, "");
+    const named = names.get(address.toLowerCase()) ?? author;
+    if (address) names.set(address.toLowerCase(), named);
     refs.push({
       name,
       sha,
       at: Number(at) || 0,
-      author,
-      login: loginOfEmail(email.replace(/^<|>$/g, "")),
+      author: named,
+      login: loginOfEmail(address),
       subject: subject.join(SEP),
     });
   }
@@ -116,6 +121,23 @@ async function datesOf(g: Git, shas: string[]): Promise<Map<string, number>> {
 }
 
 type Dag = { reach: Uint32Array[] };
+
+/** The commits the default branch lacks, gathered by which of the named branches hold them, so any group of branches can be counted with a shared commit counted once. */
+export function commitSetsOf(dag: Dag, names: string[]): GitCommitSets {
+  const found = new Map<string, { commits: number; in: number[] }>();
+  const commits = (dag.reach[0]?.length ?? 0) * 32;
+  for (let c = 0; c < commits; c++) {
+    const holding: number[] = [];
+    for (let b = 0; b < dag.reach.length; b++)
+      if (((dag.reach[b]![c >> 5]! >>> (c & 31)) & 1) === 1) holding.push(b);
+    if (holding.length === 0) continue;
+    const key = holding.join();
+    const had = found.get(key);
+    if (had) had.commits++;
+    else found.set(key, { commits: 1, in: holding });
+  }
+  return { names, sets: [...found.values()] };
+}
 
 async function dagOf(g: Git, tips: string[], default_: string, max: number): Promise<Dag | null> {
   const out = await git(g, ["rev-list", "--parents", "--topo-order", "--stdin"], {
@@ -405,6 +427,14 @@ export async function readBranches(
     branches,
     tags,
     tagsTotal: total,
+    ...(dag
+      ? {
+          commitSets: commitSetsOf(
+            dag,
+            open.map(({ r }) => r.name),
+          ),
+        }
+      : {}),
   };
 }
 

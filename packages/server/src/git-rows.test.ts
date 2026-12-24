@@ -16,6 +16,7 @@ import {
   writeBranches,
 } from "./git-rows";
 import { seedIndex } from "./index-seed";
+import { PULLS_VERSION } from "./pulls";
 
 const {
   indexCommits,
@@ -105,6 +106,76 @@ test("a branch's author is named by the Stored Index's people when the email nam
     ["rel", null, true],
     ["x", "nobody", false],
   ]);
+});
+
+test("one person who wrote their name two ways is one author", () => {
+  const out = withPeople(
+    [
+      branch("a", "Dan Abramov", "gaearon"),
+      branch("b", "dan  abramov"),
+      branch("c", "Sebastian Markbåge"),
+      branch("d", "Sebastian Markbage"),
+    ],
+    new Map(),
+  );
+  expect(out.map((b) => [b.author, b.login])).toEqual([
+    ["Dan Abramov", "gaearon"],
+    ["Dan Abramov", "gaearon"],
+    ["Sebastian Markbåge", null],
+    ["Sebastian Markbåge", null],
+  ]);
+});
+
+test("a branch pull requests go into is marked, and pull requests count as read only once all were", async () => {
+  const db = await database();
+  await db.insert(repoGit).values({
+    repoId: "acme/rocket",
+    prefix: "p",
+    buildId: "b",
+    builtAt: 1,
+    head: "h",
+    branch: "main",
+  });
+  await writeBranches(
+    db,
+    "acme/rocket",
+    {
+      v: 1,
+      builtAt: 1,
+      default: "main",
+      head: "h",
+      total: 4,
+      inferred: true,
+      branches: [branch("main", "Ada"), branch("dev", "Ada"), branch("next-up", "Ada")],
+      tags: [],
+      tagsTotal: 0,
+    },
+    new Map(),
+  );
+  await db.insert(pullRequests).values(
+    [
+      { number: 1, state: "MERGED", baseRef: "dev", headRef: "x" },
+      { number: 2, state: "OPEN", baseRef: "next-up", headRef: "y" },
+    ].map((p) => ({
+      ...p,
+      repoId: "acme/rocket",
+      title: "t",
+      createdAt: 1,
+      updatedAt: 2,
+      additions: 0,
+      deletions: 0,
+    })),
+  );
+  const before = await readBranches(db, "acme/rocket");
+  expect(before?.pullsRead).toBeUndefined();
+  expect(before?.everPulled).toBe(true);
+  expect(before?.branches.map((b) => [b.name, b.pulledInto, b.openPull])).toEqual([
+    ["main", undefined, undefined],
+    ["dev", true, undefined],
+    ["next-up", undefined, true],
+  ]);
+  await db.update(repositories).set({ pullsReadAt: 5, pullsVersion: PULLS_VERSION });
+  expect((await readBranches(db, "acme/rocket"))?.pullsRead).toBe(true);
 });
 
 test("a branch's pull request is one opened from the repository itself, not a fork's branch of the same name", async () => {

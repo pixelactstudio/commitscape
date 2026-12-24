@@ -48,14 +48,20 @@ export function januaries(start: number, weeks: number): { year: number; week: n
 
 const STATES = { active: "Active", quiet: "Quiet", gone: "Gone" } as const;
 
+/** The year of a moment on the Report's clock. */
+export const yearAt = (seconds: number, offset = 0): number =>
+  new Date((seconds + offset * 60) * 1000).getUTCFullYear();
+
 /** A row as the Life Lines drawing takes it, with its last day written beside a line that stopped. */
-export const lifeOf = (row: Row, weeks: number): Life => ({
+export const lifeOf = (row: Row, weeks: number, offset = 0): Life => ({
   id: String(row.id),
   name: row.name,
   weeks: row.weeks ?? Array<number>(weeks).fill(0),
   you: row.you,
   state: STATES[row.state],
-  ...(row.state === "active" || row.weeks === null ? {} : { last: `Last ${date(row.last)}` }),
+  ...(row.state === "active" || row.weeks === null
+    ? {}
+    : { last: `Last ${date(row.last, offset)}` }),
 });
 
 export type RowContext = {

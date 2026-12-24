@@ -4,6 +4,7 @@ import { CommitRow } from "../ds/CommitRow";
 import { WaitingPane } from "../ds/waiting";
 import { count, num } from "../drawings/format";
 import { ageOf } from "../code/data";
+import { useReportClock } from "../ds/now";
 
 /** What stands where a file's text would, and why: a mark, a title, one line and what can be done. */
 export function Plain({
@@ -85,6 +86,8 @@ export type HistoryCommit = {
 export type FileHistoryProps = {
   commits: HistoryCommit[] | null;
   total: number;
+  /** How many of them changed very many files at once, which other counts leave out. */
+  uncounted?: number;
   now: number;
   failed: (() => void) | null;
   more: (() => void) | null;
@@ -95,6 +98,7 @@ export type FileHistoryProps = {
 
 /** Every commit that changed a file, newest first. */
 export function FileHistory(p: FileHistoryProps) {
+  const { offset } = useReportClock();
   if (p.failed)
     return (
       <div role="alert" className="flex items-center gap-4 p-6">
@@ -109,6 +113,8 @@ export function FileHistory(p: FileHistoryProps) {
         {p.total === 0
           ? "No counted commit changed it."
           : `${count(p.total, "commit")} changed it, merges left out.`}
+        {!!p.uncounted &&
+          ` ${num(p.uncounted)} of them changed very many files at once, which other counts leave out.`}
       </p>
       <ul className="flex flex-col divide-y divide-line-subtle">
         {p.commits.map((c) => (
@@ -119,7 +125,7 @@ export function FileHistory(p: FileHistoryProps) {
               pull={c.pull}
               added={c.added}
               removed={c.removed}
-              time={ageOf(c.at, p.now)}
+              time={ageOf(c.at, p.now, offset)}
               href={c.href}
               onOpen={c.onOpen}
               className="max-sm:min-h-11 max-sm:pr-4 max-sm:pl-4"

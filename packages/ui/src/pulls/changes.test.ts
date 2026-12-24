@@ -44,7 +44,7 @@ test("a small file starts open, and a lockfile, a generated file, a large one an
   expect(foldOf(file({ path: "dist/app.js" })).folded).toBe(true);
   expect(foldOf(file({ added: 500, removed: 20 })).word).toBe("520 lines changed, folded.");
   expect(foldOf(file({ patch: null })).word).toBe(
-    "GitHub sends no lines for this file: it is binary or too large.",
+    "GitHub leaves these lines out: the diff of this file, or of the whole pull request, is over its size limit.",
   );
   expect(
     foldOf(file({ patch: null, added: 0, removed: 0, status: "renamed", old: "src/b.ts" })).word,

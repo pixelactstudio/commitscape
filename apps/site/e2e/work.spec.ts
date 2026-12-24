@@ -58,6 +58,17 @@ test("the period and the repositories chosen narrow the Proof of Work, in its ad
   await expect(page).toHaveURL(new RegExp(`from=${new Date().getUTCFullYear() - 1}-01-01`));
 });
 
+test("a period that ends before it starts keeps the controls and says why, and a wrong file name is refused", async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, "alice");
+  await page.goto("/u/alice/work?from=2026-08-31&to=2026-08-01");
+  await expect(page.getByText("The period ends before it starts.")).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "Period" })).toBeVisible();
+  expect((await context.request.get("/api/work/u/alice/proofs.md")).status()).toBe(404);
+});
+
 test("all of an owner's repositories are left out by owner/*, on the page and in what it is taken out as", async ({
   page,
   context,

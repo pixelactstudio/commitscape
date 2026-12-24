@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::ops::Range;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use commitscape_core::{AuthorId, CommitFlags, CommitMeta, FileHistory, FileId, HeadFile, Index};
@@ -17,6 +17,8 @@ pub const DEFAULT_COUPLING_SUPPORT: u32 = 5;
 pub const DEFAULT_OWNERSHIP_MIN_COMMITS: u32 = 10;
 
 pub const RANKING_LIMIT: usize = 1000;
+
+const DAY: i64 = 86_400;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Options {
@@ -83,11 +85,27 @@ pub struct Analysis<'i> {
     index: &'i Index,
     mainline: Mainline<'i>,
     history: OnceLock<Option<Vec<Option<FileHistory>>>>,
+    offset: OnceLock<Option<i32>>,
     window: Window,
     options: Options,
     range: Range<usize>,
     churn: Vec<u32>,
     counts: CommitCounts,
+}
+
+/// The Report clock's offset from UTC, in minutes: the one most non-Merge commits by people on the Mainline carry, the newest commit's among those as common; None with no such commit.
+pub fn report_offset(index: &Index, mainline: Mainline<'_>) -> Option<i32> {
+    let mut by: HashMap<i16, (u32, usize)> = HashMap::new();
+    for (at, c) in index.commits.iter().enumerate() {
+        let person = || index.author_of(c).is_some_and(|p| !index.authors.is_bot(p));
+        if mainline.holds(at) && !c.is_merge() && person() {
+            let e = by.entry(c.offset_minutes).or_default();
+            *e = (e.0 + 1, at);
+        }
+    }
+    by.into_iter()
+        .max_by_key(|&(_, newest)| newest)
+        .map(|(offset, _)| i32::from(offset))
 }
 
 impl<'i> Analysis<'i> {
@@ -135,6 +153,7 @@ impl<'i> Analysis<'i> {
             index,
             mainline,
             history: OnceLock::new(),
+            offset: OnceLock::new(),
             window,
             options,
             range,
@@ -153,6 +172,36 @@ impl<'i> Analysis<'i> {
 
     pub fn options(&self) -> Options {
         self.options
+    }
+
+    /// The Report clock's offset from UTC in minutes, as `report_offset` finds it over the whole Mainline.
+    pub fn offset(&self) -> Option<i32> {
+        *self
+            .offset
+            .get_or_init(|| report_offset(self.index, self.mainline))
+    }
+
+    /// The same metrics on another Report clock: that of the whole Mainline, when this one is narrowed to a person's commits.
+    pub fn on_offset(self, offset: Option<i32>) -> Self {
+        Analysis {
+            offset: OnceLock::from(offset),
+            ..self
+        }
+    }
+
+    /// A moment as the Report clock reads it: the seconds since 1970-01-01 00:00 on that clock.
+    pub fn clock(&self, time: i64) -> i64 {
+        time + i64::from(self.offset().unwrap_or(0)) * 60
+    }
+
+    /// The day a moment falls on by the Report clock, in days since 1970-01-01: a commit's Landing Day.
+    pub fn day(&self, time: i64) -> i64 {
+        self.clock(time).div_euclid(DAY)
+    }
+
+    /// The moment a day of the Report clock starts.
+    pub fn day_start(&self, day: i64) -> i64 {
+        day * DAY - self.clock(0)
     }
 
     pub fn person_of(&self, commit: &CommitMeta) -> Option<AuthorId> {
@@ -209,6 +258,11 @@ impl<'i> Analysis<'i> {
 
     pub fn commits(&self) -> CommitCounts {
         self.counts
+    }
+
+    /// The Commit count: the Window's non-Merge commits on the Mainline, Bulk Commits and Bots' included.
+    pub fn commit_count(&self) -> u32 {
+        (self.counts.in_window - self.counts.merges) as u32
     }
 
     pub fn churn(&self) -> Vec<Churn> {

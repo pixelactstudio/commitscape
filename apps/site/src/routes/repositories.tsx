@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tansta
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { PRODUCT, type MyRepository } from "@commitscape/data";
 import { reasonOf } from "@commitscape/ui/arriving";
-import { Button, Notice, PageFailed, useNotify } from "@commitscape/ui/ds";
+import { Button, Notice, PageFailed, useNotify, useNow } from "@commitscape/ui/ds";
 import {
   RepositoriesActions,
   RepositoriesSkeleton,
@@ -43,7 +43,6 @@ export const Route = createFileRoute("/repositories")({
     await client.ensureQueryData(myRepositoriesQuery());
     await Promise.race([asked, new Promise<void>((go) => setTimeout(go, SETTLE))]);
     return {
-      now: Math.floor(Date.now() / 1000),
       needsDrawn: client.getQueryData(needsQuery().queryKey) !== undefined,
     };
   },
@@ -65,7 +64,8 @@ export const Route = createFileRoute("/repositories")({
 });
 
 function Repositories() {
-  const { now, needsDrawn } = Route.useLoaderData();
+  const { needsDrawn } = Route.useLoaderData();
+  const now = useNow();
   const hydrated = useHydrated();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });

@@ -7,6 +7,8 @@ import type {
   PullWaits,
   River,
 } from "@commitscape/data";
+import { briefly } from "../../pulls/time";
+import { dayAt } from "../../format";
 
 const DAY = 86_400;
 
@@ -53,22 +55,22 @@ export function partOf(share: number): string {
   return percent(share);
 }
 
-export function longDate(seconds: number): string {
-  const d = new Date(seconds * 1000);
+export function longDate(seconds: number, offset = 0): string {
+  const d = new Date((seconds + offset * 60) * 1000);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
 /** A month by its name, with its year once it is eleven months or more behind. */
-export function monthName(seconds: number, anchor: number): string {
+export function monthName(seconds: number, now: number): string {
   const d = new Date(seconds * 1000);
-  const a = new Date(anchor * 1000);
+  const a = new Date(now * 1000);
   const behind = (a.getUTCFullYear() - d.getUTCFullYear()) * 12 + a.getUTCMonth() - d.getUTCMonth();
   const name = MONTHS[d.getUTCMonth()]!;
   return behind >= 12 ? `${name} ${d.getUTCFullYear()}` : name;
 }
 
-export function ago(time: number, anchor: number): string {
-  const days = Math.floor(anchor / DAY) - Math.floor(time / DAY);
+export function ago(time: number, now: number, offset = 0): string {
+  const days = dayAt(now, offset) - dayAt(time, offset);
   if (days <= 0) return "today";
   if (days === 1) return "yesterday";
   if (days < 14) return `${days} days ago`;
@@ -102,10 +104,10 @@ export function change(now: number, before: number | null | undefined): string |
 
 const bare = (folder: string): string => folder.replace(/\/$/, "");
 
-export function hillsTitle(hills: Hills, span: Span, anchor: number): string {
+export function hillsTitle(hills: Hills, span: Span, now: number): string {
   const { passed, busiest } = hills;
   if (passed)
-    return `${bare(passed.folder)} took over from ${bare(passed.other)} in ${monthName(passed.month, anchor)}`;
+    return `${bare(passed.folder)} took over from ${bare(passed.other)} in ${monthName(passed.month, now)}`;
   if (busiest && busiest.commits > 0) {
     const [first = "", second] = busiest.folders.map(bare);
     if (second) return `${first} and ${second} took ${percent(busiest.share)} of the commits`;
@@ -147,27 +149,28 @@ export const sharesTold = (river: River): number =>
 
 const LED_MONTHS = 24;
 
-function led(river: River, who: Named, anchor: number): string | null {
+function led(river: River, who: Named, now: number): string | null {
   const last = runs(river).slice(-3);
   if (last.length < 2) return null;
   return last
     .map((r, i) => {
       const name = who(r.person);
-      if (i === 0) return `${name} led in ${monthName(r.from, anchor)}`;
+      if (i === 0) return `${name} led in ${monthName(r.from, now)}`;
       if (i === last.length - 1) return `${name} since`;
-      return `${name} in ${monthName(r.from, anchor)}`;
+      return `${name} in ${monthName(r.from, now)}`;
     })
     .join(", ");
 }
 
 export type RiverWords = { title: string; list: string; note: string };
 
-/** What the river and the list beside it say: who led when, or who made how much of it. */
+/** What the river and the list beside it say: who led when, or who made how much of it, and how many commits Bots made beside them. */
 export function riverWords(
   river: River,
   you: number | null,
   span: Span,
-  anchor: number,
+  now: number,
+  bots = 0,
 ): RiverWords {
   const who = namer(you);
   const during = span === "all" ? "over all time" : inSpan[span];
@@ -177,9 +180,16 @@ export function riverWords(
     river.bus_factor === 1 && set[0]
       ? `${who(set[0].person)} made ${share}`
       : `${capital(word(river.bus_factor))} people made ${share}`;
-  const counted = `Commits ${during}, and their share.`;
+  const besides = bots > 0 ? ` Bots made ${grouped(bots)} more.` : "";
+  const counted = `Commits ${during}, and their share.${besides}`;
   if (river.people === 0)
-    return { title: `Nobody committed ${during}`, list: "Nobody", note: counted };
+    return bots > 0
+      ? {
+          title: `Only Bots committed ${during}`,
+          list: "Nobody",
+          note: `${plural(bots, "commit")}, all by Bots.`,
+        }
+      : { title: `Nobody committed ${during}`, list: "Nobody", note: counted };
   if (river.people > MANY_PEOPLE) {
     const band = river.bands.find((b) => b.people > 0);
     const top = river.rows[0]?.share ?? 0;
@@ -188,19 +198,19 @@ export function riverWords(
         ? `${grouped(band.people)} of ${grouped(river.people)} authors made ${partOf(band.commits / Math.max(1, river.commits))} of it`
         : `${grouped(river.people)} authors made it`,
       list: top < 0.05 ? `Nobody made more than ${Math.max(1, Math.ceil(top * 100))}%` : held,
-      note: `The ${word(Math.min(6, river.rows.length))} with the most, of ${grouped(river.commits)}.`,
+      note: `The ${word(Math.min(6, river.rows.length))} with the most, of ${grouped(river.commits)}.${besides}`,
     };
   }
   const only = river.rows[0];
   if (river.people === 1 && only) {
     const name = who(only.person);
     return {
-      title: `${name} made every commit`,
+      title: `${name} made every commit${bots > 0 ? " a person made" : ""}`,
       list: `One author ${during}`,
-      note: "Commits, and their share.",
+      note: `${plural(only.commits, "commit")} ${during}.${besides}`,
     };
   }
-  const told = river.led.length <= LED_MONTHS ? led(river, who, anchor) : null;
+  const told = river.led.length <= LED_MONTHS ? led(river, who, now) : null;
   if (told) return { title: told, list: held, note: counted };
   const names = set.map((r) => who(r.person));
   return {
@@ -209,7 +219,7 @@ export function riverWords(
         ? `${names[0]} and ${names[1]} made ${share}`
         : held,
     list: `${capital(word(river.people))} authors ${during}`,
-    note: "Commits, and their share.",
+    note: `Commits, and their share.${besides}`,
   };
 }
 
@@ -224,15 +234,6 @@ export type FindingFact = {
 
 const YEAR = 365 * DAY;
 const SLOW_REVIEW = 12 * 3600;
-
-export function waitWords(seconds: number): string {
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${Math.max(1, minutes)}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
-  const days = Math.floor(hours / 24);
-  return hours % 24 ? `${days}d ${hours % 24}h` : `${days}d`;
-}
 
 const names = (list: readonly string[]): string =>
   list.length === 1
@@ -252,7 +253,7 @@ const beforeWords = (span: Span, waited: PullWaits["span"]): string =>
 export function findings({
   outline,
   you,
-  anchor,
+  now,
   span,
   deps,
   stats,
@@ -260,7 +261,7 @@ export function findings({
 }: {
   outline: Outline;
   you: number | null;
-  anchor: number;
+  now: number;
   span: Span;
   deps?: Dependencies | null;
   stats?: PullStats | null;
@@ -294,7 +295,7 @@ export function findings({
     });
   }
   const stale = (deps?.packages ?? []).filter(
-    (p) => !p.dev && p.latest_at !== null && anchor - p.latest_at > YEAR,
+    (p) => !p.dev && p.latest_at !== null && now - p.latest_at > YEAR,
   );
   if (stale.length)
     out.push({
@@ -322,13 +323,13 @@ export function findings({
     out.push({
       key: "review",
       level: slower ? "watch" : "good",
-      title: `First reviews come in ${waitWords(pickup.median)}`,
+      title: `First reviews come in ${briefly(pickup.median)}`,
       reason:
         before !== null && span !== "all"
-          ? `It was ${waitWords(before)} ${beforeWords(span, waits!.span)}.`
-          : `By the median, of ${plural(pickup.n, "merged pull request")} somebody reviewed.`,
+          ? `It was ${briefly(before)} ${beforeWords(span, waits!.span)}.`
+          : `By the median, of ${plural(pickup.n, "pull request")} somebody reviewed.`,
       action: "See how long each step takes",
-      to: { screen: "pulls", tab: "insights" },
+      to: { screen: "pulls", tab: "time" },
     });
   }
   return out;

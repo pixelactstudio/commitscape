@@ -6,11 +6,12 @@ import { BackToBack } from "../drawings/BackToBack";
 import { hours, num } from "../drawings/format";
 import { OneMarkEach } from "../drawings/OneMarkEach";
 import { Failed, Waiting } from "../person/parts";
-import { article } from "../person/profile/model";
+import { article, missingWords } from "../person/profile/model";
 import { plural, ready, SECONDS_A_DAY, times, word, type Loaded } from "../person/words";
 import {
   busiest,
   nameOf,
+  isRead,
   score,
   shortName,
   sideDays,
@@ -32,7 +33,7 @@ export type VersusViewProps = {
   together: Loaded<Together> | null;
   /** The control that puts somebody else on the other side. */
   picker: ReactNode;
-  /** The pull requests of both are still being read. */
+  /** More of either is still being read. */
   reading?: boolean;
   failed?: boolean;
   onRetry?: () => void;
@@ -170,7 +171,17 @@ function Bar({
   );
 }
 
-function Value({ row, side, phone }: { row: ViewRow; side: Side; phone?: boolean }) {
+function Value({
+  row,
+  side,
+  phone,
+  unread,
+}: {
+  row: ViewRow;
+  side: Side;
+  phone?: boolean;
+  unread: string;
+}) {
   const value = row[side];
   const leads = row.winner === side || row.winner === "tie";
   return (
@@ -188,31 +199,49 @@ function Value({ row, side, phone }: { row: ViewRow; side: Side; phone?: boolean
               : "type-small-13 text-secondary",
       )}
     >
-      {value === null ? "Not read" : row.words(value)}
+      {value === null ? unread : row.words(value)}
     </span>
   );
 }
 
 function ViewByView({
-  rows,
+  rows: found,
   you,
   a,
   b,
+  settled,
+  reading,
 }: {
   rows: readonly ViewRow[];
   you: Side | null;
   a: VersusPerson;
   b: VersusPerson;
+  settled: boolean;
+  reading: boolean;
 }) {
+  const rows: readonly ViewRow[] = settled ? found : found.map((r) => ({ ...r, winner: null }));
+  const unread = reading ? "Reading" : "Not read";
   const said = (r: ViewRow) =>
-    `${r.label} ${r.detail}: ${nameOf(a)} ${r.a === null ? "not read" : r.words(r.a)}, ${nameOf(b)} ${r.b === null ? "not read" : r.words(r.b)}.`;
+    `${r.label} ${r.detail}: ${nameOf(a)} ${r.a === null ? unread.toLowerCase() : r.words(r.a)}, ${nameOf(b)} ${r.b === null ? unread.toLowerCase() : r.words(r.b)}.`;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1 text-center max-sm:text-left">
-        <h2 className="type-heading-20 text-balance text-primary">{score(rows, a, b, you)}</h2>
+        <h2 className="type-heading-20 text-balance text-primary">
+          {settled
+            ? score(rows, a, b, you)
+            : reading
+              ? "Reading both"
+              : "Not everything of both is read"}
+        </h2>
         <p className="type-body-14 text-secondary">
-          A solid bar leads. There is no total
-          <span className="max-sm:hidden">, because these do not add up</span>.
+          {settled ? (
+            <>
+              A solid bar leads. There is no total
+              <span className="max-sm:hidden">, because these do not add up</span>.
+            </>
+          ) : (
+            "Who leads what is said once both are read."
+          )}
         </p>
       </div>
       <ul className="m-0 flex list-none flex-col p-0">
@@ -222,7 +251,7 @@ function ViewByView({
             <li key={r.id} className="border-t border-line-subtle">
               <span className="sr-only">{said(r)}</span>
               <div aria-hidden className="flex h-14.5 items-center gap-4 max-sm:hidden">
-                <Value row={r} side="a" />
+                <Value row={r} side="a" unread={unread} />
                 <Bar
                   value={r.a}
                   max={max}
@@ -241,13 +270,13 @@ function ViewByView({
                   you={you === "b"}
                   side="b"
                 />
-                <Value row={r} side="b" />
+                <Value row={r} side="b" unread={unread} />
               </div>
               <div aria-hidden className="flex flex-col gap-2 py-3 sm:hidden">
                 <div className="flex items-baseline justify-between gap-2">
-                  <Value row={r} side="a" phone />
+                  <Value row={r} side="a" phone unread={unread} />
                   <span className="min-w-0 truncate type-body-16 text-primary">{r.label}</span>
-                  <Value row={r} side="b" phone />
+                  <Value row={r} side="b" phone unread={unread} />
                 </div>
                 <div className="flex gap-6">
                   <Bar
@@ -440,7 +469,11 @@ export function VersusView({
   };
   const label = `What ${nameOf(a)} and ${nameOf(b)} did each week`;
   const rows = viewRows(v, span);
+  const settled = isRead(v);
   const reviews = together !== null && ready(together) ? together.reviews : null;
+  const gaps = [a, b]
+    .filter((p) => p.read.missing?.length)
+    .map((p) => `${nameOf(p)}:${missingWords(p.read.missing)}`);
   return (
     <div className="flex flex-col divide-y divide-line-default">
       <div className="flex flex-col gap-5 px-6 pt-8 pb-5 max-sm:gap-3 max-sm:px-4 max-sm:pt-4">
@@ -477,20 +510,23 @@ export function VersusView({
         </p>
       </div>
       <div className="p-6 pb-2 max-sm:p-4">
-        {reading && (
+        {reading && !settled && (
           <p role="status" className="pb-3 text-center type-small-13 text-tertiary">
-            Reading their pull requests from GitHub, so some views are not known yet.
+            Reading the rest from GitHub. It fills in by itself.
           </p>
         )}
-        {failed && (
+        {failed && !settled && (
           <div className="pb-4">
             <Failed
-              words="GitHub did not answer for their pull requests, so the views that need them are not known."
+              words="GitHub did not answer for all of it, so some views are not known."
               onRetry={onRetry}
             />
           </div>
         )}
-        <ViewByView rows={rows} you={you} a={a} b={b} />
+        <ViewByView rows={rows} you={you} a={a} b={b} settled={settled} reading={!!reading} />
+        {gaps.length > 0 && (
+          <p className="pt-3 text-center type-small-13 text-tertiary">{gaps.join(" ")}</p>
+        )}
       </div>
       {together !== null && (
         <div className="p-6 pb-3 max-sm:p-4">

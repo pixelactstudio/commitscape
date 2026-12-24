@@ -6,6 +6,8 @@ import { paletteOf, type CardTheme, type Palette } from "./palette";
 import { gradients, type Gradients } from "./svg";
 import { initialsOf, text, type Item } from "./text";
 
+type Photo = Extract<Item, { type: "photo" }>;
+
 export type DrawContext = {
   theme: CardTheme;
   options: CardOptions;
@@ -30,6 +32,11 @@ export type Draft = {
   line: string;
   /** The page it leads to, without the origin. */
   path: string;
+  /** Whom or what it is about, and what it says of them: the two lines of its strip and its link preview. */
+  name: string;
+  says: string;
+  /** The photo at its head, when it is about one person and shows it. */
+  face: Photo | null;
 };
 
 export type Drawing = { box: Box; art: string };
@@ -44,6 +51,7 @@ export type Sheet = {
   /** The left edge of the Card's one number, when it stands at the right: what is at its head stops short of it. */
   reach: number;
   head: Extract<Item, { type: "text" }>[];
+  face: Photo | null;
   ctx: DrawContext;
 };
 
@@ -62,16 +70,25 @@ export function sheet(ctx: DrawContext, narrow: boolean): Sheet {
     drawn: [],
     reach: Infinity,
     head: [],
+    face: null,
     ctx,
   };
+}
+
+/** What a Card's text alternative says after the name it starts with, up to the end of its first sentence. */
+function saidOf(alt: string, name: string): string {
+  const rest = alt.startsWith(name) ? alt.slice(name.length).replace(/^[,:]?\s*/, "") : alt;
+  const first = rest.split(". ")[0] ?? rest;
+  return first.charAt(0).toUpperCase() + first.slice(1);
 }
 
 export function done(
   s: Sheet,
   size: { width: number; height: number },
-  words: { alt: string; title: string; line: string; path: string },
+  words: { alt: string; title: string; line: string; path: string; name?: string; says?: string },
   radius = 10,
 ): Draft {
+  const name = words.name ?? s.head[0]?.text ?? words.title;
   return {
     ...size,
     radius,
@@ -79,7 +96,10 @@ export function done(
     defs: s.g.defs,
     items: s.items,
     drawings: s.drawn,
+    face: s.face,
     ...words,
+    name,
+    says: words.says ?? saidOf(words.alt, name),
   };
 }
 
@@ -100,7 +120,7 @@ export const photo = (
   y: number,
   size: number,
   ring = false,
-): Item => ({
+): Photo => ({
   type: "photo",
   x,
   y,
@@ -125,7 +145,10 @@ export function who(
   const shown = "repo" in about || s.ctx.options.photo;
   if (shown) {
     if ("repo" in about) s.art.push(tileArt(s.p, about.repo.weeks, edge, top, size));
-    else s.items.push(photo(s, about.person, edge, top, size));
+    else {
+      s.face = photo(s, about.person, edge, top, size);
+      s.items.push(s.face);
+    }
   }
   const x = shown ? edge + size + (narrow ? 10 : 12) : edge;
   const nameItem = text(name, "heading16", "text-primary", x, narrow ? top + 5 : 22, {

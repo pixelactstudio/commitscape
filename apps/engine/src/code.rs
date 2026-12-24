@@ -8,7 +8,7 @@ use crate::git::{FILE_BIG, FILE_BINARY, FILE_BYTES_MAX, FILE_LINK, FILE_STORED};
 use crate::languages::{is_binary_path, language_of};
 use crate::loaded::LoadedPack;
 use crate::pulls::pull_of;
-use crate::view::{compare_text, counts, kind_code, lines_of, person_of, OTHER};
+use crate::view::{compare_text, counts, joined, kind_code, lines_of, person_of, Lines, OTHER};
 
 pub const CODE_LOG_PAGE: usize = 50;
 
@@ -196,8 +196,7 @@ fn ranked(counted: &HashMap<AuthorId, u32>) -> Vec<(AuthorId, u32)> {
 #[derive(Default)]
 struct Year {
     commits: u32,
-    added: u64,
-    removed: u64,
+    lines: Lines,
     owners: HashMap<AuthorId, u32>,
     counted: u32,
 }
@@ -264,9 +263,7 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
         }
         let y = years.entry(civil_from_unix(c.time).0).or_default();
         y.commits += 1;
-        let (added, removed) = lines_of(index, c, |f| want.has(f));
-        y.added += added;
-        y.removed += removed;
+        y.lines = joined(y.lines, lines_of(index, c, |f| want.has(f)));
         if !counts(&pack.options, c) {
             continue;
         }
@@ -307,11 +304,12 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
             let mut top = ranked(&y.owners);
             top.truncate(YEAR_OWNERS);
             let shown: u32 = top.iter().map(|&(_, k)| k).sum();
+            let lines = y.lines.filter(|_| lines_shown);
             CodeYear {
                 year,
                 commits: y.commits,
-                added: lines_shown.then_some(y.added),
-                removed: lines_shown.then_some(y.removed),
+                added: lines.map(|l| l.0),
+                removed: lines.map(|l| l.1),
                 owners: top
                     .into_iter()
                     .map(|(who, k)| YearOwner {
@@ -395,7 +393,7 @@ pub fn code_log(held: &LoadedPack, path: &str, page: u32) -> CodeLog {
         .take(CODE_LOG_PAGE)
         .filter_map(|&c| index.commits.get(c as usize))
         .map(|c| {
-            let (added, removed) = lines_of(index, c, |f| want.has(f));
+            let lines = lines_of(index, c, |f| want.has(f)).filter(|_| pack.lines_mainline);
             let subject = index.subject_of(c);
             CodeCommit {
                 sha: c.id.to_hex(),
@@ -403,8 +401,8 @@ pub fn code_log(held: &LoadedPack, path: &str, page: u32) -> CodeLog {
                 offset: c.offset_minutes,
                 subject: subject.to_string(),
                 person: index.author_of(c).map(|p| held.person(p)),
-                added: pack.lines_mainline.then_some(added),
-                removed: pack.lines_mainline.then_some(removed),
+                added: lines.map(|l| l.0),
+                removed: lines.map(|l| l.1),
                 kind: kind_code(c),
                 bulk: !counts(&pack.options, c),
                 pull: pull_of(subject).map(|number| CodePull {

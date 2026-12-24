@@ -143,12 +143,21 @@ describe("a person's repositories", () => {
     expect(rocket).toMatchObject({
       state: "ready",
       followed: true,
-      commits: 3,
+      commits: 4,
       yourCommits: 2,
       lastCommit: AT - 2 * DAY,
       open: 1,
       waiting: 1,
-      week: { commits: 2, people: 2, newcomers: 1, opened: 1, merged: 0, reviews: 0, releases: 0 },
+      week: {
+        commits: 3,
+        bots: 1,
+        people: 2,
+        newcomers: 1,
+        opened: 1,
+        merged: 0,
+        reviews: 0,
+        releases: 0,
+      },
     });
     expect(rocket?.days).toHaveLength(365);
     expect(rocket?.days?.at(-3)).toBe(2);

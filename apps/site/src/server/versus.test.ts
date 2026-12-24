@@ -226,3 +226,20 @@ test("the pull requests each person merged in their last year, with lines added 
   const unread = { ...p, prs: [], read: { prs: 0, prsTotal: 4, requests: 0, complete: false } };
   expect(personOf(unread, null, at).merged).toBeNull();
 });
+
+test("the commits and reviews of each Window come from the days GitHub listed, and are left unsaid when it listed none", () => {
+  const listed = profile("cy", {}, [], {
+    year: {
+      firstDay: 20_136,
+      commits: Array.from({ length: 365 }, () => 1),
+      reviews: Array.from({ length: 365 }, (_, i) => (i >= 335 ? 2 : 0)),
+    },
+  });
+  const at = 20_500 * 86_400;
+  expect(personOf(listed, null, at).counted).toEqual({
+    "30d": { commits: 30, reviews: 60 },
+    "90d": { commits: 90, reviews: 60 },
+    "1y": { commits: 365, reviews: 60 },
+  });
+  expect(personOf(profile("cy", {}), null, at).counted).toBeUndefined();
+});

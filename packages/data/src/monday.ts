@@ -5,6 +5,7 @@ export type MondayRepository = {
   name: string;
   private: boolean;
   commits: number;
+  bots: number;
   people: number;
   merged: number;
   yours: number;

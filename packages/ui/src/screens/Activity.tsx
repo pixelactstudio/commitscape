@@ -12,8 +12,9 @@ import {
   type Show,
 } from "../activity/model";
 import { StaleContext, useData } from "../data";
-import { Notice, SkeletonRow } from "../ds";
+import { Notice, SkeletonRow, useReportClock } from "../ds";
 import { useTo } from "../entityLink";
+import { dayAt } from "../format";
 import { activityAsked, NO_DRILL, windowOf, type Drill } from "../route";
 import * as to from "../to";
 import type { ScreenProps } from "./props";
@@ -52,6 +53,7 @@ function Page({
 }: ScreenProps & { days: Days | null; activity: ActivityAnswer | null; error: string | null }) {
   const stale = useContext(StaleContext);
   const link = useTo();
+  const { offset } = useReportClock();
   const series = seriesOf(days, activity);
   if (!series)
     return (
@@ -89,7 +91,7 @@ function Page({
       onShow={(next) => go({ view: next === "lines" ? undefined : next }, true)}
       start={new Date(series.first * DAY * 1000).toISOString().slice(0, 10)}
       releases={series.releases
-        .map((r) => ({ day: Math.floor(r.time / DAY), name: r.name }))
+        .map((r) => ({ day: dayAt(r.time, offset), name: r.name }))
         .filter((r) => inSpan(r.day))
         .map((r) => ({ ...r, day: r.day - series.first }))}
       moments={series.marks

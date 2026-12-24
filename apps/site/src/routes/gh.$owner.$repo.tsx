@@ -10,6 +10,7 @@ import {
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
+  notFound,
   redirect,
   useNavigate,
   useRouteContext,
@@ -57,6 +58,7 @@ import {
   PULLS_A_PAGE,
   queryOf,
   screensOf,
+  chosenOpen,
   SCREEN_SKELETONS,
   ScreenColumn,
   SourceContext,
@@ -88,9 +90,10 @@ import {
   getPulls,
   getPullStats,
   getPullWaits,
+  getReviewPairs,
 } from "#/functions/pulls";
 import { getBranches } from "#/functions/git";
-import { gitId, prefetchTree, siteGit, warmCode } from "#/lib/git-source";
+import { gitId, prefetchTree, siteGit, warmCode, warmReviews } from "#/lib/git-source";
 import { DigestHooks } from "#/components/DigestHooks";
 import { PullConversation } from "#/components/PullConversation";
 import { siteSource } from "#/lib/source";
@@ -101,6 +104,7 @@ import { leftOf } from "#/lib/build";
 import { useOpenSearch } from "#/components/Frame";
 import { closeRepositories } from "#/lib/repositories";
 import { ShareCopy } from "#/components/ShareCopy";
+import { shareCard } from "#/lib/share-card";
 
 /** A Report's search, with the old name the reader came by when the repository has another one now; the next step in the Report leaves it behind. */
 function withOldName(
@@ -165,6 +169,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
         search: (prev) => withOldName({ ...prev, was: `${params.owner}/${params.repo}` }),
         replace: true,
       });
+    if (lookup.status === "not_found" && !lookup.facts) throw notFound();
     if (lookup.report && context.user && deps.window === undefined && deps.from === undefined) {
       const at = lookup.report.at;
       const [chosen, head] = await Promise.all([
@@ -231,7 +236,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
           ? [
               {
                 property: "og:image",
-                content: `${loaderData.origin}/api/cards/gh/${params.owner}/${params.repo}/hall-of-fame.png`,
+                content: `${loaderData.origin}/api/cards/gh/${params.owner}/${params.repo}/${shareCard(`screen=${loaderData.screen}`).file}`,
               },
             ]
           : []),
@@ -239,7 +244,9 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
     };
   },
   component: Repository,
+  notFoundComponent: Missing,
   pendingComponent: RepositoryPending,
+  pendingMs: Infinity,
 });
 
 type Deps = Partial<
@@ -341,6 +348,8 @@ async function warm(
   }
   if (!status) return;
   const id = gitId(owner, repo, status.builtAt);
+  if (route.screen === "people" && head)
+    await warmReviews(queryClient, owner, repo, status, paramsOf(route, head.meta));
   if (route.screen === "overview") {
     const ask = pullStatsAskOf(route, head?.meta.window);
     const numbers = Promise.all([
@@ -403,14 +412,27 @@ async function warmPulls(
       queryFn: () => getPullWaits({ data: { owner, repo, ...ask } }),
       staleTime: 5 * 60_000,
     });
+  const insight = (of: number) =>
+    queryClient.ensureQueryData({
+      queryKey: gitKeyOf(id, "pull-insight", of),
+      queryFn: () => getPullInsight({ data: { owner, repo, number: of } }),
+      staleTime: 5 * 60_000,
+    });
+  const beside = async (chosen: number | null | undefined) => {
+    if (chosen === null || chosen === undefined) return;
+    const panel = Promise.allSettled([waits({ window: "1y" }), insight(chosen)]);
+    if (typeof window === "undefined") await panel;
+  };
   const number = route.pr;
   if (number !== undefined) {
+    const year = { window: "1y" } as const;
     const rest = Promise.allSettled([
       board,
-      waits({ window: "1y" }),
+      waits(year),
+      insight(number),
       queryClient.ensureQueryData({
-        queryKey: gitKeyOf(id, "pull-insight", number),
-        queryFn: () => getPullInsight({ data: { owner, repo, number } }),
+        queryKey: gitKeyOf(id, "pull-review-pairs", JSON.stringify(year)),
+        queryFn: () => getReviewPairs({ data: { owner, repo, ...year } }),
         staleTime: 5 * 60_000,
       }),
     ]);
@@ -428,7 +450,7 @@ async function warmPulls(
   }
   if (route.state === "merged" || route.state === "closed" || route.state === "all") {
     const ask = pullTableAskOf({ ...route, per: route.per ?? PULLS_A_PAGE }, reported);
-    await Promise.all([
+    const [, list] = await Promise.all([
       board,
       queryClient.ensureQueryData({
         queryKey: gitKeyOf(id, "pulls", JSON.stringify(ask)),
@@ -436,9 +458,10 @@ async function warmPulls(
         staleTime: 60_000,
       }),
     ]);
+    await beside(route.id === 0 ? null : (route.id ?? list.rows[0]?.number));
     return;
   }
-  await board;
+  await beside(chosenOpen(await board, route));
 }
 
 const github = (owner: string, repo: string) => `https://github.com/${owner}/${repo}`;
@@ -670,6 +693,12 @@ function Renamed({ was, lookup }: { was: string; lookup: Lookup }) {
       </Notice>
     </div>
   );
+}
+
+function Missing() {
+  const { owner, repo } = Route.useParams();
+  const { data: lookup } = useSuspenseQuery(lookupQuery(owner, repo));
+  return <NotFound lookup={lookup} owner={owner} repo={repo} />;
 }
 
 function RepositoryPending() {

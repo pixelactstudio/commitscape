@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import { BEGINNER, CARD_FIXTURE, NOBODY } from "./fixture";
 import { layoutProblems } from "./layout";
-import { CARDS, type DrawnKind } from "./kinds";
+import { CARDS, shapeOf, type CardShape, type DrawnKind } from "./kinds";
 import { DEFAULT_OPTIONS } from "./options";
 import { projectsArt } from "./art-land";
 import { releaseArt } from "./art-marks";
@@ -9,9 +9,9 @@ import { loaded, type DrawContext } from "./render";
 import { paletteOf } from "./palette";
 import { WORST } from "./worst";
 
-const context = (narrow: boolean, theme: "light" | "dark" = "light"): DrawContext => ({
-  theme,
-  options: { ...DEFAULT_OPTIONS, narrow },
+const context = (narrow: boolean, shape: CardShape = "card"): DrawContext => ({
+  theme: "light",
+  options: { ...DEFAULT_OPTIONS, narrow, shape },
   images: {},
   site: "commitscape.example",
 });
@@ -32,6 +32,12 @@ describe("the layout of every Card", () => {
     for (const narrow of CARDS[kind].narrow ? [false, true] : [false])
       test(`${kind}, ${label}${narrow ? ", on a narrow page" : ""}: no word touches the drawing, none is cut by the edge, and the drawing keeps to its box`, async () => {
         expect(await layoutProblems(kind, data as never, context(narrow), loaded())).toEqual([]);
+      });
+  for (const { kind, label, data } of cases.filter((c) => shapeOf(c.kind) === "card"))
+    for (const shape of ["strip", "preview"] as const)
+      test(`${kind}, ${label}, as a ${shape}`, async () => {
+        const found = await layoutProblems(kind, data as never, context(false, shape), loaded());
+        expect(found).toEqual([]);
       });
 });
 

@@ -12,6 +12,7 @@ import {
   Pressable,
   ringInside,
   Spinner,
+  useReportClock,
   WaitingPane,
 } from "../ds";
 import { date, grouped, many } from "../format";
@@ -51,11 +52,12 @@ export type ChangesViewProps = {
 };
 
 function Note({ n }: { n: PullFileNote }) {
+  const { offset } = useReportClock();
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2 type-small-13 text-secondary">
         <span className="type-body-14-medium text-primary">{n.login ?? "someone"}</span>
-        <time dateTime={n.at}>{date(seconds(n.at))}</time>
+        <time dateTime={n.at}>{date(seconds(n.at), offset)}</time>
         {n.url && (
           <a
             href={n.url}

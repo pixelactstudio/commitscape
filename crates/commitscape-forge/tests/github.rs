@@ -106,7 +106,7 @@ fn one_answer_holds_stars_issues_and_pull_requests_people_opened() {
         vec![
             Pull {
                 created: june(2, 0),
-                first_review: Some(june(2, 4)),
+                first_review: Some(june(2, 10)),
                 merged: Some(june(4, 0)),
             },
             Pull {

@@ -1,5 +1,5 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import type { Lookup, SearchKind } from "@commitscape/data";
+import { isWorkGate, type Lookup, type SearchKind } from "@commitscape/data";
 import { getMe, getMySettings, getMyTokens } from "#/functions/account";
 import {
   getAllowance,
@@ -16,7 +16,7 @@ import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
 import { getMyChoices } from "#/functions/standings";
 import { getCardPage } from "#/functions/cards";
 import { getSharedWork, getWork, getWorkMore } from "#/functions/work";
-import { getVersus, getVersusFull } from "#/functions/versus";
+import { getVersus } from "#/functions/versus";
 import { getComparison } from "#/functions/compare";
 import { getMyOrgs, getProjects, getProjectUse } from "#/functions/org";
 import { getReported } from "#/functions/reported";
@@ -97,6 +97,7 @@ export const profileQuery = (login: string, asOthers = false) =>
     queryFn: () => getProfile({ data: { login, public: asOthers } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
+    refetchInterval: (q) => (!q.state.error && q.state.data?.read.reading ? 4000 : false),
   });
 
 export const fullProfileQuery = (login: string, asOthers = false) =>
@@ -105,12 +106,13 @@ export const fullProfileQuery = (login: string, asOthers = false) =>
     queryFn: () => getFullProfile({ data: { login, public: asOthers } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
+    refetchInterval: (q) => (!q.state.error && q.state.data?.read.reading ? 4000 : false),
   });
 
-export const engineQuery = (login: string) =>
+export const engineQuery = (login: string, asOthers = false) =>
   queryOptions({
-    queryKey: ["engine", login.toLowerCase()],
-    queryFn: () => getEngine({ data: { login } }),
+    queryKey: ["engine", login.toLowerCase(), ...seenAs(asOthers)],
+    queryFn: () => getEngine({ data: { login, public: asOthers } }),
     staleTime: 60_000,
     gcTime: KEPT,
   });
@@ -137,6 +139,10 @@ export const workQuery = (login: string, from: string, to: string, filter: strin
     queryFn: () => getWork({ data: { login, from, to, filter } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
+    refetchInterval: (q) => {
+      const read = q.state.data;
+      return !q.state.error && read && !isWorkGate(read) && read.reading ? 2000 : false;
+    },
   });
 
 export const sharedWorkQuery = (id: string) =>
@@ -154,14 +160,10 @@ export const versusQuery = (a: string, b: string) =>
     staleTime: 5 * 60_000,
     gcTime: KEPT,
     retry: false,
-  });
-
-export const versusFullQuery = (a: string, b: string) =>
-  queryOptions({
-    queryKey: ["versus", a.toLowerCase(), b.toLowerCase(), "full"],
-    queryFn: () => getVersusFull({ data: { a, b } }),
-    staleTime: 5 * 60_000,
-    gcTime: KEPT,
+    refetchInterval: (q) => {
+      const people = q.state.data?.people;
+      return !q.state.error && (people?.a.read.reading || people?.b.read.reading) ? 3000 : false;
+    },
   });
 
 export const traitsQuery = (login: string, asOthers = false) =>
@@ -238,7 +240,7 @@ export const myRepositoriesQuery = () =>
   });
 
 export const mondayQuery = () =>
-  queryOptions({ queryKey: ["monday"], queryFn: () => getMonday(), staleTime: 5 * 60_000 });
+  queryOptions({ queryKey: ["monday"], queryFn: () => getMonday(), staleTime: 60_000 });
 
 export const pullBoardQuery = (owner: string, repo: string) =>
   queryOptions({

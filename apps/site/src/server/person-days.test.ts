@@ -1,12 +1,13 @@
 import { describe, expect, test } from "vite-plus/test";
 import { schema, seedIndex, type Db } from "@commitscape/server";
 import { testDb } from "#/test/deps";
-import { movedTo, personDaysOf } from "./person-days";
+import { movedTo } from "./listed-days";
+import { personDaysOf } from "./person-days";
 import { saveChoices } from "./people";
 import type { ProfileViewer } from "./profiles";
 import { togetherOf } from "./together";
 
-const { personDays, pullRequests, pullReviews, repoPeople, repositories, user } = schema;
+const { personDays, profiles, pullRequests, pullReviews, repoPeople, repositories, user } = schema;
 
 const DAY = 86_400;
 const AT = Date.UTC(2026, 11, 20, 12) / 1000;
@@ -19,7 +20,7 @@ type Given = { repo: string; private?: boolean; days: [number, number][] };
 function github(
   commits: Given[],
   reviews: Given[] = [],
-  busy?: (from: string, to: string) => boolean,
+  busy?: (from: string, to: string) => boolean | "silent",
   before: { private: boolean; n: number }[] = [],
 ) {
   const counted = before.map((b) => ({
@@ -49,6 +50,7 @@ function github(
       });
     asked.push({ from: variables.from, to: variables.to });
     const cut = busy?.(variables.from, variables.to) ?? false;
+    if (cut === "silent") return new Response("", { status: 502 });
     const inside = (day: number) => iso(day) >= variables.from && iso(day) <= variables.to;
     const of = (list: Given[]) =>
       list.map((g) => ({
@@ -177,6 +179,45 @@ describe("a year of a person's days", () => {
     expect(gh.asked.length).toBeGreaterThan(8);
   });
 
+  test("asks for less when GitHub does not answer for a range", async () => {
+    const silent = (from: string, to: string) =>
+      Date.parse(to) - Date.parse(from) > 30 * DAY * 1000 && ("silent" as const);
+    const notes: Given = {
+      repo: "ada/notes",
+      days: [
+        [TODAY, 1],
+        [TODAY - 50, 2],
+      ],
+    };
+    const gh = github([notes], [], silent);
+    const days = await personDaysOf({ db: await testDb(), github: gh.github }, as("cy"), "ada", AT);
+    expect(days.source).toBe("github");
+    expect(sum(days.made)).toBe(3);
+  }, 15_000);
+
+  test("private work GitHub names nowhere is counted for the person, and for others only when they chose so", async () => {
+    const db = await testDb();
+    await db.insert(user).values({ id: "u1", name: "Ada", email: "ada@example.com" });
+    const calendar = {
+      firstDay: TODAY - 364,
+      days: Array.from({ length: 365 }, (_, i) => (i === 364 ? 10 : 0)),
+    };
+    await db.insert(profiles).values({
+      login: "ada",
+      scope: "self",
+      identity: "{}",
+      identityAt: AT,
+      data: JSON.stringify({ calendar, years: [{ year: 2026, hidden: 6 }], repositories: [] }),
+      fetchedAt: AT,
+    });
+    const deps = { db, github: github([{ repo: "ada/notes", days: [[TODAY, 1]] }]).github };
+    expect((await personDaysOf(deps, as("ada"), "ada", AT)).inPrivate).toBe(6);
+    const seen = await personDaysOf(deps, as("cy"), "ada", AT);
+    expect([seen.inPrivate, seen.unnamed.made]).toEqual([undefined, 0]);
+    await saveChoices({ db }, "u1", "ada", { privateShow: "counts" });
+    expect((await personDaysOf(deps, as("cy"), "ada", AT)).unnamed.made).toBe(6);
+  });
+
   test("never gives away private work: not to others by default, counted or named only as chosen, and named only to who could open it", async () => {
     const db = await testDb();
     await db.insert(user).values({ id: "u1", name: "Ada", email: "ada@example.com" });
@@ -188,6 +229,7 @@ describe("a year of a person's days", () => {
     const deps = { db, github: github(work).github };
     const own = await personDaysOf(deps, as("ada", ["acme/secret"]), "ada", AT);
     expect(own.repositories.map((r) => r.name)).toEqual(["secret", "notes"]);
+    expect(own.inPrivate).toBe(4);
     const seenBy = (viewer: ProfileViewer) => personDaysOf(deps, viewer, "ada", AT);
     const nobody = { repositories: 0, made: 0, reviewed: 0 };
 

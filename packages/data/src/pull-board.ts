@@ -62,6 +62,9 @@ export type LatePull = {
   folders: string[];
 };
 
+/** From how many First reviews on their median is called usual here, and a pull request late. */
+export const REVIEWS_USUAL = 5;
+
 export type PullWaits = {
   span: PullSpan;
   read: boolean;
@@ -73,6 +76,7 @@ export type PullWaits = {
   sizes: { size: PullSize; merged: number; median: number | null }[];
   checks?: number | null;
   folders: { folder: string; pulls: number; median: number }[];
+  folderPulls?: { n: number; of: number };
   months: { start: number; pulls: number; median: number | null }[];
   late: { past: number | null; total: number; folder: string | null; longest: LatePull[] };
 };

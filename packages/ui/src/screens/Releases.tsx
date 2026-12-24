@@ -16,9 +16,10 @@ import { copyText } from "../clipboard";
 import { useData, useLazyData, useSection, useSource } from "../data";
 import { Button } from "../ds/Button";
 import { PageFailed } from "../ds/frame/Frame";
+import { useReportClock } from "../ds/now";
 import { PaneHeader } from "../ds/PaneHeader";
 import { SkeletonRow } from "../ds/SkeletonRow";
-import { date, grouped, many } from "../format";
+import { date, dayAt, grouped, many } from "../format";
 import { useGitOptional } from "../git/source";
 import { useIsReader, useReader } from "../reader";
 import { useRepo } from "../repo";
@@ -86,6 +87,7 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
   const repo = useRepo();
   const git = useGitOptional();
   const list = useReleases(route.family);
+  const { now, offset } = useReportClock();
   const { id: me } = useReader();
   const yours = useLazyData<Yours>(me === null ? null : "/api/yours", {
     window: "all",
@@ -116,11 +118,11 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
   const anchor = meta.anchor;
   const trunk = git?.status.branch ?? "main";
   const name = repo?.name ?? "This repository";
-  const stable = linesOf(data.tags, { pre: false });
+  const stable = linesOf(data.tags, { pre: false, offset });
   const hasPre = data.tags.some(isPre);
   const pre = route.channel === "all";
   const major = route.rline === undefined ? null : Number(route.rline);
-  const lines = linesOf(data.tags, { pre, major });
+  const lines = linesOf(data.tags, { pre, major, offset });
   const mainFamily = !route.family || route.family === (data.main_family ?? "");
   const tide = !mainFamily
     ? null
@@ -152,7 +154,7 @@ function ReleaseList({ meta, route, go }: ScreenProps) {
   const empty = data.tags.every((t) => t.channel === null);
   return (
     <ReleasesView
-      headline={headline(stable[0], count, anchor)}
+      headline={headline(stable[0], count, now, offset)}
       note={
         empty
           ? "This repository has no version tags. Tag a commit such as v1.0.0 and it shows here; until then every commit waits."
@@ -203,13 +205,19 @@ function Said({ title, note: text, go }: { title: string; note?: string; go: Scr
   );
 }
 
-function releasedWords(row: HostedReleaseRow, commits: number, base: string | null, now: number) {
+function releasedWords(
+  row: HostedReleaseRow,
+  commits: number,
+  base: string | null,
+  now: number,
+  offset: number,
+) {
   if (row.name === UNRELEASED)
     return `Not released yet. ${many(commits, "commit", "commits")} since ${base ?? "the first"}`;
-  const days = Math.floor(now / 86_400) - Math.floor(row.time / 86_400);
-  const day = days === 0 ? "today" : days === 1 ? "yesterday" : date(row.time);
+  const days = dayAt(now, offset) - dayAt(row.time, offset);
+  const day = days === 0 ? "today" : days === 1 ? "yesterday" : date(row.time, offset);
   const pre = row.channel === "pre-release" ? "Pre-release, released " : "Released ";
-  return `${pre}${day}, ${clock(row.time, 0)}`;
+  return `${pre}${day}, ${clock(row.time, offset)}`;
 }
 
 function OneRelease({ meta, route, go, tag }: ScreenProps & { tag: string }) {
@@ -265,6 +273,7 @@ function Release({
 }) {
   const release = useData<HostedRelease>("/api/release", params);
   const isYou = useIsReader();
+  const { now, offset } = useReportClock();
   if (release.error !== null || !release.data) {
     if (release.error === NOT_IN_REPORT)
       return <Said title="This Report does not hold this release" go={go} />;
@@ -297,12 +306,12 @@ function Release({
   const days =
     r.base_time !== null ? Math.max(1, Math.round((r.tag_time - r.base_time) / 86_400)) : null;
   const from = r.base_time ?? null;
-  const short = (t: number) => date(t).replace(/ \d{4}$/, "");
+  const short = (t: number, on = offset) => date(t, on).replace(/ \d{4}$/, "");
   return (
     <ReleaseView
       tag={tag}
       title={words || `What went into ${r.tag}`}
-      released={releasedWords(row, r.commits, r.base, anchor)}
+      released={releasedWords(row, r.commits, r.base, now, offset)}
       compare={
         r.base && url
           ? {
@@ -313,15 +322,15 @@ function Release({
       }
       commits={r.commits}
       days={days}
-      rows={buildUp(r.build_up ?? [], from, r.tag_time)}
+      rows={buildUp(r.build_up ?? [], from, r.tag_time, offset)}
       from={from}
       to={unreleased ? anchor : r.tag_time}
-      fromWords={short(from ?? r.build_up?.[0]?.day ?? 0)}
+      fromWords={from !== null ? short(from) : short(r.build_up?.[0]?.day ?? 0, 0)}
       toWords={short(unreleased ? anchor : r.tag_time)}
       kinds={kindTotals(r.kinds)}
       sha={row.commit || null}
       onTrunk={!unreleased && row.mainline ? trunk : null}
-      before={r.base && from !== null ? { tag: r.base, date: date(from) } : null}
+      before={r.base && from !== null ? { tag: r.base, date: date(from, offset) } : null}
       yours={people.find((p) => p.you)?.commits ?? 0}
       breaking={r.breaking}
       description={r.github?.body ?? null}

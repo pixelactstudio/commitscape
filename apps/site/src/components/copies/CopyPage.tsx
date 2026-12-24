@@ -31,7 +31,13 @@ import {
   VersusCopy,
 } from "@commitscape/ui/copies";
 import { ProofDoc } from "@commitscape/ui/person";
-import { Button, useNotify, useSiteParts, type FrameNav } from "@commitscape/ui/ds";
+import {
+  Button,
+  DrawnAsOfContext,
+  useNotify,
+  useSiteParts,
+  type FrameNav,
+} from "@commitscape/ui/ds";
 import { copyGit, copySource } from "#/lib/copies";
 import { useHydrated } from "#/lib/hydrated";
 
@@ -103,7 +109,9 @@ function SharedCopy({ copy }: { copy: Copy }) {
       narrow={person}
       foot={person ? undefined : copyFoot(copy)}
     >
-      <Body copy={copy} onCopyLink={copyLink} />
+      <DrawnAsOfContext value={copy.at}>
+        <Body copy={copy} onCopyLink={copyLink} />
+      </DrawnAsOfContext>
     </CopyShell>
   );
 }
@@ -230,7 +238,9 @@ function CopiedReportPage({ copy, report }: { copy: Copy; report: CopiedReport }
     );
   return (
     <SourceContext value={source}>
-      <App route={asked} go={go} slots={slots} logins={logins} {...(git ? { git } : {})} />
+      <DrawnAsOfContext value={copy.at}>
+        <App route={asked} go={go} slots={slots} logins={logins} {...(git ? { git } : {})} />
+      </DrawnAsOfContext>
     </SourceContext>
   );
 }

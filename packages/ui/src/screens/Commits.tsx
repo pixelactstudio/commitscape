@@ -36,7 +36,8 @@ import { dataQuery, useLazyData, useSource } from "../data";
 import { WEEKDAYS } from "../drawings/format";
 import { Filter, FilterMenu, IconButton, Refreshing, SkeletonRow, WaitingPane } from "../ds";
 import { PageBar } from "../ds/frame/PageBar";
-import { day, grouped, many, short } from "../format";
+import { useReportClock } from "../ds/now";
+import { date, day, dayAt, grouped, many, short } from "../format";
 import { useShortcuts } from "../keys";
 import { useTo } from "../entityLink";
 import { NO_DRILL, screenRoute, TITLES, type Go, type Route } from "../route";
@@ -55,7 +56,7 @@ export function Commits({ meta, route, go }: ScreenProps) {
 
 const listed = new WeakMap<CommitRow, ListCommit>();
 
-function itemOf(r: CommitRow, page: CommitPage): ListCommit {
+function itemOf(r: CommitRow, page: CommitPage, offset: number): ListCommit {
   const held = listed.get(r);
   if (held) return held;
   const { title, pull } = titleOf(r.subject);
@@ -71,8 +72,8 @@ function itemOf(r: CommitRow, page: CommitPage): ListCommit {
     kind: kindLine(page.kinds[r.kind], r.scope),
     added: r.added,
     removed: r.removed,
-    time: clock(r.landed, r.offset),
-    hour: ((((r.at + r.offset * 60) % DAY) + DAY) % DAY) / 3600,
+    time: clock(r.landed, offset),
+    hour: ((((r.landed + offset * 60) % DAY) + DAY) % DAY) / 3600,
   };
   listed.set(r, item);
   return item;
@@ -81,6 +82,7 @@ function itemOf(r: CommitRow, page: CommitPage): ListCommit {
 function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "go">) {
   const source = useSource();
   const link = useTo();
+  const { now, offset } = useReportClock();
   const list = useInfiniteQuery({
     ...commitListOptions(source, route),
     placeholderData: keepPreviousData,
@@ -88,7 +90,7 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
   const outline = useQuery(dataQuery<Outline>(source, "/api/outline", {}));
   const days = useQuery(dataQuery<Days>(source, "/api/days", { window: "all" }));
   const count = useQuery(windowCountOptions(source, "1y", meta));
-  const releases = useReleases();
+  const { releases, reading } = useReleases();
   const people = useLazyData<People>("/api/people", { window: "all" });
   const folders = useLazyData<Folders>(source.folders ? "/api/folders" : null, { window: "all" });
 
@@ -103,15 +105,12 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
     if (!pages) return null;
     const rows = pages.flatMap((p) => p.rows);
     const items = new Map<string, ListCommit>();
-    for (const p of pages) for (const r of p.rows) items.set(r.sha, itemOf(r, p));
-    const groups = dayGroups(rows);
+    for (const p of pages) for (const r of p.rows) items.set(r.sha, itemOf(r, p, offset));
+    const groups = dayGroups(rows, offset);
     const order = groups.flatMap((g) => g.rows.map((r) => r.sha));
     return { rows: rows.length, groups, items, order, at: new Map(order.map((s, i) => [s, i])) };
-  }, [pages]);
-  const today = Math.max(
-    Math.floor(meta.anchor / DAY),
-    filtered ? 0 : (built?.groups[0]?.day ?? 0),
-  );
+  }, [pages, offset]);
+  const today = dayAt(now, offset);
   const hasMore = !!list.hasNextPage;
   const shown = useMemo<ListDay[] | null>(() => {
     if (!built) return null;
@@ -133,25 +132,31 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
 
   const total = first?.total ?? rows;
   const outlined = outline.data?.data ?? null;
-  const title = outlined
-    ? listTitle(outlined.commits, outlined.people)
-    : first
+  const bots = (people.data?.bots ?? []).reduce((sum, b) => sum + b.commits, 0);
+  const whole = outlined
+    ? people.data || people.error
+      ? listTitle(outlined.commits, outlined.people, bots)
+      : null
+    : !outline.isPending && first
       ? many(first.all, "commit", "commits")
       : null;
+  const title = !filtered ? whole : first ? many(total, "commit matches", "commits match") : null;
   const waiting = releases ? (releases.unreleased?.commits ?? 0) : null;
   const sub = !first
     ? null
     : filtered
-      ? `${grouped(total)} ${total === 1 ? "matches" : "match"}.`
-      : releases || count.data
-        ? listSub({
+      ? whole === null
+        ? null
+        : `In all: ${whole}.`
+      : reading || days.isLoading || count.isLoading
+        ? null
+        : listSub({
             window: "1y",
             inWindow: count.data?.total ?? null,
             waiting,
             today: commitsOn(today),
             released: releases ? tags.length > 0 : true,
-          })
-        : null;
+          });
 
   const clear = () =>
     go(
@@ -169,7 +174,10 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
       true,
     );
   const onQuery = useCallback((q: string) => go({ q: q.trim() || undefined }, true), [go]);
-  const picked = route.peek === "none" ? null : (route.peek ?? shown?.[0]?.rows[0]?.sha ?? null);
+  const picked =
+    route.peek === "none" || (first && rows === 0)
+      ? null
+      : (route.peek ?? shown?.[0]?.rows[0]?.sha ?? null);
   const at = picked === null ? -1 : (built?.at.get(picked) ?? -1);
   const order = built?.order ?? [];
   const pick = (sha: string | undefined) => sha && go({ peek: sha }, true);
@@ -183,7 +191,9 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
   const under = route.under;
   const inner = (folders.data?.folders ?? []).flatMap((f) => [f, ...f.inside]);
   const who = route.who ?? route.person;
-  const filters = first && (
+  const filters = !first ? null : reading ? (
+    <span aria-hidden className="h-8 max-sm:h-11" />
+  ) : (
     <>
       <FilterMenu
         name="Person"
@@ -225,7 +235,7 @@ function CommitList({ meta, route, go }: Pick<ScreenProps, "meta" | "route" | "g
           options={[...tags]
             .reverse()
             .slice(0, 200)
-            .map((t) => ({ value: t.name, label: t.name, hint: day(Math.floor(t.time / DAY)) }))}
+            .map((t) => ({ value: t.name, label: t.name, hint: date(t.time, offset) }))}
           onChange={(v) => go({ tag: v ?? undefined, base: undefined, peek: undefined }, true)}
         />
       )}
@@ -375,7 +385,7 @@ function PickedPeek({
   const held = useRef<ReactNode>(null);
   if (c.missing) return null;
   let view: ReactNode = null;
-  if (c.ready && c.title) {
+  if (c.settled && c.title) {
     const facts: CommitFact[] = [];
     if (c.kind)
       facts.push({
@@ -418,7 +428,7 @@ function PickedPeek({
             : undefined,
       });
     const lines = c.totals ? c.totals.added + c.totals.removed : null;
-    const moment = dayTitle(Math.floor((c.at + c.offset * 60) / DAY), c.today);
+    const moment = dayTitle(dayAt(c.at, c.offset), c.today);
     view = (
       <Peek
         sha={c.sha}
@@ -433,6 +443,7 @@ function PickedPeek({
         when={`${moment === "Today" || moment === "Yesterday" ? moment.toLowerCase() : moment} ${clock(c.at, c.offset)}`}
         message={c.body}
         files={c.files}
+        total={c.filesTotal}
         lines={lines}
         facts={facts}
         onPrevious={onPrevious}
@@ -457,7 +468,7 @@ function PickedPeek({
 
 function OneCommit({ sha, meta, route, go }: { sha: string; meta: Meta; route: Route; go: Go }) {
   const link = useTo();
-  const c = useCommit(sha, meta);
+  const c = useCommit(sha, meta, undefined, true);
   const [shut, setShut] = useState(false);
   const open = shut ? null : (route.path ?? c.files?.[0]?.path ?? null);
   const onOpen = (path: string | null) => {
@@ -477,8 +488,8 @@ function OneCommit({ sha, meta, route, go }: { sha: string; meta: Meta; route: R
         </p>
       </div>
     );
-  if (c.loading || !c.title) return <CommitLoading />;
-  const written = Math.floor((c.at + c.offset * 60) / DAY);
+  if (c.loading || !c.title || !c.head) return <CommitLoading />;
+  const written = dayAt(c.at, c.offset);
   const wrote =
     written === c.today
       ? "wrote it today"
@@ -503,6 +514,8 @@ function OneCommit({ sha, meta, route, go }: { sha: string; meta: Meta; route: R
       body={c.body}
       journey={c.journey}
       files={c.files}
+      filesTotal={c.filesTotal}
+      cut={c.cut}
       totals={c.totals}
       noLines={c.linesError}
       loadingLines={c.linesPending}

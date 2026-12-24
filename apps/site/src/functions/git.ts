@@ -48,7 +48,9 @@ export const getCommit = createServerFn({ method: "GET" })
 
 /** A commit's whole message and its changed lines, read from GitHub with the signed-in person's own token. */
 export const getCommitPatch = createServerFn({ method: "GET" })
-  .validator(repo.extend({ sha: z.string().regex(/^[0-9a-f]{40,64}$/) }))
+  .validator(
+    repo.extend({ sha: z.string().regex(/^[0-9a-f]{40,64}$/), rest: z.boolean().optional() }),
+  )
   .handler(({ data }) =>
-    commitPatch(deps(), viewerOf(getRequest()), data.owner, data.repo, data.sha),
+    commitPatch(deps(), viewerOf(getRequest()), data.owner, data.repo, data.sha, data.rest),
   );

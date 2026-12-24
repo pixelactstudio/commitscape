@@ -100,7 +100,7 @@ async function drawn<K extends DrawnKind>(
     for (const small of narrow ? [false, true] : [false]) {
       const card = await renderCard(kind, data, {
         theme,
-        options: { colour: "land", photo: true, narrow: small },
+        options: { colour: "land", photo: true, shape: "card", narrow: small },
         images: {},
         site: new URL(APP_URL).host,
       });

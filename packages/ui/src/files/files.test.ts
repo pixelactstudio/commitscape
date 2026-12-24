@@ -2,7 +2,7 @@ import { describe, expect, test } from "vite-plus/test";
 import type { BlameRange, FileRow } from "@commitscape/data";
 import { densityStep, gather, layoutFolderStrip } from "../drawings/folderStripLayout";
 import { byWho, byYear, chosenLines, notesOf, partAt, partsOf, thisYear } from "./fileModel";
-import { filesTitle, foldersAbove, foundFiles, stripOf, treeRows } from "./model";
+import { filesTitle, foldersAbove, foundFiles, OUTSIDE, stripOf, treeRows } from "./model";
 import { FOLDERS_ANSWER, LOADERS_FACTS, ROUTER_FACTS } from "./sample";
 import { ago, agoIn, fileSentence, lastWords, onlyBigCommits, windowStart } from "./words";
 
@@ -44,6 +44,16 @@ describe("the strip", () => {
     expect(render?.name).toBe("render");
     expect(render?.parts.reduce((a, p) => a + p.lines, 0)).toBe(render?.lines);
   });
+
+  test("gives the code outside every folder a part that can be pressed and is named for where it is", () => {
+    const told = { ...FOLDERS_ANSWER, lines: FOLDERS_ANSWER.lines * 2 };
+    expect(stripOf(told).at(-1)).toMatchObject({
+      id: OUTSIDE,
+      name: "outside",
+      parts: [{ id: OUTSIDE, density: null }],
+    });
+    expect(stripOf({ ...told, place: "apps/" }).at(-1)?.name).toBe("outside apps");
+  });
 });
 
 describe("the list of files", () => {
@@ -82,6 +92,39 @@ describe("the list of files", () => {
       ],
     );
     expect(rows.find((r) => r.kind === "more")).toMatchObject({ words: "65 more files" });
+  });
+
+  test("lists every folder and file at the root, counted or not, whatever the Top folders are", () => {
+    const [first] = ROUTER_FACTS.folders;
+    const [file] = LOADERS_FACTS.rows;
+    const root = {
+      ...ROUTER_FACTS,
+      path: "",
+      folders: [{ ...first!, path: "packages/" }],
+      folders_total: 1,
+      rows: [{ ...file!, path: "README.md" }],
+      rows_total: 1,
+    };
+    const rows = treeRows({
+      told: FOLDERS_ANSWER,
+      open: new Set(["public/"]),
+      opened: new Map(),
+      all: new Set(),
+      yours: null,
+      root: { state: "ready", facts: root },
+      head: {
+        paths: ["README.md", "packages/a.ts", "pnpm-lock.yaml", "public/logo.png"],
+        lines: [1, 2, 3, null],
+        last: [1, 2, 3, 4],
+      },
+    });
+    expect(rows.map((r) => [r.id, r.depth])).toEqual([
+      ["packages/", 0],
+      ["README.md", 0],
+      ["public/", 0],
+      ["public/logo.png", 1],
+      ["pnpm-lock.yaml", 0],
+    ]);
   });
 
   test("names every folder above a path", () => {
@@ -227,6 +270,18 @@ describe("one file", () => {
         rank: null,
       }),
     ).toBe("A binary file. Its lines are not counted. It did not change in 30 days.");
+  });
+
+  test("says its count leaves commits out when its history holds some it does not count", () => {
+    const of = { language: "Markdown", window: "1y", since: null, now: NOW, rank: null };
+    expect(fileSentence({ ...of, lines: 492, commits: 13, last: day(0), uncounted: true })).toBe(
+      "492 lines of Markdown. It changed 13 times in 12 months. That leaves out commits that changed very many files at once.",
+    );
+  });
+
+  test("tells days on the Report's clock", () => {
+    const late = NOW - 3600;
+    expect([lastWords(late, NOW), lastWords(late, NOW, 330)]).toEqual(["yesterday", "today"]);
   });
 
   test("says when only commits of very many files at once touched a file, and not that it did not change", () => {

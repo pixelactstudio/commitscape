@@ -220,7 +220,7 @@ test("every page carries a preview image", async ({ request }) => {
     /\/api\/cards\/u\/alice\/acme\/ownership\/standing\.png$/,
   );
   expect(await image("/gh/acme/ownership")).toMatch(
-    /\/api\/cards\/gh\/acme\/ownership\/hall-of-fame\.png$/,
+    /\/api\/cards\/gh\/acme\/ownership\/people\.png$/,
   );
   expect(await image("/privacy")).toMatch(/\/api\/cards\/site\/preview\.png$/);
 });

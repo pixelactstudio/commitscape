@@ -258,7 +258,9 @@ function History({ history, span }: { history: NonNullable<StoryProps["history"]
       {history.yours !== null && history.commits > 0 && (
         <div className="flex gap-4">
           <Key tone="amount">Everybody</Key>
-          <Key tone="you">You, {Math.round((history.yours / history.commits) * 100)}%</Key>
+          <Key tone="you">
+            You, {Math.round((history.yours / history.commits) * 100)}% of all commits
+          </Key>
         </div>
       )}
     </Section>

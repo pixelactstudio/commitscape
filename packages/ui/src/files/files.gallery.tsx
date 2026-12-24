@@ -131,6 +131,7 @@ const base: FilesViewProps = {
   title: filesTitle(FOLDERS_ANSWER),
   note: filesSize(FOLDERS_ANSWER),
   strip: stripOf(FOLDERS_ANSWER),
+  place: "",
   selected: "router/loaders/",
   mode: "folders",
   onMode: noop,
@@ -405,6 +406,7 @@ const gallery: Gallery = {
         title: filesTitle(huge),
         note: filesSize(huge),
         strip: stripOf(huge),
+        place: huge.place,
         selected: null,
         hotspots: 12_481,
         rows: treeRows({

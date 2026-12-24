@@ -3,6 +3,7 @@ import type { GitBranches, GitPullIndex } from "@commitscape/data";
 import {
   branchPeople,
   gitBlobKey,
+  gitCommitSetsKey,
   headChurn,
   gitFileKey,
   gitPrefix,
@@ -126,7 +127,11 @@ export async function buildGitData(
     await writeBranches(db, ctx.repoId, found, details);
     await storage.deletePrefix(`${prefix}/branches/`);
     await storage.delete([gitFileKey(prefix, "branches")]);
-    kept(0);
+    kept(
+      read.commitSets
+        ? await putGitJson(storage, gitCommitSetsKey(prefix, builtAt), read.commitSets)
+        : 0,
+    );
     set.branches = found.branches.length;
     set.tags = found.tags.length;
     set.branch = found.default;

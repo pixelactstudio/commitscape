@@ -1,5 +1,5 @@
 import { NOT_IN_REPORT, type Falls, type Land, type Risk } from "@commitscape/data";
-import { useContext } from "react";
+import { useContext, useMemo } from "react";
 import { useData, useLazyData, useSection } from "../data";
 import { Notice, NotReadYet, SkeletonRow } from "../ds";
 import { useGitOptional } from "../git/source";
@@ -8,6 +8,7 @@ import { useTo } from "../entityLink";
 import { focusOf, GIT_SCREENS, hotspotsAsked, riskAsked, type Route } from "../route";
 import type { ScreenProps } from "./props";
 import { useReload } from "./reload";
+import { narrowFalls, narrowLand } from "./risk/model";
 import { RiskView, type PairTab } from "./risk/RiskView";
 
 const TABS: readonly PairTab[] = ["pairs", "same", "groups", "files"];
@@ -19,6 +20,15 @@ export function RiskScreen({ route, params, go, viewer }: ScreenProps) {
   const falls = useSection<Falls>("/api/falls", {});
   const land = useSection<Land>("/api/land", params);
   const { folder, person } = focusOf(route);
+  const only = useMemo(
+    () => (folder && falls.data ? narrowFalls(falls.data, folder) : null),
+    [falls.data, folder],
+  );
+  const ground = useMemo(
+    () => (only && folder && land.data ? narrowLand(land.data, folder) : land.data),
+    [only, folder, land.data],
+  );
+  const counted = only ?? falls.data;
   const narrowed = folder ? { prefix: folder } : {};
   const all = useLazyData<Risk>("/api/risk", hotspotsAsked(route, params));
   const coupled = useLazyData<Risk>(folder ? "/api/risk" : null, {
@@ -32,14 +42,16 @@ export function RiskScreen({ route, params, go, viewer }: ScreenProps) {
     list: "coupling_same_folder",
   });
   const wanted =
-    route.held === "nobody"
-      ? null
-      : (route.id ?? person ?? falls.data?.people[0]?.person.id ?? null);
-  const listed = falls.data?.people.find((p) => p.person.id === wanted) ?? null;
+    route.held === "nobody" ? null : (route.id ?? person ?? counted?.people[0]?.person.id ?? null);
+  const listed = counted?.people.find((p) => p.person.id === wanted) ?? null;
   const other = useLazyData<Falls>(wanted !== null && falls.data && !listed ? "/api/falls" : null, {
     id: wanted ?? undefined,
   });
-  const chosen = listed ?? other.data?.people.find((p) => p.person.id === wanted) ?? null;
+  const others = useMemo(
+    () => (only && folder && other.data ? narrowFalls(other.data, folder) : other.data),
+    [only, folder, other.data],
+  );
+  const chosen = listed ?? others?.people.find((p) => p.person.id === wanted) ?? null;
   const logins = useContext(LoginsContext);
   const git = useGitOptional();
   const links = useTo();
@@ -67,10 +79,15 @@ export function RiskScreen({ route, params, go, viewer }: ScreenProps) {
   const nearby = near.data ?? (folder ? null : risk);
   return (
     <RiskView
-      falls={falls}
-      land={land}
+      falls={{ ...falls, data: counted }}
+      land={{ ...land, data: ground }}
       chosen={chosen}
       choosing={wanted !== null && chosen === null}
+      scope={
+        folder && falls.data
+          ? `The sentence, the bar and the land ${only ? `count ${folder} only` : "are the whole repository"}.`
+          : null
+      }
       hotspots={hotspots}
       hotspotCount={
         person !== undefined

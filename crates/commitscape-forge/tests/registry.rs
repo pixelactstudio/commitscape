@@ -2,7 +2,7 @@
 
 use commitscape_forge::manifests::{compare_versions, version_core};
 use commitscape_forge::registry::{
-    crates_from, github_of, go_deprecated, go_deprecation, go_from, go_versions, instant,
+    ask_each, crates_from, github_of, go_deprecated, go_deprecation, go_from, go_versions, instant,
     is_prerelease, maven_from, newest_stable, npm_downloads, npm_from, nuget_from, packagist_from,
     pypi_from, rubygems_from, Published, RegistryError, Throttle,
 };
@@ -178,6 +178,32 @@ fn unreadable_answers_are_typed_errors() {
         npm_from(b"nope"),
         Err(RegistryError::Unreadable(_))
     ));
+}
+
+#[test]
+fn a_bad_moment_is_asked_about_again_and_loses_nothing() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+    let waits = [Duration::ZERO; 2];
+    let asked = AtomicUsize::new(0);
+    let answers = ask_each(30, &waits, |i| {
+        if asked.fetch_add(1, Ordering::Relaxed) < 30 && i % 3 != 0 {
+            return Err(RegistryError::Status(429));
+        }
+        match i {
+            6 => Err(RegistryError::NotFound("six".into())),
+            _ => Ok(i),
+        }
+    });
+    assert_eq!(asked.load(Ordering::Relaxed), 50);
+    for (i, answer) in answers.iter().enumerate() {
+        assert_eq!(answer.as_ref().ok().copied(), (i != 6).then_some(i));
+    }
+    let down = ask_each(3, &waits, |_| -> Result<(), _> {
+        Err(RegistryError::Failed("no route".into()))
+    });
+    assert!(down.iter().all(Result::is_err));
+    assert!(!RegistryError::Status(403).passing());
 }
 
 #[test]

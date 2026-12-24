@@ -10,8 +10,10 @@ import {
   journeyOf,
   kindLine,
   listSub,
+  listTitle,
   messageOf,
   titleOf,
+  whyNoLines,
   worthKnowing,
 } from "./model";
 
@@ -47,6 +49,11 @@ test("the list is the whole history of the Mainline without Merge Commits, narro
   expect(filteredOf({ screen: "commits", who: 3 })).toBe(true);
 });
 
+test("the headline says what Bots made of the commits", () => {
+  expect(listTitle(2184, 1, 534)).toBe("1,650 commits by 1 person, 534 by bots");
+  expect(listTitle(2184, 20)).toBe("2,184 commits by 20 people");
+});
+
 test("commits are grouped by the day they landed and headed as people read days", () => {
   const groups = dayGroups([
     row({}),
@@ -61,6 +68,9 @@ test("commits are grouped by the day they landed and headed as people read days"
   expect(dayTitle(today - 1, today)).toBe("Yesterday");
   expect(dayTitle(today - 2, today)).toBe("Tuesday 8 December");
   expect(dayTitle(today - 365, today)).toBe("Wednesday 10 December 2025");
+  expect(
+    dayGroups([row({ landed: today * DAY - 3600, offset: 0 })], 330).map((g) => g.day),
+  ).toEqual([today]);
 });
 
 test("a day says which release holds it", () => {
@@ -131,6 +141,7 @@ test("what is worth knowing follows written rules, and files stand by what chang
         { path: "src/a.ts", role: "code", change: "modified" },
         { path: "src/a.test.ts", role: "test", change: "added" },
       ],
+      filesTotal: 2,
     },
     {
       message: "",
@@ -149,4 +160,54 @@ test("what is worth knowing follows written rules, and files stand by what chang
     "a.test.ts has 74 new lines.",
     "It was merged 2 hours ago.",
   ]);
+});
+
+test("a file is found under the names it had, and says why it has no lines", () => {
+  const change = "modified" as const;
+  const files = changedFiles(
+    {
+      files: [
+        { path: "new/moved.ts", role: "code", change, was: ["old/moved.ts"] },
+        { path: "gone.ts", role: "code", change: "deleted" },
+        { path: "logo.png", role: "code", change },
+        { path: "huge.json", role: "code", change },
+        { path: "missing.ts", role: "code", change },
+      ],
+      filesTotal: 7,
+    },
+    {
+      message: "",
+      added: 90_005,
+      removed: 2,
+      files: [
+        { path: "old/moved.ts", old: null, added: 3, removed: 1, patch: "@@ -1 +1 @@" },
+        { path: "here.ts", old: "gone.ts", added: 1, removed: 1, patch: "@@ -1 +1 @@" },
+        { path: "logo.png", old: null, added: 0, removed: 0, patch: null },
+        { path: "huge.json", old: null, added: 90_000, removed: 0, patch: null },
+        { path: "past.ts", old: null, added: 1, removed: 0, patch: "@@ -1 +1 @@" },
+      ],
+    },
+    null,
+  );
+  const by = new Map(files.map((f) => [f.path, f]));
+  expect(files.map((f) => f.path).sort()).toEqual([
+    "gone.ts",
+    "here.ts",
+    "huge.json",
+    "logo.png",
+    "missing.ts",
+    "new/moved.ts",
+    "past.ts",
+  ]);
+  expect(by.get("new/moved.ts")).toMatchObject({ added: 3, removed: 1 });
+  expect(whyNoLines(by.get("gone.ts")!, false)).toBe(
+    "GitHub counts this as a rename to here.ts, and sends its lines there.",
+  );
+  expect(by.get("logo.png")).toMatchObject({ added: null, removed: null });
+  expect(whyNoLines(by.get("logo.png")!, false)).toMatch(/binary or empty/);
+  expect(whyNoLines(by.get("huge.json")!, false)).toMatch(/size limit/);
+  expect(whyNoLines(by.get("missing.ts")!, true)).toMatch(/stops before this file/);
+  expect(whyNoLines(by.get("missing.ts")!, false)).toBe(
+    "GitHub does not list this file for this commit.",
+  );
 });

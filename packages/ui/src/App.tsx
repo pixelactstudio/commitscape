@@ -26,19 +26,20 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { OVERVIEW_TOP, type Dependencies, type Overview } from "@commitscape/data";
 import type { Icon } from "./ds/Button";
-import { ARRIVING_SKELETON_AFTER, Frame } from "./ds/frame/Frame";
+import { Frame } from "./ds/frame/Frame";
 import type { FrameNav, ReadModel, Visitor } from "./ds/frame/model";
 import { PageBar } from "./ds/frame/PageBar";
 import { PageBarContext } from "./pageBar";
 import { useSiteParts } from "./ds/frame/site";
 import { WindowControl } from "./ds/frame/WindowControl";
 import { WindowButton } from "./ds/WindowButton";
-import { Reading, Refreshing, useReading, useWaitSign } from "./ds/waiting";
+import { Reading, Refreshing, useReading } from "./ds/waiting";
 import type { Meta } from "@commitscape/data";
 import { useFocusHeading } from "./focus";
 import { dataQuery, StaleContext, useLazySection, useSource } from "./data";
 import { needing } from "./screens/deps/model";
-import { day } from "./format";
+import { day, dayAt } from "./format";
+import { ReportOffsetContext, useReportClock } from "./ds/now";
 import { useShortcuts } from "./keys";
 import { useReportSearch } from "./search/report";
 import { useSearchSource } from "./search/source";
@@ -74,8 +75,6 @@ const WINDOW_BUTTONS: Record<string, string> = {
 };
 
 const WINDOW_DAYS: Record<string, number> = { "30d": 30, "90d": 90, "1y": 365 };
-
-const DAY = 86_400;
 
 const noChange = () => () => {};
 
@@ -144,17 +143,19 @@ export default function App({
       <ViewerContext value={slots.viewer ?? null}>
         <GitContext value={git ?? null}>
           <ReportHrefContext value={reportHref ?? null}>
-            <Shell
-              meta={source.meta}
-              route={route}
-              go={go}
-              slots={slots}
-              extras={extras}
-              notice={notice}
-              git={git ?? null}
-              logins={logins}
-              arriving={arriving}
-            />
+            <ReportOffsetContext value={source.meta.offset ?? 0}>
+              <Shell
+                meta={source.meta}
+                route={route}
+                go={go}
+                slots={slots}
+                extras={extras}
+                notice={notice}
+                git={git ?? null}
+                logins={logins}
+                arriving={arriving}
+              />
+            </ReportOffsetContext>
           </ReportHrefContext>
         </GitContext>
       </ViewerContext>
@@ -234,9 +235,10 @@ function Shell({
   const { Skeleton, View, ownBar, named } = SCREEN_VIEWS[shown.screen];
   const target = arriving ?? route.screen;
   const leaving = target !== shown.screen;
-  const comingSkeleton = useWaitSign(leaving, ARRIVING_SKELETON_AFTER, 0);
-  useReading(leaving || deferredParams !== params || shown !== asked);
-  const Coming = SCREEN_VIEWS[target].Skeleton;
+  const reading = leaving || deferredParams !== params || shown !== asked;
+  useReading(reading);
+  const { offset } = useReportClock();
+  const today = dayAt(meta.anchor, offset);
   const drawn = View && (git || !GIT_SCREENS.includes(shown.screen));
   const windowed = !UNWINDOWED.has(route.screen) && !file;
   const overview = useQuery(
@@ -251,12 +253,12 @@ function Shell({
   );
   const needed = hydrated && dependencies ? needing(dependencies.packages) : 0;
   const wide = shown.screen === "universe" || shown.screen === "code";
-  const young = history !== null && Math.floor(meta.anchor / DAY) - history.firstDay < 14;
+  const young = history !== null && today - history.firstDay < 14;
   const windowControl = !windowed ? undefined : young && route.screen === "overview" ? (
     <WindowButton label="All of it" since={`since ${day(history.firstDay)}`} fixed />
   ) : (
     <WindowControl
-      {...windowOfPage({ history, anchor: meta.anchor, windows: meta.windows, span, route })}
+      {...windowOfPage({ history, last: today, windows: meta.windows, span, route })}
       value={ranged ? null : span}
       onSpan={setWindow}
       onRange={ranges ? (from, to) => go({ from, to, window: undefined }) : undefined}
@@ -341,7 +343,7 @@ function Shell({
               windowControl
             )
           }
-          weeks={history ? weeksOf(history, meta.anchor) : undefined}
+          weeks={history ? weeksOf(history, today) : undefined}
           {...own}
         >
           {shown.screen === "overview" && slots.hero}
@@ -351,28 +353,20 @@ function Shell({
           </div>
           <StaleContext value={deferredParams !== params || shown !== asked}>
             <Refreshing
-              busy={(deferredParams !== params || shown !== asked) && !leaving}
+              busy={reading}
               className={shown.screen === "universe" ? "flex flex-1 flex-col" : undefined}
             >
-              {leaving && comingSkeleton ? (
-                <Reading>
-                  <Coming route={{ ...shown, screen: target }} />
-                </Reading>
-              ) : (
-                <>
-                  <Suspense
-                    fallback={
-                      <Reading>
-                        <Skeleton route={shown} />
-                      </Reading>
-                    }
-                  >
-                    {drawn && <View {...props} windowControl={windowControl} />}
-                  </Suspense>
-                  {extras?.[shown.screen] && (
-                    <div className="flex w-full flex-col pb-8">{extras[shown.screen]}</div>
-                  )}
-                </>
+              <Suspense
+                fallback={
+                  <Reading>
+                    <Skeleton route={shown} />
+                  </Reading>
+                }
+              >
+                {drawn && <View {...props} windowControl={windowControl} />}
+              </Suspense>
+              {extras?.[shown.screen] && (
+                <div className="flex w-full flex-col pb-8">{extras[shown.screen]}</div>
               )}
             </Refreshing>
           </StaleContext>
@@ -399,8 +393,7 @@ const between = ({ firstDay, days }: History, from: number, to: number) =>
     .slice(Math.max(0, from - firstDay), Math.max(0, to - firstDay + 1))
     .reduce((a, b) => a + b, 0);
 
-function weeksOf(history: History, anchor: number): number[] {
-  const last = Math.floor(anchor / DAY);
+function weeksOf(history: History, last: number): number[] {
   return Array.from({ length: 52 }, (_, i) => {
     const end = last - (51 - i) * 7;
     return between(history, end - 6, end);
@@ -409,18 +402,17 @@ function weeksOf(history: History, anchor: number): number[] {
 
 function windowOfPage({
   history,
-  anchor,
+  last,
   windows,
   span,
   route,
 }: {
   history: History | null;
-  anchor: number;
+  last: number;
   windows: readonly string[];
   span: string;
   route: Route;
 }) {
-  const last = Math.floor(anchor / DAY);
   const first = history?.firstDay ?? null;
   const startOf = (w: string) => {
     const length = WINDOW_DAYS[w];

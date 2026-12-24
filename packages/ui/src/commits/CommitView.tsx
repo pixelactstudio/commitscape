@@ -9,9 +9,9 @@ import {
   Zap,
 } from "@untitledui/icons";
 import { Button, ChangeMark, CodeFold, CodeLine, cx, Pressable, ringInside, Step } from "../ds";
-import { many, short } from "../format";
+import { grouped, many, short } from "../format";
 import { Byline, type PeekProps } from "./Peek";
-import { fileName, type ChangedFile, type JourneyStep, type Worth } from "./model";
+import { fileName, whyNoLines, type ChangedFile, type JourneyStep, type Worth } from "./model";
 import { firstLines, patchRows } from "./patch";
 import { Marks } from "../git/Marks";
 import { useMarkedPatch } from "../git/useMarkedPatch";
@@ -26,6 +26,10 @@ export type CommitViewProps = {
   body: string[] | null;
   journey: JourneyStep[] | null;
   files: ChangedFile[] | null;
+  /** How many files the commit changed, which may be more than `files` holds. */
+  filesTotal: number;
+  /** GitHub's answer stops before the commit's last file. */
+  cut: boolean;
   totals: { added: number; removed: number } | null;
   /** Why the lines cannot be read; null while they are on their way or here. */
   noLines: string | null;
@@ -53,6 +57,8 @@ export function CommitView({
   body,
   journey,
   files,
+  filesTotal,
+  cut,
   totals,
   noLines,
   loadingLines,
@@ -144,7 +150,14 @@ export function CommitView({
       )}
       <div className="flex min-w-0 flex-col border-t border-line-default lg:grid lg:grid-cols-[19.75rem_minmax(0,1fr)] lg:items-start">
         <div className="max-lg:contents lg:sticky lg:top-13 lg:max-h-[calc(100dvh-4.5rem)] lg:self-start lg:overflow-y-auto lg:border-r lg:border-line-default">
-          <FileList files={files} totals={totals} open={open} onOpen={onOpen} />
+          <FileList
+            files={files}
+            total={filesTotal}
+            totals={totals}
+            github={github}
+            open={open}
+            onOpen={onOpen}
+          />
           {worth.length > 0 && (
             <section
               aria-label="Worth knowing"
@@ -193,6 +206,8 @@ export function CommitView({
                   open={noLines === null && f.path === open}
                   loading={loadingLines}
                   noLines={noLines !== null}
+                  cut={cut}
+                  github={github}
                   href={fileHref(f.path)}
                   onToggle={() => onOpen(f.path === open ? null : f.path)}
                 />
@@ -205,12 +220,16 @@ export function CommitView({
 
 function FileList({
   files,
+  total,
   totals,
+  github,
   open,
   onOpen,
 }: {
   files: ChangedFile[] | null;
+  total: number;
   totals: CommitViewProps["totals"];
+  github: string | null;
   open: string | null;
   onOpen: (path: string) => void;
 }) {
@@ -220,9 +239,9 @@ function FileList({
       className="order-2 flex flex-col gap-0.5 px-3 py-5 max-lg:px-0"
     >
       <h3 className={cx(sectionTitle, "px-3 pb-2 max-sm:px-4")}>
-        {files === null
+        {files === null && total === 0
           ? "Files"
-          : `${many(files.length, "file", "files")}${totals ? `, +${short(totals.added)} −${short(totals.removed)}` : ""}`}
+          : `${many(total, "file", "files")}${totals ? `, +${short(totals.added)} −${short(totals.removed)}` : ""}`}
       </h3>
       <ul className="flex flex-col gap-0.5 max-lg:gap-0">
         {files?.map((f) => {
@@ -286,7 +305,24 @@ function FileList({
           );
         })}
       </ul>
+      {files && total > files.length && (
+        <p className="px-3 pt-2 type-small-13 text-secondary max-sm:px-4">
+          {grouped(files.length)} of the {grouped(total)} files are listed.{" "}
+          {github && <GitHubLink href={github}>See them on GitHub</GitHubLink>}
+        </p>
+      )}
     </section>
+  );
+}
+
+function GitHubLink({ href, children }: { href: string; children: string }) {
+  return (
+    <a
+      href={href}
+      className={cx("rounded-sm text-primary underline underline-offset-2", ringInside)}
+    >
+      {children}
+    </a>
   );
 }
 
@@ -295,6 +331,8 @@ function FileSection({
   open,
   loading,
   noLines,
+  cut,
+  github,
   href,
   onToggle,
 }: {
@@ -302,11 +340,13 @@ function FileSection({
   open: boolean;
   loading: boolean;
   noLines: boolean;
+  cut: boolean;
+  github: string | null;
   href: string | undefined;
   onToggle: () => void;
 }) {
   const [whole, setWhole] = useState(false);
-  const cut = file.path.lastIndexOf("/") + 1;
+  const base = file.path.lastIndexOf("/") + 1;
   const rows = useMemo(() => (open && file.patch ? patchRows(file.patch) : []), [open, file.patch]);
   const marks = useMarkedPatch(rows, file.path);
   const shown = firstLines(rows, whole ? rows.length : MOST_LINES);
@@ -344,10 +384,10 @@ function FileSection({
           )}
         >
           <span className="min-w-0 shrink-[999] truncate text-tertiary max-sm:hidden">
-            {file.path.slice(0, cut)}
+            {file.path.slice(0, base)}
           </span>
           <span className="min-w-0 truncate type-body-14-medium text-primary">
-            {file.path.slice(cut)}
+            {file.path.slice(base)}
           </span>
         </Pressable>
         {from !== null && (
@@ -376,9 +416,8 @@ function FileSection({
             </div>
           ) : !file.patch ? (
             <p className="px-6 type-small-13 text-secondary max-sm:px-4">
-              {file.old && file.added === 0 && file.removed === 0
-                ? `Renamed from ${file.old}. No line changed.`
-                : "GitHub sends no lines for this file: it is binary or too large."}
+              {whyNoLines(file, cut)}{" "}
+              {github && <GitHubLink href={github}>Read it on GitHub</GitHubLink>}
             </p>
           ) : (
             <div className="min-w-max">

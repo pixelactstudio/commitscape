@@ -55,6 +55,7 @@ export type RiskViewProps = {
   land: Part<Land>;
   chosen: Fall | null;
   choosing?: boolean;
+  scope?: string | null;
   hotspots: readonly Hotspot[];
   hotspotCount: number;
   pairs: readonly CoupledRow[];
@@ -98,6 +99,7 @@ function Lead({
   land,
   chosen,
   choosing,
+  scope,
   viewer,
   logins,
   onOpen,
@@ -130,6 +132,7 @@ function Lead({
               WRITTEN_BEFORE
             ) : (
               <>
+                {scope && <span>{scope} </span>}
                 {then && <span>{then} </span>}
                 <span className="max-sm:hidden">
                   {data &&

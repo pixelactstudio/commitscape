@@ -14,7 +14,9 @@ mod timeline;
 mod window;
 
 pub use ages::{Age, AgeCount, QuarterAge, StaleFile, Staleness};
-pub use analysis::{Analysis, Churn, CommitCounts, LargeFile, Options, Totals, RANKING_LIMIT};
+pub use analysis::{
+    report_offset, Analysis, Churn, CommitCounts, LargeFile, Options, Totals, RANKING_LIMIT,
+};
 pub use code_map::{CodeMap, MapNode};
 pub use contributions::{combine, Contribution, LinesChanged};
 pub use coupling::{ChangesetSizes, CoupledPair, Coupling, Partner, Partners, SizeBucket};

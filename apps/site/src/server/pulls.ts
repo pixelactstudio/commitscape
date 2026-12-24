@@ -4,6 +4,7 @@ import {
   PULL_SIZES,
   PULL_STALE_DAYS,
   SPANS,
+  type CheckCounts,
   type GitPullIndex,
   type PullAsk,
   type PullAuthor,
@@ -26,6 +27,7 @@ import { cachedGet, gitFileKey, now, readGitJson, schema } from "@commitscape/se
 import { apiOf, GITHUB_TTL } from "./github";
 import { pullFiles, unreadPull } from "./pull-github";
 import { pullsHave, pullsStateOf } from "./pull-reading";
+import { byPeople, human } from "./pull-reviews";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
 import { readable, type Deps, type Viewer } from "./repos";
@@ -78,18 +80,19 @@ export function sizeWhere(size: PullSize): SQL {
   return hi === null ? sql`${linesOf} >= ${lo}` : sql`${linesOf} >= ${lo} and ${linesOf} < ${hi}`;
 }
 
-const reviewed = sql`exists (select 1 from ${pullReviews} r where r.repo_id = ${pullRequests.repoId} and r.number = ${pullRequests.number})`;
+const reviewedAs = (state?: PullReviewState): SQL =>
+  sql`exists (select 1 from ${pullReviews} r where r.repo_id = ${pullRequests.repoId} and r.number = ${pullRequests.number} and ${human("r.reviewer")} and r.reviewer is distinct from ${pullRequests.author}${state ? sql` and r.state = ${state}` : sql``})`;
 
 const reviewWhere = (review: NonNullable<PullAsk["review"]>): SQL => {
   switch (review) {
     case "none":
-      return sql`not ${reviewed}`;
+      return sql`not ${reviewedAs()}`;
     case "reviewed":
-      return reviewed;
+      return reviewedAs();
     case "approved":
-      return sql`(${pullRequests.reviewDecision} = 'approved' or exists (select 1 from ${pullReviews} r where r.repo_id = ${pullRequests.repoId} and r.number = ${pullRequests.number} and r.state = 'approved'))`;
+      return sql`(${pullRequests.reviewDecision} = 'approved' or ${reviewedAs("approved")})`;
     case "changes":
-      return sql`(${pullRequests.reviewDecision} = 'changes_requested' or exists (select 1 from ${pullReviews} r where r.repo_id = ${pullRequests.repoId} and r.number = ${pullRequests.number} and r.state = 'changes_requested'))`;
+      return sql`(${pullRequests.reviewDecision} = 'changes_requested' or ${reviewedAs("changes_requested")})`;
   }
 };
 
@@ -115,8 +118,19 @@ const reviewOf = (r: ReviewDb): PullReview => ({
   approvedAt: r.approvedAt ?? null,
 });
 
-/** A stored pull request with its reviews, as every list shows it. */
-export function pullRowOf(p: PullDb, reviews: ReviewDb[]): PullRow {
+/** How many of a stored pull request's checks passed, failed and still ran when it was last read. */
+export function storedCounts(
+  p: Pick<PullDb, "checksPassed" | "checksFailed" | "checksTotal">,
+): CheckCounts | null {
+  if (!p.checksTotal) return null;
+  const passed = p.checksPassed ?? 0;
+  const failed = p.checksFailed ?? 0;
+  return { passed, failed, running: p.checksTotal - passed - failed, total: p.checksTotal };
+}
+
+/** A stored pull request with the reviews people gave it, as every list shows it. */
+export function pullRowOf(p: PullDb, given: ReviewDb[]): PullRow {
+  const reviews = byPeople(given, p.author);
   const firsts = reviews.map((r) => r.firstAt);
   const ranked = [...reviews].sort(
     (a, b) => b.reviews - a.reviews || a.reviewer.localeCompare(b.reviewer),
@@ -311,7 +325,7 @@ export async function pullLabels(
   return rows.map((l) => ({ name: l.name, colour: l.colour ?? "", pulls: Number(l.pulls) }));
 }
 
-/** One pull request's header from Postgres with each reviewer's reviews, and whether its commits, files and diff were kept from git. */
+/** One pull request's header from Postgres with the reviews each person gave it, and whether its commits, files and diff were kept from git. */
 export async function pullHeader(
   deps: Deps,
   viewer: Viewer,
@@ -347,7 +361,7 @@ export async function pullHeader(
     : null;
   return {
     ...pullRowOf(pull, reviews),
-    reviews: reviews.map(reviewOf),
+    reviews: byPeople(reviews, pull.author).map(reviewOf),
     git: !!index?.pulls[String(number)]?.stored,
     closes: closes.map((c) => ({
       issue: c.issue,
@@ -355,6 +369,7 @@ export async function pullHeader(
       state: c.state === "open" ? "open" : "closed",
     })),
     checks: (pull.checks as PullChecks | null) ?? null,
+    checkCounts: pull.state === "OPEN" ? storedCounts(pull) : null,
     headSha: pull.headSha ?? null,
   };
 }

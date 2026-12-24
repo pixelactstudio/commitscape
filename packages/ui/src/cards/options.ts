@@ -1,8 +1,19 @@
+import type { CardShape } from "./kinds";
 import { CARD_COLOURS, type CardColour, type CardTheme } from "./palette";
 
-export type CardOptions = { colour: CardColour; photo: boolean; narrow: boolean };
+export type CardOptions = {
+  colour: CardColour;
+  photo: boolean;
+  shape: CardShape;
+  narrow: boolean;
+};
 
-export const DEFAULT_OPTIONS: CardOptions = { colour: "land", photo: true, narrow: false };
+export const DEFAULT_OPTIONS: CardOptions = {
+  colour: "land",
+  photo: true,
+  shape: "card",
+  narrow: false,
+};
 
 const OLD_PRESETS: Record<string, CardColour> = {
   midnight: "sea",
@@ -44,7 +55,13 @@ export function parseOptions(input: URLSearchParams | Record<string, unknown>): 
     "land";
   const off = (value: string | null) => value === "off" || value === "0" || value === "false";
   const narrow = get("narrow");
-  return { colour, photo: !off(get("photo")), narrow: narrow !== null && !off(narrow) };
+  const shape = get("shape");
+  return {
+    colour,
+    photo: !off(get("photo")),
+    shape: shape === "strip" || shape === "preview" ? shape : "card",
+    narrow: narrow !== null && !off(narrow),
+  };
 }
 
 /** The query of a Card's address, without what is its default. */
@@ -53,6 +70,7 @@ export function optionsQuery(options: CardOptions, theme: CardTheme = "light"): 
     theme === "dark" ? "theme=dark" : "",
     options.colour === "land" ? "" : `colour=${options.colour}`,
     options.photo ? "" : "photo=off",
+    options.shape === "card" ? "" : `shape=${options.shape}`,
     options.narrow ? "narrow" : "",
   ]
     .filter(Boolean)
@@ -64,6 +82,7 @@ export function optionsKey(options: CardOptions): string {
   return [
     options.colour === "land" ? "" : options.colour,
     options.photo ? "" : "nophoto",
+    options.shape === "card" ? "" : options.shape,
     options.narrow ? "narrow" : "",
   ]
     .filter(Boolean)

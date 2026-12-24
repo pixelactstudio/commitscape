@@ -24,6 +24,7 @@ import {
   ringInside,
   SearchField,
 } from "../../ds";
+import { useReportClock } from "../../ds/now";
 import { Terraces, TerraceSwatch } from "../../drawings";
 import { grouped } from "../../format";
 import type { Route } from "../../route";
@@ -50,6 +51,7 @@ import {
   usedVersion,
   whyLine,
   type DepFilter,
+  type Manager,
   type Tally,
 } from "./model";
 
@@ -62,6 +64,8 @@ export type DepsViewProps = {
   reportHref: (repo: string) => string | undefined;
   href: (target: Partial<Route>) => string | undefined;
   onFilter: (change: Partial<Route>) => void;
+  managerFor?: (d: Dependency) => Manager | null;
+  onRetry?: () => void;
 };
 
 const SHOWN = 9;
@@ -80,7 +84,8 @@ export function DepsView(props: DepsViewProps) {
     [deps],
   );
   const terraces = useMemo(() => terracePackages(deps.packages), [deps]);
-  const { title, note, brief } = lead(deps, anchor);
+  const { now, offset } = useReportClock();
+  const { title, note, brief, retry } = lead(deps, anchor, now, offset);
   return (
     <div className="flex min-w-0 flex-col">
       <section
@@ -100,6 +105,7 @@ export function DepsView(props: DepsViewProps) {
             <p className="type-body-14 text-secondary">{note}</p>
           )}
         </div>
+        {retry && props.onRetry && <Button onClick={props.onRetry}>Try again</Button>}
         {crowded && <Key counts={counts} />}
       </section>
       {!crowded && need.length > 0 && <Needs need={need.slice(0, 3)} {...props} />}
@@ -197,7 +203,7 @@ function packageHref(d: Dependency, reportHref: DepsViewProps["reportHref"]) {
 
 const runsIn = (d: Dependency) => (d.dev ? "Development" : "Production");
 
-function Needs({ need, reportHref }: DepsViewProps & { need: readonly Dependency[] }) {
+function Needs({ need, reportHref, managerFor }: DepsViewProps & { need: readonly Dependency[] }) {
   return (
     <div
       className={cx(
@@ -208,7 +214,7 @@ function Needs({ need, reportHref }: DepsViewProps & { need: readonly Dependency
       {need.map((d) => {
         const act = needOf(d) === "act";
         const Mark = markOf(d);
-        const command = fixCommand(d);
+        const command = fixCommand(d, managerFor ? managerFor(d) : "npm");
         const page = packageHref(d, reportHref);
         return (
           <article key={idOf(d)} className="flex min-h-63 min-w-0 flex-col gap-4 p-6">

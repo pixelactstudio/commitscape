@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use commitscape_core::{role_of, AuthorId, ChangeKind, CommitKind, CommitMeta, Index, Oid, Role};
-use commitscape_metrics::Mainline;
+use commitscape_metrics::{report_offset, Mainline};
 use commitscape_report::api::PersonRef;
 use serde::{Deserialize, Serialize};
 
@@ -139,10 +139,20 @@ pub struct Under {
     pub next: Option<String>,
 }
 
-fn keeps(index: &Index, q: &CommitQuery, c: &CommitMeta, on_mainline: bool) -> bool {
+/// The Report clock's offset in seconds, worked out only when a query asks for days.
+fn clock_of(held: &LoadedPack, q: &CommitQuery) -> i64 {
+    if q.since.is_none() && q.until.is_none() {
+        return 0;
+    }
+    let offset = report_offset(&held.pack.index, Mainline::of(&held.pack.mainline));
+    i64::from(offset.unwrap_or(0)) * 60
+}
+
+fn keeps(index: &Index, q: &CommitQuery, c: &CommitMeta, on_mainline: bool, clock: i64) -> bool {
     let time = c.time + i64::from(c.author_delta);
     let local = time + i64::from(c.offset_minutes) * 60;
     let day = local.div_euclid(DAY);
+    let landed = (c.time + clock).div_euclid(DAY);
     let person = index.author_of(c).map_or(-1.0, |p| f64::from(p.0));
     let tests = [
         q.person.is_none_or(|want| {
@@ -155,8 +165,8 @@ fn keeps(index: &Index, q: &CommitQuery, c: &CommitMeta, on_mainline: bool) -> b
         q.kind.is_none_or(|k| f64::from(kind_code(c)) == k),
         q.from.is_none_or(|f| time as f64 >= f),
         q.to.is_none_or(|t| time as f64 <= t),
-        q.since.is_none_or(|s| day as f64 >= s),
-        q.until.is_none_or(|u| day as f64 <= u),
+        q.since.is_none_or(|s| landed as f64 >= s),
+        q.until.is_none_or(|u| landed as f64 <= u),
         q.weekday.is_none_or(|w| ((day + 3) % 7) as f64 == w),
         q.hour
             .is_none_or(|h| (local % DAY).div_euclid(HOUR) as f64 == h),
@@ -293,10 +303,13 @@ fn found_under<'a>(
         },
     );
     let mainline = Mainline::of(&held.pack.mainline);
+    let clock = clock_of(held, query);
     held.under(path)
         .iter()
         .filter_map(|&at| Some((at as usize, index.commits.get(at as usize)?)))
-        .filter(|&(at, c)| keeps(index, query, c, mainline.holds(at)) && words.keep(index, c))
+        .filter(|&(at, c)| {
+            keeps(index, query, c, mainline.holds(at), clock) && words.keep(index, c)
+        })
         .filter(|(_, c)| said.as_ref().is_none_or(|s| s.contains(&c.id)))
         .collect()
 }
@@ -305,12 +318,15 @@ fn found_all<'a>(held: &'a LoadedPack, query: &CommitQuery) -> Vec<Found<'a>> {
     let index = &held.pack.index;
     let words = Words::of(held, query.q.as_deref());
     let mainline = Mainline::of(&held.pack.mainline);
+    let clock = clock_of(held, query);
     index
         .commits
         .iter()
         .enumerate()
         .rev()
-        .filter(|&(at, c)| keeps(index, query, c, mainline.holds(at)) && words.keep(index, c))
+        .filter(|&(at, c)| {
+            keeps(index, query, c, mainline.holds(at), clock) && words.keep(index, c)
+        })
         .collect()
 }
 

@@ -11,10 +11,11 @@ import {
 } from "@commitscape/data";
 import { now, schema } from "@commitscape/server";
 import { pullsStateOf } from "./pull-reading";
+import { inside, openedWaits, peopleReviews } from "./pull-reviews";
 import { closedOn, DAY, rowsOf, spanOf } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 
-const { pullRequests, pullReviews } = schema;
+const { pullRequests } = schema;
 
 const REVIEWERS_SHOWN = 10;
 const WEEKLY_UNDER = 120;
@@ -22,11 +23,6 @@ const HOUR = 3600;
 
 const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
 const maybe = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
-
-const inSpan = (column: SQL, span: PullSpan): SQL =>
-  span.since === null
-    ? sql`${column} <= ${span.until}`
-    : sql`${column} between ${span.since} and ${span.until}`;
 
 const waitCase = (column: string) =>
   sql.raw(
@@ -68,11 +64,12 @@ export async function pullStats(
   const row = await readable(deps, viewer, owner, name);
   const span = spanOf(ask, at);
   const repo = sql`${pullRequests.repoId} = ${row.id}`;
-  const created = inSpan(sql`${pullRequests.createdAt}`, span);
-  const mergedIn = sql`${pullRequests.state} = 'MERGED' and ${inSpan(sql`${pullRequests.mergedAt}`, span)}`;
-  const closedIn = sql`${pullRequests.state} = 'CLOSED' and ${inSpan(closedOn, span)}`;
+  const created = inside(sql`${pullRequests.createdAt}`, span);
+  const mergedIn = sql`${pullRequests.state} = 'MERGED' and ${inside(sql`${pullRequests.mergedAt}`, span)}`;
+  const closedIn = sql`${pullRequests.state} = 'CLOSED' and ${inside(closedOn, span)}`;
   const stale = sql`${pullRequests.state} = 'OPEN' and ${pullRequests.updatedAt} < ${at - PULL_STALE_DAYS * DAY}`;
-  const firsts = sql`(select repo_id, number, min(first_at) as first_at from ${pullReviews} where repo_id = ${row.id} group by repo_id, number)`;
+  const opened = openedWaits(row.id, span);
+  const given = peopleReviews(row.id);
   const days = span.since === null ? Infinity : (span.until - span.since) / DAY;
   const unit: "week" | "month" = days <= WEEKLY_UNDER ? "week" : "month";
   const trunc = (column: SQL) =>
@@ -120,14 +117,13 @@ export async function pullStats(
         (count(*) filter (where merged_at - created_at >= ${30 * DAY}))::int as b4
       from ${pullRequests} where ${repo} and ${mergedIn}`),
     deps.db.execute(sql`
-      select count(*)::int as of, (count(f.first_at))::int as n,
-        percentile_cont(0.5) within group (order by case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end) as median,
-        percentile_cont(0.9) within group (order by case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end) as p90
-      from ${pullRequests} p left join ${firsts} f on f.repo_id = p.repo_id and f.number = p.number
-      where p.repo_id = ${row.id} and ${inSpan(sql`p.created_at`, span)}`),
+      select count(*)::int as of, count(o.wait)::int as n,
+        percentile_cont(0.5) within group (order by o.wait) as median,
+        percentile_cont(0.9) within group (order by o.wait) as p90
+      from ${opened} o`),
     deps.db.execute(sql`
       select count(*)::int as of,
-        (count(*) filter (where not exists (select 1 from ${pullReviews} r where r.repo_id = ${pullRequests.repoId} and r.number = ${pullRequests.number})))::int as n
+        (count(*) filter (where not exists (select 1 from ${given} r where r.number = ${pullRequests.number})))::int as n
       from ${pullRequests} where ${repo} and ${mergedIn}`),
     series(created, sql`created_at`),
     series(mergedIn, sql`merged_at`),
@@ -139,24 +135,23 @@ export async function pullStats(
     deps.db.execute(sql`
       select r.reviewer as login, count(*)::int as pulls, sum(r.reviews)::int as reviews,
         percentile_cont(0.5) within group (order by case when r.first_at >= p.created_at then r.first_at - p.created_at end) as median
-      from ${pullReviews} r join ${pullRequests} p on p.repo_id = r.repo_id and p.number = r.number
-      where r.repo_id = ${row.id} and ${inSpan(sql`r.first_at`, span)}
+      from ${given} r join ${pullRequests} p on p.repo_id = r.repo_id and p.number = r.number
+      where ${inside(sql`r.first_at`, span)}
       group by r.reviewer order by pulls desc, reviews desc, login limit ${REVIEWERS_SHOWN}`),
     deps.db.execute(
       sql`select ${waitCase("merged_at - created_at")} as b, count(*)::int as n from ${pullRequests} where ${repo} and ${mergedIn} group by 1`,
     ),
     deps.db.execute(sql`
-      select ${waitCase("greatest(f.first_at - p.created_at, 0)")} as b, count(*)::int as n
-      from ${pullRequests} p join ${firsts} f on f.repo_id = p.repo_id and f.number = p.number
-      where p.repo_id = ${row.id} and ${inSpan(sql`p.created_at`, span)} group by 1`),
+      select ${waitCase("o.wait")} as b, count(*)::int as n
+      from ${opened} o where o.wait is not null group by 1`),
     before === null
       ? Promise.resolve(null)
       : deps.db.execute(sql`
       select count(*)::int as n, percentile_cont(0.5) within group (order by merged_at - created_at) as median
-      from ${pullRequests} where ${repo} and ${pullRequests.state} = 'MERGED' and ${inSpan(sql`${pullRequests.mergedAt}`, before)}`),
+      from ${pullRequests} where ${repo} and ${pullRequests.state} = 'MERGED' and ${inside(sql`${pullRequests.mergedAt}`, before)}`),
     deps.db.execute(sql`
       select count(distinct r.reviewer)::int as people, coalesce(sum(r.reviews), 0)::int as reviews
-      from ${pullReviews} r where r.repo_id = ${row.id} and ${inSpan(sql`r.first_at`, span)}`),
+      from ${given} r where ${inside(sql`r.first_at`, span)}`),
   ]);
 
   const t = rowsOf<Record<string, unknown>>(totals)[0] ?? {};

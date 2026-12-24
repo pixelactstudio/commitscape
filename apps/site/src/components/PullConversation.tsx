@@ -4,7 +4,7 @@ import { ArrowUpRight, Check, XClose } from "@untitledui/icons";
 import type { PullConversation as Thread } from "@commitscape/data";
 import { failureOf } from "@commitscape/ui/arriving";
 import { date, many, plainMarkdown, Prose } from "@commitscape/ui";
-import { Avatar, Button, IconButton, SkeletonRow } from "@commitscape/ui/ds";
+import { Avatar, Button, IconButton, SkeletonRow, useReportClock } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { pullConversationQuery } from "#/lib/queries";
 
@@ -20,7 +20,8 @@ type Entry = {
 
 const seconds = (iso: string | null): number => (iso ? Math.floor(Date.parse(iso) / 1000) : 0);
 
-const dayOf = (iso: string | null): string => (iso ? date(seconds(iso)) : "");
+const dayOf = (iso: string | null, offset: number): string =>
+  iso ? date(seconds(iso), offset) : "";
 
 const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" } as const;
 
@@ -68,6 +69,7 @@ function Item({
   url,
   children,
 }: Omit<Entry, "key" | "body"> & { children?: ReactNode }) {
+  const { offset } = useReportClock();
   return (
     <li className="flex min-w-0 gap-3 border-b border-line-subtle py-3 last:border-b-0">
       <Avatar login={login} name={login ?? "someone"} size={24} />
@@ -77,7 +79,7 @@ function Item({
           {mark}
           <span className="type-body-14 text-secondary">{note}</span>
           <time className="ms-auto type-small-13 text-tertiary" dateTime={at ?? undefined}>
-            {dayOf(at)}
+            {dayOf(at, offset)}
           </time>
           {url && (
             <IconButton

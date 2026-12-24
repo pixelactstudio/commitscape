@@ -5,6 +5,7 @@ import { openBranchesOf, TOP_MAX, type GitBranches, type People } from "@commits
 import { useLazyData } from "../data";
 import { Button } from "../ds/Button";
 import { PageFailed } from "../ds/frame/Frame";
+import { useReportClock } from "../ds/now";
 import { SearchField } from "../ds/SearchField";
 import { SkeletonRow } from "../ds/SkeletonRow";
 import { WaitingPane } from "../ds/waiting";
@@ -57,6 +58,7 @@ export function BranchesScreen({ route, go }: ScreenProps) {
   const git = useGit();
   const repo = useRepo();
   const reader = useReader();
+  const { now } = useReportClock();
   const loaded = useQuery(asked(git));
   const people = useLazyData<People>("/api/people", { window: "all", top: TOP_MAX });
   const forks = useQuery({
@@ -73,7 +75,7 @@ export function BranchesScreen({ route, go }: ScreenProps) {
   if (!loaded.data) return <BranchesSkeleton />;
   if (route.branch !== undefined)
     return <OneBranch data={loaded.data} name={route.branch} go={go} />;
-  const data = branchesOf(loaded.data, reader.login);
+  const data = branchesOf(loaded.data, reader.login, now);
   const name = repo?.name ?? git.github.split("/").at(-1) ?? "this repository";
   return (
     <BranchesView
@@ -119,7 +121,8 @@ function OneBranch({ data, name, go }: { data: GitBranches; name: string; go: Sc
   const git = useGit();
   const repo = useRepo();
   const reader = useReader();
-  const facts = factsOf(data, name, reader.login);
+  const { now } = useReportClock();
+  const facts = factsOf(data, name, reader.login, now);
   const position = facts?.position ?? -1;
   const open = !!facts && facts.state !== "merged";
   const nothingKept = !!git.branchLive && data.branches[position]?.ticks === undefined;

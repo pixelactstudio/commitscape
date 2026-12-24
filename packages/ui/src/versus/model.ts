@@ -74,6 +74,12 @@ export const nameOf = (p: VersusPerson): string => p.identity.name ?? p.identity
 export const shortName = (p: VersusPerson, you: boolean): string =>
   you ? "You" : firstName(nameOf(p));
 
+/** Whether everything a Versus counts of both people was read, though a newer copy may be on its way: until then nobody leads. */
+export const isRead = (v: VersusFull): boolean =>
+  [v.people.a, v.people.b].every(
+    (p) => p.read.complete && (p.counted !== undefined || !p.read.reading),
+  );
+
 /** "You lead four, Jordan leads four": how many views each leads, and never one winner. */
 export function score(
   rows: readonly ViewRow[],

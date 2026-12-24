@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { cx, Person, rowRing, Stretch, Avatar } from "../../ds";
+import { cx, Person, rowRing, Stretch, Avatar, useReportClock } from "../../ds";
 import { LifeLines } from "../../drawings";
 import { grouped } from "../../format";
 import { januaries, lifeOf, type Row } from "./lines";
@@ -73,7 +73,11 @@ export function LivesRows({
   onOpen,
 }: Opens & { rows: readonly Row[]; sheet: Sheet; beads?: boolean; label: string }) {
   const [active, setActive] = useState<number | null>(null);
-  const lives = useMemo(() => rows.map((r) => lifeOf(r, sheet.weeks)), [rows, sheet.weeks]);
+  const { offset } = useReportClock();
+  const lives = useMemo(
+    () => rows.map((r) => lifeOf(r, sheet.weeks, offset)),
+    [rows, sheet.weeks, offset],
+  );
   const grid = useMemo(
     () => (sheet.columns.all ? januaries(sheet.weeksStart, sheet.weeks).map((j) => j.week) : []),
     [sheet.weeksStart, sheet.weeks, sheet.columns.all],

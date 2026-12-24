@@ -264,6 +264,7 @@ fn gathering_keeps_catalog_packages_and_drops_crates_a_workspace_takes_from_git(
         None,
         Err("offline".into()),
         1_765_000_000,
+        None,
     );
     let listed: Vec<(&str, &str, Option<&str>)> = deps
         .packages
