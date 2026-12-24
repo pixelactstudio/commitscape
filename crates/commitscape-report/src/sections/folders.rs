@@ -525,11 +525,13 @@ mod tests {
 
     #[test]
     fn a_folder_last_changed_when_a_file_no_longer_in_it_did() {
-        let index = Script::new()
+        let mut index = Script::new()
             .commit(80, ANN, &["src/kept.rs"])
             .commit(20, ANN, &["src/gone.rs"])
             .lines("src/kept.rs", 10)
             .index();
+        let gone = index.paths.get(b"src/gone.rs").unwrap();
+        index.head.retain(|h| h.file != gone);
         let a = Analysis::new(&index, Window::last(90, ANCHOR), Options::default());
         let input = scripted::input(&index, &[]);
         let last = Some(ANCHOR - 20 * 86_400);
