@@ -15,6 +15,7 @@ import {
   type Storage,
 } from "@commitscape/server";
 import { peakMb } from "./admission";
+import { viewClone } from "./aside";
 import { cloneUrl, gitEnv } from "./clone";
 import type { Config } from "./config";
 import { holding, holdingRepo, privateDir, repoDir, scratchDir } from "./disk";
@@ -62,7 +63,7 @@ async function writeBefore(ctx: GatherContext, repoId: string, path: string): Pr
   }
 }
 
-/** Gathers a repository's Gathered Sections with `commitscape gather`, from its kept clone or else a shallow blobless one, with the answers of the gather before for what nobody answers now, asking GitHub with the repository's installation token or the token a signed-in person lent, never the Site's own; stores them gzipped in R2 under the Report's head, records them in its `gathered` row and deletes the object they replace. */
+/** Gathers a repository's Gathered Sections with `commitscape gather`, from a view of its kept clone or else a shallow blobless one, with the answers of the gather before for what nobody answers now, asking GitHub with the repository's installation token or the token a signed-in person lent, never the Site's own; stores them gzipped in R2 under the Report's head, records them in its `gathered` row and deletes the object they replace. */
 export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gathered> {
   const { db, cfg } = ctx;
   const [repo] = await db.select().from(repositories).where(eq(repositories.id, job.repoId));
@@ -82,14 +83,18 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
   const home = repo.isPrivate ? privateDir(cfg, key) : repoDir(cfg, repo.owner, repo.name);
   const env = gitEnv(token);
   const out = join(scratch, "gathered.json");
-  const ran = await holdingRepo(home, async (): Promise<Ran> => {
+  const ran = await (async (): Promise<Ran> => {
     holding.add(key);
     try {
       await mkdir(scratch, { recursive: true });
-      const kept = ["full", "lean"]
-        .map((d) => join(home, d))
-        .find((d) => existsSync(join(d, ".git")));
-      const dir = kept ?? join(scratch, "clone");
+      const dir = join(scratch, "clone");
+      const kept = await holdingRepo(home, async () => {
+        const clone = ["full", "lean"]
+          .map((d) => join(home, d))
+          .find((d) => existsSync(join(d, ".git")));
+        if (clone) await viewClone(clone, dir);
+        return !!clone;
+      });
       if (!kept) {
         const cloned = await ctx.run(
           "git",
@@ -107,6 +112,7 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
           cfg.cloneLimit * 1000,
           {
             memoryMb: peakMb("blobless", { commits: 0, sizeKb: 0 }),
+            lane: "last",
           },
         );
         if (cloned.code !== 0 || cloned.timedOut)
@@ -122,7 +128,11 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
         ["gather", "--out", out, ...known, "--", dir],
         asked,
         cfg.timeLimit * 1000,
-        { nice: cfg.nice, memoryMb: peakMb("gather", { commits: 0, sizeKb: 0 }) },
+        {
+          nice: cfg.nice,
+          memoryMb: peakMb("gather", { commits: 0, sizeKb: 0 }),
+          lane: "last",
+        },
       );
       if (done.code !== 0 || done.timedOut)
         return {
@@ -136,7 +146,7 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
       if (repo.isPrivate) await rm(home, { recursive: true, force: true });
       holding.delete(key);
     }
-  }).catch((e: unknown): Ran => ({ error: (e as Error).message }));
+  })().catch((e: unknown): Ran => ({ error: (e as Error).message }));
   if ("error" in ran) return fail(ran.error);
   const object = gatheredKey(repo.id, repo.reportHead);
   const stored = await (async () => {

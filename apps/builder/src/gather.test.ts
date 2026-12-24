@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { expect, test } from "vite-plus/test";
 import { gatheredKey, lendToken, memoryStorage, schema, type Db } from "@commitscape/server";
 import type { Config } from "./config";
+import { holdingRepo, repoDir } from "./disk";
 import { flagOf } from "./fake";
 import { gatherJob, githubStatusOf, type GatherContext } from "./gather";
 import { pullsToken } from "./pulls";
@@ -137,12 +139,27 @@ test("a gather clones shallow without file contents, stores what commitscape wro
   expect(row?.gatheredAt).toBeGreaterThan(0);
 });
 
-test("a gather reads the kept clone when there is one", async () => {
+test("a gather reads a view of the kept clone when there is one, so a Build that replaces the clone meanwhile neither waits for it nor takes the clone from under it", async () => {
   const { calls, ctx, work } = await setUp();
-  await mkdir(join(work, "repos", "acme", "rocket", "full", ".git"), { recursive: true });
+  const kept = join(repoDir(ctx.cfg, "acme", "rocket"), "full");
+  const pack = join(".git", "objects", "pack", "pack-1.pack");
+  await mkdir(join(kept, ".git", "objects", "pack"), { recursive: true });
+  await writeFile(join(kept, pack), "objects");
+  const run = ctx.run;
+  let built = false;
+  ctx.run = async (cmd, args, env, t, opts) => {
+    await holdingRepo(repoDir(ctx.cfg, "acme", "rocket"), async () => {
+      await rm(kept, { recursive: true });
+      built = true;
+    });
+    expect(existsSync(join(args.at(-1) ?? "", pack))).toBe(true);
+    return run(cmd, args, env, t, opts);
+  };
   expect(await gatherJob({ repoId: "acme/rocket" }, ctx)).toBe("gathered");
+  expect(built).toBe(true);
   expect(calls.map((c) => c.cmd)).toEqual(["commitscape"]);
-  expect(calls[0]?.args.at(-1)).toBe(join(work, "repos", "acme", "rocket", "full"));
+  expect(calls[0]?.args.at(-1)).toMatch(/jobs\/gather-[^/]+\/clone$/);
+  expect(existsSync(calls[0]?.args.at(-1) ?? work)).toBe(false);
 });
 
 test("a gather that fails marks its row failed and stores nothing", async () => {

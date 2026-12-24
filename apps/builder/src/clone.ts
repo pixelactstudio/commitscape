@@ -1,23 +1,27 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { BuildFailure } from "@commitscape/data";
 import { peakMb } from "./admission";
 import type { Config } from "./config";
-import type { run as runCommand } from "./run";
+import type { run as runCommand, RunOptions } from "./run";
 
 export type Cloned =
   | { ok: true; fresh: boolean; seconds: number }
   | { ok: false; reason: BuildFailure; detail?: string };
 
-/** The environment git runs in: no prompts, a commit-graph kept up to date on every fetch, and a private repository's token as a header, never in an argument, a URL or the clone's config. */
+const EVERY_CORE = 8;
+
+/** The environment git runs in: no prompts, a commit-graph kept up to date on every fetch, a pack's deltas worked out on every core of a machine with few (git takes half of them), and a private repository's token as a header, never in an argument, a URL or the clone's config. */
 export function gitEnv(token: string | null): NodeJS.ProcessEnv {
   const config: [string, string][] = [
     ["fetch.writeCommitGraph", "true"],
     ["core.commitGraph", "true"],
     ["gc.auto", "0"],
     ["maintenance.auto", "false"],
+    ["pack.threads", String(availableParallelism() <= EVERY_CORE ? availableParallelism() : 0)],
   ];
   if (token)
     config.push([
@@ -73,7 +77,7 @@ export function locked<T>(key: string, fn: () => Promise<T>): Promise<T> {
 
 const lastLine = (text: string) => text.trim().split("\n").at(-1);
 
-/** Brings a kept clone up to date, or clones the repository afresh beside `dir` and moves it there once whole; `blobless` leaves old file contents on GitHub, and `checkout: false` writes no files out, only moving the branch, so a blobless clone fetches none. */
+/** Brings a kept clone up to date, or clones the repository afresh beside `dir` and moves it there once whole; `blobless` leaves file contents on GitHub, and `checkout: false` writes no files out, only moving the branch, so a blobless clone fetches none. */
 export async function ensureClone(
   run: typeof runCommand,
   how: {
@@ -84,6 +88,7 @@ export async function ensureClone(
     timeoutMs: number;
     checkout?: boolean;
     sizeKb?: number;
+    opts?: Pick<RunOptions, "nice" | "lane">;
   },
 ): Promise<Cloned> {
   const checkout = how.checkout ?? true;
@@ -109,7 +114,7 @@ export async function ensureClone(
         args,
         inside,
         left(),
-        args[0] === "fetch" ? { memoryMb: peakMb("fetch", sized) } : {},
+        args[0] === "fetch" ? { ...how.opts, memoryMb: peakMb("fetch", sized) } : {},
       );
       if (ran.timedOut) return timedOut;
       if (ran.code !== 0) {
@@ -133,6 +138,7 @@ export async function ensureClone(
     temp,
   ];
   const ran = await run("git", args, { ...how.env, GIT_CEILING_DIRECTORIES: parent }, left(), {
+    ...how.opts,
     memoryMb: peakMb(how.blobless ? "blobless" : "clone", sized),
   });
   if (ran.timedOut || ran.code !== 0) {
@@ -141,16 +147,50 @@ export async function ensureClone(
       ? timedOut
       : { ok: false, reason: failure(ran.stderr), detail: lastLine(ran.stderr) };
   }
-  if (!how.blobless || !checkout)
-    await run(
-      "git",
-      ["commit-graph", "write", "--reachable", "--no-progress"],
-      { ...how.env, GIT_DIR: join(temp, ".git") },
-      left(),
-    );
   await rm(how.dir, { recursive: true, force: true });
   await rename(temp, how.dir);
   return { ok: true, fresh: true, seconds: seconds() };
+}
+
+const inClone = (dir: string, env: NodeJS.ProcessEnv) => ({ ...env, GIT_DIR: join(dir, ".git") });
+
+/** Writes a new clone's commit-graph, which every fetch then adds to: how far a branch is from the default one is asked of it, and no Build waits for it. */
+export async function writeGraph(
+  run: typeof runCommand,
+  dir: string,
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+): Promise<void> {
+  await run(
+    "git",
+    ["commit-graph", "write", "--reachable", "--no-progress"],
+    inClone(dir, env),
+    timeoutMs,
+  );
+}
+
+const UNFILTERED = "unfiltered";
+
+/** Whether a kept clone is one its server sent whole though it was asked to leave file contents out, so asking for a blobless one would fetch everything again. */
+export const isUnfiltered = (dir: string): boolean => existsSync(join(dir, ".git", UNFILTERED));
+
+/** Makes an ordinary clone of one that was asked for blobless of a server that sent every file version anyway, so nothing takes it for a clone that lacks some. */
+export async function makeOrdinary(
+  run: typeof runCommand,
+  dir: string,
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+): Promise<void> {
+  for (const key of [
+    "remote.origin.promisor",
+    "remote.origin.partialclonefilter",
+    "extensions.partialclone",
+  ])
+    await run("git", ["config", "--local", "--unset-all", key], inClone(dir, env), timeoutMs);
+  const packs = join(dir, ".git", "objects", "pack");
+  for (const name of await readdir(packs).catch(() => []))
+    if (name.endsWith(".promisor")) await rm(join(packs, name), { force: true });
+  await writeFile(join(dir, ".git", UNFILTERED), "");
 }
 
 export type RemoteRefs = { head: string | null; refs: string };
@@ -159,9 +199,11 @@ export type RemoteRefs = { head: string | null; refs: string };
 export function refsOf(stdout: string): RemoteRefs {
   const lines = stdout.split("\n").filter((l) => /^[0-9a-f]{40,64}\t\S/.test(l));
   const head = lines.find((l) => l.endsWith("\tHEAD"))?.split("\t")[0] ?? null;
-  const refs = lines.filter((l) => /\trefs\/(heads|tags)\//.test(l)).sort();
-  return { head, refs: createHash("sha256").update(refs.join("\n")).digest("hex") };
+  return { head, refs: fingerprint(lines.filter((l) => /\trefs\/(heads|tags)\//.test(l))) };
 }
+
+const fingerprint = (refs: string[]) =>
+  createHash("sha256").update([...refs].sort().join("\n")).digest("hex");
 
 /** The commit a repository's HEAD points at on its remote and a fingerprint of all its branches and tags, asked in one `git ls-remote` without fetching anything; null when the remote cannot tell. */
 export async function remoteRefs(
@@ -180,7 +222,34 @@ export async function remoteRefs(
   return ran.code === 0 && !ran.timedOut ? refsOf(ran.stdout ?? "") : null;
 }
 
-const inClone = (dir: string, env: NodeJS.ProcessEnv) => ({ ...env, GIT_DIR: join(dir, ".git") });
+/** The fingerprint `remoteRefs` would give of the branches and tags a clone just made holds, so what the Report was read from is known without asking the remote; null when git cannot tell. A clone brought up to date may hold tags the remote has let go of, so only a new one is asked. */
+export async function clonedRefs(
+  run: typeof runCommand,
+  dir: string,
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+): Promise<string | null> {
+  const ran = await run(
+    "git",
+    [
+      "for-each-ref",
+      "--format=%(objectname)%09%(refname)%09%(*objectname)",
+      "refs/remotes/origin",
+      "refs/tags",
+    ],
+    inClone(dir, env),
+    timeoutMs,
+    { maxStdout: 64 << 20 },
+  );
+  if (ran.code !== 0 || ran.timedOut) return null;
+  const refs = (ran.stdout ?? "").split("\n").flatMap((line) => {
+    const [sha = "", ref = "", peeled = ""] = line.split("\t");
+    if (!ref || ref === "refs/remotes/origin/HEAD") return [];
+    const name = ref.replace(/^refs\/remotes\/origin\//, "refs/heads/");
+    return [`${sha}\t${name}`, ...(peeled ? [`${peeled}\t${name}^{}`] : [])];
+  });
+  return refs.length > 0 ? fingerprint(refs) : null;
+}
 
 /** The objects every ref of a clone points at. */
 export async function tipsOf(
@@ -206,23 +275,23 @@ export async function tipsOf(
   ];
 }
 
-/** Which of `ids` a clone lacks, asked without fetching them. */
+/** Which of `ids` a clone lacks, asked without fetching them; null when git cannot tell. */
 export async function missingIn(
   run: typeof runCommand,
   dir: string,
   ids: string[],
   env: NodeJS.ProcessEnv,
   timeoutMs: number,
-): Promise<string[]> {
+): Promise<string[] | null> {
   if (ids.length === 0) return [];
   const ran = await run(
     "git",
     ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
     inClone(dir, { ...env, GIT_NO_LAZY_FETCH: "1" }),
     timeoutMs,
-    { input: `${ids.join("\n")}\n` },
+    { input: `${ids.join("\n")}\n`, maxStdout: 256 << 20 },
   );
-  if (ran.code !== 0) return [];
+  if (ran.code !== 0 || ran.timedOut) return null;
   return (ran.stdout ?? "")
     .split("\n")
     .flatMap((l) => (l.endsWith(" missing") ? [l.slice(0, -" missing".length)] : []));

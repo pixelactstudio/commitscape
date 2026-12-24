@@ -20,10 +20,13 @@ import {
 } from "./db/schema";
 import {
   appendable,
+  deleteIndexes,
   EXPORT_FORMAT,
+  linesOf,
   listenForLoads,
   liveIndex,
   loadExport,
+  looseIndexes,
   makeLive,
   type ExportManifest,
 } from "./stored-index";
@@ -45,6 +48,7 @@ type Commit = {
 };
 
 type Extra = {
+  people?: (string | number)[][];
   mainline?: { n: number; flags: number; arrival: number | null }[];
   lines?: { n: number; added: (number | null)[] }[];
   releases?: Record<string, string>;
@@ -134,10 +138,12 @@ function writeExport(
   );
   writeFileSync(
     join(dir, "people.tsv"),
-    tsv([
-      [0, "Ada", 0, "Ada", 1, "ada", "f"],
-      [1, "Bob", 1, "Bob", "\\N", "\\N", "f"],
-    ]),
+    tsv(
+      extra.people ?? [
+        [0, "Ada", 0, "Ada", 1, "ada", "f"],
+        [1, "Bob", 1, "Bob", "\\N", "\\N", "f"],
+      ],
+    ),
   );
   writeFileSync(
     join(dir, "snapshot.json"),
@@ -180,6 +186,14 @@ describe("appendable", () => {
   test("a Stored Index without lines takes the lines counted since", () => {
     expect(appendable({ ...live, lines: false })).toBe(true);
   });
+});
+
+test("a commit's lines are added up over its files, and one with none counted is told from one nothing is said of", () => {
+  expect(linesOf("{3,NULL,4}", "{1,NULL,0}")).toEqual([7, 1]);
+  expect(linesOf("{}", "{}")).toEqual([0, 0]);
+  expect(linesOf("{0}", "{NULL}")).toEqual([0, 0]);
+  expect(linesOf("{NULL,NULL}", "{NULL,NULL}")).toBe("none");
+  expect(linesOf("\\N", "\\N")).toBeNull();
 });
 
 test("deleting a Stored Index deletes its rows, with no foreign key checked on each row loaded", async () => {
@@ -469,10 +483,12 @@ describe.skipIf(!url)("loading an export into Postgres", async () => {
     );
     expect(loaded.si).not.toBe(before?.id);
     expect((await liveIndex(db, repo))?.id).toBe(before?.id);
-    expect(await db.transaction((tx) => makeLive(tx, repo, loaded.si))).toEqual([
-      { id: before?.id, pack: "packs/old.pack" },
-    ]);
+    const others = await db.transaction((tx) => makeLive(tx, repo, loaded.si));
+    expect(others).toEqual([{ id: before?.id, pack: "packs/old.pack" }]);
     expect((await liveIndex(db, repo))?.id).toBe(loaded.si);
+    const loose = (await looseIndexes(db)).map((x) => x.id);
+    expect([loose.includes(before?.id ?? -1), loose.includes(loaded.si)]).toEqual([true, false]);
+    await deleteIndexes(db, [loaded.si, ...others.map((x) => x.id)]);
     expect(
       await db.select().from(storedIndexes).where(eq(storedIndexes.repoId, repo)),
     ).toHaveLength(1);
@@ -503,6 +519,93 @@ describe.skipIf(!url)("loading an export into Postgres", async () => {
     ).rejects.toThrow();
     expect(await liveIndex(db, repo)).toEqual(before);
     await db.delete(repositories).where(eq(repositories.id, repo));
+  });
+
+  test("a whole export that fails to load leaves no Stored Index and no rows", async () => {
+    await fresh();
+    const dir = writeExport({}, [{ n: 1, at: 86_400, signature: 0, files: [0], added: [1] }], {
+      people: [["not a number", "Ada", 0, "Ada", 1, "ada", "f"]],
+    });
+    const rows = async () =>
+      (await db.select({ si: indexCommits.si }).from(indexCommits)).length +
+      (await db.select({ si: indexCommitLines.si }).from(indexCommitLines)).length +
+      (await db.select({ si: indexFiles.si }).from(indexFiles)).length;
+    const before = await rows();
+    await expect(loadExport(pool, repo, dir)).rejects.toThrow();
+    expect(await db.select().from(storedIndexes).where(eq(storedIndexes.repoId, repo))).toEqual([]);
+    expect(await rows()).toBe(before);
+  });
+
+  test("a whole export of many commits goes in once each, over several connections", async () => {
+    await fresh();
+    const many = Array.from({ length: 60_000 }, (_, i) => ({
+      n: i + 1,
+      at: 86_400 + i,
+      signature: 0,
+      files: [0, 1],
+      added: [1, 2],
+    }));
+    const loaded = await loadExport(pool, repo, writeExport({}, many));
+    expect(loaded.total).toBe(many.length);
+    const [sums] = await db
+      .select({
+        commits: sql<number>`count(*)::int`,
+        added: sql<number>`sum(${indexCommitLines.added})::int`,
+      })
+      .from(indexCommits)
+      .innerJoin(
+        indexCommitLines,
+        and(eq(indexCommitLines.si, indexCommits.si), eq(indexCommitLines.sha, indexCommits.sha)),
+      )
+      .where(eq(indexCommits.si, loaded.si));
+    expect(sums).toEqual({ commits: many.length, added: 3 * many.length });
+    await deleteIndexes(db, [loaded.si]);
+  });
+
+  test("people who changed are written again, those who are gone are dropped, and the rest are left", async () => {
+    await fresh();
+    const first = await loadExport(
+      pool,
+      repo,
+      writeExport({}, [{ n: 1, at: 86_400, signature: 0, files: [0], added: [1] }]),
+    );
+    await makeLive(db, repo, first.si);
+    const people = () =>
+      db
+        .select({
+          signature: indexPeople.signature,
+          name: indexPeople.name,
+          login: indexPeople.login,
+          written: sql<string>`xmin::text`,
+        })
+        .from(indexPeople)
+        .where(eq(indexPeople.si, first.si))
+        .orderBy(asc(indexPeople.signature));
+    const before = await people();
+    await loadExport(
+      pool,
+      repo,
+      writeExport({ full: false, total: 1 }, [], {
+        people: [
+          [0, "Ada", 0, "Ada", 1, "ada", "f"],
+          [2, "Cy", 1, "Cy", "\\N", "cy", "f"],
+        ],
+      }),
+    );
+    const after = await people();
+    expect(after.map((p) => [p.signature, p.name, p.login])).toEqual([
+      [0, "Ada", "ada"],
+      [2, "Cy", "cy"],
+    ]);
+    expect(after[0]?.written).toBe(before[0]?.written);
+    await loadExport(
+      pool,
+      repo,
+      writeExport({ full: false, total: 1 }, [], {
+        people: [[0, "Ada", 0, "Ada", 1, "ada-l", "f"]],
+      }),
+    );
+    expect((await people()).map((p) => [p.signature, p.login])).toEqual([[0, "ada-l"]]);
   });
 
   test("a load is announced to whoever listens", async () => {

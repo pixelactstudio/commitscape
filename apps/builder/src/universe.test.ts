@@ -21,7 +21,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { atlasKey, memoryStorage, schema, type Db } from "@commitscape/server";
 import { writeAtlasMade } from "./fake";
 import type { Config } from "./config";
-import { atlasJob, storeAtlas } from "./universe";
+import { atlasJob, makeAtlas, storeAtlas } from "./universe";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const bin = join(root, "target/release/commitscape");
@@ -58,15 +58,14 @@ test("a Build's Atlas is made from its pack by commitscape and stored where the 
     return { code: 0, stderr: "", timedOut: false };
   };
   const pack = "packs/acme/rocket/7/abc-b1-lines.pack";
-  await storeAtlas(run, storage, {
+  const out = await makeAtlas(run, {
     bin: "commitscape",
     quality: 5,
-    si: 7,
-    pack,
     file: join(dir, "pack.bin"),
     dir,
     timeoutMs: 1000,
   });
+  await storeAtlas(storage, 7, pack, out);
   expect(asked).toEqual([
     ["commitscape", "atlas", join(dir, "pack.bin"), "--out", join(dir, "atlas"), "--quality", "5"],
   ]);
@@ -78,22 +77,18 @@ test("a Build's Atlas is made from its pack by commitscape and stored where the 
   expect(storage.objects.has(atlasKey(7, pack, "names"))).toBe(true);
 });
 
-test("an Atlas that fails says why and stores nothing", async () => {
+test("an Atlas that fails says why", async () => {
   const dir = await mkdtemp(join(tmpdir(), "universe-"));
-  const storage = memoryStorage();
   const failing = async () => ({ code: 1, stderr: "out of memory\n", timedOut: false });
   await expect(
-    storeAtlas(failing, storage, {
+    makeAtlas(failing, {
       bin: "commitscape",
       quality: 5,
-      si: 1,
-      pack: "p",
       file: join(dir, "pack.bin"),
       dir,
       timeoutMs: 1000,
     }),
   ).rejects.toThrow("making the Atlas failed: out of memory");
-  expect(storage.objects.size).toBe(0);
 });
 
 const migrations = fileURLToPath(new URL("../../../packages/server/drizzle", import.meta.url));

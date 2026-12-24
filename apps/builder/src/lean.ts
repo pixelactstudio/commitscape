@@ -1,5 +1,8 @@
+import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { missingIn } from "./clone";
 import { git, type Git } from "./gitdata/exec";
+import type { Runner } from "./run";
 
 const ZERO = /^0+$/;
 const FETCHED_AT_ONCE = 20_000;
@@ -153,6 +156,34 @@ export async function fetchBlobs(g: Git, oids: string[]): Promise<void> {
       );
     await fetch().catch(fetch);
   }
+}
+
+/** Fetches into a new blobless clone the files at HEAD, all the quick phase reads of them, and says whether the clone lacked any: one that has files and lacks none came whole, from a server that does not leave file contents out. */
+export async function fetchHead(
+  run: Runner,
+  dir: string,
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+): Promise<{ files: number; whole: boolean }> {
+  const deadline = Date.now() + timeoutMs;
+  const tree = await run(
+    "git",
+    ["ls-tree", "-r", "--full-tree", "HEAD"],
+    { ...env, GIT_DIR: join(dir, ".git") },
+    timeoutMs,
+    { maxStdout: 1 << 30 },
+  );
+  if (tree.code !== 0) throw new Error("the files at HEAD could not be listed");
+  const wanted = new Set<string>();
+  for (const line of (tree.stdout ?? "").split("\n")) {
+    const [mode = "", , oid = ""] = line.split("\t")[0]?.split(" ") ?? [];
+    const blob = oid && blobOf(mode, oid);
+    if (blob) wanted.add(blob);
+  }
+  const missing = await missingIn(run, dir, [...wanted], env, timeoutMs);
+  if (!missing) throw new Error("which files the clone lacks could not be told");
+  await fetchBlobs({ dir, env, deadline }, missing);
+  return { files: wanted.size, whole: wanted.size > 0 && missing.length === 0 };
 }
 
 /** Fetches into a blobless clone the file versions its Build reads that it lacks, and says how many. */

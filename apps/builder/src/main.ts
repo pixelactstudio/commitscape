@@ -8,6 +8,7 @@ import {
   DIGEST_QUEUE,
   REPO_DIGEST_QUEUE,
   loggingSender,
+  looseIndexes,
   now,
   sendDigests,
   type DigestJob,
@@ -15,6 +16,8 @@ import {
   buildKey,
   cleanup,
   createDb,
+  deleteIndexes,
+  dropIndexes,
   holdBuilderLock,
   PRIORITY,
   PULLS_QUEUE,
@@ -29,6 +32,7 @@ import {
   LONGEST_JOB_SECONDS,
   SURVIVAL_QUEUE,
   survivalKey,
+  WOKEN,
   type BuildJob,
   type Db,
   type PullsJob,
@@ -88,6 +92,7 @@ const site = siteToken(app, env.GITHUB_APP_INSTALLATION_ID ?? null, env.GITHUB_T
 const REAP_MINUTES = 5;
 const TIDY_MINUTES = 15;
 const PULLS_AGAIN_SECONDS = 60;
+const LOAD_CONNECTIONS = 5;
 
 /** The lane a Build runs in: large repositories wait for each other, never for small ones. */
 async function laneOf(
@@ -122,7 +127,18 @@ async function work() {
     process.exit(1);
   }
   await runMigrations(env.DATABASE_URL, env.MIGRATIONS_DIR);
-  const { db, pool } = createDb(env.DATABASE_URL, cfg.concurrency + cfg.largeConcurrency + 3);
+  const { db, pool } = createDb(
+    env.DATABASE_URL,
+    cfg.concurrency + cfg.largeConcurrency + LOAD_CONNECTIONS + 3,
+  );
+  const loose = await looseIndexes(db);
+  void deleteIndexes(
+    db,
+    loose.map((x) => x.id),
+  )
+    .then(() => dropIndexes(db, storage, loose))
+    .then(() => loose.length > 0 && log(`deleted ${loose.length} Stored Indexes no Report reads`))
+    .catch((e: unknown) => log(`loose Stored Indexes not deleted: ${(e as Error).message}`));
   const boss = await startQueue(env.DATABASE_URL, {
     worker: true,
     expireInSeconds: Math.min(LONGEST_JOB_SECONDS, jobLimitOf(cfg, 1)),
@@ -252,7 +268,7 @@ async function work() {
   const tidier = setInterval(() => void tidyOnce(), TIDY_MINUTES * 60_000);
   await boss.work<BuildJob>(
     BUILD_QUEUE,
-    { localConcurrency: cfg.concurrency, batchSize: 1 },
+    { localConcurrency: cfg.concurrency, batchSize: 1, ...WOKEN },
     async ([job]) => {
       if (!job) return;
       await site.ready();
@@ -271,7 +287,7 @@ async function work() {
   );
   await boss.work<BuildJob>(
     BUILD_LARGE_QUEUE,
-    { localConcurrency: cfg.largeConcurrency, batchSize: 1 },
+    { localConcurrency: cfg.largeConcurrency, batchSize: 1, ...WOKEN },
     async ([job]) => {
       if (!job) return;
       await site.ready();
@@ -281,30 +297,30 @@ async function work() {
   );
   await boss.work<SurvivalJob>(
     SURVIVAL_QUEUE,
-    { localConcurrency: 1, batchSize: 1 },
+    { localConcurrency: 1, batchSize: 1, ...WOKEN },
     async ([job]) => {
       if (!job) return;
       await site.ready();
       await runSurvival(job.data, { ...ctx, budget: env.SURVIVING_BUDGET_SECONDS });
     },
   );
-  await boss.work<AtlasJob>(ATLAS_QUEUE, { localConcurrency: 1, batchSize: 1 }, async ([job]) => {
+  await boss.work<AtlasJob>(ATLAS_QUEUE, { localConcurrency: 1, batchSize: 1, ...WOKEN }, async ([job]) => {
     if (!job) return;
     const done = await atlasJob(job.data, ctx);
     log(`atlas of ${job.data.repoId} (${job.data.pack}): ${done}`);
   });
-  await boss.work<GatherJob>(GATHER_QUEUE, { localConcurrency: 1, batchSize: 1 }, async ([job]) => {
+  await boss.work<GatherJob>(GATHER_QUEUE, { localConcurrency: 1, batchSize: 1, ...WOKEN }, async ([job]) => {
     if (!job) return;
     await gatherJob(job.data, ctx);
   });
-  await boss.work<DigestJob>(DIGEST_QUEUE, { localConcurrency: 1, batchSize: 1 }, async ([job]) => {
+  await boss.work<DigestJob>(DIGEST_QUEUE, { localConcurrency: 1, batchSize: 1, ...WOKEN }, async ([job]) => {
     if (!job) return;
     log(`digests ${job.data.cadence}: ${await sendDigests(db, job.data, now(), notify)} due`);
   });
   await boss.schedule(DIGEST_QUEUE, "0 7 * * *", { cadence: "daily" }, { key: "daily" });
   await boss.schedule(DIGEST_QUEUE, "0 7 * * 1", { cadence: "weekly" }, { key: "weekly" });
   await boss.schedule(REPO_DIGEST_QUEUE, "0 8 * * 1", {}, { key: "weekly" });
-  await boss.work<PullsJob>(PULLS_QUEUE, { localConcurrency: 1, batchSize: 1 }, async ([job]) => {
+  await boss.work<PullsJob>(PULLS_QUEUE, { localConcurrency: 1, batchSize: 1, ...WOKEN }, async ([job]) => {
     if (!job) return;
     await site.ready();
     const [repo] = await db

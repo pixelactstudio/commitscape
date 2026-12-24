@@ -9,6 +9,7 @@ import {
   authorsQuery,
   COMMITS_PER_QUERY,
   noreplyLogin,
+  QUERIES_AT_ONCE,
   signaturesOf,
   type Signature,
 } from "./accounts";
@@ -88,13 +89,13 @@ test("signatures are read as commitscape writes them, and a noreply address name
   expect(noreplyLogin("ada@example.com")).toBeNull();
 });
 
-test("a hundred commits' authors are asked in one GraphQL query", () => {
+test("the authors of several commits are asked in one GraphQL query", () => {
   expect(authorsQuery([sha(1), sha(2)])).toBe(
     `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { c0: object(oid: "${sha(1)}") { ... on Commit { author { user { login } } } } c1: object(oid: "${sha(2)}") { ... on Commit { author { user { login } } } } } }`,
   );
 });
 
-test("logins are asked for the emails with most commits, up to the cap, a hundred commits to a query, and each commit's answer is kept for the next Build", async () => {
+test("logins are asked for the emails with most commits, up to the cap, a few commits to a query, and each commit's answer is kept for the next Build", async () => {
   forgetGitHubLimits();
   const db = await database();
   const gh = graphqlGitHub();
@@ -110,7 +111,8 @@ test("logins are asked for the emails with most commits, up to the cap, a hundre
     list,
     250,
   );
-  expect(gh.asked.map((a) => a.oids.length)).toEqual([COMMITS_PER_QUERY, COMMITS_PER_QUERY, 50]);
+  const queries = 250 / COMMITS_PER_QUERY;
+  expect(gh.asked.map((a) => a.oids.length)).toEqual(Array(queries).fill(COMMITS_PER_QUERY));
   expect(
     gh.asked.every(
       (a) =>
@@ -120,10 +122,10 @@ test("logins are asked for the emails with most commits, up to the cap, a hundre
         a.auth === "Bearer t",
     ),
   ).toBe(true);
-  expect(gh.asked.flatMap((a) => a.oids)).toEqual(
+  expect(gh.asked.flatMap((a) => a.oids).sort()).toEqual(
     Array.from({ length: 250 }, (_, i) => sha(i + 1)),
   );
-  expect(first).toMatchObject({ asked: 250, requests: 3 });
+  expect(first).toMatchObject({ asked: 250, requests: queries });
   expect(first.accounts["1+bot[bot]@users.noreply.github.com"]).toBe("bot[bot]");
   expect(first.accounts["p0@x"]).toBe("user1");
   expect(first.accounts["p6@x"]).toBeUndefined();
@@ -138,11 +140,34 @@ test("logins are asked for the emails with most commits, up to the cap, a hundre
     250,
   );
   expect(again.accounts).toEqual(first.accounts);
-  expect(again).toMatchObject({ requests: 1, asked: Math.floor(250 / 7) });
-  expect(gh.asked.at(-1)?.oids.every((o) => Number.parseInt(o, 16) % 7 === 0)).toBe(true);
+  expect(again).toMatchObject({ requests: 2, asked: Math.floor(250 / 7) });
+  const late = gh.asked.slice(queries).flatMap((a) => a.oids);
+  expect(late.every((o) => Number.parseInt(o, 16) % 7 === 0)).toBe(true);
 
   await accountsFor(db, api, { owner: "acme", name: "rocket", scope: "acme/rocket" }, list, 250);
-  expect(gh.asked.length).toBe(4 + 3);
+  expect(gh.asked.length).toBe(queries + 2 + queries);
+});
+
+test("the queries of a Build are asked at once, not one after another", async () => {
+  forgetGitHubLimits();
+  const db = await database();
+  const gh = graphqlGitHub();
+  let open = 0;
+  let most = 0;
+  const fetcher = (async (url: string, init: RequestInit) => {
+    most = Math.max(most, ++open);
+    await new Promise((r) => setTimeout(r, 40));
+    open--;
+    return gh.fetcher(url, init);
+  }) as unknown as typeof fetch;
+  await accountsFor(
+    db,
+    { api: "http://gh.test", token: "t", fetcher },
+    { owner: "a", name: "b", scope: "public" },
+    Array.from({ length: 4 * COMMITS_PER_QUERY }, (_, i) => sig(`p${i}@x`, 1000 - i, i + 1)),
+    300,
+  );
+  expect(most).toBe(4);
 });
 
 test("a commit whose author GitHub links to no account is kept as having none, and nothing is asked without a token", async () => {
@@ -184,14 +209,15 @@ test("a rate limit stops the asking and keeps what was found", async () => {
   forgetGitHubLimits();
   const db = await database();
   const gh = graphqlGitHub(undefined, 403);
-  const list = Array.from({ length: 240 }, (_, i) => sig(`p${i}@x`, 240 - i, i + 1));
+  const most = 2 * QUERIES_AT_ONCE * COMMITS_PER_QUERY;
+  const list = Array.from({ length: most }, (_, i) => sig(`p${i}@x`, most - i, i + 1));
   const found = await accountsFor(
     db,
     { api: "http://gh.test", token: "t", fetcher: gh.fetcher },
     { owner: "a", name: "b", scope: "public" },
     list,
-    300,
+    most,
   );
   expect(found.accounts).toEqual({});
-  expect(gh.asked).toHaveLength(1);
+  expect(gh.asked.length).toBeLessThanOrEqual(QUERIES_AT_ONCE);
 });

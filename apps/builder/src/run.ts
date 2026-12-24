@@ -6,12 +6,23 @@ import { join } from "node:path";
 import type { BuildFailure, BuildStep } from "@commitscape/data";
 import { appendable, type LiveIndex, type Loaded } from "@commitscape/server";
 import { readSignatures, writeAccountsFile, type Signature } from "./accounts";
-import { peakMb } from "./admission";
-import { cloneUrl, ensureClone, gitEnv, missingIn, tipsOf, type Cloned } from "./clone";
+import { peakMb, type Lane } from "./admission";
+import {
+  clonedRefs,
+  cloneUrl,
+  ensureClone,
+  gitEnv,
+  isUnfiltered,
+  makeOrdinary,
+  missingIn,
+  tipsOf,
+  writeGraph,
+  type Cloned,
+} from "./clone";
 import type { Config } from "./config";
 import { cacheFor, holdingRepo, lineStoreOf, privateDir, repoDir, scratchDir } from "./disk";
 import { readBuilt, readEvents, type Built } from "./engine";
-import { prefetch } from "./lean";
+import { fetchHead, prefetch } from "./lean";
 import { hasCache, writesColumns } from "./state";
 import { engineSpans, Phases } from "./telemetry";
 
@@ -38,8 +49,11 @@ export type Made = Built & {
   dir: string;
   loaded: Loaded;
   before: LiveIndex | null;
+  refs: string | null;
   seconds: number;
 };
+
+export type Written = Built & { phase: Phase; dir: string };
 
 type Failed = { reason: BuildFailure; detail?: string };
 
@@ -55,6 +69,7 @@ export type Outcome = {
 export const BUILD_ATTEMPTS = 4;
 
 const CHECK_MS = 60_000;
+const BEHIND_READING = 15;
 
 const doubled = (base: number, attempt: number) =>
   base * 2 ** (Math.min(Math.max(attempt, 1), BUILD_ATTEMPTS) - 1);
@@ -82,7 +97,13 @@ export function jobLimitOf(cfg: Config, attempt = 1): number {
 
 export type Ran = { code: number | null; stderr: string; timedOut: boolean; stdout?: string };
 
-export type RunOptions = { nice?: number; input?: string; maxStdout?: number; memoryMb?: number };
+export type RunOptions = {
+  nice?: number;
+  input?: string;
+  maxStdout?: number;
+  memoryMb?: number;
+  lane?: Lane;
+};
 
 const PASSED = [
   "PATH",
@@ -195,6 +216,7 @@ export type Deps = {
   progress: (step: BuildStep) => Promise<void>;
   accounts: (signatures: Signature[]) => Promise<Record<string, string>>;
   index: IndexStore;
+  written?: (built: Written) => Promise<unknown>;
   publish: (made: Made) => Promise<boolean>;
   git?: (dir: string, env: NodeJS.ProcessEnv) => Promise<void>;
   log?: (line: string) => void;
@@ -211,7 +233,7 @@ const lastLine = (text: string) => text.trim().split("\n").at(-1);
 const failed = (c: Cloned): Step =>
   c.ok ? { ok: true } : { ok: false, reason: c.reason, ...(c.detail ? { detail: c.detail } : {}) };
 
-/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents gives a Stored Index without Lines Changed to publish at once, while a full clone fills its lines in. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the full clone beside it. */
+/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one, gives a Stored Index without Lines Changed to publish at once, and only once that clone is in does the full clone that fills its lines in start, so the two do not share the network and the cores; a server that leaves nothing out has sent the full clone already, and no second one is made. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the full clone beside it. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
 export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<Outcome> {
   const phases = deps.phases ?? new Phases();
   if (!NAME.test(req.owner) || !NAME.test(req.name) || req.name === "." || req.name === "..") {
@@ -239,10 +261,10 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
   const binLimit = timeLimitOf(cfg, attempt);
   const cloneLimit = cloneLimitOf(cfg, attempt) * 1000;
   const home = req.private ? privateDir(cfg, req.id) : repoDir(cfg, req.owner, req.name);
-  const lean = !req.private && !!req.lean && attempt === 1;
-  const full = join(home, lean ? "lean" : "full");
+  const blobless = join(home, "lean");
+  let lean = false;
+  let full = join(home, "full");
   const scratch = scratchDir(cfg, req.id);
-  const quick = join(scratch, "quick");
   const env = gitEnv(req.token);
   const engineEnv: NodeJS.ProcessEnv = {
     ...env,
@@ -259,8 +281,14 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
   let quickMade: Made | null = null;
   let fullMade: Made | null = null;
   let fullCloned = false;
+  const beside: Promise<unknown>[] = [];
 
-  const engine = async (phase: Phase, dir: string, accounts: string | null): Promise<Engined> => {
+  const engine = async (
+    phase: Phase,
+    dir: string,
+    accounts: string | null,
+    refs: string | null,
+  ): Promise<Engined> => {
     await restoring;
     const out = join(scratch, `${phase}.out`);
     const events = join(scratch, `${phase}.events`);
@@ -312,6 +340,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
       const done = await deps.run(cfg.bin, args, engineEnv, binLimit * 1000, {
         nice: cfg.nice,
         memoryMb,
+        lane: phase === "quick" ? "first" : "next",
       });
       engineSpans(await readEvents(events));
       return done;
@@ -326,17 +355,19 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
       };
     try {
       const built = await readBuilt(out);
+      if (deps.written)
+        beside.push(deps.written({ ...built, phase, dir: out }).catch(() => undefined));
       const loaded = await phases.time(`load ${phase}`, "db", () => deps.index.load(out));
       deps.log?.(
         `index of ${req.owner}/${req.name}: ${loaded.full ? "loaded" : "appended"} ${loaded.commits} of ${loaded.total} commits, ${loaded.mainline} moved on the Mainline, ${loaded.lines} given lines, in ${loaded.seconds.toFixed(1)} s`,
       );
-      return { ok: true, made: { ...built, phase, dir: out, loaded, before, seconds: took } };
+      return { ok: true, made: { ...built, phase, dir: out, loaded, before, refs, seconds: took } };
     } catch (e) {
       return { ok: false, reason: "error", detail: (e as Error).message };
     }
   };
 
-  const accountsFrom = async (dir: string): Promise<string | null> => {
+  const accountsFrom = async (dir: string, lane: Lane): Promise<string | null> => {
     await restoring;
     const events = join(scratch, "signatures.events");
     const signatures = await phases.time("signatures", "engine", async () => {
@@ -350,6 +381,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         timeoutMs: binLimit * 1000,
         nice: cfg.nice,
         memoryMb: peakMb("signatures", sized),
+        lane,
         events,
         ...(deps.log ? { log: deps.log } : {}),
       });
@@ -392,32 +424,60 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
     );
     return c;
   };
-  const fullClone = () =>
+  const quickClone = async (): Promise<Cloned> => {
+    const c = await ensureClone(deps.run, {
+      url,
+      dir: blobless,
+      blobless: true,
+      checkout: false,
+      env,
+      timeoutMs: cloneLimit,
+      sizeKb: req.sizeKb,
+      opts: { lane: "first" },
+    });
+    if (!c.ok) return c;
+    const head = await fetchHead(deps.run, blobless, env, cloneLimit);
+    if (!(c.fresh && head.whole) && !isUnfiltered(blobless)) return c;
+    await makeOrdinary(deps.run, blobless, env, CHECK_MS);
+    await rm(full, { recursive: true, force: true });
+    await rename(blobless, full);
+    deps.log?.(
+      `clone of ${req.owner}/${req.name}: its server sent every file version though asked not to, so it is the full clone too`,
+    );
+    return c;
+  };
+  const fullClone = (opts: RunOptions = {}) =>
     lean
       ? leanClone()
       : ensureClone(deps.run, {
           url,
           dir: full,
           blobless: false,
+          checkout: existsSync(join(full, ".git", "index")),
           env,
           timeoutMs: cloneLimit,
           sizeKb: req.sizeKb,
+          opts,
         });
 
   const caughtUp = async () => {
-    const missing = await missingIn(
-      deps.run,
-      full,
-      await tipsOf(deps.run, quick, env, CHECK_MS),
-      env,
-      CHECK_MS,
-    );
+    const missing =
+      (await missingIn(
+        deps.run,
+        full,
+        await tipsOf(deps.run, blobless, env, CHECK_MS),
+        env,
+        CHECK_MS,
+      )) ?? [];
     if (missing.length === 0) return;
     deps.log?.(
       `clone of ${req.owner}/${req.name}: the full clone lacked ${missing.length} of the quick clone's tips, so it is brought up to date again`,
     );
     await phases.time("clone again", "git.clone", fullClone);
   };
+
+  const refsOf = async (c: Cloned, dir: string): Promise<string | null> =>
+    c.ok && c.fresh ? clonedRefs(deps.run, dir, env, CHECK_MS) : null;
 
   const guarded = (fn: () => Promise<Step>): Promise<Step> =>
     fn().catch((e: unknown) => ({ ok: false, reason: "error", detail: (e as Error).message }));
@@ -430,6 +490,8 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         name: req.name,
         home,
       });
+      lean = !req.private && !!req.lean && attempt === 1 && !isUnfiltered(full);
+      if (lean) full = blobless;
       warm = existsSync(join(full, ".git"));
       phases.kind = warm ? "warm" : "cold";
       await rm(scratch, { recursive: true, force: true });
@@ -453,44 +515,29 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
       const live = await deps.index.live();
       const quickWanted = attempt === 1 && !warm && !req.hasLines && !live?.lines;
       await deps.progress("cloning");
-      const fullDone = phases
-        .time("clone full", "git.clone", fullClone)
-        .catch((e: unknown): Cloned => ({
+      const cloned = (name: string, clone: () => Promise<Cloned>): Promise<Cloned> =>
+        phases.time(name, "git.clone", clone).catch((e: unknown): Cloned => ({
           ok: false,
           reason: "error",
           detail: (e as Error).message,
         }));
+      const quickDone: Promise<Cloned | null> = quickWanted
+        ? cloned("clone quick", quickClone)
+        : Promise.resolve(null);
+      const whole = () => quickWanted && isUnfiltered(full);
+      const fullDone = quickDone.then((c) =>
+        cloned("clone full", async () =>
+          c?.ok && whole() ? c : fullClone(c?.ok ? { nice: BEHIND_READING } : {}),
+        ),
+      );
       void fullDone.then(() => {
         fullCloned = true;
       });
-      const quickDone: Promise<Cloned | null> = quickWanted
-        ? phases
-            .time("clone quick", "git.clone", () =>
-              ensureClone(deps.run, {
-                url,
-                dir: quick,
-                blobless: true,
-                env,
-                timeoutMs: cloneLimit,
-                sizeKb: req.sizeKb,
-              }),
-            )
-            .catch((e: unknown): Cloned => ({
-              ok: false,
-              reason: "error",
-              detail: (e as Error).message,
-            }))
-        : Promise.resolve(null);
-      const firstClone = new Promise<string | null>((resolve) => {
-        let waiting = quickWanted ? 2 : 1;
-        const settle = (dir: string | null) => {
-          if (dir) resolve(dir);
-          else if (--waiting === 0) resolve(null);
-        };
-        void quickDone.then((c) => c && settle(c.ok ? quick : null));
-        void fullDone.then((c) => settle(c.ok ? full : null));
+      const quickRefs = quickDone.then((c) => (c ? refsOf(c, whole() ? full : blobless) : null));
+      const accounts = quickDone.then(async (c) => {
+        if (c?.ok) return accountsFrom(whole() ? full : blobless, "first");
+        return (await fullDone).ok ? accountsFrom(full, "next") : null;
       });
-      const accounts = firstClone.then((d) => (d ? accountsFrom(d) : null));
 
       const quickPhase = guarded(async () => {
         const c = await quickDone;
@@ -498,7 +545,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         if (!c.ok) return failed(c);
         const file = await accounts;
         await deps.progress("reading");
-        const done = await engine("quick", quick, file);
+        const done = await engine("quick", whole() ? full : blobless, file, await quickRefs);
         if (!done.ok) return done;
         await deps.progress("uploading");
         if (await phases.time("publish quick", "publish", () => deps.publish(done.made)))
@@ -513,12 +560,18 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         deps.log?.(
           `clone of ${req.owner}/${req.name}: ${c.fresh ? "cloned" : "brought up to date"} in ${c.seconds} s`,
         );
-        if ((await quickDone)?.ok) await caughtUp();
+        if (!whole() && (await quickDone)?.ok) await caughtUp();
+        const refs = await refsOf(c, full);
         const git = deps.git;
         const gitData =
           git && !req.more
-            ? phases
-                .time("git data", "git", () => git(full, env))
+            ? quickPhase
+                .then(() =>
+                  phases.time("git data", "git", async () => {
+                    if (c.fresh) await writeGraph(deps.run, full, env, cloneLimit);
+                    await git(full, env);
+                  }),
+                )
                 .catch((e: unknown) =>
                   deps.log?.(`git data of ${req.owner}/${req.name}: ${(e as Error).message}`),
                 )
@@ -527,7 +580,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
           await quickPhase;
           const file = await accounts;
           await deps.progress("reading");
-          const done = await engine("full", full, file);
+          const done = await engine("full", full, file, refs);
           if (!done.ok) return done;
           await deps.progress("uploading");
           if (await phases.time("publish full", "publish", () => deps.publish(done.made)))
@@ -554,20 +607,8 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
       }
       const published: Phase | null = fullMade ? "full" : quickMade ? "quick" : null;
       if (f.ok && lean && fullMade) await rm(join(home, "full"), { recursive: true, force: true });
-      if (
-        f.ok &&
-        !req.private &&
-        quickMade &&
-        existsSync(join(quick, ".git")) &&
-        !existsSync(join(home, "lean", ".git"))
-      ) {
-        await mkdir(join(home, "lean"), { recursive: true });
-        await rename(join(quick, ".git"), join(home, "lean", ".git")).catch((e: unknown) =>
-          deps.log?.(
-            `the quick clone of ${req.owner}/${req.name} was not kept: ${(e as Error).message}`,
-          ),
-        );
-      }
+      if (!req.private && quickWanted && existsSync(join(blobless, ".git")))
+        await writeGraph(deps.run, blobless, env, cloneLimit).catch(() => undefined);
       if (f.ok) return { published, seconds: seconds(), resumable: false, kind: phases.kind, made };
       resumable = f.reason === "timed_out" && attempt < BUILD_ATTEMPTS;
       return {
@@ -588,6 +629,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         made: null,
       };
     } finally {
+      await Promise.all(beside);
       await rm(scratch, { recursive: true, force: true });
       if (req.private && !resumable) await rm(home, { recursive: true, force: true });
       else await utimes(home, new Date(), new Date()).catch(() => undefined);

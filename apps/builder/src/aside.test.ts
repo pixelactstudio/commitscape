@@ -1,0 +1,116 @@
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test } from "vite-plus/test";
+import { copyCache, givePacks, packsIn, returnCache, viewClone } from "./aside";
+import { ensureClone } from "./clone";
+import { repo } from "./gitdata/fixture";
+import { fetchBlobs, missingBlobs } from "./lean";
+import { run } from "./run";
+
+const env = {
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_SYSTEM: "/dev/null",
+  GIT_CONFIG_COUNT: "1",
+  GIT_CONFIG_KEY_0: "protocol.file.allow",
+  GIT_CONFIG_VALUE_0: "always",
+};
+
+test("a view of a clone tells the same history after the clone has moved on or gone", async () => {
+  const r = repo();
+  const first = r.commit({ "a.rs": "1\n" }, "first");
+  r.sh(r.origin, "tag", "v1");
+  const how = { url: `file://${r.origin}`, dir: r.clone, blobless: false, checkout: false, env };
+  await ensureClone(run, { ...how, timeoutMs: 60_000 });
+  const view = `${r.clone}-view`;
+  await viewClone(r.clone, view);
+  const second = r.commit({ "a.rs": "2\n" }, "second", "Ada", 1);
+  await ensureClone(run, { ...how, timeoutMs: 60_000 });
+  expect(r.sh(r.clone, "rev-parse", "HEAD").trim()).toBe(second);
+  await rm(r.clone, { recursive: true });
+  expect(r.sh(view, "log", "--format=%H", "--all").trim()).toBe(first);
+  expect(r.sh(view, "show", "v1:a.rs")).toBe("1\n");
+  expect(r.sh(view, "config", "remote.origin.url").trim()).toBe(how.url);
+  r.sh(view, "fsck");
+});
+
+test("what a view of a blobless clone fetched is found in the clone after, once, and a clone deleted since takes nothing", async () => {
+  const r = repo();
+  r.sh(r.origin, "config", "uploadpack.allowFilter", "true");
+  r.sh(r.origin, "config", "uploadpack.allowAnySHA1InWant", "true");
+  r.commit({ "a.rs": "1\n" }, "first");
+  const old = r.sh(r.origin, "rev-parse", "HEAD:a.rs").trim();
+  r.commit({ "a.rs": "2\n" }, "second", "Ada", 1);
+  const how = { url: `file://${r.origin}`, dir: r.clone, blobless: true, checkout: false, env };
+  await ensureClone(run, { ...how, timeoutMs: 60_000 });
+  const view = `${r.clone}-view`;
+  await viewClone(r.clone, view);
+  const had = await packsIn(view);
+  const at = (dir: string) => ({ dir, env, deadline: Date.now() + 60_000 });
+  await fetchBlobs(at(view), [old]);
+  expect(await missingBlobs(at(r.clone), [old])).toEqual([old]);
+  expect(await givePacks(view, had, r.clone)).toBe(1);
+  expect(await givePacks(view, had, r.clone)).toBe(0);
+  await rm(view, { recursive: true });
+  expect(await missingBlobs(at(r.clone), [old])).toEqual([]);
+  r.sh(r.clone, "fsck", "--connectivity-only");
+  await viewClone(r.clone, view);
+  await rm(r.clone, { recursive: true });
+  expect(await givePacks(view, new Set(), r.clone)).toBe(0);
+});
+
+async function caches() {
+  const root = await mkdtemp(join(tmpdir(), "caches-"));
+  const [kept, own] = [join(root, "kept"), join(root, "own")];
+  const inKept = (name: string) => join(kept, "key", name);
+  const inOwn = (name: string) => join(own, "key", name);
+  await mkdir(join(kept, "key"), { recursive: true });
+  for (const name of ["index.current", "1.data", "ownership", "old"])
+    await writeFile(inKept(name), `${name}, before`);
+  return { kept, own, inKept, inOwn, copy: await copyCache(kept, own) };
+}
+
+test("a cache copied for a job is its own: adding to a file of one leaves the other as it was", async () => {
+  const c = await caches();
+  await appendFile(c.inOwn("1.data"), ", more");
+  expect(await readFile(c.inKept("1.data"), "utf8")).toBe("1.data, before");
+});
+
+test("a kept cache no one changed takes all a job wrote and lets go of what it dropped", async () => {
+  const c = await caches();
+  await appendFile(c.inOwn("1.data"), ", more");
+  await writeFile(c.inOwn("index.current"), "after");
+  await writeFile(c.inOwn("2.cols"), "new");
+  await rm(c.inOwn("old"));
+  expect(await returnCache(c.copy)).toBe(true);
+  expect((await readdir(join(c.kept, "key"))).sort()).toEqual([
+    "1.data",
+    "2.cols",
+    "index.current",
+    "ownership",
+  ]);
+  expect(await readFile(c.inKept("1.data"), "utf8")).toBe("1.data, before, more");
+  expect(await readFile(c.inKept("index.current"), "utf8")).toBe("after");
+});
+
+test("a kept cache changed meanwhile takes only who owns each line, and not even that when it has a newer one or is gone", async () => {
+  const changed = await caches();
+  await writeFile(changed.inKept("index.current"), "a Build's");
+  await writeFile(changed.inOwn("index.current"), "the job's");
+  await writeFile(changed.inOwn("ownership"), "the job's");
+  expect(await returnCache(changed.copy)).toBe(false);
+  expect(await readFile(changed.inKept("index.current"), "utf8")).toBe("a Build's");
+  expect(await readFile(changed.inKept("ownership"), "utf8")).toBe("the job's");
+
+  const newer = await caches();
+  await writeFile(newer.inKept("ownership"), "a newer count's");
+  await writeFile(newer.inOwn("ownership"), "the job's");
+  expect(await returnCache(newer.copy)).toBe(false);
+  expect(await readFile(newer.inKept("ownership"), "utf8")).toBe("a newer count's");
+
+  const gone = await caches();
+  await rm(gone.kept, { recursive: true });
+  await writeFile(gone.inOwn("ownership"), "the job's");
+  expect(await returnCache(gone.copy)).toBe(false);
+  expect(await readdir(gone.kept).catch(() => null)).toBeNull();
+});

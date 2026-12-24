@@ -1,9 +1,12 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { and, eq, sql } from "drizzle-orm";
 import {
   besidePack,
   BUILD_FORMAT,
   type createDb,
+  deleteIndexes,
   dropIndexes,
   dropPacks,
   liveIndex,
@@ -30,18 +33,27 @@ import {
 } from "@commitscape/server";
 import type { BuildFailure, Meta } from "@commitscape/data";
 import { accountsFor } from "./accounts";
-import { storeScreens } from "./screens";
+import { makeScreens, storeScreens, type Screens } from "./screens";
 import { agesBeforeMonths } from "./survival";
 import { cloneUrl, gitEnv, remoteRefs, type RemoteRefs } from "./clone";
 import type { Config } from "./config";
+import { repoDir } from "./disk";
 import type { SummaryPerson } from "./engine";
 import type { GitHubApi } from "./github";
 import { buildGitData } from "./gitdata";
 import { pullsToken } from "./pulls";
-import { build, BUILD_ATTEMPTS, timeLimitOf, type Deps, type Made, type Outcome } from "./run";
+import {
+  build,
+  BUILD_ATTEMPTS,
+  timeLimitOf,
+  type Deps,
+  type Made,
+  type Outcome,
+  type Written,
+} from "./run";
 import { Phases, type Telemetry } from "./telemetry";
 import { restoreState, saveState, stateKeys } from "./state";
-import { storeAtlas } from "./universe";
+import { makeAtlas, storeAtlas } from "./universe";
 import { checkVisibility } from "./visibility";
 
 const { builds, repoPeople, repositories, storedIndexes, surviving } = schema;
@@ -93,8 +105,15 @@ export async function runJob(
     .where(and(eq(builds.id, buildId), eq(builds.state, "queued")))
     .returning({ id: builds.id });
   if (!claimed) return;
+  const tidying: Promise<unknown>[] = [];
+  const later: Later = (work) =>
+    void tidying.push(
+      work.catch((e: unknown) =>
+        log(`build ${buildId}: not all it replaced was deleted: ${(e as Error).message}`),
+      ),
+    );
   try {
-    await claimedJob(buildId, ctx, attempt, asked);
+    await claimedJob(buildId, ctx, attempt, asked, later);
   } catch (e) {
     log(`build ${buildId}: ${(e as Error).message}`);
   } finally {
@@ -109,8 +128,11 @@ export async function runJob(
       })
       .where(and(eq(builds.id, buildId), eq(builds.state, "running")))
       .catch((e: unknown) => log(`build ${buildId} not ended: ${(e as Error).message}`));
+    await Promise.all(tidying);
   }
 }
+
+type Later = (work: Promise<unknown>) => void;
 
 const said = (phases: Phases) =>
   Object.fromEntries(
@@ -122,6 +144,7 @@ async function claimedJob(
   ctx: JobContext,
   attempt: number,
   asked: JobAsked,
+  later: Later,
 ): Promise<void> {
   const { db, log } = ctx;
   const [found] = await db
@@ -178,8 +201,11 @@ async function claimedJob(
   const gitToken = repo.isPrivate ? token : ctx.github.token;
   let pullsQueued = !!more;
   const started = Date.now();
+  const kept = repoDir(ctx.cfg, repo.owner, repo.name);
+  const known =
+    repo.reportKey !== null || ["full", "lean"].some((d) => existsSync(join(kept, d, ".git")));
   const remote =
-    !more && attempt === 1
+    !more && attempt === 1 && known
       ? await remoteRefs(
           ctx.run,
           cloneUrl(ctx.cfg, repo.owner, repo.name),
@@ -207,9 +233,20 @@ async function claimedJob(
           loadExport(ctx.pool as NonNullable<JobContext["pool"]>, repoId, dir)
       : null);
 
+  const drawn = new Map<string, Drawn>();
+  const written = async (built: Written): Promise<void> => {
+    if (built.phase !== "full") return;
+    const drawing = draw(ctx, phases, built);
+    drawn.set(built.dir, drawing);
+    await Promise.allSettled([drawing.atlas, drawing.screens]);
+  };
   const publish = async (made: Made): Promise<boolean> => {
     const continuing = made.phase === "quick" || (!!ctx.queueBuild && more < MORE_LINES_MAX);
-    const target = await publishBuild(ctx, phases, buildId, made, continuing, remote?.refs ?? null);
+    const refs = made.refs ?? remote?.refs ?? null;
+    const target = await publishBuild(ctx, phases, buildId, made, continuing, refs, {
+      drawn: drawn.get(made.dir) ?? null,
+      later,
+    });
     if (!target) return false;
     const at = (Date.now() - started) / 1000;
     if (made.phase === "quick") {
@@ -292,6 +329,7 @@ async function claimedJob(
             );
             return got.accounts;
           },
+          written,
           publish,
           ...(ctx.prefetch ? { prefetch: ctx.prefetch } : {}),
           ...(ctx.packFormat ? { packFormat: ctx.packFormat } : {}),
@@ -477,9 +515,38 @@ async function linesOff(db: Db, buildId: string): Promise<void> {
     );
 }
 
+type Drawn = { atlas: Promise<string> | null; screens: Promise<Screens> };
+
+/** Begins what is made of a Build's pack alone, its Atlas and its standard screens, both at once and beside the load of its rows. */
+function draw(ctx: JobContext, phases: Phases, built: Written): Drawn {
+  const { cfg, run } = ctx;
+  const how = {
+    bin: cfg.bin,
+    dir: built.dir,
+    timeoutMs: timeLimitOf(cfg) * 1000,
+    nice: cfg.nice,
+    commits: built.manifest.total,
+  };
+  const { atlas } = cfg;
+  return {
+    atlas: atlas
+      ? phases.time(`atlas ${built.phase}`, "atlas", () =>
+          makeAtlas(run, { ...how, quality: atlas.quality, file: built.pack }),
+        )
+      : null,
+    screens: phases.time(`screens ${built.phase}`, "screens", () =>
+      makeScreens(run, {
+        ...how,
+        pack: built.pack,
+        env: cfg.threads ? { COMMITSCAPE_THREADS: String(cfg.threads) } : {},
+      }),
+    ),
+  };
+}
+
 type Published = { id: string; prefix: string; people: SummaryPerson[]; fresh: boolean };
 
-/** Uploads a Build's pack, then makes its Stored Index the repository's Report: the pack's key on the Stored Index, the Report's meta and stats on the repository, its people, and the version the rest compares against, deleting the pack and Report objects it replaces. What it shows new against the Report before it goes to the repository's feed. A quick one never replaces one with lines, and one of the same head and Stored Index keeps its version, so counts made for it stay. */
+/** Uploads a Build's pack, with the Atlas and the screens made of it, then makes its Stored Index the repository's Report: the pack's key on the Stored Index, the Report's meta and stats on the repository, its people, and the version the rest compares against. The rows, the pack and the Report objects it replaces are deleted after, by `later`. What it shows new against the Report before it goes to the repository's feed. A quick one never replaces one with lines, and one of the same head and Stored Index keeps its version, so counts made for it stay. */
 async function publishBuild(
   ctx: JobContext,
   phases: Phases,
@@ -487,6 +554,7 @@ async function publishBuild(
   made: Made,
   continuing: boolean,
   refs: string | null,
+  { drawn, later }: { drawn: Drawn | null; later: Later },
 ): Promise<Published | null> {
   const { db, storage } = ctx;
   const [named] = await db
@@ -502,32 +570,38 @@ async function publishBuild(
   if (made.phase === "quick" && named.reportKey && named.reportLines !== false) return null;
   const si = made.loaded.si;
   const pack = packKey(named.id, si, made.manifest.head ?? null, buildId, made.phase === "quick");
-  const body = await readFile(made.pack);
-  await phases.time(`upload ${made.phase}`, "http.client", () =>
-    storage.put(pack, body, { type: "application/octet-stream" }),
-  );
-  const atlas = ctx.cfg.atlas;
   let atlasPending = false;
-  if (atlas && made.phase === "full") {
-    await phases
-      .time(`atlas ${made.phase}`, "atlas", () =>
-        storeAtlas(ctx.run, storage, {
-          bin: ctx.cfg.bin,
-          quality: atlas.quality,
-          si,
-          pack,
-          file: made.pack,
-          dir: made.dir,
-          timeoutMs: timeLimitOf(ctx.cfg) * 1000,
-          nice: ctx.cfg.nice,
-          commits: made.manifest.total,
-        }),
-      )
+  const beside = Promise.all([
+    drawn?.atlas
+      ?.then((out) => storeAtlas(storage, si, pack, out))
       .catch((e: unknown) => {
         atlasPending = true;
         ctx.log(`atlas of ${named.id}: ${(e as Error).message}, so it is made later`);
-      });
+      }),
+    drawn?.screens
+      .then((screens) => storeScreens(storage, screensKey(pack), screens))
+      .catch((e: unknown) =>
+        ctx.log(
+          `screens of ${named.id}: ${(e as Error).message}, so the engine service answers them`,
+        ),
+      ),
+  ]);
+  const forget = async () => {
+    await storage.delete([pack]).catch(() => undefined);
+    for (const prefix of besidePack(si, pack))
+      await storage.deletePrefix(prefix).catch(() => undefined);
+  };
+  const body = await readFile(made.pack);
+  try {
+    await phases.time(`upload ${made.phase}`, "http.client", () =>
+      storage.put(pack, body, { type: "application/octet-stream" }),
+    );
+  } catch (e) {
+    await beside;
+    await forget();
+    throw e;
   }
+  await beside;
   const lines = made.phase === "full" && made.manifest.lines_mainline;
   const same =
     made.phase === "full" &&
@@ -539,26 +613,6 @@ async function publishBuild(
     same && named.reportKey
       ? named.reportKey
       : reportPrefix(named.id, made.phase === "full" ? buildId : `${buildId}-quick`);
-  if (made.phase === "full") {
-    await phases
-      .time(`screens ${made.phase}`, "screens", () =>
-        storeScreens(ctx.run, storage, {
-          bin: ctx.cfg.bin,
-          pack: made.pack,
-          dir: made.dir,
-          key: screensKey(pack),
-          env: ctx.cfg.threads ? { COMMITSCAPE_THREADS: String(ctx.cfg.threads) } : {},
-          timeoutMs: timeLimitOf(ctx.cfg) * 1000,
-          nice: ctx.cfg.nice,
-          commits: made.manifest.total,
-        }),
-      )
-      .catch((e: unknown) =>
-        ctx.log(
-          `screens of ${named.id}: ${(e as Error).message}, so the engine service answers them`,
-        ),
-      );
-  }
   const { stats, people } = made.summary;
   const meta: Meta = {
     ...made.summary.meta,
@@ -635,28 +689,33 @@ async function publishBuild(
     return { current, replaced: index?.pack ?? null, dropped, events };
   });
   if (!target) {
-    await storage.delete([pack]).catch(() => undefined);
-    for (const beside of besidePack(si, pack))
-      await storage.deletePrefix(beside).catch(() => undefined);
+    await forget();
     if (prefix !== named.reportKey) await storage.deletePrefix(`${prefix}/`).catch(() => undefined);
     return null;
   }
-  await recordBuildEvents(db, target.current.id, target.events).catch((e: unknown) =>
-    ctx.log(`events of ${target.current.id}: ${(e as Error).message}`),
-  );
-  if (target.replaced && target.replaced !== pack) {
-    await dropPacks(db, storage, [{ si, pack: target.replaced }]).catch(() => undefined);
-  }
+  const { current, replaced, dropped, events } = target;
   if (atlasPending)
     await ctx
-      .queueAtlas?.({ repoId: target.current.id, si, pack })
+      .queueAtlas?.({ repoId: current.id, si, pack })
       .catch((e: unknown) =>
-        ctx.log(`atlas of ${target.current.id} not queued: ${(e as Error).message}`),
+        ctx.log(`atlas of ${current.id} not queued: ${(e as Error).message}`),
       );
-  await dropIndexes(db, storage, target.dropped).catch(() => undefined);
-  if (target.current.reportKey && target.current.reportKey !== prefix)
-    await storage.deletePrefix(`${target.current.reportKey}/`).catch(() => undefined);
-  return { id: target.current.id, prefix, people, fresh: target.current.reportKey !== prefix };
+  later(
+    recordBuildEvents(db, current.id, events).catch((e: unknown) =>
+      ctx.log(`events of ${current.id}: ${(e as Error).message}`),
+    ),
+  );
+  if (replaced && replaced !== pack) later(dropPacks(db, storage, [{ si, pack: replaced }]));
+  if (dropped.length > 0)
+    later(
+      deleteIndexes(
+        db,
+        dropped.map((x) => x.id),
+      ).then(() => dropIndexes(db, storage, dropped)),
+    );
+  if (current.reportKey && current.reportKey !== prefix)
+    later(storage.deletePrefix(`${current.reportKey}/`));
+  return { id: current.id, prefix, people, fresh: current.reportKey !== prefix };
 }
 
 async function queueEveryone(
