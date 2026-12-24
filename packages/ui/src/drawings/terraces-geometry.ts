@@ -53,6 +53,9 @@ export type TerraceLayout = {
   }[];
 };
 
+/** The faces of blocks of one height that stand side by side, by their tone. */
+type Faces = Map<string, { side: string; front: string; top: string }>;
+
 const CROWDED = 400;
 const NEED_TONE: Record<Exclude<PackagePriority, "fine">, string> = {
   act: "status-act",
@@ -157,7 +160,6 @@ export function terraceLayout(
   const ops: { d: string; tone: string }[] = [];
   const earth = (points: readonly Point[], tone: string) =>
     ground.push({ d: polygon(points), tone });
-  const face = (points: readonly Point[], tone: string) => ops.push({ d: polygon(points), tone });
   let edges = "";
   const places: TerraceLayout["steps"] = [];
   steps.forEach((step, i) => {
@@ -280,7 +282,7 @@ export function terraceLayout(
     }
     put.sort((x, z) => x.a - z.a);
     for (let b = R - 1; b >= 0; b--) {
-      const plain = new Map<string, { side: string; front: string; top: string }>();
+      const plain: Faces = new Map();
       const tall: (Put & { tone: string })[] = [];
       const solids: { put: Put; tone: string; solid: ReturnType<typeof boxAt> }[] = [];
       for (const q of put) {
@@ -291,33 +293,22 @@ export function terraceLayout(
         }
         const tone = q.p.production ? "data-amount-5" : "data-amount-3";
         const solid = boxAt(i, q.a, b, bz);
-        const group = plain.get(tone) ?? { side: "", front: "", top: "" };
-        group.side += polygon(solid.side);
-        group.front += polygon(solid.front);
-        group.top += polygon(solid.top);
-        plain.set(tone, group);
+        stand(plain, solid, tone);
         solids.push({ put: q, tone, solid });
       }
-      for (const part of ["side", "front", "top"] as const) {
-        for (const [tone, group] of plain) {
-          ops.push({ d: group[part], tone });
-          if (part !== "top") {
-            ops.push({
-              d: group[part],
-              tone: part === "side" ? "data-shade-far" : "data-shade-near",
-            });
-          }
-        }
-      }
+      paint(plain);
       for (const { put: q, tone, solid } of solids) keepBlock(q.p.index, tone, false, solid);
+      let row: Faces = new Map();
+      let high = false;
       for (const q of tall) {
         const isNamed = chosen.has(q.p.index);
+        if (isNamed !== high) {
+          paint(row);
+          row = new Map();
+          high = isNamed;
+        }
         const solid = boxAt(i, q.a, b, isNamed ? tz : Math.max(bz * 1.25, tz * 0.55));
-        face(solid.side, q.tone);
-        face(solid.side, "data-shade-far");
-        face(solid.front, q.tone);
-        face(solid.front, "data-shade-near");
-        face(solid.top, q.tone);
+        stand(row, solid, q.tone);
         keepBlock(q.p.index, q.tone, true, solid);
         if (isNamed) {
           const half = terraceNameWidth(q.p.name) / 2;
@@ -330,8 +321,26 @@ export function terraceLayout(
           });
         }
       }
+      paint(row);
     }
   });
+
+  function stand(faces: Faces, solid: ReturnType<typeof boxAt>, tone: string) {
+    const own = faces.get(tone) ?? { side: "", front: "", top: "" };
+    own.side += polygon(solid.side);
+    own.front += polygon(solid.front);
+    own.top += polygon(solid.top);
+    faces.set(tone, own);
+  }
+
+  function paint(faces: Faces) {
+    for (const part of ["side", "front", "top"] as const)
+      for (const [tone, own] of faces) {
+        ops.push({ d: own[part], tone });
+        if (part !== "top")
+          ops.push({ d: own[part], tone: part === "side" ? "data-shade-far" : "data-shade-near" });
+      }
+  }
 
   function boxAt(i: number, a: number, b: number, h: number) {
     const x = off[i]! + pad + a + (1 - bw) / 2;

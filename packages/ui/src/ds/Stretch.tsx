@@ -7,10 +7,7 @@ export function Stretch({ className, ...rest }: PressableProps) {
     <Pressable
       data-stretch=""
       {...rest}
-      className={cx(
-        "cursor-pointer text-left no-underline outline-none after:absolute after:inset-0",
-        className,
-      )}
+      className={cx("stretched", className)}
     />
   );
 }

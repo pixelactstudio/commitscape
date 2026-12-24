@@ -9,7 +9,8 @@
     "./node-bundle": "./src/node-bundle.ts",
     "./static-site": "./src/static-site.ts",
     "./tanstack-start": "./src/tanstack-start.ts",
-    "./test": "./src/test.ts"
+    "./test": "./src/test.ts",
+    "./used-astryx": "./src/used-astryx.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",

@@ -56,10 +56,12 @@ export function followLinks(router: AnyRouter): () => void {
   const point = (e: PointerEvent) => {
     if (e.pointerType !== "touch") ahead(e.target, REST);
   };
+  const down = (e: PointerEvent) => ahead(e.target, 0);
   const touch = (e: TouchEvent) => ahead(e.target, 0);
   const focus = (e: FocusEvent) => ahead(e.target, REST);
   document.addEventListener("click", press);
   document.addEventListener("pointerover", point);
+  document.addEventListener("pointerdown", down);
   document.addEventListener("touchstart", touch, { passive: true });
   document.addEventListener("focusin", focus);
   document.addEventListener("focusout", leave);
@@ -67,6 +69,7 @@ export function followLinks(router: AnyRouter): () => void {
     leave();
     document.removeEventListener("click", press);
     document.removeEventListener("pointerover", point);
+    document.removeEventListener("pointerdown", down);
     document.removeEventListener("touchstart", touch);
     document.removeEventListener("focusin", focus);
     document.removeEventListener("focusout", leave);

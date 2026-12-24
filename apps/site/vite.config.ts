@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { appendCss } from "@commitscape/vite-config/append-css";
 import { tanstackStartConfig } from "@commitscape/vite-config/tanstack-start";
+import { usedAstryx } from "@commitscape/vite-config/used-astryx";
 import { sentryTanstackStart } from "@sentry/tanstackstart-react/vite";
 import { devtools } from "@tanstack/devtools-vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -13,11 +14,20 @@ const serverOnly = ["satori", "@resvg/resvg-js", "pdfkit"];
 
 export default tanstackStartConfig({
   plugins: () => ({
-    content: appendCss({
-      to: new URL("../../packages/ui/src/index.css", import.meta.url),
-      from: new URL("../../packages/ui/src/theme.ts", import.meta.url),
-      name: "themeCss",
-    }),
+    content: [
+      appendCss({
+        to: new URL("../../packages/ui/src/index.css", import.meta.url),
+        from: new URL("../../packages/ui/src/theme.ts", import.meta.url),
+        name: "themeCss",
+      }),
+      usedAstryx({
+        app: new URL("./", import.meta.url),
+        sources: [
+          new URL("./src/", import.meta.url),
+          new URL("../../packages/ui/src/", import.meta.url),
+        ],
+      }),
+    ],
     devtools: devtools(),
     tanstackStart: tanstackStart({
       router: {

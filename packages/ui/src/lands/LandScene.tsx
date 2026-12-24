@@ -493,7 +493,7 @@ export function LandScene(props: LandSceneProps) {
           role="group"
           aria-roledescription="drawing"
           aria-label={props.label}
-          aria-busy={!ready || undefined}
+          aria-busy={(wanted && !ready) || undefined}
           tabIndex={0}
           onKeyDown={onKeyDown}
           onBlur={() => pointed?.keys && point(NOTHING, 0, 0)}

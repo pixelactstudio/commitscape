@@ -1,6 +1,7 @@
 import {
   Suspense,
   useDeferredValue,
+  useEffect,
   useMemo,
   useRef,
   useSyncExternalStore,
@@ -15,6 +16,7 @@ import type { Meta } from "@commitscape/data";
 import { useFocusHeading } from "./focus";
 import { briefQuery, StaleContext, useLazyBrief, useSource } from "./data";
 import { day, dayAt } from "./format";
+import { useAwake } from "./ds/awake";
 import { ReportOffsetContext, useReportClock } from "./ds/now";
 import { useShortcuts } from "./keys";
 import { useReportSearch } from "./search/report";
@@ -37,7 +39,7 @@ import { ReportHrefContext, type UseReportHref } from "./reportHref";
 import { codePath, isFolderPath } from "./code/address";
 import { LinkContext } from "./entityLink";
 import { FocusBar } from "./screens/FocusBar";
-import { useScreen } from "./screens/registry";
+import { loadScreen, useScreen } from "./screens/registry";
 import { routeTo } from "./to";
 import { RepoContext } from "./repo";
 import { SCREEN_ICONS, Workspace, type WorkspaceSlots } from "./workspace";
@@ -50,6 +52,8 @@ const WINDOW_BUTTONS: Record<string, string> = {
 };
 
 const WINDOW_DAYS: Record<string, number> = { "30d": 30, "90d": 90, "1y": 365 };
+
+const SETTLE_MS = 200;
 
 const noChange = () => () => {};
 
@@ -157,6 +161,14 @@ function Shell({
     if (next) setWindow(next);
   };
   const screens = screensOf(git !== null);
+  const awake = useAwake();
+  useEffect(() => {
+    if (!awake) return;
+    const waiting = setTimeout(() => {
+      for (const screen of screensOf(git !== null)) loadScreen(screen).catch(() => undefined);
+    }, SETTLE_MS);
+    return () => clearTimeout(waiting);
+  }, [awake, git]);
   const choose = (s: Screen) => go(screenRoute(route, s));
   const shortcuts: Record<string, () => void> = {
     w: () => !UNWINDOWED.has(route.screen) && step(1),

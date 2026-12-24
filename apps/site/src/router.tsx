@@ -1,5 +1,6 @@
 import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { loadScreen, toRoute } from "@commitscape/ui";
 import { NotFound, PageError, PageSkeleton } from "./components/States";
 import { sendFirstView } from "./lib/first-view";
 import { monitorRouter } from "./lib/monitoring";
@@ -32,7 +33,12 @@ export function getRouter() {
     defaultNotFoundComponent: NotFound,
   });
   sendFirstView(router, queryClient);
-  if (!router.isServer) monitorRouter(router);
+  if (!router.isServer) {
+    const { pathname, search } = window.location;
+    if (pathname.startsWith("/gh/"))
+      loadScreen(toRoute(parseSearch(search)).screen).catch(() => undefined);
+    monitorRouter(router);
+  }
   return router;
 }
 
