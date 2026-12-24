@@ -347,14 +347,25 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
     )?;
     let asked = match &repo {
         Some(repo) => {
-            let g = gathered(repo, remote.as_ref(), client.as_ref(), None);
+            let g = gathered(
+                repo,
+                remote.as_ref(),
+                client.as_ref(),
+                None,
+                &args.common.cache(),
+            );
             report.extra.extend(g.answers);
             g.github
         }
         None if args.common.offline => {
             if let Ok(repo) = GixRepo::open(&args.repo) {
                 let files = manifest_files(&repo);
-                let changes = crate::manifest_history::changes(&repo, &own_names(&files), true);
+                let changes = crate::manifest_history::changes(
+                    &repo,
+                    &own_names(&files),
+                    true,
+                    &args.common.cache(),
+                );
                 let (deps, _) = dependencies(
                     &files,
                     changes,

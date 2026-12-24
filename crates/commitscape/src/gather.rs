@@ -8,7 +8,7 @@ use commitscape_forge::registry::{Registries, RegistryError};
 use commitscape_forge::signals::Listed;
 use commitscape_forge::{depfacts, osv};
 use commitscape_forge::{GitHub, GitHubClient, Remote};
-use commitscape_index::{GixRepo, RepoSource};
+use commitscape_index::{default_cache_root, CacheOptions, GixRepo, RepoSource};
 use commitscape_report::sections::deps::{
     self, Declaration, Dependencies, DepsGitHub, Facts, History, ManifestChange, Registered,
 };
@@ -33,6 +33,15 @@ pub struct GatherArgs {
     /// The answers of an earlier gather, for what nobody answers now.
     #[arg(long, value_name = "FILE")]
     before: Option<PathBuf>,
+
+    /// Where the index cache is, for the manifests' history. Defaults to
+    /// COMMITSCAPE_CACHE_DIR, then the platform's cache directory.
+    #[arg(long, value_name = "DIR")]
+    cache_dir: Option<PathBuf>,
+
+    /// Name the cache by this key instead of the repository's path.
+    #[arg(long, value_name = "KEY")]
+    cache_key: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -557,11 +566,12 @@ pub fn gathered(
     remote: Option<&Remote>,
     github: Option<&GitHubClient>,
     before: Option<&Value>,
+    options: &CacheOptions,
 ) -> Gathered {
     let (answer, asked) = responses(repo, remote, github);
     let files = manifest_files(repo);
     let own = own_names(&files);
-    let changes = crate::manifest_history::changes(repo, &own, false);
+    let changes = crate::manifest_history::changes(repo, &own, false, options);
     let registries = Registries::new();
     let (deps, deps_asked) = dependencies(
         &files,
@@ -609,7 +619,11 @@ pub fn run(args: GatherArgs) -> anyhow::Result<()> {
         .before
         .and_then(|path| std::fs::read(path).ok())
         .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    let g = gathered(&repo, None, client.as_ref(), before.as_ref());
+    let options = CacheOptions {
+        root: args.cache_dir.or_else(default_cache_root),
+        key: args.cache_key,
+    };
+    let g = gathered(&repo, None, client.as_ref(), before.as_ref(), &options);
     std::fs::write(&args.out, serde_json::to_vec(&g.answers)?)?;
     let why = match &g.github {
         GitHubAsked::Read => String::new(),

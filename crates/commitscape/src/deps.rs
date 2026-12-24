@@ -398,7 +398,12 @@ pub fn run(args: DepsArgs) -> anyhow::Result<()> {
     let repo = GixRepo::open(&path)?;
     let anchor = args.common.anchor();
     let files = manifest_files(&repo);
-    let changes = crate::manifest_history::changes(&repo, &own_names(&files), args.common.offline);
+    let changes = crate::manifest_history::changes(
+        &repo,
+        &own_names(&files),
+        args.common.offline,
+        &options,
+    );
     let registries = (!args.common.offline).then(Registries::new);
     let client = if args.common.offline {
         Err("--offline was given".to_string())
