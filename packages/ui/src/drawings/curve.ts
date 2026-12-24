@@ -292,9 +292,34 @@ export function straight(points: readonly Point[]): string {
   const [first, ...rest] = points;
   if (!first) return "";
   const pen = new Pen().move(...first);
+  let from = first;
   rest.forEach((p, i) => {
     const next = rest[i + 1];
-    if (!next || !inLine(points[i]!, p, next)) pen.line(...p);
+    if (next && inLine(from, p, next)) return;
+    pen.line(...p);
+    from = p;
   });
   return pen.toString();
 }
+
+/** How a layout writes its shapes as paths. */
+export type Curves = {
+  mono: (points: readonly Point[]) => string;
+  band: (upper: readonly Point[], lower: readonly Point[]) => string;
+  loop: (points: readonly Point[]) => string;
+  polygon: (points: readonly Point[]) => string;
+  /** The hill that stands sideways out from the upright line at `from`: how far down each point is, then how far out. */
+  sideways: (points: readonly Point[], from: number, height: number) => { line: string; area: string };
+};
+
+/** Every shape by the fewest points that keep it, as the pages draw them. */
+export const FEWEST: Curves = {
+  mono,
+  band,
+  loop,
+  polygon,
+  sideways: (points, from) => {
+    const placed = points.map(([down, out]): Point => [down, from - out]);
+    return { line: mono(placed, true), area: land(placed, from, true) };
+  },
+};

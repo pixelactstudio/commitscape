@@ -5,6 +5,7 @@ import { band, mono, peak, random, sum, type Point } from "../drawings/math";
 import { areaPath } from "../ds/monotone";
 import type { Palette, Token } from "./palette";
 import { f, fill, group, path, rect, stroke } from "./svg";
+import { EVERY_POINT } from "./curves";
 
 export const logoArt = (p: Palette, x: number, y: number, size: number): string =>
   `<g transform="translate(${x} ${y}) scale(${size / 40})">${path(LOGO_SQUARE, fill(p, "brand-mark"))}<path d="${LOGO_SWIRL}" fill="#ffffff" fill-rule="evenodd"/></g>`;
@@ -42,7 +43,11 @@ export function languagesArt(
   languages: readonly { name: string; values: number[] }[],
   o: { width: number; height: number; y: number },
 ): { art: string; tags: Tag[] } {
-  const layout = layoutLanguages(languages, { width: o.width, height: o.height, legend: 0 });
+  const layout = layoutLanguages(
+    languages,
+    { width: o.width, height: o.height, legend: 0 },
+    EVERY_POINT,
+  );
   if (layout.n === 0) return { art: "", tags: [] };
   const single = layout.n === 1;
   const art = layout.layers
@@ -99,6 +104,7 @@ export function erosionArt(
   const layout = layoutErosion(
     years.map(([year, lines]) => ({ year, added: lines, left: lines })),
     { width: o.width, height: o.height, gap: 5, widest: 56 },
+    EVERY_POINT,
   );
   const used = layout.length * layout[0]!.width + (layout.length - 1) * 5;
   return group(

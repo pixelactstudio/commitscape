@@ -1,48 +1,11 @@
 import { describe, expect, test } from "vite-plus/test";
 import { areaUnder, band, crest, land, loop, mono, polygon, straight } from "./curve";
+import { distance, drawn } from "./drawn";
 import { hill, type Point } from "./math";
-
-type Drawn = { through: Point[]; commands: number };
-
-/** Every place a path passes, read back from its text a hundredth of a step at a time. */
-function drawn(d: string): Drawn {
-  const through: Point[] = [];
-  let [x, y] = [0, 0];
-  let commands = 0;
-  for (const [, command, rest] of d.matchAll(/([MlhvcZ])([^MlhvcZ]*)/g)) {
-    const n = (rest!.match(/-?(?:\d+\.\d+|\.\d+|\d+)/g) ?? []).map(Number);
-    const step = { M: 2, l: 2, h: 1, v: 1, c: 6, Z: 1 }[command!]!;
-    for (let i = 0; i < n.length; i += step) {
-      const [a, b, c, e, f, g] = n.slice(i, i + step) as [number, ...number[]];
-      commands++;
-      if (command === "M") [x, y] = [a, b!];
-      else {
-        const [dx, dy] =
-          command === "h" ? [a, 0] : command === "v" ? [0, a] : command === "c" ? [f!, g!] : [a, b!];
-        for (let k = 1; k <= 100; k++) {
-          const t = k / 100;
-          const u = 1 - t;
-          const at = (p: number, q: number, r: number) =>
-            3 * u * u * t * p + 3 * u * t * t * q + t * t * t * r;
-          through.push(
-            command === "c"
-              ? [x + at(a, c!, f!), y + at(b!, e!, g!)]
-              : [x + dx * t, y + dy * t],
-          );
-        }
-        [x, y] = [x + dx, y + dy];
-      }
-      if (command === "M") through.push([x, y]);
-    }
-  }
-  return { through, commands };
-}
 
 const far = (points: readonly Point[], d: string): number => {
   const { through } = drawn(d);
-  return Math.max(
-    ...points.map(([x, y]) => Math.min(...through.map(([a, b]) => Math.hypot(a - x, b - y)))),
-  );
+  return Math.max(...points.map((p) => distance(p, through)));
 };
 
 const wave = (n: number, wide = 800): Point[] =>
@@ -103,10 +66,8 @@ test("two bands meet on the line between them", () => {
   ) as [Point[], Point[], Point[]];
   const under = drawn(band(mid, low)).through;
   const over = drawn(band(top, mid)).through;
-  const near = (from: Point[], [x, y]: Point) =>
-    Math.min(...from.map(([a, b]) => Math.hypot(a - x, b - y)));
   for (const p of mid.filter((_, i) => i % 10 === 0))
-    expect(Math.abs(near(under, p) - near(over, p))).toBeLessThan(0.03);
+    expect(Math.abs(distance(p, under) - distance(p, over))).toBeLessThan(0.03);
 });
 
 test("a hill closes down to its foot", () => {
@@ -157,4 +118,12 @@ test("straight lines are written as short as they can be", () => {
       [3.5, 6.2],
     ]),
   ).toBe("M0 5h2l1 .5.5.7");
+  expect(
+    straight([
+      [0, 0],
+      [0, 9],
+      [0, 9],
+      [5, 4],
+    ]),
+  ).toBe("M0 0v9l5-5");
 });

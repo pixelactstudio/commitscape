@@ -1,4 +1,4 @@
-import { land, mono } from "./curve";
+import { FEWEST, type Curves } from "./curve";
 import { clamp, hill, peak, samples } from "./math";
 
 /** Both sides of the spine on one scale, widest where the most was done in a week. */
@@ -6,6 +6,7 @@ export function layoutBackToBack(
   a: readonly number[],
   b: readonly number[],
   o: { width: number; height: number; gap: number; pad: number },
+  { sideways }: Curves = FEWEST,
 ) {
   const n = Math.max(a.length, b.length);
   const at = samples(0, n, 2);
@@ -16,10 +17,9 @@ export function layoutBackToBack(
   const scale = (x1 - o.pad) / peak([...ha, ...hb], 0.5);
   const y = (day: number) => (o.height * day) / Math.max(1, n - 1);
   const side = (values: number[], sign: 1 | -1, from: number) => {
-    const points = values.map((v, i) => [y(at[i]!), from - v * sign * scale] as const);
+    const points = values.map((v, i) => [y(at[i]!), v * sign * scale] as const);
     return {
-      line: mono(points, true),
-      area: land(points, from, true),
+      ...sideways(points, from, o.height),
       edge: from - sign * peak(values) * scale,
     };
   };

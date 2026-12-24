@@ -1,4 +1,4 @@
-import { mono } from "./curve";
+import { FEWEST, type Curves } from "./curve";
 import { f1, peak, random, type Point } from "./math";
 
 export type Written = {
@@ -12,6 +12,7 @@ export type Written = {
 export function layoutErosion(
   years: readonly Written[],
   o: { width: number; height: number; gap: number; widest: number; spread?: boolean },
+  { mono }: Curves = FEWEST,
 ) {
   const n = Math.max(1, years.length);
   const width = Math.min(o.widest, (o.width - o.gap * (n - 1)) / n);

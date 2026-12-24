@@ -1,4 +1,4 @@
-import { band, mono } from "./curve";
+import { FEWEST, type Curves } from "./curve";
 import { peak, spread, sum, type Point } from "./math";
 
 export type Language = {
@@ -55,6 +55,7 @@ export function topLanguages(languages: readonly Language[]): Language[] {
 export function layoutLanguages(
   languages: readonly Language[],
   o: { width: number; height: number; legend: number },
+  { band, mono }: Curves = FEWEST,
 ) {
   const stack = topLanguages(languages);
   const n = peak(stack.map((l) => l.values.length));

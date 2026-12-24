@@ -1,4 +1,4 @@
-import { loop, polygon } from "./curve";
+import { FEWEST, type Curves } from "./curve";
 import { round, type Point } from "./land-curves";
 
 export type RingYear = { year: number; total: number; days: readonly number[] };
@@ -135,7 +135,12 @@ const toneAt = (tone: RingTone, t: number): { tone: string; opacity: number } =>
       ? { tone: "text-primary", opacity: 0.08 + t * 0.8 }
       : { tone: `data-amount-${1 + Math.min(6, Math.floor(t * 7))}`, opacity: 1 };
 
-function firstRing(year: RingYear, size: number, tone: RingTone): RingLayout {
+function firstRing(
+  year: RingYear,
+  size: number,
+  tone: RingTone,
+  { polygon }: Curves,
+): RingLayout {
   const R = size / 2;
   const radius = R * 0.56;
   const fill = tone === "you" ? "data-you" : "data-amount-5";
@@ -183,8 +188,9 @@ export function ringLayout(
   input: readonly RingYear[],
   size: number,
   tone: RingTone = "amount",
+  curves: Curves = FEWEST,
 ): RingLayout {
-  if (input.length === 1) return firstRing(input[0]!, size, tone);
+  if (input.length === 1) return firstRing(input[0]!, size, tone, curves);
   const years = ringsOfYears(input);
   const R = size / 2;
   const n = years.length;
@@ -204,7 +210,7 @@ export function ringLayout(
   const rings: RingShape[] = [];
   for (let i = n - 1; i >= 0; i--) {
     if (few && (n - 1 - i) % 3) continue;
-    const d = loop(
+    const d = curves.loop(
       radii[i]!.map((r, j) => {
         const a = angle(j, STEPS);
         return [centre[0] + Math.cos(a) * r, centre[1] + Math.sin(a) * r] as const;

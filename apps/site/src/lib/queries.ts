@@ -223,8 +223,6 @@ export const youWindowQuery = (
     gcTime: KEPT,
   });
 
-const named = (owner: string, repo: string) => [owner.toLowerCase(), repo.toLowerCase()] as const;
-
 export const latelyQuery = () =>
   queryOptions({ queryKey: ["lately"], queryFn: () => getLately(), staleTime: 60_000 });
 
