@@ -7,9 +7,7 @@ import { Sheet } from "../Sheet";
 import { WindowButton } from "../WindowButton";
 import type { WindowMenuProps } from "../WindowMenu";
 
-const WindowMenu = later<WindowMenuProps>(() =>
-  import("../WindowMenu").then((m) => m.WindowMenu),
-);
+const WindowMenu = later<WindowMenuProps>(() => import("../WindowMenu").then((m) => m.WindowMenu));
 
 export type WindowControlProps = Omit<WindowMenuProps, "className"> & {
   label: string;

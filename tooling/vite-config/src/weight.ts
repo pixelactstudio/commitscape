@@ -10,7 +10,9 @@ export function weight(): Plugin {
     generateBundle(options, bundle) {
       if (!dir) return;
       mkdirSync(dir, { recursive: true });
-      const name = `${this.environment?.name ?? "build"}-${String(options.dir ?? "").replaceAll(/[^a-z0-9]+/gi, "-").slice(-40)}`;
+      const name = `${this.environment?.name ?? "build"}-${String(options.dir ?? "")
+        .replaceAll(/[^a-z0-9]+/gi, "-")
+        .slice(-40)}`;
       const chunks = Object.values(bundle).flatMap((c) =>
         c.type === "chunk"
           ? [

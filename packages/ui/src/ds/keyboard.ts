@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type KeyboardEvent as Pressed } from "react";
 import { typing } from "../keys";
 
 export type KeyHelp = { keys: readonly string[]; words: string };
@@ -23,6 +23,19 @@ const KEYS_EVENT = "commitscape:keys";
 /** Shows the list of keys, as `?` does. */
 export function openKeys() {
   window.dispatchEvent(new CustomEvent(KEYS_EVENT));
+}
+
+/** Space presses a switch or a checkbox; Enter does not. */
+export function keepEnter(event: Pressed): void {
+  if (event.key === "Enter") event.preventDefault();
+}
+
+const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+/** The place an arrow key moves to from `at` among `count`, round the ends; null for any other key. */
+export function stepOf(key: string, at: number, count: number): number | null {
+  const step = STEPS[key];
+  return step === undefined || count === 0 ? null : (at + step + count) % count;
 }
 
 const ROW = "[data-row], [data-stretch]";

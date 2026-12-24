@@ -18,7 +18,7 @@ export function appendCss({ to, from, name }: AppendCssOptions): Plugin {
     name: "commitscape-append-css",
     enforce: "pre",
     async transform(code, id) {
-      if (id.split("?")[0] !== file) return;
+      if (id.split("?")[0] !== file || /[?&]url(?:&|$)/.test(id)) return;
       css ??= runnerImport<Record<string, () => string>>(fileURLToPath(from)).then(({ module }) =>
         module[name]!(),
       );

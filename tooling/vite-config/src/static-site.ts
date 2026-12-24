@@ -50,7 +50,12 @@ export function staticSiteConfig(options: StaticSiteOptions = {}) {
       ? testConfig(options.test)
       : {
           envPrefix: "PUBLIC_",
-          plugins: lazyPlugins(() => [tailwindcss(), react(), weight(), ...(options.plugins?.() ?? [])]),
+          plugins: lazyPlugins(() => [
+            tailwindcss(),
+            react(),
+            weight(),
+            ...(options.plugins?.() ?? []),
+          ]),
           build: { target: "es2022", assetsInlineLimit: 0 },
         },
   );

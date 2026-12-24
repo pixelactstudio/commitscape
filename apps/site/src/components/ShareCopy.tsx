@@ -9,7 +9,9 @@ import { shareCopy } from "#/functions/copies";
 import { useSignedIn } from "#/components/Account";
 import type { ShareBoxProps } from "#/components/ShareBox";
 
-const ShareBox = later<ShareBoxProps>(() => import("#/components/ShareBox").then((m) => m.ShareBox));
+const ShareBox = later<ShareBoxProps>(() =>
+  import("#/components/ShareBox").then((m) => m.ShareBox),
+);
 
 export type Sharing = {
   /** Makes the Copy, or asks to sign in first and makes it afterwards. */

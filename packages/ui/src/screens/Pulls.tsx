@@ -4,12 +4,7 @@ import type { BoardPull, PullBoard, PullHeader, PullList, PullRow } from "@commi
 import { failureOf } from "../arriving";
 import { PageFailed, useReportClock, useSiteParts } from "../ds";
 import { grouped, within } from "../format";
-import {
-  PULLS_A_PAGE,
-  pullSortOf,
-  pullStatsAskOf,
-  pullTableAskOf,
-} from "../git/ask";
+import { PULLS_A_PAGE, pullSortOf, pullStatsAskOf, pullTableAskOf } from "../git/ask";
 import { useGit } from "../git/source";
 import { LoginsContext } from "../reader";
 import { treeQuery } from "../code/data";

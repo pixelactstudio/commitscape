@@ -45,7 +45,8 @@ export function Switch({
       >
         <span
           data-checked={checked ? "" : undefined}
-          className="block size-4 rounded-full bg-[var(--text-inverse)] shadow-[0_1px_3px_#0000001a] transition-transform duration-(--move-quick) data-checked:translate-x-4 motion-reduce:transition-none" />
+          className="block size-4 rounded-full bg-[var(--text-inverse)] shadow-[0_1px_3px_#0000001a] transition-transform duration-(--move-quick) data-checked:translate-x-4 motion-reduce:transition-none"
+        />
       </button>
       {!hideLabel && (
         <label htmlFor={id} className="type-body-14 text-primary">

@@ -30,10 +30,7 @@ export function FilterPopup({
       onValueChange={(next) => onChange((next as string | null) ?? null)}
       filter={search ? "contains" : undefined}
     >
-      <SelectTrigger
-        aria-label={namedFilter(name, value, options)}
-        render={face}
-      />
+      <SelectTrigger aria-label={namedFilter(name, value, options)} render={face} />
       <SelectContent
         align="start"
         sideOffset={6}

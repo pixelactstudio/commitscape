@@ -184,9 +184,7 @@ export function Workspace({
           crumb={named?.crumb}
           phoneActions={named?.phoneActions}
           tabs={
-            TABBED.has(route.screen) ? (
-              <div ref={setTabsSlot} className="contents" />
-            ) : undefined
+            TABBED.has(route.screen) ? <div ref={setTabsSlot} className="contents" /> : undefined
           }
           actions={
             <>

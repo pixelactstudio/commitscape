@@ -37,7 +37,11 @@ export function Waking({
   const [awake, setAwake] = useState(false);
   const [put, setPut] = useState(false);
   const pressed = useRef(false);
-  const wake = () => void load().then(() => setAwake(true), () => undefined);
+  const wake = () =>
+    void load().then(
+      () => setAwake(true),
+      () => undefined,
+    );
   const wanted = open && !awake;
   useEffect(() => {
     if (wanted) wake();

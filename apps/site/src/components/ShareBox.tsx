@@ -181,7 +181,9 @@ export function ShareBox({
               owner={closed.owner}
               address={`${window.location.origin}/gh/${closed.owner}/${closed.name}${here}`}
               field={field}
-              onCopy={() => onCopyAddress(`${window.location.origin}/gh/${closed.owner}/${closed.name}${here}`)}
+              onCopy={() =>
+                onCopyAddress(`${window.location.origin}/gh/${closed.owner}/${closed.name}${here}`)
+              }
               onClose={() => onOpenChange(false)}
             />
           ) : (
@@ -201,9 +203,7 @@ export function ShareBox({
               onCopy={() => onPress(false)}
               onSend={typeof navigator.share === "function" ? () => onPress(true) : undefined}
               asSeen={
-                here
-                  ? { checked: asSeen, detail: seenWords(here), onChange: onAsSeen }
-                  : undefined
+                here ? { checked: asSeen, detail: seenWords(here), onChange: onAsSeen } : undefined
               }
             />
           ))}
