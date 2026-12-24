@@ -1,4 +1,28 @@
+import cluster from "node:cluster";
 import * as Sentry from "@sentry/tanstackstart-react";
+
+const processes = Number(process.env.SITE_PROCESSES || 1);
+
+if (cluster.isPrimary && processes > 1) {
+  let stopping = false;
+  let running = 0;
+  const start = () => {
+    const from = Date.now();
+    running += 1;
+    cluster.fork().once("exit", () => {
+      running -= 1;
+      if (!stopping) setTimeout(start, Date.now() - from < 5_000 ? 1_000 : 0);
+      else if (running === 0) process.exit(0);
+    });
+  };
+  for (const signal of ["SIGTERM", "SIGINT"])
+    process.on(signal, () => {
+      stopping = true;
+      for (const worker of Object.values(cluster.workers)) worker?.process.kill(signal);
+    });
+  for (let i = 0; i < processes; i++) start();
+  await new Promise(() => {});
+}
 
 const dsn = process.env.SENTRY_DSN;
 

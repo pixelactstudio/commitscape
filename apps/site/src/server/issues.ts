@@ -10,9 +10,10 @@ import type {
   PullSpan,
   PullState,
 } from "@commitscape/data";
-import { now, reportIndexOf, schema } from "@commitscape/server";
+import { now, reportIndexOf, schema, scoped } from "@commitscape/server";
 import { commitDetail } from "./commit";
 import { SiteError } from "./http";
+import { keptOf } from "./shelf";
 import { DAY, rowsOf, spanOf } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 
@@ -205,6 +206,9 @@ export async function issueStats(
 ): Promise<IssueStats> {
   const row = await readable(deps, viewer, owner, name);
   const shift = await shiftOf(deps, row);
+  const read = row.issuesReadAt !== null;
+  return keptOf("issue stats", row.id, [ask, shift, read], async () => {
+  const own = scoped(deps.db, [row.id]);
   const span = spanOn(ask, at, shift);
   const repo = sql`${issues.repoId} = ${row.id}`;
   const days = span.since === null ? Infinity : (span.until - span.since) / DAY;
@@ -214,26 +218,26 @@ export async function issueStats(
   const opened = between(sql`${issues.createdAt}`, span);
   const closed = sql`${issues.closedAt} is not null and ${between(sql`${issues.closedAt}`, span)}`;
   const [totals, opens, closes, before, authors, closers] = await Promise.all([
-    deps.db.execute(sql`
+    own.execute(sql`
       select count(*)::int as total, (count(*) filter (where state = 'open'))::int as open,
         (count(*) filter (where ${opened}))::int as opened, (count(*) filter (where ${closed}))::int as closed
       from ${issues} where ${repo}`),
-    deps.db.execute(
+    own.execute(
       sql`select ${trunc(sql`${issues.createdAt}`)} as m, count(*)::int as n from ${issues} where ${repo} and ${opened} group by 1`,
     ),
-    deps.db.execute(
+    own.execute(
       sql`select ${trunc(sql`${issues.closedAt}`)} as m, count(*)::int as n from ${issues} where ${repo} and ${closed} group by 1`,
     ),
     span.since === null
       ? Promise.resolve(null)
-      : deps.db.execute(sql`
+      : own.execute(sql`
       select ((count(*) filter (where created_at < ${span.since})) - (count(*) filter (where closed_at is not null and closed_at < ${span.since})))::int as open
       from ${issues} where ${repo}`),
-    deps.db.execute(sql`
+    own.execute(sql`
       select author as login, count(*)::int as n from ${issues}
       where ${repo} and author is not null and ${opened}
       group by 1 order by 2 desc, 1 limit ${PEOPLE_SHOWN}`),
-    deps.db.execute(sql`
+    own.execute(sql`
       select p.author as login, count(distinct c.issue)::int as n
       from ${pullCloses} c join ${pullRequests} p on p.repo_id = c.repo_id and p.number = c.number
       where c.repo_id = ${row.id} and p.state = 'MERGED' and p.author is not null and ${between(sql`p.merged_at`, span)}
@@ -270,7 +274,7 @@ export async function issueStats(
   }
   return {
     span,
-    read: row.issuesReadAt !== null,
+    read,
     total: Number(t.total ?? 0),
     open: Number(t.open ?? 0),
     opened: Number(t.opened ?? 0),
@@ -281,6 +285,7 @@ export async function issueStats(
         b.opened + b.closedByPulls - (a.opened + a.closedByPulls) || a.login.localeCompare(b.login),
     ),
   };
+  });
 }
 
 /** One issue from Postgres with the pull requests that say they close it and, for the first merged one, its merge commit with the files it changed and the release it first shipped in. */

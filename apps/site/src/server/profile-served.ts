@@ -1,6 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { getRequest } from "@tanstack/react-start/server";
 import { sentProfile, type Profile } from "@commitscape/data";
+import { aside, eachTime } from "@commitscape/server";
 import { siteAnalytics } from "./context";
 import { mergedLastOf } from "./merged-last";
 import { personDaysOf } from "./person-days";
@@ -29,15 +30,17 @@ export function viewerFor(asOthers: boolean | undefined): Reader {
 export async function served(viewer: Reader, login: string, profile: Profile) {
   const request = getRequest();
   if (profile.scope === "self")
-    void profileNow(profileDeps(), { ...viewer, login: nobody }, login, { wait: false }).catch(
-      () => null,
-    );
+    void aside(() =>
+      profileNow(profileDeps(), { ...viewer, login: nobody }, login, { wait: false }),
+    ).catch(() => null);
   const s = await viewer.session();
-  siteAnalytics().capture(
-    "profile served",
-    { userId: s?.userId ?? null, headers: request.headers },
-    { cold: profile.read.waiting === true, own: profile.scope === "self" },
-    login.toLowerCase(),
+  eachTime(request, ({ headers }) =>
+    siteAnalytics().capture(
+      "profile served",
+      { userId: s?.userId ?? null, headers },
+      { cold: profile.read.waiting === true, own: profile.scope === "self" },
+      login.toLowerCase(),
+    ),
   );
   return sentProfile(profile);
 }
@@ -45,9 +48,9 @@ export async function served(viewer: Reader, login: string, profile: Profile) {
 /** Reads what else a page about somebody new will ask for, so that it is there when it does. */
 export async function readAhead(viewer: ProfileViewer, login: string) {
   const own = (await viewer.login().catch(() => null))?.toLowerCase() === login.toLowerCase();
-  await Promise.allSettled([
+  await aside(async (): Promise<unknown> =>
     own
       ? personDaysOf(profileDeps(), viewer, login, undefined, false)
       : mergedLastOf(profileDeps(), viewer, login),
-  ]);
+  ).catch(() => null);
 }

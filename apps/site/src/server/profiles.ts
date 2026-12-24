@@ -10,7 +10,16 @@ import type {
   ProfileYear,
 } from "@commitscape/data";
 import { isLogin, PERSON_DAYS, repositoriesIn, withoutRepositories } from "@commitscape/data";
-import { closedAmong, noteSeenClosed, now, type Db } from "@commitscape/server";
+import {
+  aside,
+  closedAmong,
+  GITHUB_LIVE_FOR,
+  holdsUntil,
+  notAgain,
+  noteSeenClosed,
+  now,
+  type Db,
+} from "@commitscape/server";
 import { graphql, unanswered, type GraphQL } from "./graphql";
 import {
   keepIdentity,
@@ -1094,9 +1103,11 @@ export async function profileNow(
     ? await toViewer(deps, viewer, login, profile)
     : comingOf(await identityNow(deps, viewer, login), scope);
   const job = `${key}:${full}:${since ?? ""}`;
+  if (failed) holdsUntil(Date.now() + GITHUB_LIVE_FOR);
+  else notAgain();
   if (!failed && !behind.has(job)) {
     behind.add(job);
-    void readOne(deps, viewer, login, full, since)
+    void aside(() => readOne(deps, viewer, login, full, since))
       .then(
         async () =>
           enough(await keptOf(deps.db, login, scope), full, since)

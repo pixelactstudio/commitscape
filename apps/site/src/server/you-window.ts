@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import type { Profile } from "@commitscape/data";
-import type { Db } from "@commitscape/server";
+import { notAgain, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { reasonOf, SiteError } from "./http";
 import { keptAnswer } from "./kept-answers";
@@ -174,8 +174,10 @@ export async function youWindowNow(
   span: YouSpan,
   gh: GraphQL | null,
 ): Promise<YouWindowFigures> {
-  if (profile.scope === "public" && profile.read.reading && !profile.read.complete)
+  if (profile.scope === "public" && profile.read.reading && !profile.read.complete) {
+    notAgain();
     return { ...(await youWindowOf(profile, span, null)), failed: null, reading: true };
+  }
   const known = profile.scope === "public" ? await youWindowOf(profile, span, null) : null;
   if (known?.read === "profile" || !gh) return known ?? youWindowOf(profile, span, null);
   const { firstDay } = calendarSlice(profile, span);
@@ -190,7 +192,10 @@ export async function youWindowNow(
     return keptAnswer(db, question, KEPT_FOR, ask).then(
       ({ value }) => value,
       (e: unknown) => {
-        if (e instanceof Unread) return e.figures;
+        if (e instanceof Unread) {
+          notAgain();
+          return e.figures;
+        }
         throw e;
       },
     );
@@ -199,7 +204,8 @@ export async function youWindowNow(
   const before = own.get(key);
   if (before) return before;
   const figures = await youWindowOf(profile, span, gh);
-  if (!figures.failed) own.set(key, figures);
+  if (figures.failed) notAgain();
+  else own.set(key, figures);
   if (own.size > OWN_KEPT) own.delete(own.keys().next().value as string);
   return figures;
 }

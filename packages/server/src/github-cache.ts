@@ -1,6 +1,7 @@
 import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import type { Db } from "./db/client";
 import * as schema from "./db/schema";
+import { aside, holdsUntil, notAgain } from "./ledger";
 import { sha256 } from "./random";
 import { now } from "./time";
 
@@ -42,7 +43,7 @@ export type GitHubLimit = {
 };
 
 type Verdict = "store" | "limited" | "plain";
-type Raw = { status: number; text: string | null; cached: boolean; stale: boolean };
+type Raw = { status: number; text: string | null; cached: boolean; stale: boolean; until: number };
 type Ask = {
   key: string;
   ttl: number;
@@ -57,6 +58,9 @@ type Ask = {
 };
 
 export const GITHUB_TIMEOUT = 15_000;
+
+/** How long, in milliseconds, an answer of GitHub's that nothing keeps is taken for what GitHub says. */
+export const GITHUB_LIVE_FOR = 10_000;
 
 const NEGATIVE_FOR: Record<number, number> = { 403: 300, 404: 600, 410: 3600, 451: 3600 };
 const LOW_SHARE = 0.05;
@@ -171,6 +175,17 @@ function once(key: string, run: () => Promise<Raw>): Promise<Raw> {
   return started;
 }
 
+async function told(key: string, run: () => Promise<Raw>): Promise<Raw> {
+  try {
+    const raw = await aside(() => once(key, run));
+    holdsUntil(raw.until);
+    return raw;
+  } catch (e) {
+    notAgain();
+    throw e;
+  }
+}
+
 async function settle(db: Db | null, ask: Ask): Promise<Raw> {
   const [kept] = db
     ? await db.select().from(schema.githubCache).where(eq(schema.githubCache.key, ask.key))
@@ -181,6 +196,7 @@ async function settle(db: Db | null, ask: Ask): Promise<Raw> {
     text: kept?.body ?? null,
     cached: true,
     stale,
+    until: stale ? Date.now() + GITHUB_LIVE_FOR : (kept?.until ?? 0) * 1000,
   });
   if (kept && !ask.fresh && kept.until > at) return fromKept(false);
   const left = standing(ask.token, ask.resource);
@@ -200,7 +216,7 @@ async function settle(db: Db | null, ask: Ask): Promise<Raw> {
       .update(schema.githubCache)
       .set({ fetchedAt: at, until: at + ask.ttl })
       .where(eq(schema.githubCache.key, ask.key));
-    return fromKept(false);
+    return { ...fromKept(false), until: (at + ask.ttl) * 1000 };
   }
   const read = await answer.text().catch((e: unknown) => e as Error);
   if (read instanceof Error) {
@@ -217,7 +233,9 @@ async function settle(db: Db | null, ask: Ask): Promise<Raw> {
           text: null,
           cached: false,
           stale: false,
+          until: 0,
         };
+  let until = Date.now() + GITHUB_LIVE_FOR;
   if (verdict === "store" && db) {
     const row = {
       etag: ask.etag ? answer.headers.get("etag") : null,
@@ -230,12 +248,14 @@ async function settle(db: Db | null, ask: Ask): Promise<Raw> {
       .insert(schema.githubCache)
       .values({ key: ask.key, ...row })
       .onConflictDoUpdate({ target: schema.githubCache.key, set: row });
+    until = row.until * 1000;
   }
   return {
     status: answer.status,
     text: answer.ok || verdict === "store" ? text || null : null,
     cached: false,
     stale: false,
+    until,
   };
 }
 
@@ -253,7 +273,7 @@ export async function cachedGet<T = unknown>(db: Db | null, get: GitHubGet): Pro
   const scope = get.scope ?? (db ? "public" : `token:${tokenId(get.token)}`);
   const key = sha256(`${scope}\n${get.url}`);
   const fetcher = get.fetcher ?? fetch;
-  const raw = await once(`${key}\n${tokenId(get.token)}\n${get.fresh ?? false}`, () =>
+  const raw = await told(`${key}\n${tokenId(get.token)}\n${get.fresh ?? false}`, () =>
     settle(db, {
       key,
       ttl: get.ttl,
@@ -285,7 +305,7 @@ export async function cachedGet<T = unknown>(db: Db | null, get: GitHubGet): Pro
         if (answer.ok && text && !isJson(text)) return "plain";
         return get.keep && !get.keep(parse(text || null), answer.status) ? "plain" : "store";
       },
-      failed: { status: 429, text: null, cached: false, stale: false },
+      failed: { status: 429, text: null, cached: false, stale: false, until: 0 },
     }),
   );
   return shaped<T>(raw);
@@ -307,7 +327,7 @@ export async function githubGraphql<T = unknown>(
   const key = sha256(`${scope}\n${url}\n${q.query}\n${JSON.stringify(q.variables ?? {})}`);
   const fetcher = q.fetcher ?? fetch;
   const label = scope.split(":")[0] ?? scope;
-  const raw = await once(`${key}\n${tokenId(q.token)}`, () =>
+  const raw = await told(`${key}\n${tokenId(q.token)}`, () =>
     settle(db, {
       key,
       ttl: q.ttl,
@@ -352,7 +372,7 @@ export async function githubGraphql<T = unknown>(
           return "plain";
         return "store";
       },
-      failed: { status: 429, text: null, cached: false, stale: false },
+      failed: { status: 429, text: null, cached: false, stale: false, until: 0 },
     }),
   );
   return shaped<GraphqlBody<T>>(raw);
@@ -366,10 +386,17 @@ export async function keptAnswers<T = unknown>(db: Db, keys: string[]): Promise<
     const chunk = keys.slice(i, i + 500);
     if (chunk.length === 0) continue;
     const rows = await db
-      .select({ key: schema.githubCache.key, body: schema.githubCache.body })
+      .select({
+        key: schema.githubCache.key,
+        body: schema.githubCache.body,
+        until: schema.githubCache.until,
+      })
       .from(schema.githubCache)
       .where(and(inArray(schema.githubCache.key, chunk), gt(schema.githubCache.until, at)));
-    for (const r of rows) found.set(r.key, parse(r.body) as T);
+    for (const r of rows) {
+      found.set(r.key, parse(r.body) as T);
+      holdsUntil(r.until * 1000);
+    }
   }
   return found;
 }

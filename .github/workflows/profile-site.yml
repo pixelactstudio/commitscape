@@ -1,0 +1,85 @@
+name: Profile the Site
+
+on:
+  push:
+    branches: ["perf/site"]
+
+concurrency:
+  group: profile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  profile:
+    name: the Site drawing pages, ${{ matrix.mode }} React
+    if: contains(github.event.head_commit.message, 'Profile:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [development, production]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bench-binaries
+          path: bin
+          run-id: 51679687886
+          github-token: ${{ github.token }}
+      - name: Fixtures, tools, Postgres and S3
+        run: |
+          mkdir -p target/release perf
+          cp bin/new/* target/release/ && chmod +x target/release/commitscape target/release/commitscape-engine
+          git config --global user.name "commitscape ci"
+          git config --global user.email "ci@example.invalid"
+          git config --global init.defaultBranch main
+          cargo xtask fixtures --force
+          docker compose -f compose.dev.yaml up -d --wait
+          docker compose -f compose.dev.yaml exec -T postgres psql -U commitscape -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'" -c "ALTER SYSTEM SET track_io_timing = on"
+          docker compose -f compose.dev.yaml restart postgres
+          docker compose -f compose.dev.yaml up -d --wait
+          pnpm install --no-frozen-lockfile
+          pnpm exec turbo run build --filter=@commitscape/site --filter=@commitscape/builder
+      - name: Clone react
+        run: |
+          git clone --bare --quiet https://github.com/facebook/react "$RUNNER_TEMP/remotes/react.git"
+          echo "E2E_REMOTES=facebook/react=$RUNNER_TEMP/remotes/react.git" >> "$GITHUB_ENV"
+      - name: Pages, drawn and profiled
+        working-directory: apps/site
+        env:
+          E2E_TIME_LIMIT_SECONDS: "900"
+          E2E_MAX_REPOSITORY_MB: "20000"
+          E2E_BUILDER_GITHUB_TOKEN: ${{ github.token }}
+          PULLS_TIME_LIMIT_SECONDS: "600"
+          PERF_ONLY: pages
+        run: |
+          export PERF_OUT="$GITHUB_WORKSPACE/perf" PERF_LOG="$GITHUB_WORKSPACE/perf/stack.log"
+          if [ "${{ matrix.mode }}" = production ]; then
+            NODE_ENV=production node e2e/start.ts > "$PERF_LOG" 2>&1 &
+          else
+            node e2e/start.ts > "$PERF_LOG" 2>&1 &
+          fi
+          for _ in $(seq 240); do curl -sf -o /dev/null http://127.0.0.1:8790/privacy && break; sleep 0.5; done
+          node "$GITHUB_WORKSPACE/.github/scripts/profile-site.mjs" "$PERF_OUT" > "$PERF_OUT/profile.log" 2>&1 &
+          node e2e/perf.ts
+          touch "$PERF_OUT/done"
+          wait %2 || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: profile-${{ matrix.mode }}
+          path: perf
+          retention-days: 5

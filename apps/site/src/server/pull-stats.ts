@@ -9,7 +9,8 @@ import {
   type PullStats,
   type PullStatsAsk,
 } from "@commitscape/data";
-import { now, schema } from "@commitscape/server";
+import { now, schema, scoped } from "@commitscape/server";
+import { keptOf } from "./shelf";
 import { pullsStateOf } from "./pull-reading";
 import { inside, openedWaits, peopleReviews } from "./pull-reviews";
 import { closedOn, DAY, rowsOf, spanOf } from "./pulls";
@@ -62,6 +63,8 @@ export async function pullStats(
   at: number = now(),
 ): Promise<PullStats> {
   const row = await readable(deps, viewer, owner, name);
+  const counts = await keptOf("pull stats", row.id, ask, async () => {
+  const own = scoped(deps.db, [row.id]);
   const span = spanOf(ask, at);
   const repo = sql`${pullRequests.repoId} = ${row.id}`;
   const created = inside(sql`${pullRequests.createdAt}`, span);
@@ -75,7 +78,7 @@ export async function pullStats(
   const trunc = (column: SQL) =>
     sql`extract(epoch from date_trunc(${sql.raw(`'${unit}'`)}, to_timestamp(${column}) at time zone 'UTC'))::bigint`;
   const series = (on: SQL, column: SQL) =>
-    deps.db.execute(
+    own.execute(
       sql`select ${trunc(column)} as m, count(*)::int as n from ${pullRequests} where ${repo} and ${on} group by 1`,
     );
 
@@ -99,14 +102,14 @@ export async function pullStats(
     earlier,
     reviewersAll,
   ] = await Promise.all([
-    deps.db.execute(sql`
+    own.execute(sql`
       select count(*)::int as total, (count(*) filter (where changed_files is null))::int as unread,
         (count(*) filter (where state = 'OPEN'))::int as open, (count(*) filter (where ${stale}))::int as idle
       from ${pullRequests} where ${repo}`),
-    deps.db.execute(sql`
+    own.execute(sql`
       select (count(*) filter (where ${created}))::int as opened, (count(*) filter (where ${mergedIn}))::int as merged, (count(*) filter (where ${closedIn}))::int as closed
       from ${pullRequests} where ${repo}`),
-    deps.db.execute(sql`
+    own.execute(sql`
       select count(*)::int as n,
         percentile_cont(0.5) within group (order by merged_at - created_at) as median,
         percentile_cont(0.9) within group (order by merged_at - created_at) as p90,
@@ -116,40 +119,40 @@ export async function pullStats(
         (count(*) filter (where merged_at - created_at >= ${7 * DAY} and merged_at - created_at < ${30 * DAY}))::int as b3,
         (count(*) filter (where merged_at - created_at >= ${30 * DAY}))::int as b4
       from ${pullRequests} where ${repo} and ${mergedIn}`),
-    deps.db.execute(sql`
+    own.execute(sql`
       select count(*)::int as of, count(o.wait)::int as n,
         percentile_cont(0.5) within group (order by o.wait) as median,
         percentile_cont(0.9) within group (order by o.wait) as p90
       from ${opened} o`),
-    deps.db.execute(sql`
+    own.execute(sql`
       select count(*)::int as of,
         (count(*) filter (where not exists (select 1 from ${given} r where r.number = ${pullRequests.number})))::int as n
       from ${pullRequests} where ${repo} and ${mergedIn}`),
     series(created, sql`created_at`),
     series(mergedIn, sql`merged_at`),
     series(closedIn, closedOn),
-    deps.db.execute(sql`
+    own.execute(sql`
       select ${sizeCase} as size, (count(*) filter (where ${created}))::int as opened, (count(*) filter (where ${mergedIn}))::int as merged, (count(*) filter (where ${closedIn}))::int as closed,
         percentile_cont(0.5) within group (order by case when ${mergedIn} then merged_at - created_at end) as merge_median
       from ${pullRequests} where ${repo} group by 1`),
-    deps.db.execute(sql`
+    own.execute(sql`
       select r.reviewer as login, count(*)::int as pulls, sum(r.reviews)::int as reviews,
         percentile_cont(0.5) within group (order by case when r.first_at >= p.created_at then r.first_at - p.created_at end) as median
       from ${given} r join ${pullRequests} p on p.repo_id = r.repo_id and p.number = r.number
       where ${inside(sql`r.first_at`, span)}
       group by r.reviewer order by pulls desc, reviews desc, login limit ${REVIEWERS_SHOWN}`),
-    deps.db.execute(
+    own.execute(
       sql`select ${waitCase("merged_at - created_at")} as b, count(*)::int as n from ${pullRequests} where ${repo} and ${mergedIn} group by 1`,
     ),
-    deps.db.execute(sql`
+    own.execute(sql`
       select ${waitCase("o.wait")} as b, count(*)::int as n
       from ${opened} o where o.wait is not null group by 1`),
     before === null
       ? Promise.resolve(null)
-      : deps.db.execute(sql`
+      : own.execute(sql`
       select count(*)::int as n, percentile_cont(0.5) within group (order by merged_at - created_at) as median
       from ${pullRequests} where ${repo} and ${pullRequests.state} = 'MERGED' and ${inside(sql`${pullRequests.mergedAt}`, before)}`),
-    deps.db.execute(sql`
+    own.execute(sql`
       select count(distinct r.reviewer)::int as people, coalesce(sum(r.reviews), 0)::int as reviews
       from ${given} r where ${inside(sql`r.first_at`, span)}`),
   ]);
@@ -197,10 +200,8 @@ export async function pullStats(
     }>(sizes).map((x) => [x.size, x]),
   );
   const everyone = rowsOf<Record<string, unknown>>(reviewersAll)[0] ?? {};
-  const state = await pullsStateOf(deps, viewer, row, num(t.total));
   return {
     span,
-    reading: state.reading,
     total: num(t.total),
     unread: num(t.unread),
     opened: num(c.opened),
@@ -246,4 +247,8 @@ export async function pullStats(
     })),
     reviewersTotal: { people: num(everyone.people), reviews: num(everyone.reviews) },
   };
+  });
+  const { reading } = await pullsStateOf(deps, viewer, row, counts.total);
+  const { span, ...rest } = counts;
+  return { span, reading, ...rest };
 }

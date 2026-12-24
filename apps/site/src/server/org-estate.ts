@@ -1,5 +1,13 @@
 import "@tanstack/react-start/server-only";
-import { keepAnswers, keptAnswers, now, sha256, type Db } from "@commitscape/server";
+import {
+  aside,
+  keepAnswers,
+  keptAnswers,
+  notAgain,
+  now,
+  sha256,
+  type Db,
+} from "@commitscape/server";
 import { apiOf } from "./github";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
@@ -498,7 +506,7 @@ function jobOf(deps: Deps, as: Asking, owner: string, at: number): Job {
   const running = mine.get(key);
   if (running) return running;
   const far: Far = { state: "reading", total: 0, done: 0 };
-  const job = { answer: readAll(deps, as, owner, at, far), far };
+  const job = { answer: aside(() => readAll(deps, as, owner, at, far)), far };
   mine.set(key, job);
   const forget = () => void mine.delete(key);
   const heard = () => setTimeout(forget, UNFINISHED_FOR).unref();
@@ -516,6 +524,7 @@ export async function readEstate(
 ): Promise<Estate> {
   const there = await wholeOf(deps, as, owner, at);
   if (there) return there;
+  notAgain();
   const { answer, far } = jobOf(deps, as, owner, at);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<Estate>((go) => {

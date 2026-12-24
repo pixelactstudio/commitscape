@@ -14,6 +14,7 @@ import {
 import type { Db } from "./db/client";
 import { recordBuildEvents, tagEvents } from "./events";
 import { gitCommitSetsKey, readGitJson } from "./git-data";
+import { scoped } from "./ledger";
 import { PULLS_VERSION } from "./pulls";
 import {
   indexPeople,
@@ -382,11 +383,12 @@ async function tagsSince(
   }
   if (!repo?.si || newest.size === 0) return new Map();
   const shas = [...new Set(newest.values())];
+  const own = scoped(db, [repoId], [repo.si]);
   const [tagged, landed] = await Promise.all([
-    db.execute(
+    own.execute(
       sql`SELECT encode(sha, 'hex') AS sha, arrival FROM index_commits WHERE si = ${repo.si} AND (flags & 8) = 8 AND arrival IS NOT NULL AND sha = ANY (SELECT decode(x, 'hex') FROM unnest(${sql.param(shas)}::text[]) AS x)`,
     ),
-    db.execute(
+    own.execute(
       sql`SELECT arrival FROM index_commits WHERE si = ${repo.si} AND (flags & 9) = 8 AND arrival IS NOT NULL ORDER BY arrival`,
     ),
   ]);
@@ -468,9 +470,10 @@ export async function readBranchInsight(
   ]);
   if (!repo?.si || !d || !b || !git) return null;
   const si = repo.si;
+  const own = scoped(db, [repoId], [si]);
   const paths = d.files.map((f) => f.path);
   const named = rowsOf<{ file: number; path: string; alive: boolean }>(
-    await db.execute(sql`
+    await own.execute(sql`
       SELECT file, path, alive FROM index_files WHERE si = ${si} AND path = ANY (${sql.param(paths)}::text[])
       UNION
       SELECT file, path, false AS alive FROM index_file_paths WHERE si = ${si} AND path = ANY (${sql.param(paths)}::text[])`),
@@ -495,7 +498,7 @@ export async function readBranchInsight(
   const list = sql.param(files);
   const recent = git.builtAt - MAINTAINER_DAYS * DAY;
   const [perFile, perPerson, active, landedRows, conflictRows, meetingRows] = await Promise.all([
-    db.execute(sql`
+    own.execute(sql`
       WITH who AS (
         SELECT person, max(coalesce(person_name, name)) AS name, max(login) AS login, bool_or(bot) AS bot
         FROM index_people WHERE si = ${si} AND person IS NOT NULL GROUP BY person)
@@ -506,29 +509,29 @@ export async function readBranchInsight(
         WHERE c.si = ${si} AND ${sql.raw(MAINLINE_COMMITS)} AND u.file = ANY (${list}::int[]) AND p.person IS NOT NULL
         GROUP BY u.file, p.person) per
       JOIN who ON who.person = per.person`),
-    db.execute(sql`
+    own.execute(sql`
       SELECT p.person, count(*)::int AS n, max(c.at) AS last
       FROM index_commits c JOIN index_people p ON p.si = c.si AND p.signature = c.signature
       WHERE c.si = ${si} AND ${sql.raw(MAINLINE_COMMITS)} AND c.files && ${list}::int[] AND p.person IS NOT NULL
       GROUP BY p.person`),
-    db.execute(sql`
+    own.execute(sql`
       SELECT p.person FROM index_commits c JOIN index_people p ON p.si = c.si AND p.signature = c.signature
       WHERE c.si = ${si} AND c.at > ${recent} AND c.at <= ${git.builtAt} AND (c.flags & 1) = 0 AND p.person IS NOT NULL
       GROUP BY p.person HAVING count(*) >= ${MAINTAINER_COMMITS}`),
     b.baseAt > 0
-      ? db.execute(
+      ? own.execute(
           sql`SELECT count(*)::int AS n FROM index_commits c WHERE c.si = ${si} AND (c.flags & 9) = 8 AND c.arrival > ${b.baseAt}`,
         )
       : Promise.resolve(null),
     b.baseAt > 0
-      ? db.execute(sql`
+      ? own.execute(sql`
           SELECT u.file, count(*)::int AS commits, max(c.arrival) AS last, (array_agg(c.signature ORDER BY c.arrival DESC))[1] AS signature
           FROM index_commits c CROSS JOIN LATERAL unnest(c.files) AS u(file)
           WHERE c.si = ${si} AND (c.flags & 9) = 8 AND c.arrival > ${b.baseAt} AND u.file = ANY (${list}::int[])
           GROUP BY u.file ORDER BY commits DESC, last DESC LIMIT ${CONFLICTS_KEPT}`)
       : Promise.resolve(null),
     b.baseAt > 0
-      ? db.execute(
+      ? own.execute(
           sql`SELECT count(*)::int AS n FROM index_commits c WHERE c.si = ${si} AND (c.flags & 9) = 8 AND c.arrival > ${b.baseAt} AND c.files && ${list}::int[]`,
         )
       : Promise.resolve(null),
@@ -578,7 +581,7 @@ export async function readBranchInsight(
     rows.length === 0
       ? []
       : rowsOf<{ signature: number; name: string; login: string | null }>(
-          await db.execute(
+          await own.execute(
             sql`SELECT signature, coalesce(person_name, name) AS name, login FROM index_people WHERE si = ${si} AND signature = ANY (${sql.param(rows.map((r) => r.signature))}::int[])`,
           ),
         );

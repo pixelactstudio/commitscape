@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { and, count, desc, eq, gt, isNotNull, lt } from "drizzle-orm";
 import type { BuildProgress, BuildStepId, BuildStepNow, BuildStepState } from "@commitscape/data";
-import { now, schema, type Db } from "@commitscape/server";
+import { holdsUntil, now, schema, type Db } from "@commitscape/server";
 import { lastBuild, resolve, type Deps, type Row, type Viewer } from "./repos";
 
 const { builds, repositories } = schema;
@@ -69,6 +69,7 @@ export function progressOf(
   const lines = (fresh && row.reportLines !== false) || finished;
   const github = (row.pullsReadAt ?? 0) >= since && (row.releasesReadAt ?? 0) >= since;
   const going = state === "running";
+  if (going) holdsUntil(Date.now() + 1000);
   const of = (id: BuildStepId): BuildStepState => {
     if (state === "queued") return "waiting";
     switch (id) {

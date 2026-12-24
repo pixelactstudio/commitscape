@@ -1,5 +1,14 @@
 import "@tanstack/react-start/server-only";
-import { keepAnswers, keptAnswers, now, sha256, type Db } from "@commitscape/server";
+import {
+  aside,
+  holdsUntil,
+  keepAnswers,
+  keptAnswers,
+  notAgain,
+  now,
+  sha256,
+  type Db,
+} from "@commitscape/server";
 
 const KEPT_FOR = 24 * 3600;
 
@@ -21,7 +30,7 @@ export async function keptAnswer<T>(
   const again = (): Promise<Answer<T>> => {
     const running = mine.get(key) as Promise<Answer<T>> | undefined;
     if (running) return running;
-    const started = make()
+    const started = aside(make)
       .then(async (value) => {
         const answer = { at: now(), value };
         await keepAnswers(db, [{ key, body: answer }], KEPT_FOR);
@@ -31,8 +40,14 @@ export async function keptAnswer<T>(
     mine.set(key, started);
     return started;
   };
-  if (!kept) return { ...(await again()), old: false, made: true };
+  if (!kept) {
+    holdsUntil((now() + ttl) * 1000);
+    return { ...(await again()), old: false, made: true };
+  }
   const old = kept.at <= now() - ttl;
-  if (old) again().catch(() => undefined);
+  if (old) {
+    notAgain();
+    again().catch(() => undefined);
+  } else holdsUntil((kept.at + ttl) * 1000);
   return { ...kept, old, made: false };
 }

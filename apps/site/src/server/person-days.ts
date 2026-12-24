@@ -7,7 +7,7 @@ import {
   type PersonDaysRead,
   type PersonRepositoryDays,
 } from "@commitscape/data";
-import { now, schema, type Db } from "@commitscape/server";
+import { aside, holdsUntil, notAgain, now, schema, type Db } from "@commitscape/server";
 import { SiteError } from "./http";
 import { keptProfile } from "./kept-profiles";
 import {
@@ -148,9 +148,14 @@ const failed = new Map<string, number>();
 
 /** Reads a year of a person's days behind a page, once whoever looks, and not again for some minutes after GitHub did not answer; says whether it is being read. */
 function readBehind(key: string, reading: boolean, read: () => Promise<unknown>): boolean {
+  const refused = failed.get(key) ?? 0;
+  if (!reading && refused > Date.now() - FAILED_FOR) {
+    holdsUntil(refused + FAILED_FOR);
+    return false;
+  }
+  notAgain();
   if (reading) return true;
-  if ((failed.get(key) ?? 0) > Date.now() - FAILED_FOR) return false;
-  void read().then(
+  void aside(read).then(
     () => failed.delete(key),
     () => {
       failed.set(key, Date.now());
@@ -213,6 +218,7 @@ export async function personDaysOf(
     if (wait) {
       const fresh = await ask().catch((e: unknown) => {
         if (e instanceof SiteError && e.status === 404) throw e;
+        notAgain();
         return null;
       });
       if (fresh) {

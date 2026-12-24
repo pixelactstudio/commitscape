@@ -1,6 +1,15 @@
 import "@tanstack/react-start/server-only";
 import { and, count, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
-import { now, schema, sha256, type Db } from "@commitscape/server";
+import {
+  aside,
+  holdsUntil,
+  moment,
+  now,
+  restsOn,
+  schema,
+  sha256,
+  type Db,
+} from "@commitscape/server";
 import { expectedSeconds, progressOf } from "./build-progress";
 import { apiOf, type GitHubDeps } from "./github";
 import type { Mine } from "./me";
@@ -67,6 +76,7 @@ const allowances = new Map<string, Said>();
 
 /** How much of their own GitHub allowance a person has left; asking GitHub this costs nothing. What GitHub said in the last minute is answered at once and asked for again behind it. */
 export async function allowanceOf(deps: GitHubDeps, token: string): Promise<Allowance> {
+  holdsUntil(Date.now() + ALLOWANCE_FRESH);
   const key = sha256(token);
   const said = allowances.get(key);
   const age = said ? Date.now() - said.at : Number.POSITIVE_INFINITY;
@@ -117,13 +127,15 @@ export async function sawRepository(db: Db, userId: string, repoId: string): Pro
   if ((seen.get(key) ?? 0) >= at - VIEW_EVERY) return;
   if (seen.size >= VIEW_KEPT) seen.clear();
   seen.set(key, at);
-  await db
-    .insert(userRepositories)
-    .values({ userId, repoId, viewedAt: at })
-    .onConflictDoUpdate({
-      target: [userRepositories.userId, userRepositories.repoId],
-      set: { viewedAt: at },
-    });
+  await aside(() =>
+    db
+      .insert(userRepositories)
+      .values({ userId, repoId, viewedAt: at })
+      .onConflictDoUpdate({
+        target: [userRepositories.userId, userRepositories.repoId],
+        set: { viewedAt: at },
+      }),
+  );
 }
 
 /** Pins or unpins a repository for a signed-in person, six at most; a pin stays with their account across sign-ins. */
@@ -210,13 +222,18 @@ async function rowsFor(
 ): Promise<(r: Installed) => string | null> {
   const names = installed.map((r) => r.name.toLowerCase());
   const githubIds = installed.flatMap((r) => (r.githubId === null ? [] : [r.githubId]));
+  const since = moment();
   const rows =
     installed.length === 0
       ? []
-      : await db
-          .select({ id: repositories.id, githubId: repositories.githubId })
-          .from(repositories)
-          .where(or(inArray(repositories.id, names), inArray(repositories.githubId, githubIds)));
+      : await aside(() =>
+          db
+            .select({ id: repositories.id, githubId: repositories.githubId })
+            .from(repositories)
+            .where(or(inArray(repositories.id, names), inArray(repositories.githubId, githubIds))),
+        );
+  for (const id of new Set([...names, ...rows.map((r) => r.id)]))
+    restsOn("repositories", id, since);
   const byGitHub = new Map(rows.flatMap((r) => (r.githubId ? [[r.githubId, r.id]] : [])));
   const byName = new Map(rows.map((r) => [r.id, r.githubId]));
   return (r) => {
@@ -226,6 +243,24 @@ async function rowsFor(
     const held = byName.get(name);
     return held && r.githubId !== null ? null : name;
   };
+}
+
+function committedBy(db: Db, login: string): Promise<{ id: string; owner: string }[]> {
+  restsOn("repo_people", null);
+  return aside(() =>
+    db
+      .select({ id: repositories.id, owner: repositories.owner })
+      .from(repoPeople)
+      .innerJoin(
+        repositories,
+        and(
+          eq(repositories.id, repoPeople.repoId),
+          eq(repositories.reportKey, repoPeople.reportKey),
+        ),
+      )
+      .where(and(sql`lower(${repoPeople.login}) = ${login}`, eq(repositories.isPrivate, false)))
+      .limit(LISTED_MAX),
+  );
 }
 
 /** Every repository a signed-in person can open: those connected through the GitHub App, those whose Report they opened (a private one only while the App still lists it for them), public ones with a Report they committed to, and those they pinned; each with where it comes from and its Build state, pinned first, then the most recently read. A connected one is the row with its GitHub id, whatever it was called when it was read; while another repository's row still holds its name it is left out, so nothing of that one is taken for it. */
@@ -263,20 +298,7 @@ export async function repositoriesOf(
           .orderBy(desc(userRepositories.pinned), desc(userRepositories.viewedAt))
           .limit(LISTED_MAX)
       : [],
-    login
-      ? db
-          .select({ id: repositories.id, owner: repositories.owner })
-          .from(repoPeople)
-          .innerJoin(
-            repositories,
-            and(
-              eq(repositories.id, repoPeople.repoId),
-              eq(repositories.reportKey, repoPeople.reportKey),
-            ),
-          )
-          .where(and(sql`lower(${repoPeople.login}) = ${login}`, eq(repositories.isPrivate, false)))
-          .limit(LISTED_MAX)
-      : [],
+    login ? committedBy(db, login) : [],
   ]);
   const owner = (id: string) => id.split("/")[0] ?? "";
   for (const k of kept) {
