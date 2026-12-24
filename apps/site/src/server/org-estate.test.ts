@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "vite-plus/test";
 import { like } from "drizzle-orm";
 import { forgetGitHubLimits, schema } from "@commitscape/server";
 import { testDeps } from "#/test/deps";
+import { heldBack } from "#/test/estate";
 import { allow, ORG_LIMIT } from "./limits";
 import {
   ESTATE_BATCH,
@@ -381,13 +382,19 @@ describe("reading an account from GitHub alone", () => {
   });
 
   test("with no time to wait it says how far it is, and whoever asks meanwhile joins the one reading", async () => {
-    const { deps, gh } = await setUp(many(40));
+    const gh = github(many(40));
+    const { fetcher, go } = heldBack(gh.fetcher);
+    const deps = await testDeps({
+      github: { api: "http://github.test", token: "site token", fetcher },
+    });
     const first = await readEstate(deps, ada, "acme", 0, AT);
     expect(first).toEqual({ state: "reading", total: 0, done: 0 });
-    const both = await Promise.all([
+    const waiting = Promise.all([
       readEstate(deps, ada, "acme", 10_000, AT),
       readEstate(deps, ada, "acme", 10_000, AT),
     ]);
+    go();
+    const both = await waiting;
     expect(both.map((e) => e.state === "ok" && e.done)).toEqual([40, 40]);
     expect(gh.asked.filter((a) => a.name === "EstateList")).toHaveLength(1);
     expect(gh.asked.filter((a) => a.name === "EstateDetail")).toHaveLength(
@@ -397,16 +404,13 @@ describe("reading an account from GitHub alone", () => {
 
   test("a reading that could not finish is told to who asks next without waiting, not begun again", async () => {
     let asked = 0;
-    const deps = await testDeps({
-      github: {
-        api: "http://github.test",
-        fetcher: (async () => {
-          asked++;
-          return new Response("{}", { status: 401 });
-        }) as typeof fetch,
-      },
-    });
+    const { fetcher, go } = heldBack((async () => {
+      asked++;
+      return new Response("{}", { status: 401 });
+    }) as typeof fetch);
+    const deps = await testDeps({ github: { api: "http://github.test", fetcher } });
     expect(await readEstate(deps, ada, "acme", 0, AT)).toMatchObject({ state: "reading" });
+    go();
     expect(await readEstate(deps, ada, "acme", 1_000, AT)).toEqual({ state: "sign_in" });
     expect(await readEstate(deps, ada, "acme", 0, AT)).toEqual({ state: "sign_in" });
     expect(asked).toBe(1);

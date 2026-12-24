@@ -145,23 +145,27 @@ async function unsaid(db: Db, login: string, read: PersonDaysRead): Promise<numb
 }
 
 const failed = new Map<string, number>();
+const behind = new Set<string>();
 
 /** Reads a year of a person's days behind a page, once whoever looks, and not again for some minutes after GitHub did not answer; says whether it is being read. */
 function readBehind(key: string, reading: boolean, read: () => Promise<unknown>): boolean {
   const refused = failed.get(key) ?? 0;
-  if (!reading && refused > Date.now() - FAILED_FOR) {
+  if (!reading && !behind.has(key) && refused > Date.now() - FAILED_FOR) {
     holdsUntil(refused + FAILED_FOR);
     return false;
   }
   notAgain();
-  if (reading) return true;
-  void aside(read).then(
-    () => failed.delete(key),
-    () => {
-      failed.set(key, Date.now());
-      if (failed.size > 1000) failed.delete(failed.keys().next().value as string);
-    },
-  );
+  if (reading || behind.has(key)) return true;
+  behind.add(key);
+  void aside(read)
+    .then(
+      () => void failed.delete(key),
+      () => {
+        failed.set(key, Date.now());
+        if (failed.size > 1000) failed.delete(failed.keys().next().value as string);
+      },
+    )
+    .finally(() => behind.delete(key));
   return true;
 }
 
@@ -205,11 +209,13 @@ export async function personDaysOf(
   let read = kept ? movedTo(kept.data, firstDay) : null;
   let readAt = kept?.fetchedAt ?? at;
   let source: PersonDays["source"] = "github";
-  const old = !kept || kept.fetchedAt < at - DAYS_FOR || !countsAll(kept.data);
+  const isOld = (k: typeof kept) => !k || k.fetchedAt < at - DAYS_FOR || !countsAll(k.data);
   let reading = false;
-  if (old && (await isMember(viewer))) {
+  if (isOld(kept) && (await isMember(viewer))) {
     const token = await viewer.token().catch(() => null);
     const ask = async () => {
+      const newer = await keptDays(db, login, scope);
+      if (newer && !isOld(newer)) return movedTo(newer.data, firstDay);
       const gh = { api: deps.github.api, token, fetcher: deps.github.fetcher };
       const fresh = await readYear(gh, login, firstDay, scope);
       await keepDays(db, login, scope, fresh.read, at);
