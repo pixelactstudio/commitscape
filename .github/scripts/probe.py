@@ -11,7 +11,7 @@ def run(side, *args, **env):
     t = time.time()
     done = subprocess.run(["/usr/bin/time", "-f", "%e s %M KB %P", f"bin/{side}/commitscape", *args], capture_output=True, text=True, env={**os.environ, **env})
     said = done.stderr.strip().split("\n")
-    print(f"{side} {args[0]} {time.time() - t:.2f} s, exit {done.returncode}, {said[-12:]}", flush=True)
+    print(f"{side} {args[0]} {time.time() - t:.2f} s, exit {done.returncode}, {said[-40:]}", flush=True)
     return done.stdout
 
 def differs(x, y, p=""):
@@ -42,8 +42,8 @@ if "deps" in sys.argv[4]:
     with ThreadPoolExecutor(1) as pool:
         old = pool.submit(run, "old", *ask).result()
     kept = ["--cache-dir", at("cache"), "--cache-key", name]
-    first = run("new", *ask, *kept)
-    again = run("new", *ask, *kept)
+    first = run("new", *ask, *kept, COMMITSCAPE_TIMINGS="1")
+    again = run("new", *ask, *kept, COMMITSCAPE_TIMINGS="1")
     compare("deps, first", json.loads(old), json.loads(first))
     compare("deps, again", json.loads(old), json.loads(again))
     for f in ("manifests", "graph"):
