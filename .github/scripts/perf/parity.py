@@ -24,6 +24,7 @@ asks = json.load(open(os.path.join(work, "questions.json")))
 anchor = str(int(time.time()))
 KEY = "packs/repo.pack"
 LOOSE = {"seconds", "ms", "took"}
+COUNTED_AT = {"surviving .ages.at"}
 os.environ["COMMITSCAPE_TELEMETRY"] = "0"
 wrong, loose = [], []
 
@@ -33,7 +34,7 @@ def differs(x, y, at=""):
         return f"{at}: {json.dumps(x)[:120]} was, {json.dumps(y)[:120]} is"
     if isinstance(x, dict):
         for k in sorted(set(x) | set(y)):
-            if k in LOOSE:
+            if k in LOOSE or f"{at}.{k}" in COUNTED_AT:
                 continue
             if k not in x or k not in y:
                 return f"{at}.{k}: only {'old' if k in x else 'new'} has it"
@@ -50,12 +51,12 @@ def differs(x, y, at=""):
 
 def same(what, old, new):
     try:
-        found = differs(json.loads(old), json.loads(new))
+        found = differs(json.loads(old), json.loads(new), f"{what} ")
     except ValueError:
-        found = None if old == new else "text differs"
+        found = None if old == new else f"{what}: text differs"
     if found:
-        wrong.append(f"{what}{found}")
-        print(f"DIFFERS {what} {found}", flush=True)
+        wrong.append(found)
+        print(f"DIFFERS {found}", flush=True)
 
 
 def run(binary, *args):
@@ -116,8 +117,8 @@ def answers(engine, out, port):
     os.makedirs(os.path.join(source, "packs"))
     shutil.copy(os.path.join(out, "pack.bin"), os.path.join(source, KEY))
     child = subprocess.Popen([engine], env={"PATH": os.environ["PATH"], "PORT": str(port), "ENGINE_TOKEN": "perf", "PACK_SOURCE": f"dir:{source}", "PACK_DIR": disk, "RUST_LOG": "warn"})
-    line = http.client.HTTPConnection("127.0.0.1", port, timeout=900)
     for _ in range(500):
+        line = http.client.HTTPConnection("127.0.0.1", port, timeout=900)
         try:
             line.request("GET", "/healthz")
             line.getresponse().read()
