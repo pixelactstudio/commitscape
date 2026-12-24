@@ -375,18 +375,33 @@ fn again(
     drop(span);
 
     let report = report_of(pack, repo, args, anchor);
-    write_sections(&report, &args.out)?;
+    let (sections, (meta, pack)) = rayon::join(
+        || write_sections(&report, &args.out),
+        || {
+            rayon::join(
+                || meta_again(&report, &last, &dir, &args.out),
+                || pack_again(&dir, &args.out, anchor),
+            )
+        },
+    );
+    sections?;
+    meta?;
+    pack?;
+    Ok(Some(built(commits, total, full, &args.out)))
+}
 
+/// Writes the Report's meta with the people of the last Build's, whom the moment the Windows end does not change.
+fn meta_again(report: &Report, last: &Last, dir: &Path, out: &Path) -> anyhow::Result<()> {
     let span = tracing::info_span!("meta", people = last.people);
-    let entered = span.enter();
-    let before = last.meta(&dir)?;
+    let _entered = span.enter();
+    let before = last.meta(dir)?;
     let before: LastMeta<'_> = serde_json::from_slice(&before)?;
     let meta = Meta {
         meta: report.meta(),
         stats: api::Stats::of(
             &report.index,
             &report.mainline,
-            anchor,
+            report.anchor,
             report.options,
             &report.releases,
         ),
@@ -394,18 +409,27 @@ fn again(
         head: report.index.head_commit.map(|h| h.to_hex()),
         lines_counted: report.lines_counted,
     };
-    std::fs::write(args.out.join(META), serde_json::to_vec(&meta)?)?;
-    drop(entered);
-    drop(span);
+    std::fs::write(out.join(META), serde_json::to_vec(&meta)?)?;
+    Ok(())
+}
 
+fn pack_again(dir: &Path, out: &Path, anchor: i64) -> anyhow::Result<()> {
     let span = tracing::info_span!("pack", bytes = Empty);
-    let entered = span.enter();
-    let path = args.out.join(PACK);
-    write_again(&last::last_pack(&dir), &path, anchor)?;
+    let _entered = span.enter();
+    let path = out.join(PACK);
+    write_again(&last::last_pack(dir), &path, anchor)?;
     span.record("bytes", std::fs::metadata(&path)?.len());
-    drop(entered);
-    drop(span);
-    Ok(Some(built(commits, total, full, &args.out)))
+    Ok(())
+}
+
+/// Writes the Report's meta, stats and people, and returns how many people there are.
+fn write_meta(report: &Report, out: &Path) -> anyhow::Result<usize> {
+    let span = tracing::info_span!("meta", people = Empty);
+    let _entered = span.enter();
+    let meta = summary(report);
+    std::fs::write(out.join(META), serde_json::to_vec(&meta)?)?;
+    span.record("people", meta.people.len());
+    Ok(meta.people.len())
 }
 
 fn write_pack_as(pack: &mut Pack, args: &ExportArgs, dir: Option<&Path>) -> anyhow::Result<u64> {
@@ -535,15 +559,12 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
     });
     let manifest = manifest?;
     let report = report_of(pack, &repo, &args, anchor);
-    write_sections(&report, &args.out)?;
-
-    let span = tracing::info_span!("meta", people = Empty);
-    let entered = span.enter();
-    let meta = summary(&report);
-    std::fs::write(args.out.join(META), serde_json::to_vec(&meta)?)?;
-    span.record("people", meta.people.len());
-    drop(entered);
-    drop(span);
+    let (sections, people) = rayon::join(
+        || write_sections(&report, &args.out),
+        || write_meta(&report, &args.out),
+    );
+    sections?;
+    let people = people?;
 
     let span = tracing::info_span!("pack", bytes = Empty);
     let entered = span.enter();
@@ -564,7 +585,7 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
                 &args.out,
                 (keeping.id, asked),
                 anchor,
-                meta.people.len(),
+                people,
                 serde_json::to_value(&manifest)?,
             );
         }
