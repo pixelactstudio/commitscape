@@ -60,6 +60,7 @@ type Fake = {
   details?: (asked: Asked) => Response | null;
   rate?: (n: number) => { remaining: number; resetAt: string };
   private?: boolean;
+  total?: number;
 };
 
 const DETAILS = [
@@ -99,9 +100,10 @@ function github(all: Node[], how: Fake = {}) {
       variables: { after: string | null; first: number; states: string[] | null };
     };
     if (query.includes("pullRequest(number:") && !query.includes("reviewDecision")) {
-      const parts = [...query.matchAll(/p(\d+): pullRequest\(number: \d+\) \{ (.*?) \}(?= p\d|\s\}\s\}$)/g)];
+      const numbers = [...query.matchAll(/pullRequest\(number: (\d+)\)/g)].map((m) => Number(m[1]));
+      const fields = query.slice(query.indexOf("fragment"));
       const one = {
-        numbers: parts.map((m) => Number(m[1])),
+        numbers,
         late: query.includes("mergedBy"),
         recent: query.includes("files(") || query.includes("headRefOid"),
       };
@@ -111,9 +113,9 @@ function github(all: Node[], how: Fake = {}) {
         Response.json({
           data: {
             repository: Object.fromEntries(
-              parts.flatMap((m) => {
-                const found = all.find((n) => n.number === Number(m[1]));
-                return found ? [[`p${m[1]}`, detailsOf(found, m[2] ?? "")]] : [];
+              numbers.flatMap((number) => {
+                const found = all.find((n) => n.number === number);
+                return found ? [[`p${number}`, detailsOf(found, fields)]] : [];
               }),
             ),
           },
@@ -153,7 +155,7 @@ function github(all: Node[], how: Fake = {}) {
         repository: {
           isPrivate: how.private ?? false,
           pullRequests: {
-            totalCount: of.length,
+            totalCount: how.total ?? of.length,
             pageInfo: { hasNextPage: from + take < of.length, endCursor: String(from + take) },
             nodes: of.slice(from, from + take).map(listed),
           },
@@ -210,7 +212,7 @@ test("the first read takes the open ones first, then the merged and closed ones 
   );
   expect(
     await readPulls(db, first.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
-  ).toMatchObject({ pages: 4, late: 3, done: true, whole: true, wait: null });
+  ).toMatchObject({ pages: 4, late: 0, done: true, whole: true, wait: null });
   expect(first.calls.map((c) => [c.states, c.after])).toEqual([
     [["OPEN"], null],
     [["MERGED", "CLOSED"], null],
@@ -558,7 +560,8 @@ test("merged and closed ones older than a year are read with fewer fields, and k
   ]);
   await readPulls(db, read.gh, "acme/rocket", "acme", "rocket", soon(), pace());
   expect(read.asked).toEqual([
-    { numbers: [3, 2, 1], late: false, recent: true },
+    { numbers: [3], late: false, recent: true },
+    { numbers: [2, 1], late: false, recent: false },
     { numbers: [3], late: true, recent: true },
     { numbers: [2, 1], late: true, recent: false },
   ]);
@@ -591,6 +594,7 @@ test("the whole list is kept before what GitHub is slow to say, and a read cut s
     merged(1, 1),
   ];
   const cut = github(nodes, {
+    total: 1000,
     details: (asked) => (asked.late ? new Response("{}", { status: 503 }) : null),
   });
   expect(
@@ -609,7 +613,7 @@ test("the whole list is kept before what GitHub is slow to say, and a read cut s
   ]);
   expect(await db.select().from(pullReviews)).toHaveLength(3);
   expect(await repo(db)).toMatchObject({ pullsCursor: "-|-", pullsReadAt: null, pullsVersion: 0 });
-  const again = github(nodes);
+  const again = github(nodes, { total: 1000 });
   expect(
     await readPulls(db, again.gh, "acme/rocket", "acme", "rocket", soon(), pace()),
   ).toMatchObject({ done: true, whole: true, late: 3 });

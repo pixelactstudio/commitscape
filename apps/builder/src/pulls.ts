@@ -33,14 +33,15 @@ const PAGE = 100;
 const PAGE_LATER = 25;
 const PAGE_MIN = 5;
 const PAGES_AHEAD = 4;
+const SMALL = 300;
 const CALM_PAGES = 20;
-const DETAILS = 50;
-const LATE = 50;
-const LATE_RECENT = 25;
+const DETAILS = { recent: 50, old: 100 };
+const LATE = { recent: 25, old: 50 };
 const LATE_ROWS = 1000;
 const ASKS_AT_ONCE = 8;
 const OPEN_AT_ONCE = 20;
 const OPEN_READ = 300;
+const OPEN_FRESH_MS = 60_000;
 const TRIES = 6;
 const RETRY_MS = 2000;
 const SPARE = 250;
@@ -115,7 +116,6 @@ type Page = {
   } | null;
 };
 type Numbered<T> = { rateLimit?: Left | null; repository: Record<string, T | null> | null };
-type Ask = { number: number; fields: string };
 
 const LIST = `query($owner: String!, $name: String!, $after: String, $first: Int!, $states: [PullRequestState!]) {
   rateLimit { remaining resetAt }
@@ -142,13 +142,26 @@ const detailsOf = (recent: boolean) =>
 const lateOf = (recent: boolean) =>
   `changedFiles commits { totalCount } mergedBy { __typename login } headRepositoryOwner { login }${recent ? " start: commits(first: 1) { nodes { commit { authoredDate } } } files(first: 30) { nodes { path } }" : ""}`;
 
-const byNumber = (asks: Ask[]) =>
-  `query($owner: String!, $name: String!) { rateLimit { remaining resetAt } repository(owner: $owner, name: $name) { ${asks.map((a) => `p${a.number}: pullRequest(number: ${a.number}) { ${a.fields} }`).join(" ")} } }`;
+const byNumber = (numbers: number[], fields: string) =>
+  `query($owner: String!, $name: String!) { rateLimit { remaining resetAt } repository(owner: $owner, name: $name) { ${numbers.map((n) => `p${n}: pullRequest(number: ${n}) { ...part }`).join(" ")} } }
+fragment part on PullRequest { ${fields} }`;
 
 const chunksOf = <T>(items: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
     items.slice(i * size, (i + 1) * size),
   );
+
+const batchesOf = <T>(
+  items: T[],
+  recent: (item: T) => boolean,
+  size: { recent: number; old: number },
+): { part: T[]; recent: boolean }[] => [
+  ...chunksOf(items.filter(recent), size.recent).map((part) => ({ part, recent: true })),
+  ...chunksOf(
+    items.filter((i) => !recent(i)),
+    size.old,
+  ).map((part) => ({ part, recent: false })),
+];
 
 const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 
@@ -410,6 +423,7 @@ export type Pace = {
   sleep?: (ms: number) => Promise<void>;
   at?: () => number;
   opened?: () => void;
+  openRead?: number;
 };
 
 const nap = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -428,7 +442,7 @@ export function cursorsOf(raw: string | null): Cursors {
 
 export const cursorText = (c: Cursors): string => `${c.open ?? ""}|${c.rest ?? ""}`;
 
-/** Reads a repository's pull requests and reviews into Postgres. The first read lists the open ones first, all of them, then the merged and closed ones newest first, a hundred a page, each page kept in its order with its line counts, reviews, checks and closed issues, and with where the read stands, so one cut short by its time limit, GitHub's limits or a failure goes on from there. What GitHub is slow to say of the merged and closed ones (commits, files, who merged it, whose fork) is read after the whole list, several at a time, and until then `commits` is empty and the cursor stays; those older than `FULL_DAYS` are asked for fewer fields. Later reads take what changed since the last. When GitHub says to wait, or fails for now, it stops and says in `wait` how many seconds to leave it, and it sleeps itself only for a minute at most. A first read marks the time it began and keeps that mark when a part starts again. A repository GitHub does not give to this token stops the read as `missing`, and one that is private while its row says public stops it as `closed`, after it is noted as closed; `opened` is called once neither is so. */
+/** Reads a repository's pull requests and reviews into Postgres. The first read lists the open ones first, all of them, then the merged and closed ones newest first, a hundred a page, each page kept in its order with its line counts, reviews, checks and closed issues, and with where the read stands, so one cut short by its time limit, GitHub's limits or a failure goes on from there. What GitHub is slow to say of the merged and closed ones (commits, files, who merged it, whose fork) is read after the whole list, several at a time, and until then `commits` is empty and the cursor stays; a list of `SMALL` or fewer is read with it at once; those older than `FULL_DAYS` are asked for fewer fields. Later reads take what changed since the last. When GitHub says to wait, or fails for now, it stops and says in `wait` how many seconds to leave it, and it sleeps itself only for a minute at most. A first read marks the time it began and keeps that mark when a part starts again. A repository GitHub does not give to this token stops the read as `missing`, and one that is private while its row says public stops it as `closed`, after it is noted as closed; `opened` is called once neither is so. */
 export async function readPulls(
   db: Db,
   gh: GitHubApi,
@@ -461,6 +475,8 @@ export async function readPulls(
   const mark: string | null = whole ? (row?.cursor ? (row.mark ?? began) : began) : null;
   const lastFull = clock() / 1000 - FULL_DAYS * 86_400;
   const running: Promise<unknown>[] = [];
+  const ahead: Promise<boolean>[] = [];
+  let kept = Promise.resolve(true);
   let newest: string | null = null;
   let missing = false;
   let closed = false;
@@ -469,6 +485,7 @@ export async function readPulls(
   let late = 0;
   let wait: number | null = null;
   let left: Left | null = null;
+  let openRead = pace.openRead ?? 0;
   const outcome = (done: boolean): PullsOutcome => ({
     pages,
     pulls,
@@ -515,24 +532,24 @@ export async function readPulls(
     return "stop";
   };
 
-  const askEach = async <T>(asks: Ask[]): Promise<Map<number, T> | null> => {
+  const askEach = async <T>(numbers: number[], fields: string): Promise<Map<number, T> | null> => {
     const got = await ask<Numbered<T>>(
-      byNumber(asks),
+      byNumber(numbers, fields),
       {},
-      { restart: false, shrink: asks.length > 1 },
+      { restart: false, shrink: numbers.length > 1 },
     );
     if (got === "shrink") {
       const halves = await Promise.all(
-        chunksOf(asks, Math.ceil(asks.length / 2)).map((half) => askEach<T>(half)),
+        chunksOf(numbers, Math.ceil(numbers.length / 2)).map((half) => askEach<T>(half, fields)),
       );
       return halves.every((h) => h !== null) ? new Map(halves.flatMap((h) => [...h])) : null;
     }
     if (typeof got === "string") return null;
     left = got.rateLimit ?? left;
     return new Map(
-      asks.flatMap((a) => {
-        const p = got.repository?.[`p${a.number}`];
-        return p ? [[a.number, p] as const] : [];
+      numbers.flatMap((n) => {
+        const p = got.repository?.[`p${n}`];
+        return p ? [[n, p] as const] : [];
       }),
     );
   };
@@ -554,20 +571,27 @@ export async function readPulls(
     recent: Kept["recent"],
     withLate: boolean,
   ): Promise<Node[] | null> => {
-    const parts = async <T>(size: number, fields: (recent: boolean) => string) => {
-      const asks = listed.map((n) => ({ number: n.number, fields: fields(recent(n)) }));
-      const got = await Promise.all(chunksOf(asks, size).map((part) => askEach<T>(part)));
+    const parts = async <T>(size: typeof LATE, fields: typeof lateOf) => {
+      const got = await Promise.all(
+        batchesOf(listed, recent, size).map((b) =>
+          askEach<T>(
+            b.part.map((n) => n.number),
+            fields(b.recent),
+          ),
+        ),
+      );
       return got.every((g) => g !== null) ? new Map(got.flatMap((g) => [...g])) : null;
     };
     const [details, slow] = await Promise.all([
       parts<Details>(DETAILS, detailsOf),
-      withLate ? parts<Late>(LATE_RECENT, lateOf) : new Map<number, Late>(),
+      withLate ? parts<Late>(LATE, lateOf) : new Map<number, Late>(),
     ]);
     if (!details || !slow) return null;
     return listed.map((n) => {
-      const d = details.get(n.number);
-      if (!d) throw new GitHubError(502, `GitHub listed pull request ${n.number} and gave nothing`);
-      return { ...n, ...d, ...slow.get(n.number) };
+      const [d, s] = [details.get(n.number), slow.get(n.number)];
+      if (!d || (withLate && !s))
+        throw new GitHubError(502, `GitHub listed pull request ${n.number} and gave nothing`);
+      return { ...n, ...d, ...s };
     });
   };
 
@@ -575,9 +599,6 @@ export async function readPulls(
     const part = whole && phase !== "all" ? phase : null;
     if (part && cursors[part] === DONE) return true;
     const recent: Kept["recent"] = (n) => phase !== "rest" || seconds(n.updatedAt) >= lastFull;
-    const withLate = phase !== "rest";
-    const ahead: Promise<boolean>[] = [];
-    let kept = Promise.resolve(true);
     let after: string | null = part ? cursors[part] : null;
     let resumed = after !== null;
     let first = whole ? PAGE : PAGE_LATER;
@@ -623,6 +644,7 @@ export async function readPulls(
       if (part) cursors[part] = more ? after : DONE;
       const stands = whole ? { pullsCursor: cursorText(cursors), pullsMark: mark } : null;
       const before = kept;
+      const withLate = phase !== "rest" || (list.totalCount ?? Infinity) <= SMALL;
       const full = filled(fresh, recent, withLate);
       kept = Promise.all([full, before]).then(async ([nodes, contiguous]) => {
         if (!nodes || !contiguous) return false;
@@ -633,11 +655,10 @@ export async function readPulls(
       kept.catch(() => undefined);
       running.push(kept);
       ahead.push(kept);
-      if (!more) return kept;
+      if (!more) return true;
       if (ahead.length >= PAGES_AHEAD && !(await ahead.shift())) return false;
-      if (!(await spared())) break;
+      if (!(await spared())) return false;
     }
-    await kept;
     return false;
   };
 
@@ -664,18 +685,14 @@ export async function readPulls(
       below = rows.at(-1)?.number ?? null;
       const recent = (p: { state: string; updatedAt: number }) =>
         p.state === "OPEN" || p.updatedAt >= lastFull;
-      const batches = [
-        ...chunksOf(rows.filter(recent), LATE_RECENT).map((part) => ({ part, recent: true })),
-        ...chunksOf(
-          rows.filter((p) => !recent(p)),
-          LATE,
-        ).map((part) => ({ part, recent: false })),
-      ];
+      const batches = batchesOf(rows, recent, LATE);
       let going = true;
       const asked = await pooled({ deadline }, batches, ASKS_AT_ONCE, async (batch) => {
         if (!going) return false;
-        const fields = lateOf(batch.recent);
-        const got = await askEach<Late>(batch.part.map(({ number }) => ({ number, fields })));
+        const got = await askEach<Late>(
+          batch.part.map((p) => p.number),
+          lateOf(batch.recent),
+        );
         if (!got) {
           going = false;
           return false;
@@ -702,15 +719,23 @@ export async function readPulls(
   };
 
   try {
-    let opens: Promise<number> | null = null;
+    let opens: Promise<void> | null = null;
     for (const phase of whole ? (["open", "rest"] as const) : (["all"] as const)) {
-      if (!(await readList(phase))) return outcome(false);
-      if (phase === "open" && pulls > 0) {
-        opens = keepOpen(db, gh, repoId, owner, name, deadline);
-        opens.catch(() => undefined);
-        running.push(opens);
+      const listed = await readList(phase);
+      if (!listed) {
+        await kept;
+        return outcome(false);
       }
+      if (phase !== "open") continue;
+      opens = kept.then(async () => {
+        if (pulls === 0) return;
+        await keepOpen(db, gh, repoId, owner, name, deadline);
+        openRead = Date.now();
+      });
+      opens.catch(() => undefined);
+      running.push(opens);
     }
+    if (!(await kept)) return outcome(false);
     if (whole && !(await readLate())) return outcome(false);
     await opens;
   } finally {
@@ -728,10 +753,11 @@ export async function readPulls(
     })
     .where(eq(repositories.id, repoId));
   if (!whole || Date.now() > deadline) {
-    await keepOpen(db, gh, repoId, owner, name, deadline);
+    if (pulls > 0 || Date.now() - openRead > OPEN_FRESH_MS)
+      await keepOpen(db, gh, repoId, owner, name, deadline);
     return outcome(true);
   }
-  const rest = await readPulls(db, gh, repoId, owner, name, deadline, pace);
+  const rest = await readPulls(db, gh, repoId, owner, name, deadline, { ...pace, openRead });
   return {
     ...rest,
     pages: pages + rest.pages,
