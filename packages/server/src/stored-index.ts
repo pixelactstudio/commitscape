@@ -396,12 +396,7 @@ async function stage(
   await client.query(`ANALYZE s_${name}`);
 }
 
-async function loadNew(
-  client: pg.ClientBase,
-  db: Db,
-  live: LiveIndex,
-  dir: string,
-): Promise<Rows> {
+async function loadNew(client: pg.ClientBase, db: Db, live: LiveIndex, dir: string): Promise<Rows> {
   const si = live.id;
   await stage(client, dir, "commits", STAGED.commits, (line) => {
     const c = commitOf(line);
@@ -444,7 +439,8 @@ async function loadNew(
 async function fillLines(client: pg.ClientBase, db: Db, si: number, dir: string): Promise<number> {
   const path = join(dir, "lines.tsv");
   if (!existsSync(path)) return 0;
-  const cellsOf = (line: string) => line.split("\t") as [sha: string, added: string, removed: string];
+  const cellsOf = (line: string) =>
+    line.split("\t") as [sha: string, added: string, removed: string];
   const had = await client.query("SELECT 1 FROM index_commit_lines WHERE si = $1 LIMIT 1", [si]);
   if (had.rowCount === 0)
     return copyRows(client, LINES_ROW, path, (line) => linesRow(si, ...cellsOf(line)));

@@ -697,9 +697,7 @@ async function publishBuild(
   if (atlasPending)
     await ctx
       .queueAtlas?.({ repoId: current.id, si, pack })
-      .catch((e: unknown) =>
-        ctx.log(`atlas of ${current.id} not queued: ${(e as Error).message}`),
-      );
+      .catch((e: unknown) => ctx.log(`atlas of ${current.id} not queued: ${(e as Error).message}`));
   later(
     recordBuildEvents(db, current.id, events).catch((e: unknown) =>
       ctx.log(`events of ${current.id}: ${(e as Error).message}`),

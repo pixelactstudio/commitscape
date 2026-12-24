@@ -203,7 +203,9 @@ export function refsOf(stdout: string): RemoteRefs {
 }
 
 const fingerprint = (refs: string[]) =>
-  createHash("sha256").update([...refs].sort().join("\n")).digest("hex");
+  createHash("sha256")
+    .update([...refs].sort().join("\n"))
+    .digest("hex");
 
 /** The commit a repository's HEAD points at on its remote and a fingerprint of all its branches and tags, asked in one `git ls-remote` without fetching anything; null when the remote cannot tell. */
 export async function remoteRefs(

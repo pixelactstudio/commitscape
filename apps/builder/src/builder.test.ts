@@ -351,9 +351,7 @@ test("a cold Build clones quickly without file contents and only then in full, p
     expect(call.env.COMMITSCAPE_THREADS).toBe("2");
   }
   expect(
-    f.calls
-      .filter((c) => c.cmd === "git")
-      .every((c) => c.env.COMMITSCAPE_THREADS === undefined),
+    f.calls.filter((c) => c.cmd === "git").every((c) => c.env.COMMITSCAPE_THREADS === undefined),
   ).toBe(true);
   expect(clones.map((c) => [c.opts.nice, c.opts.lane])).toEqual([
     [undefined, "first"],

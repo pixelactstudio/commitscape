@@ -103,11 +103,12 @@ export async function repackClone(
       const there = new Set((await packsOf(packDir)).map((p) => p.name));
       if (!merged.every((p) => there.has(p.name))) return false;
       for (const kind of [".pack", ".rev", ".promisor", ".idx"])
-        await rename(join(scratch, `pack-${made}${kind}`), join(packDir, `pack-${made}${kind}`)).catch(
-          (e: NodeJS.ErrnoException) => {
-            if (e.code !== "ENOENT") throw e;
-          },
-        );
+        await rename(
+          join(scratch, `pack-${made}${kind}`),
+          join(packDir, `pack-${made}${kind}`),
+        ).catch((e: NodeJS.ErrnoException) => {
+          if (e.code !== "ENOENT") throw e;
+        });
       for (const p of merged) {
         if (p.name === `pack-${made}`) continue;
         for (const kind of KINDS) await rm(join(packDir, `${p.name}${kind}`), { force: true });

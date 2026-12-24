@@ -15,14 +15,7 @@ import {
 import { cloneUrl, ensureClone, gitEnv } from "./clone";
 import { accountsFor, writeAccounts } from "./accounts";
 import { peakMb } from "./admission";
-import {
-  copyCache,
-  givePacks,
-  packsIn,
-  returnCache,
-  viewClone,
-  type CacheCopy,
-} from "./aside";
+import { copyCache, givePacks, packsIn, returnCache, viewClone, type CacheCopy } from "./aside";
 import { cacheFor, holding, holdingRepo, privateDir, repoDir, scratchDir } from "./disk";
 import { fetchBlobs, historyBlobs } from "./lean";
 import type { JobContext } from "./job";
@@ -186,9 +179,7 @@ export async function runSurvival(
     if (ctx.saveState && (await hasCache(aside.cache.of)))
       await ctx
         .saveState(repo.id, aside.cache.of)
-        .catch((e: unknown) =>
-          ctx.log(`state of ${repo.id} not saved: ${(e as Error).message}`),
-        );
+        .catch((e: unknown) => ctx.log(`state of ${repo.id} not saved: ${(e as Error).message}`));
   };
   const countAside = async (): Promise<
     { ran: Ran; head: string | null; leaned: boolean } | "replaced" | "stale" | "failed"
@@ -281,11 +272,9 @@ export async function runSurvival(
             )
           : [];
       if (missing.length > 0) {
-        await fetchBlobs(
-          { dir, env, deadline: Date.now() + cfg.cloneLimit * 1000 },
-          missing,
-        ).catch((e: unknown) =>
-          ctx.log(`surviving ${job.repoId}: file versions not fetched: ${(e as Error).message}`),
+        await fetchBlobs({ dir, env, deadline: Date.now() + cfg.cloneLimit * 1000 }, missing).catch(
+          (e: unknown) =>
+            ctx.log(`surviving ${job.repoId}: file versions not fetched: ${(e as Error).message}`),
         );
         ctx.log(
           `surviving ${job.repoId}: the blobless clone lacked ${missing.length} file versions, so they are fetched and the count made once more`,
