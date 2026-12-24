@@ -15,10 +15,42 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_DEV_OPT_LEVEL: "0"
+  TURBO_FORCE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
 jobs:
+  changes:
+    name: what changed
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.changes.outputs.rust }}
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        shell: bash
+        run: |
+          words='^(docs/|(AGENTS|CLAUDE|CONTEXT|CHANGELOG|DEPLOY)\.md$)'
+          typescript='^(apps/(site|builder|landing|docs)/|packages/(server|ui)/|tooling/|(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|vite\.config\.ts)$)'
+          if [ "$EVENT" = pull_request ]; then
+            files="$(git diff --no-renames --name-only HEAD^1 HEAD)"
+          else
+            files=.github
+          fi
+          code="$(grep -vE "$words" <<< "$files" || true)"
+          rust="$(grep -vE "$typescript" <<< "$code" || true)"
+          echo "code=$([ -n "$code" ] && echo true || echo false)" | tee -a "$GITHUB_OUTPUT"
+          echo "rust=$([ -n "$rust" ] && echo true || echo false)" | tee -a "$GITHUB_OUTPUT"
+
   test:
     name: test (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -31,6 +63,8 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: test
 
       - name: Configure git for fixture generation
         run: |
@@ -38,14 +72,18 @@ jobs:
           git config --global user.email "ci@example.invalid"
           git config --global init.defaultBranch main
 
+      - name: Build
+        run: cargo build --workspace --all-targets
+
       - name: Build fixtures
-        run: cargo xtask fixtures --force
+        shell: bash
+        run: target/debug/xtask fixtures --force
 
       - name: Check the walk against git
         shell: bash
         run: |
           for f in linear coupling ownership renames bulk merges conflict rhythm detached shallow; do
-            cargo xtask verify-walk "fixtures/$f" --every 1
+            target/debug/xtask verify-walk "fixtures/$f" --every 1
           done
 
       - name: Test
@@ -58,6 +96,8 @@ jobs:
 
   generated:
     name: generated files
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,12 +105,14 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - if: needs.changes.outputs.rust == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          node-version: 26
-          package-manager-cache: false
+          shared-key: test
+          save-if: false
+      - uses: ./.github/actions/web
+        with:
+          cache: generated
 
       - name: Configure git for fixture generation
         run: |
@@ -78,13 +120,18 @@ jobs:
           git config --global user.email "ci@example.invalid"
           git config --global init.defaultBranch main
 
-      - name: Write every generated file again
+      - name: Write what Rust generates
+        if: needs.changes.outputs.rust == 'true'
         run: |
-          cargo xtask fixtures --force
-          cargo fmt --all
+          cargo build --workspace --all-targets
+          target/debug/xtask fixtures --force
           COMMITSCAPE_UPDATE_TYPES=1 cargo test -p commitscape-report --lib || echo "::warning::commitscape-report tests failed while writing types"
           UPDATE_GOLDENS=1 cargo test -p commitscape-engine --test golden || echo "::warning::the engine's golden tests failed while writing goldens"
           COMMITSCAPE_UPDATE_SNAPSHOTS=1 cargo test -p commitscape --bins || echo "::warning::commitscape tests failed while writing snapshots"
+
+      - name: Write every other generated file again
+        run: |
+          cargo fmt --all
           pnpm install --no-frozen-lockfile
           pnpm --filter @commitscape/ui exec vp test run src/cards --update || echo "::warning::the Card tests failed while writing snapshots"
           pnpm --filter @commitscape/site exec vp test run src/server/cards.test.ts --update || echo "::warning::the Card PNG tests failed while writing hashes"
@@ -115,6 +162,8 @@ jobs:
 
   lint:
     name: lint
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -123,6 +172,8 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: lint
 
       - name: Format
         run: cargo fmt --all --check
@@ -131,25 +182,30 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Layering
-        run: cargo xtask check-layering
+        run: cargo run -p xtask -- check-layering
 
       - name: Workflows
         uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
 
-  review:
-    name: review notes (commitscape built from this pull request)
-    if: github.event_name == 'pull_request'
+  binaries:
+    name: binaries
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Build commitscape from this pull request
-        run: |
-          cargo build --release -p commitscape
-          cp target/release/commitscape "$RUNNER_TEMP/commitscape"
+      - uses: ./.github/actions/binaries
+
+  review:
+    name: review notes (commitscape built from this pull request)
+    needs: [changes, binaries]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/binaries
+      - name: Keep commitscape outside the workspace
+        run: cp target/release/commitscape "$RUNNER_TEMP/commitscape"
       - name: Review notes in the job summary
         id: review
         uses: ./actions/review
@@ -167,17 +223,14 @@ jobs:
 
   actions:
     name: actions (commitscape built from this commit)
+    needs: [changes, binaries]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Build commitscape from this commit
-        run: |
-          cargo build --release -p commitscape
-          cp target/release/commitscape "$RUNNER_TEMP/commitscape"
+      - uses: ./.github/actions/binaries
+      - name: Keep commitscape outside the workspace
+        run: cp target/release/commitscape "$RUNNER_TEMP/commitscape"
       - name: The review action on a fixture pull request
         run: bash actions/review/test.sh "$RUNNER_TEMP/commitscape"
       - name: The dependency watch's issue, against a fake gh
@@ -213,14 +266,6 @@ jobs:
           [ "$COMPLETE" = "$whole" ]
           jq -e --argjson count "$COUNT" '(.packages | length) == $count and all(.packages[]; .priority == "act" or .priority == "plan")' "$json"
           if [ "$want" -gt 0 ]; then [ "$FLAGGED" = true ]; else [ "$FLAGGED" = false ]; fi
-      - name: What deps prints as JSON is what it writes
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          COMMITSCAPE_TELEMETRY: "0"
-          COMMITSCAPE_CACHE_DIR: ${{ runner.temp }}/commitscape-cache
-        run: |
-          "$RUNNER_TEMP/commitscape" deps --format json --flagged --json-file "$RUNNER_TEMP/written.json" > "$RUNNER_TEMP/printed.json"
-          cmp "$RUNNER_TEMP/written.json" "$RUNNER_TEMP/printed.json"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: A commitscape whose registries did not answer
         run: |
@@ -247,9 +292,33 @@ jobs:
         run: |
           [ "$COMPLETE" = false ]
 
+  deps-json:
+    name: deps JSON (commitscape built from this commit)
+    needs: [changes, binaries]
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/binaries
+      - name: Keep commitscape outside the workspace
+        run: cp target/release/commitscape "$RUNNER_TEMP/commitscape"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - name: What deps prints as JSON is what it writes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMITSCAPE_TELEMETRY: "0"
+          COMMITSCAPE_CACHE_DIR: ${{ runner.temp }}/commitscape-cache
+        run: |
+          "$RUNNER_TEMP/commitscape" deps --format json --flagged --json-file "$RUNNER_TEMP/written.json" > "$RUNNER_TEMP/printed.json"
+          cmp "$RUNNER_TEMP/written.json" "$RUNNER_TEMP/printed.json"
+
   msrv:
     name: minimum Rust version
-    if: ${{ !startsWith(github.ref, 'refs/heads/analytics/') }}
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' && !startsWith(github.ref, 'refs/heads/analytics/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -259,40 +328,19 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo +1.98 check --workspace --all-targets --locked
 
-  web:
-    name: web
+  static:
+    name: web (typecheck, lint, format, migrations)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    env:
-      TEST_DATABASE_URL: postgres://commitscape:commitscape@localhost:5434/commitscape
-      TEST_S3_ENDPOINT: http://localhost:9100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
+      - uses: ./.github/actions/web
         with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: pnpm
+          cache: static
 
-      - name: Configure git for fixture generation
-        run: |
-          git config --global user.name "commitscape ci"
-          git config --global user.email "ci@example.invalid"
-          git config --global init.defaultBranch main
-
-      - name: Postgres and S3
-        run: |
-          docker compose -f compose.dev.yaml up -d --wait
-
-      - name: Typecheck, lint, test and build
-        env:
-          CARD_BUDGET_MS: "500"
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm check
+      - name: Typecheck, lint and format
+        run: pnpm exec turbo run typecheck lint format
 
       - name: Every schema change has its migration
         run: |
@@ -303,31 +351,107 @@ jobs:
             exit 1
           fi
 
-      - name: Build the binaries and the fixtures
+  build:
+    name: web (build)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/web
+        with:
+          cache: build
+      - run: pnpm build
+
+  unit:
+    name: web (tests, ${{ matrix.group }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: site
+            filter: --filter=@commitscape/site
+          - group: builder
+            filter: --filter=@commitscape/builder
+          - group: rest
+            filter: --filter=!@commitscape/site --filter=!@commitscape/builder
+    env:
+      TEST_DATABASE_URL: postgres://commitscape:commitscape@localhost:5434/commitscape
+      TEST_S3_ENDPOINT: http://localhost:9100
+      CARD_BUDGET_MS: "500"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/web
+        with:
+          cache: test-${{ matrix.group }}
+      - run: docker compose -f compose.dev.yaml up -d --wait
+      - run: pnpm exec turbo run test ${{ matrix.filter }}
+
+  e2e:
+    name: web (end to end, ${{ matrix.shard }}/4)
+    needs: [changes, binaries]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      TEST_DATABASE_URL: postgres://commitscape:commitscape@localhost:5434/commitscape
+      TEST_S3_ENDPOINT: http://localhost:9100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/binaries
+      - uses: ./.github/actions/web
+        with:
+          cache: e2e
+
+      - name: Configure git for fixture generation
         run: |
-          cargo xtask fixtures --force
-          cargo build --release -p commitscape -p commitscape-engine
+          git config --global user.name "commitscape ci"
+          git config --global user.email "ci@example.invalid"
+          git config --global init.defaultBranch main
+
+      - name: Postgres, S3 and the fixtures
+        run: |
+          docker compose -f compose.dev.yaml up -d --wait
+          target/release/xtask fixtures --force
+          pnpm exec turbo run build --filter=@commitscape/site --filter=@commitscape/builder
 
       - name: The Site's engine client against the engine, on packs commitscape builds
+        if: matrix.shard == 1
         working-directory: apps/site
         run: pnpm exec vitest run src/server/engine-service.test.ts
+
+      - id: playwright
+        working-directory: apps/site
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
       - name: The Site, end to end
         working-directory: apps/site
         run: |
           pnpm exec playwright install --with-deps chromium
-          pnpm e2e
+          pnpm exec playwright test --shard=${{ matrix.shard }}/4
 
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-results
+          name: test-results-${{ matrix.shard }}
           path: apps/site/test-results
           retention-days: 14
 
   coverage:
-    name: coverage
-    if: ${{ !startsWith(github.ref, 'refs/heads/analytics/') }}
+    name: coverage (Rust)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' && !startsWith(github.ref, 'refs/heads/analytics/')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -342,15 +466,13 @@ jobs:
           toolchain: stable
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: coverage
       - uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
         with:
           tool: cargo-llvm-cov
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: |
+      - name: Configure git for fixture generation
+        run: |
           git config --global user.name "commitscape ci"
           git config --global user.email "ci@example.invalid"
           git config --global init.defaultBranch main
@@ -359,23 +481,54 @@ jobs:
         env:
           INSTA_UPDATE: "no"
         run: |
-          cargo xtask fixtures --force
+          cargo run -p xtask -- fixtures --force
           cargo llvm-cov --workspace --exclude xtask --lcov --output-path rust.lcov
-      - name: TypeScript
-        env:
-          CARD_BUDGET_MS: "1000"
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm -r --filter "./packages/*" --filter "./apps/*" exec vitest run --coverage --coverage.reporter=lcov --coverage.reportsDirectory=coverage
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           use_oidc: true
-          files: rust.lcov,packages/data/coverage/lcov.info,packages/ui/coverage/lcov.info,packages/server/coverage/lcov.info,apps/site/coverage/lcov.info,apps/builder/coverage/lcov.info
+          files: rust.lcov
           fail_ci_if_error: false
 
-  packages:
-    name: packages install
-    if: ${{ !startsWith(github.ref, 'refs/heads/analytics/') }}
+  coverage-web:
+    name: coverage (${{ matrix.group }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && !startsWith(github.ref, 'refs/heads/analytics/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: site
+            filter: --filter ./apps/site
+          - group: builder
+            filter: --filter ./apps/builder
+          - group: rest
+            filter: --filter "./packages/*" --filter "./apps/*" --filter "!./apps/site" --filter "!./apps/builder"
+    env:
+      TEST_DATABASE_URL: postgres://commitscape:commitscape@localhost:5434/commitscape
+      TEST_S3_ENDPOINT: http://localhost:9100
+      CARD_BUDGET_MS: "1000"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/web
+        with:
+          cache: coverage-${{ matrix.group }}
+      - run: docker compose -f compose.dev.yaml up -d --wait
+      - name: TypeScript
+        run: pnpm -r ${{ matrix.filter }} exec vitest run --coverage --coverage.reporter=lcov --coverage.reportsDirectory=coverage
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          files: packages/data/coverage/lcov.info,packages/ui/coverage/lcov.info,packages/server/coverage/lcov.info,apps/site/coverage/lcov.info,apps/builder/coverage/lcov.info
+          fail_ci_if_error: false
+
+  crates:
+    name: packages (crates.io)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' && !startsWith(github.ref, 'refs/heads/analytics/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -383,16 +536,30 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: crates
+      - name: crates.io
+        run: cargo publish --workspace --dry-run --locked
+
+  packages:
+    name: packages install
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' && !startsWith(github.ref, 'refs/heads/analytics/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/binaries
+      - uses: ./.github/actions/binaries
+        with:
+          profile: dist
+          packages: commitscape
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
-      - name: crates.io
-        run: cargo publish --workspace --dry-run --locked
       - name: npm
         run: |
-          cargo build --profile dist -p commitscape
-          cargo xtask npm --out target/npm --repository "https://github.com/$GITHUB_REPOSITORY" --binary "linux-x64-gnu=target/dist/commitscape"
+          target/release/xtask npm --out target/npm --repository "https://github.com/$GITHUB_REPOSITORY" --binary "linux-x64-gnu=target/dist/commitscape"
           mkdir -p /tmp/try && cd /tmp/try && npm init -y > /dev/null
           for dir in "$GITHUB_WORKSPACE"/target/npm/*/; do (cd "$dir" && npm pack --pack-destination /tmp/try > /dev/null); done
           npm install --no-audit --no-fund /tmp/try/*.tgz

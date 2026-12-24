@@ -4,6 +4,17 @@ on:
   push:
     branches: [main, "analytics/**", "feat/**"]
   pull_request:
+    paths:
+      - crates/**
+      - apps/engine/**
+      - xtask/**
+      - Cargo.toml
+      - Cargo.lock
+      - .cargo/**
+      - rust-toolchain.toml
+      - .github/actions/binaries/**
+      - .github/scripts/real-data.py
+      - .github/workflows/real-data.yml
   schedule:
     - cron: "23 4 * * 1"
   workflow_dispatch:
@@ -17,6 +28,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
 
 jobs:
   check:
@@ -25,13 +37,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      - name: Build the release CLI
-        run: cargo build --release -p commitscape --bin commitscape
+      - uses: ./.github/actions/binaries
 
       - name: Clone the repositories with their whole history
         run: |
