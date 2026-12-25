@@ -54,7 +54,7 @@ import { comparisonOf } from "./comparison";
 import { DIGEST_PATH } from "./digest";
 import { gatheredAnswer, gatheredRow } from "./gathered";
 import { SIGN_IN_WORDS } from "./gate";
-import { branchInsight, gitStatus } from "./git";
+import { branchInsights, gitStatus } from "./git";
 import { askGitHub } from "./github";
 import { SiteError } from "./http";
 import { issueStats, listIssues } from "./issues";
@@ -189,7 +189,6 @@ async function askedOf(
     later("branchConflicts", () => branchConflicts(deps, viewer, owner, name));
     for (let at = 0; at < Math.min(BRANCHES_KEPT, branches.branches.length); at++) {
       later(askedName("branch", at), () => readBranchDetail(deps.db, id, at));
-      later(askedName("branchInsight", at), () => branchInsight(deps, viewer, owner, name, at));
     }
   }
   const [git] = await deps.db
@@ -206,10 +205,19 @@ async function askedOf(
       return JSON.stringify(found ?? null).length <= PULL_GIT_BYTES ? found : null;
     });
   }
-  await each(jobs, async ([ask, run]) => {
-    const value = await quiet(run());
-    if (value !== null && value !== undefined) kept[ask] = value;
-  });
+  const insights = async () => {
+    const at = branches?.branches.slice(0, BRANCHES_KEPT).map((_, i) => i) ?? [];
+    if (at.length === 0) return;
+    for (const [position, insight] of (await quiet(branchInsights(deps, viewer, owner, name, at))) ?? [])
+      kept[askedName("branchInsight", position)] = insight;
+  };
+  await Promise.all([
+    insights(),
+    each(jobs, async ([ask, run]) => {
+      const value = await quiet(run());
+      if (value !== null && value !== undefined) kept[ask] = value;
+    }),
+  ]);
   return kept;
 }
 
