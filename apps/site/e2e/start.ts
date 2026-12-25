@@ -45,7 +45,10 @@ for (const dir of [work, remotes]) rmSync(dir, { recursive: true, force: true })
 mkdirSync(join(remotes, "acme"), { recursive: true });
 symlinkSync(join(root, "fixtures", "ownership", ".git"), join(remotes, "acme", "ownership.git"));
 symlinkSync(join(root, "fixtures", "ownership", ".git"), join(remotes, "acme", "slow.git"));
-symlinkSync(join(root, "fixtures", "coupling", ".git"), join(remotes, "acme", "private-thing.git"));
+symlinkSync(
+  process.env.E2E_PRIVATE_REMOTE || join(root, "fixtures", "coupling", ".git"),
+  join(remotes, "acme", "private-thing.git"),
+);
 symlinkSync(join(root, "fixtures", "tags", ".git"), join(remotes, "acme", "tags.git"));
 symlinkSync(join(root, "fixtures", "rhythm", ".git"), join(remotes, "acme", "rockets.git"));
 symlinkSync(join(root, "fixtures", "merges", ".git"), join(remotes, "acme", "fuel.git"));
@@ -67,6 +70,12 @@ const shared = {
   S3_SECRET_ACCESS_KEY: "commitscape",
   S3_FORCE_PATH_STYLE: "true",
   GITHUB_API: `http://127.0.0.1:${githubPort}`,
+  ...(process.env.E2E_PRIVATE_REMOTE
+    ? {
+        GITHUB_APP_ID: "777",
+        GITHUB_APP_PRIVATE_KEY: app.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+      }
+    : {}),
 };
 const builderEnv = {
   ...shared,
@@ -76,10 +85,16 @@ const builderEnv = {
   WORK_DIR: work,
   GIT_BASE: `file://${remotes}`,
   TIME_LIMIT_SECONDS: process.env.E2E_TIME_LIMIT_SECONDS ?? "4",
-  MAX_REPOSITORY_MB: "3000",
+  MAX_REPOSITORY_MB: process.env.E2E_MAX_REPOSITORY_MB ?? "3000",
   SEED_LANGUAGES: "Shell",
   SEED_PER_LANGUAGE: "5",
   GITHUB_TOKEN: "ghs_builder",
+  ...(process.env.E2E_BUILDER_GITHUB_TOKEN
+    ? {
+        GITHUB_API: "https://api.github.com",
+        GITHUB_TOKEN: process.env.E2E_BUILDER_GITHUB_TOKEN,
+      }
+    : {}),
 };
 writeFileSync(
   join(root, "target", "site-e2e-env.json"),
@@ -99,6 +114,7 @@ const engine = spawn(engineBin, [], {
     PACK_DIR: join(work, "packs"),
     COMMITSCAPE_THREADS: "2",
     RUST_LOG: "warn",
+    ...(process.env.SENTRY_DSN ? { SENTRY_DSN: process.env.SENTRY_DSN } : {}),
   },
 });
 children.push(engine);
@@ -127,23 +143,33 @@ await new Promise<void>((ready, fail) => {
   builder.on("exit", (code) => fail(new Error(`the Builder exited with ${code}`)));
 });
 children.push(
-  spawn(process.execPath, [join(site, ".output/server/index.mjs")], {
-    stdio: "inherit",
-    env: {
-      ...process.env,
-      ...shared,
-      PORT: String(port),
-      HOST: "127.0.0.1",
-      BETTER_AUTH_URL: `http://127.0.0.1:${port}`,
-      BETTER_AUTH_SECRET: "e2e-secret-e2e-secret-e2e-secret-e2e",
-      MCP_TOKEN: "e2e-mcp-token-e2e-mcp-token-e2e-mcp-token",
-      ENGINE_URL: `http://127.0.0.1:${enginePort}`,
-      ENGINE_TOKEN: engineToken,
-      GITHUB_TOKEN: "ghs_site",
-      GITHUB_APP_CLIENT_ID: "Iv1.test",
-      GITHUB_APP_CLIENT_SECRET: "test-client-secret",
+  spawn(
+    process.execPath,
+    [
+      ...(process.env.SENTRY_DSN
+        ? ["--import", join(site, ".output/server/instrument.server.mjs")]
+        : []),
+      join(site, ".output/server/index.mjs"),
+    ],
+    {
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        ...shared,
+        ...(process.env.E2E_SITE_GITHUB_TOKEN ? { GITHUB_API: "https://api.github.com" } : {}),
+        PORT: String(port),
+        HOST: "127.0.0.1",
+        BETTER_AUTH_URL: `http://127.0.0.1:${port}`,
+        BETTER_AUTH_SECRET: "e2e-secret-e2e-secret-e2e-secret-e2e",
+        MCP_TOKEN: "e2e-mcp-token-e2e-mcp-token-e2e-mcp-token",
+        ENGINE_URL: `http://127.0.0.1:${enginePort}`,
+        ENGINE_TOKEN: engineToken,
+        GITHUB_TOKEN: process.env.E2E_SITE_GITHUB_TOKEN || "ghs_site",
+        GITHUB_APP_CLIENT_ID: "Iv1.test",
+        GITHUB_APP_CLIENT_SECRET: "test-client-secret",
+      },
     },
-  }),
+  ),
 );
 
 const stop = () => {
