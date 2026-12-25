@@ -4,13 +4,11 @@ mod plain;
 mod sizes;
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::OnceLock;
 
-use commitscape_core::{
-    AuthorId, CommitFlags, CommitKind, CommitMeta, Index, KindBy, Oid, ParentTable, Reading,
-};
+use commitscape_core::{AuthorId, CommitFlags, CommitKind, CommitMeta, Index, KindBy, Oid, Reading};
 use commitscape_metrics::{report_offset, Mainline};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -548,8 +546,7 @@ struct Releasing<'i, 'a> {
     input: &'i Input<'a>,
     tags: Vec<Tag<'i>>,
     head: Option<Tag<'i>>,
-    parents: Option<&'i ParentTable>,
-    history: OnceLock<History<'i>>,
+    history: Option<History<'i>>,
     main_family: Option<String>,
     channel: BaseChannel,
 }
@@ -676,16 +673,12 @@ impl<'i, 'a> Releasing<'i, 'a> {
             input,
             tags,
             head,
-            parents: Some(input.parents).filter(|p| p.known(index.commits.len())),
-            history: OnceLock::new(),
+            history: Some(input.parents)
+                .filter(|p| p.known(index.commits.len()))
+                .map(History::of),
             main_family,
             channel: BaseChannel::Stable,
         }
-    }
-
-    fn history(&self) -> Option<&History<'i>> {
-        let parents = self.parents?;
-        Some(self.history.get_or_init(|| History::of(parents)))
     }
 
     fn named(&self, name: &str) -> Option<&Tag<'i>> {
@@ -703,11 +696,11 @@ impl<'i, 'a> Releasing<'i, 'a> {
         }
     }
 
-    fn bases(&self) -> HashMap<&str, Vec<&Tag<'i>>> {
+    fn bases(&self, only: Option<&str>) -> HashMap<&str, Vec<&Tag<'i>>> {
         let mut families: HashMap<&str, Vec<&Tag<'i>>> = HashMap::new();
         for t in &self.tags {
             if let Some(family) = t.family.as_deref() {
-                if self.channel.takes(t.ver.as_ref()) {
+                if only.is_none_or(|f| f == family) && self.channel.takes(t.ver.as_ref()) {
                     families.entry(family).or_default().push(t);
                 }
             }
@@ -735,7 +728,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
     ) -> Option<&'t Tag<'i>> {
         let ranked = bases.get(self.family_of(tag)?)?;
         let head = tag.name == HEAD;
-        let held = |t: &Tag<'i>| match tag.at.filter(|_| self.parents.is_some()) {
+        let held = |t: &Tag<'i>| match tag.at.filter(|_| self.history.is_some()) {
             Some(at) => t.at.is_some_and(|a| a != at || head) && reached(t.n) == Some(true),
             None => t
                 .arrival
@@ -756,26 +749,26 @@ impl<'i, 'a> Releasing<'i, 'a> {
         best(true).or_else(|| best(false))
     }
 
-    /// How the Release range of each tag is read, from its asked base or by default its default base: what arrived on the Mainline after the base and up to the tag when both are on it in that order, else the commits the tag reaches that the base does not; or why there is none.
+    /// How the Release range of each tag is read from its default base: what arrived on the Mainline after the base and up to the tag when both are on it in that order, else the commits the tag reaches that the base does not; or why there is none.
     fn plans<'t>(
         &'t self,
-        asked: &[(&'t Tag<'i>, Option<&'t Tag<'i>>)],
+        asked: &[&'t Tag<'i>],
     ) -> Vec<Result<Plan<'t, 'i>, String>> {
-        let bases = self.bases();
-        let reaches = self.history().map(|h| {
-            let from: Vec<Option<usize>> = asked.iter().map(|(t, _)| t.at).collect();
+        let bases = self.bases(None);
+        let reaches = self.history.as_ref().map(|h| {
+            let from: Vec<Option<usize>> = asked.iter().map(|t| t.at).collect();
             let to: Vec<Option<usize>> = self.tags.iter().map(|t| t.at).collect();
             h.reaches(&from, &to)
         });
         asked
             .iter()
             .enumerate()
-            .map(|(k, &(tag, base))| {
+            .map(|(k, &tag)| {
                 let reached = |n: usize| {
                     let known = reaches.as_ref().filter(|_| tag.at.is_some());
                     known.map(|r| r.holds(k, n))
                 };
-                self.plan(tag, base, reached, &bases)
+                self.plan(tag, None, reached, &bases)
             })
             .collect()
     }
@@ -788,16 +781,16 @@ impl<'i, 'a> Releasing<'i, 'a> {
         bases: &HashMap<&str, Vec<&'t Tag<'i>>>,
     ) -> Result<Plan<'t, 'i>, String> {
         let base = asked.or_else(|| self.default_base(tag, &reached, bases));
-        let unread = self.parents.is_none() || tag.at.is_none();
+        let unread = self.history.is_none() || tag.at.is_none();
         let in_order = base.map_or(unread, |b| {
             b.arrival
                 .zip(tag.arrival)
                 .is_some_and(|(from, to)| from <= to)
                 && reached(b.n).unwrap_or(true)
         });
-        let by = if tag.on_mainline() && (in_order || self.parents.is_none()) {
+        let by = if tag.on_mainline() && (in_order || self.history.is_none()) {
             RangeBy::Mainline
-        } else if self.parents.is_none() {
+        } else if self.history.is_none() {
             return Err(format!(
                 "{} is not on the default branch, and this Report was made without the commit parents a Release range off it is followed by",
                 tag.name
@@ -827,7 +820,15 @@ impl<'i, 'a> Releasing<'i, 'a> {
         tag: &'t Tag<'i>,
         asked: Option<&'t Tag<'i>>,
     ) -> Option<Ranged<'t, 'i>> {
-        let plan = self.plans(&[(tag, asked)]).pop()?.ok()?;
+        let reach = self.history.as_ref().zip(tag.at);
+        let reach = reach.map(|(h, at)| RefCell::new(h.reach(at)));
+        let reached = |n: usize| {
+            let mut reach = reach.as_ref()?.borrow_mut();
+            let at = self.tags.get(n).and_then(|t| t.at);
+            Some(at.is_some_and(|at| reach.holds(at)))
+        };
+        let bases = self.bases(self.family_of(tag));
+        let plan = self.plan(tag, asked, reached, &bases).ok()?;
         let input = self.input;
         let (commits, seen) = match plan.by {
             RangeBy::Mainline => {
@@ -839,7 +840,8 @@ impl<'i, 'a> Releasing<'i, 'a> {
             }
             RangeBy::Ancestry => {
                 let from = plan.base.and_then(|b| b.at);
-                let marks = self.history()?.carried(&[(tag.at, 1u8), (from, 2)]);
+                let given = [(tag.at, 1u8), (from, 2)];
+                let marks = self.history.as_ref()?.carried(given.into_iter());
                 let seen =
                     from.map(|_| self.people_of(|i| marks.get(i).is_some_and(|m| m & 2 != 0)));
                 let commits = marks
@@ -1066,7 +1068,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
         let arrivals: Vec<Option<i64>> =
             commits.iter().map(|&i| arrival_of(self.input, i)).collect();
         let off = order.iter().any(|t| t.arrival.is_none()) || arrivals.iter().any(Option::is_none);
-        let reaches = self.history_when(off).map(|h| {
+        let reaches = self.history.as_ref().filter(|_| off).map(|h| {
             let from: Vec<Option<usize>> = order.iter().map(|t| t.at).collect();
             let to: Vec<Option<usize>> = commits.iter().map(|&i| Some(i)).collect();
             h.reaches(&from, &to)
@@ -1125,14 +1127,6 @@ impl<'i, 'a> Releasing<'i, 'a> {
                 })
             })
             .collect()
-    }
-
-    fn history_when(&self, needed: bool) -> Option<&History<'i>> {
-        if needed {
-            self.history()
-        } else {
-            None
-        }
     }
 
     fn families(&self) -> Vec<FamilyCount> {
@@ -2672,12 +2666,9 @@ pub fn written(input: &Input<'_>) -> Vec<Asked> {
     let based = |tags: Vec<&Tag<'_>>, most: usize| -> Vec<Asked> {
         tags.chunks(PLANNED)
             .flat_map(|some| {
-                let asked: Vec<(&Tag<'_>, Option<&Tag<'_>>)> = some
-                    .iter()
-                    .filter_map(|t| Some((r.named(t.name)?, None)))
-                    .collect();
+                let asked: Vec<&Tag<'_>> = some.iter().filter_map(|t| r.named(t.name)).collect();
                 let plans = r.plans(&asked);
-                asked.into_iter().zip(plans).filter_map(|((tag, _), plan)| {
+                asked.into_iter().zip(plans).filter_map(|(tag, plan)| {
                     Some(Asked::from([
                         ("base".to_string(), plan.ok()?.base?.name.to_string()),
                         ("tag".to_string(), tag.name.to_string()),
@@ -2702,7 +2693,7 @@ mod tests {
     use std::borrow::Cow;
     use std::collections::HashMap;
 
-    use commitscape_core::{Index, LineDelta};
+    use commitscape_core::{Index, LineDelta, ParentTable};
     use commitscape_index::source::RawChangeKind::{Added, Modified};
     use commitscape_index::{index_from_scratch, mainline, parent_table, Mainline, ScriptedRepo};
     use commitscape_metrics::Options;

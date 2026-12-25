@@ -209,6 +209,7 @@ fn input(m: &Made) -> Input<'_> {
 
 struct Plain<'t, 'i, 'a> {
     r: &'t Releasing<'i, 'a>,
+    parents: Option<&'i ParentTable>,
     order: Vec<(i64, usize)>,
     first: HashMap<AuthorId, i64>,
 }
@@ -256,11 +257,16 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
                 first.entry(id).or_insert(arrival);
             }
         }
-        Plain { r, order, first }
+        Plain {
+            r,
+            parents: Some(r.input.parents).filter(|p| p.known(commits.len())),
+            order,
+            first,
+        }
     }
 
     fn walked(&self, from: usize) -> Option<Vec<bool>> {
-        let parents = self.r.parents?;
+        let parents = self.parents?;
         let mut reached = vec![false; self.r.input.index.commits.len()];
         let mut stack = vec![from as u32];
         while let Some(i) = stack.pop() {
@@ -333,7 +339,7 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
                     _ => true,
                 }
         });
-        if tag.on_mainline() && (in_order || self.r.parents.is_none()) {
+        if tag.on_mainline() && (in_order || self.parents.is_none()) {
             let from = base.and_then(|b| b.arrival);
             let commits = self
                 .order
@@ -348,7 +354,7 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
                 seen: None,
             });
         }
-        if self.r.parents.is_none() {
+        if self.parents.is_none() {
             return Err(format!("{} is not on the default branch, and this Report was made without the commit parents a Release range off it is followed by", tag.name));
         }
         let reach = reach.ok_or_else(|| missing(tag))?;

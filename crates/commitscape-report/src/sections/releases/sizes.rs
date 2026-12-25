@@ -195,8 +195,7 @@ type Off<'t, 'i> = (usize, &'t Tag<'i>, Option<&'t Tag<'i>>);
 impl<'i, 'a> Releasing<'i, 'a> {
     /// The rows of some tags, each with its default base. The commits the Release ranges share are read once: they are cut into pieces of commits that the same ranges hold, and each row adds up its pieces.
     pub(super) fn sizes<'t>(&'t self, tags: &[&'t Tag<'i>]) -> Vec<Size<'t, 'i>> {
-        let asked: Vec<(&Tag<'i>, Option<&Tag<'i>>)> = tags.iter().map(|&t| (t, None)).collect();
-        let plans = self.plans(&asked);
+        let plans = self.plans(tags);
         let index = self.input.index;
         let who = self.who();
         let mut first = vec![i64::MAX; index.authors.len()];
@@ -434,22 +433,18 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
     }
 
     fn marked(&self, rows: &[Off<'_, 'i>]) -> (Vec<u64>, Vec<u64>) {
-        let Some(history) = self.r.history() else {
+        let Some(history) = &self.r.history else {
             return (Vec::new(), Vec::new());
         };
-        let given: Vec<(Option<usize>, u128)> = rows
-            .iter()
-            .enumerate()
-            .flat_map(|(bit, (_, tag, base))| {
-                [
-                    (tag.at, 1u128 << bit),
-                    (base.and_then(|b| b.at), 1u128 << (MARKED + bit)),
-                ]
-            })
-            .collect();
+        let given = rows.iter().enumerate().flat_map(|(bit, (_, tag, base))| {
+            [
+                (tag.at, 1u128 << bit),
+                (base.and_then(|b| b.at), 1u128 << (MARKED + bit)),
+            ]
+        });
         let mut people = vec![0u64; self.first.len()];
         let words = history
-            .carried(&given)
+            .carried(given)
             .into_iter()
             .zip(&self.who)
             .map(|(marks, &who)| {

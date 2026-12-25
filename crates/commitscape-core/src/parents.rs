@@ -68,24 +68,28 @@ impl ParentTable {
         order
     }
 
-    /// Gives every commit of `order` (parents first) the marks of its children too: afterwards a commit has the marks of every commit that reaches it.
-    pub fn carry_down<M>(&self, order: &[u32], marks: &mut [M])
+    /// Gives the parents of the commit at `at` its marks. Taken for each commit from the newest marked one back to the oldest, it leaves every commit with the marks of all that reach it: a parent that stands after its child in the Index gives on what it gets at once.
+    pub fn pass_down<M>(&self, at: usize, marks: &mut [M])
     where
         M: Copy + Default + PartialEq + BitOrAssign,
     {
-        for &at in order.iter().rev() {
-            let at = at as usize;
-            let Some(&mark) = marks.get(at) else {
-                continue;
-            };
-            if mark == M::default() {
-                continue;
-            }
-            for &p in self.of(at) {
-                if let Some(m) = marks.get_mut(p as usize) {
-                    *m |= mark;
+        let mut later: Vec<usize> = Vec::new();
+        let mut next = Some(at);
+        while let Some(child) = next {
+            let mark = marks.get(child).copied().unwrap_or_default();
+            if mark != M::default() {
+                for &p in self.of(child) {
+                    let p = p as usize;
+                    if let Some(m) = marks.get_mut(p) {
+                        let was = *m;
+                        *m |= mark;
+                        if p >= at && *m != was {
+                            later.push(p);
+                        }
+                    }
                 }
             }
+            next = later.pop();
         }
     }
 
@@ -198,7 +202,9 @@ mod tests {
                 down[at] |= 1 << bit;
             }
             let mut up = down.clone();
-            table.carry_down(&order, &mut down);
+            for at in (0..n).rev() {
+                table.pass_down(at, &mut down);
+            }
             table.carry_up(&order, &mut up);
             for (bit, &at) in picked.iter().enumerate() {
                 for other in 0..n {
@@ -223,5 +229,10 @@ mod tests {
     fn parents_that_go_round_in_a_circle_still_end() {
         let table = table(vec![1, 2, 3], vec![2, 0, 1]);
         assert_eq!(table.parents_first().len(), 3);
+        let mut marks = [false, true, false];
+        for at in [1, 0] {
+            table.pass_down(at, &mut marks);
+        }
+        assert_eq!(marks, [true; 3]);
     }
 }
