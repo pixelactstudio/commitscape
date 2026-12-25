@@ -655,7 +655,7 @@ pub fn open_unpacked(path: &Path) -> Result<Pack, PackError> {
 
 /// Waits until a pack `unpack` laid out is on the disk.
 pub fn sync_unpacked(path: &Path) -> std::io::Result<()> {
-    File::open(path)?.sync_data()
+    File::options().write(true).open(path)?.sync_data()
 }
 
 fn arrivals(bytes: &[u8]) -> Vec<Option<i64>> {
