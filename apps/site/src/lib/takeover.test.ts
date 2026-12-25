@@ -22,10 +22,18 @@ test("parts sent late and still held back are put in place", () => {
 });
 
 test("React's script still holds late parts back under the names read here", async () => {
-  const late = new Promise<string>((done) => setTimeout(done, 10, "late"));
+  let come: (words: string) => void = () => {};
+  const late = new Promise<string>((done) => {
+    come = done;
+  });
   const Late = () => use(late);
   const page = createElement(Suspense, null, createElement(Late));
-  const sent = await new Response(await renderToReadableStream(page)).text();
+  const stream = (await renderToReadableStream(page)).getReader();
+  await stream.read();
+  come("late");
+  let sent = "";
+  for (let part = await stream.read(); !part.done; part = await stream.read())
+    sent += new TextDecoder().decode(part.value);
   expect(sent).toContain("$RB=[]");
   expect(sent).toContain("$RV=function");
 });
