@@ -40,10 +40,6 @@ impl Met {
         self.many == 0
     }
 
-    pub fn has(&self, thing: u32) -> bool {
-        self.times.get(thing as usize).is_some_and(|&n| n != 0)
-    }
-
     /// Tells everything that was met and how many times, in the order it first was, and forgets it.
     pub fn drain(&mut self, mut each: impl FnMut(u32, u32)) {
         for &thing in self.met.get(..self.many).unwrap_or_default() {
@@ -63,12 +59,11 @@ mod tests {
     fn things_are_told_once_in_the_order_they_were_first_met() {
         let mut met = Met::new(4);
         for _ in 0..2 {
-            assert!(met.is_empty() && !met.has(3));
+            assert!(met.is_empty());
             met.meet(&[3, 1, 3, 9]);
             met.meet(&[]);
             met.meet(&[0, 1, 2, 3]);
             assert_eq!(met.len(), 4);
-            assert!(met.has(3) && !met.has(9));
             let mut told = Vec::new();
             met.drain(|thing, times| told.push((thing, times)));
             assert_eq!(told, [(3, 3), (1, 2), (0, 1), (2, 1)]);
