@@ -179,6 +179,10 @@ _Avoid_: my view, personalised report.
 The complete set of facts extracted from a repository by walking its history once and reading its HEAD tree once. Everything the tool displays is derived from the Index alone.
 _Avoid_: database, cache, model, store.
 
+**Facts**:
+What answers read of an Index, worked out from it once and kept beside it for as long as it is held: who made each commit and on which day, which commits touched each file, folder and person, and what each path says. They hold nothing the Index does not say, each part is made the first time an answer needs it, and none is ever written to a file.
+_Avoid_: cache, derived index, precomputed answers.
+
 **Stored Index**:
 A repository's Index as the Site keeps it, in Postgres: every commit with its Changeset and its Mainline, its files and folders, its people, and its HEAD. A Build appends the commits it has not seen and fills in the Lines Changed counted since; a rebuilt engine cache starts a new one. The Site looks rows up in it (the Commit List, a person's commits on a day, branches, pull requests); every screen's answer comes from its Pack.
 _Avoid_: index tables, commit store.

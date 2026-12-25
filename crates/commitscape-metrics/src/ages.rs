@@ -1,10 +1,9 @@
-use std::collections::BTreeMap;
-
-use commitscape_core::{FileId, HeadFile, Month};
+use commitscape_core::FileId;
 use serde::Serialize;
 
 use crate::analysis::{top, Analysis};
-use crate::facts::NONE;
+use crate::facts::{quarter_of, NONE};
+use crate::quick::QuickMap;
 
 const DAY: i64 = 86_400;
 
@@ -124,27 +123,24 @@ impl Analysis<'_> {
     }
 
     fn count_code_age(&self) -> Vec<QuarterAge> {
-        let mut quarters: BTreeMap<(i64, u32), (u64, u32)> = BTreeMap::new();
-        for (h, key) in self.created() {
-            let entry = quarters.entry(key).or_default();
-            entry.0 += h.loc as u64;
-            entry.1 += 1;
+        let mut quarters: QuickMap<i64, (u64, u32)> = QuickMap::default();
+        for h in self.code() {
+            if let Some(history) = self.history_of(h.file) {
+                let entry = quarters.entry(quarter_of(history.first_seen)).or_default();
+                entry.0 += u64::from(h.loc);
+                entry.1 += 1;
+            }
         }
+        let mut quarters: Vec<(i64, (u64, u32))> = quarters.into_iter().collect();
+        quarters.sort_unstable();
         quarters
             .into_iter()
-            .map(|((year, quarter), (lines, files))| QuarterAge {
-                year,
-                quarter,
+            .map(|(quarter, (lines, files))| QuarterAge {
+                year: quarter.div_euclid(4),
+                quarter: quarter.rem_euclid(4) as u32 + 1,
                 lines,
                 files,
             })
             .collect()
-    }
-
-    fn created(&self) -> impl Iterator<Item = (&HeadFile, (i64, u32))> + '_ {
-        self.code().filter_map(move |h| {
-            let month = Month::of(self.history_of(h.file)?.first_seen);
-            Some((h, (month.year(), (month.number() - 1) / 3 + 1)))
-        })
     }
 }

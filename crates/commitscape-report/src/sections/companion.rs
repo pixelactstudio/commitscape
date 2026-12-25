@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use commitscape_core::FileId;
 use commitscape_metrics::facts::Shape;
-use commitscape_metrics::quick::{QuickMap, Seeded};
+use commitscape_metrics::quick::{Few, QuickMap};
 use commitscape_metrics::{role_of, Analysis, HeldAlone, Role};
 use serde::Serialize;
 
@@ -23,7 +23,7 @@ pub const TESTS_MIN_COMMITS: u32 = 5;
 pub const LISTED: usize = 10;
 
 /// Some paths, by their bytes.
-pub type Paths<'p> = HashSet<&'p [u8], Seeded>;
+pub type Paths<'p> = Few<'p, ()>;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -109,7 +109,7 @@ pub fn missing(
     let index = a.index();
     let mut out = Vec::new();
     for h in &index.head {
-        let Some(one) = index.paths.path(h.file).filter(|p| changed.contains(p)) else {
+        let Some(one) = index.paths.path(h.file).filter(|p| changed.has(p)) else {
             continue;
         };
         let found = a.changes_with(h.file);
@@ -121,7 +121,7 @@ pub fn missing(
             let Some(other) = index.paths.path(p.file) else {
                 continue;
             };
-            if changed.contains(other) || !alive(other) {
+            if changed.has(other) || !alive(other) {
                 continue;
             }
             out.push(Missing {
@@ -216,11 +216,14 @@ impl Companion {
         alive: &dyn Fn(&[u8]) -> bool,
     ) -> Companion {
         let index = a.index();
-        let bytes: Paths<'_> = changed.iter().map(|p| p.as_bytes()).collect();
+        let mut bytes = Paths::default();
+        for path in changed {
+            bytes.entry(path.as_bytes());
+        }
         let live: QuickMap<&[u8], FileId> = index
             .paths
             .path_names()
-            .filter(|(_, name)| bytes.contains(name))
+            .filter(|(_, name)| bytes.has(name))
             .filter_map(|(id, name)| Some((name, index.paths.live_file(id)?)))
             .collect();
         let ids: Vec<FileId> = changed
@@ -229,7 +232,7 @@ impl Companion {
             .collect();
         let lasts = Lasts::at_end(a);
         let hotspots = risk::hotspots(a, cx, |h| {
-            bytes.contains(h.path.as_bytes()) && a.files().role_of(h.file) == Role::Code
+            bytes.has(h.path.as_bytes()) && a.files().role_of(h.file) == Role::Code
         });
         let owners = MainOwners::of(a);
         let mut gone: Vec<GoneTouched> = ids

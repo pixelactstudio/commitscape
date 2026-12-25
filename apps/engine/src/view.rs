@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use commitscape_core::{AuthorId, CommitMeta, FileId, HeadFile, Index};
 use commitscape_metrics::facts::{Facts, Track, NONE};
-use commitscape_metrics::quick::QuickMap;
+use commitscape_metrics::quick::Few;
 use commitscape_metrics::Options;
 use rayon::prelude::*;
 
@@ -258,24 +258,17 @@ impl View {
 /// The newest file that has or had each of some paths.
 pub fn files_named(index: &Index, paths: &[&str]) -> Vec<Option<FileId>> {
     let mut out = vec![None; paths.len()];
-    let mut wanted: QuickMap<&[u8], Vec<usize>> = QuickMap::default();
+    let mut wanted: Few<'_, Vec<usize>> = Few::default();
     for (n, path) in paths.iter().enumerate() {
-        wanted.entry(path.as_bytes()).or_default().push(n);
+        wanted.entry(path.as_bytes()).push(n);
     }
     let odd = paths
         .iter()
         .any(|p| p.contains(char::REPLACEMENT_CHARACTER));
-    let one = match paths {
-        [one] if !odd => Some(one.as_bytes()),
-        _ => None,
-    };
     for f in (0..index.paths.len() as u32).map(FileId) {
         let Some(path) = index.paths.path(f) else {
             continue;
         };
-        if one.is_some_and(|one| one != path) {
-            continue;
-        }
         let found = if odd {
             wanted.get(String::from_utf8_lossy(path).as_bytes())
         } else {
