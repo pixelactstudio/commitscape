@@ -461,6 +461,120 @@ fn a_later_head_of_a_made_up_history_takes_over_what_is_known_of_an_earlier_one(
     assert!(lines > 50_000, "{lines}");
 }
 
+fn fetching(
+    survival: &Survival<'_>,
+    repo: &ScriptedRepo,
+    previous: Option<&Ownership>,
+) -> (Ownership, Vec<usize>) {
+    let past = Past {
+        trail: &Trail::of(repo, None, survival.index).unwrap(),
+        parents: &parent_table(repo, survival.index).unwrap(),
+    };
+    let mut lean = repo.clone().lean();
+    let mut fetched = Vec::new();
+    loop {
+        match survival.everyone(&lean, past, previous.cloned(), None) {
+            Err(OwnError::Missing(lacks)) => {
+                assert!(!lacks.is_empty() && lacks.iter().all(|&blob| lean.fetch(blob)));
+                fetched.push(lacks.len());
+            }
+            counted => return (counted.unwrap().0, fetched),
+        }
+    }
+}
+
+#[test]
+fn a_clone_that_lacks_versions_tells_the_same_from_those_it_asks_for() {
+    let options = CacheOptions::default();
+    let (mut afresh, mut later) = (0, 0);
+    for seed in 1..=40 {
+        let repo = scripted(seed, 45);
+        let index = index_from_scratch(&repo).unwrap();
+        let survival = || Survival::new(&index, &[], 50, &options).unwrap();
+        let expected = owners(&survival(), &everyone(&survival(), &repo, None));
+
+        let reached = |&n: &u32| {
+            let (earlier, head) = (repo.commit_id(n), repo.commit_id(45));
+            repo.all_reachable(&[earlier], &[head]).unwrap()
+        };
+        let commits = (1..42).rev().find(reached).unwrap();
+        let earlier = scripted(seed, commits as usize);
+        let before = index_from_scratch(&earlier).unwrap();
+        let at_before = Survival::new(&before, &[], 50, &options).unwrap();
+        let known = everyone(&at_before, &earlier, None);
+
+        let (ownership, fetched) = fetching(&survival(), &repo, None);
+        let say = format!("seed {seed}");
+        assert_same(&owners(&survival(), &ownership), &expected, &say);
+        afresh += fetched.iter().sum::<usize>();
+        let (ownership, fetched) = fetching(&survival(), &repo, Some(&known));
+        let say = format!("{say}, known after {commits} commits");
+        assert_same(&owners(&survival(), &ownership), &expected, &say);
+        later += fetched.iter().sum::<usize>();
+    }
+    assert!(later * 2 < afresh, "{later} of {afresh}");
+}
+
+#[test]
+fn a_merge_asks_for_no_version_from_long_before_its_branches_parted() {
+    const ADA: (&str, &str) = ("Ada", "ada@example.com");
+    const BOB: (&str, &str) = ("Bob", "bob@example.com");
+    let text = |lines: usize, others: &[usize]| -> String {
+        let line = |n: usize| match others.contains(&n) {
+            true => format!("theirs {n}\n"),
+            false if n < lines => format!("ours {n}\n"),
+            false => format!("line {n}\n"),
+        };
+        (0..60).map(line).collect()
+    };
+    let commit = |repo: ScriptedRepo, time: u32, other: Option<u32>, text: &str| {
+        let id = blob_of(text.as_bytes());
+        let (kind, person) = match time {
+            1 => (Added, ADA),
+            31.. => (Modified, BOB),
+            _ => (Modified, ADA),
+        };
+        let (repo, change) = (repo.blob(id, text), [(&b"a.rs"[..], kind, id)]);
+        match other {
+            Some(other) => repo.merge(i64::from(time) * 100, person, other, &change),
+            None => repo.commit(i64::from(time) * 100, person, &change),
+        }
+    };
+    let main = (1..=30).fold(ScriptedRepo::new(), |repo, n| {
+        commit(repo, n, None, &text(n as usize, &[]))
+    });
+    let options = CacheOptions::default();
+    let earlier = main.clone().head_file(b"a.rs", &text(30, &[]));
+    let before = index_from_scratch(&earlier).unwrap();
+    let at_before = Survival::new(&before, &[], 50, &options).unwrap();
+    let known = everyone(&at_before, &earlier, None);
+    let fetched = |repo: ScriptedRepo, text: &str| {
+        let repo = repo.head_file(b"a.rs", text);
+        let index = index_from_scratch(&repo).unwrap();
+        let survival = Survival::new(&index, &[], 50, &options).unwrap();
+        let (ownership, fetched) = fetching(&survival, &repo, Some(&known));
+        let expected = by_blame(&repo, &survival);
+        assert_same(&owners(&survival, &ownership), &expected, "a merge");
+        fetched
+    };
+
+    let theirs = commit(main.clone().at(25), 31, None, &text(25, &[50]));
+    let merged = text(30, &[50]);
+    let merge = commit(theirs.at(30), 32, Some(31), &merged);
+    assert_eq!(fetched(merge, &merged), [3, 4]);
+
+    let others = [50, 51, 52];
+    let merges = (0..3).fold(main, |repo, n| {
+        let (ours, first) = (30 + n, 31 + 3 * n as u32);
+        let (before, after) = (&others[..n], &others[..=n]);
+        let repo = commit(repo.at(first - 1), first, None, &text(ours + 1, before));
+        let repo = commit(repo.at(first - 1), first + 1, None, &text(ours, after));
+        let both = text(ours + 1, after);
+        commit(repo.at(first), first + 2, Some(first + 1), &both)
+    });
+    assert_eq!(fetched(merges, &text(33, &others)), [10]);
+}
+
 #[test]
 fn every_line_of_a_clone_cut_short_belongs_to_the_commit_blame_says() {
     let (mut cut, mut lines) = (0, 0);

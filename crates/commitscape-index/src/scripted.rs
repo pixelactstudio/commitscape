@@ -39,6 +39,7 @@ pub struct ScriptedRepo {
     tips: Option<Vec<Oid>>,
     head_blobs: Vec<(Vec<u8>, Vec<u8>)>,
     blobs: Vec<(Oid, Vec<u8>)>,
+    lacks: HashSet<Oid>,
     mailmap: Mailmap,
     reads: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
@@ -164,6 +165,17 @@ impl ScriptedRepo {
         self
     }
 
+    /// The same repository as a clone without the text of any version.
+    pub fn lean(mut self) -> Self {
+        self.lacks = self.blobs.iter().map(|(id, _)| *id).collect();
+        self
+    }
+
+    /// Brings the text of a version to a clone without it, and says whether it lacked it.
+    pub fn fetch(&mut self, blob: Oid) -> bool {
+        self.lacks.remove(&blob)
+    }
+
     pub fn blobs_read(&self) -> usize {
         self.reads.load(std::sync::atomic::Ordering::Relaxed)
     }
@@ -195,6 +207,10 @@ impl ScriptedRepo {
 
     fn find(&self, id: Oid) -> Option<&ScriptedCommit> {
         self.commits.iter().find(|c| c.id == id)
+    }
+
+    fn lacks(&self, tag: Tag) -> bool {
+        self.lacks.iter().any(|id| Tag::of(id) == tag)
     }
 
     fn text_like(&self, tag: Tag) -> Option<&[u8]> {
@@ -241,6 +257,9 @@ impl Versions<Infallible> for Scripted<'_> {
         after: HeldAt<'_>,
         how: How,
     ) -> Result<Between<'_>, Infallible> {
+        if self.repo.lacks(before.tag) || self.repo.lacks(after.tag) {
+            return Ok(Between::Missing);
+        }
         self.differ.clear();
         let [before, after] = [before, after].map(|at| {
             let text = self.repo.text_like(at.tag);
@@ -500,13 +519,23 @@ impl RepoSource for ScriptedRepo {
 
     fn read_versions(&self, versions: &[Tag], sink: TextSink<'_>) -> Result<(), Self::Error> {
         for (n, &tag) in versions.iter().enumerate() {
-            sink(n, Text::Held(self.text_like(tag).unwrap_or_default()));
+            let text = self.text_like(tag).unwrap_or_default();
+            sink(
+                n,
+                match self.lacks(tag) {
+                    true => Text::Missing,
+                    false => Text::Held(text),
+                },
+            );
         }
         Ok(())
     }
 
     fn sizes_of(&self, versions: &[Tag]) -> Result<Vec<Option<u64>>, Self::Error> {
-        let size = |&tag: &Tag| Some(self.text_like(tag).map_or(0, |text| text.len() as u64));
+        let size = |&tag: &Tag| {
+            let size = self.text_like(tag).map_or(0, |text| text.len() as u64);
+            (!self.lacks(tag)).then_some(size)
+        };
         Ok(versions.iter().map(size).collect())
     }
 
@@ -519,7 +548,8 @@ impl RepoSource for ScriptedRepo {
     }
 
     fn text_of(&self, blob: Oid) -> Result<Option<Vec<u8>>, Self::Error> {
-        self.blame_blob(blob).map(Some)
+        let text = self.blame_blob(blob)?;
+        Ok((!self.lacks.contains(&blob)).then_some(text))
     }
 
     fn blame_ignore_revs(&self) -> Result<Vec<Oid>, Self::Error> {

@@ -15,6 +15,7 @@ use crate::surviving::OwnError;
 use crate::trail::{Step, Steps};
 
 const FILES_TOGETHER: usize = if cfg!(test) { 2 } else { 16 };
+const LONGEST_WAY: usize = 64;
 
 type Lines = (u32, u32, u32);
 
@@ -40,6 +41,8 @@ pub(crate) struct Telling<'a> {
     pub passes: &'a (dyn Fn(u32) -> bool + Sync),
     /// Whose the lines of a version are, where that is known already.
     pub known: &'a (dyn Fn(u32) -> Option<Vec<Run>> + Sync),
+    /// How many comparisons further back to name the versions of, where versions are missing and none whose lines are known is near.
+    pub ahead: usize,
     pub until: Option<Instant>,
 }
 
@@ -75,7 +78,7 @@ struct Tracked {
 enum Met {
     End,
     Unknown(u32, u32, Stretch),
-    Missing,
+    Missing(u32),
     NoTime,
 }
 
@@ -123,7 +126,7 @@ impl Tracked {
 }
 
 impl Telling<'_> {
-    /// Hands over whose the lines asked about are, in their order, for each file asked about by its place. Not for all of them, unless it says so.
+    /// Hands over whose the lines asked about are, in their order, for each file asked about by its place. Not for all of them, unless it says so. Where versions are missing, it follows every file as far as it can and then names those and the ones needed next.
     pub fn tell<S: RepoSource>(
         &self,
         source: &S,
@@ -144,6 +147,8 @@ impl Telling<'_> {
         let told = Mutex::new(told);
         let mut decided = Decided::default();
         let mut all = Told::All;
+        let mut stopped: Vec<u32> = Vec::new();
+        let mut lacking: Vec<Oid> = Vec::new();
         while !left.is_empty() {
             let mut open = Vec::new();
             let files = std::mem::take(&mut left);
@@ -151,10 +156,7 @@ impl Telling<'_> {
                 match met {
                     Met::End => {}
                     Met::NoTime => all = Told::Late,
-                    Met::Missing => {
-                        let lacking = self.lacking(source, asked, &decided)?;
-                        return Err(OwnError::Missing(lacking));
-                    }
+                    Met::Missing(version) => stopped.push(version),
                     Met::Unknown(version, nth, gone) => {
                         open.push((version, nth, gone));
                         left.push(file);
@@ -173,12 +175,26 @@ impl Telling<'_> {
                 }
                 continue;
             }
-            match self.look_for(source, &open)? {
-                Some(found) => decided.extend(found),
-                None => return Ok(Told::Late),
+            match self.look_for(source, &open) {
+                Ok(Some(found)) => decided.extend(found),
+                Ok(None) => {
+                    all = Told::Late;
+                    break;
+                }
+                Err(OwnError::Missing(versions)) => {
+                    lacking = versions;
+                    break;
+                }
+                Err(e) => return Err(e),
             }
         }
-        Ok(all)
+        if stopped.is_empty() && lacking.is_empty() {
+            return Ok(all);
+        }
+        lacking.extend(self.lacking(source, &stopped, &decided)?);
+        lacking.sort_unstable();
+        lacking.dedup();
+        Err(OwnError::Missing(lacking))
     }
 
     fn renames_unknown(&self, v: u32) -> Option<u32> {
@@ -271,7 +287,7 @@ impl Telling<'_> {
                     match versions.compare(before, after, how)? {
                         Between::Hunks(hunks) => changed(hunks.iter().copied(), &mut changes),
                         Between::TooLarge => continue,
-                        Between::Missing => return Ok(Met::Missing),
+                        Between::Missing => return Ok(Met::Missing(v)),
                     }
                 }
                 let (passed, stay) = split(&lines, &changes);
@@ -513,37 +529,36 @@ impl Telling<'_> {
         hunks.nth(version.step as usize).flatten()
     }
 
+    /// The versions missing where files stopped and those needed next: all on the way most lines go to a version whose lines are known, or `ahead` comparisons' where none is near.
     fn lacking<S: RepoSource>(
         &self,
         source: &S,
-        asked: &[Asked],
+        stopped: &[u32],
         decided: &Decided,
     ) -> Result<Vec<Oid>, OwnError<S::Error>> {
-        let mut seen = vec![false; self.ancestry.versions.len()];
-        let mut left: Vec<u32> = asked.iter().map(|a| a.version).collect();
         let mut wanted: Vec<(Tag, u32)> = Vec::new();
-        while let Some(v) = left.pop() {
-            match seen.get_mut(v as usize) {
-                Some(seen) if !*seen => *seen = true,
-                _ => continue,
-            }
-            if (self.known)(v).is_some() {
-                continue;
-            }
-            let kept = self.kept_hunks(v).is_some();
-            for (nth, source) in self.sources(v) {
-                let from = match source {
+        for &at in stopped {
+            let mut way: Vec<Vec<u32>> = Vec::new();
+            let mut known = false;
+            let mut next = Some(at);
+            while let Some(v) = next.filter(|_| way.len() < LONGEST_WAY.max(self.ahead)) {
+                known = (self.known)(v).is_some();
+                if known {
+                    break;
+                }
+                let from = self.sources(v).filter_map(|(nth, source)| match source {
                     Source::Held(from) => Some(from),
                     Source::Moved(gone) => self.came_from(v, nth, gone, decided).flatten(),
-                };
-                let Some(from) = from else {
-                    continue;
-                };
-                if !kept {
-                    wanted.extend([v, from].map(|v| (tag_of(self.ancestry, self.steps, v), v)));
+                });
+                let versions: Vec<u32> = std::iter::once(v).chain(from).collect();
+                next = versions.get(1).copied();
+                if next.is_some() && self.kept_hunks(v).is_none() {
+                    way.push(versions);
                 }
-                left.push(from);
             }
+            let some = if known { way.len() } else { self.ahead };
+            let versions = way.into_iter().take(some).flatten();
+            wanted.extend(versions.map(|v| (tag_of(self.ancestry, self.steps, v), v)));
         }
         wanted.sort_unstable();
         wanted.dedup_by_key(|w| w.0);

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -64,9 +64,8 @@ pub struct SurvivingArgs {
     #[arg(long, value_name = "FILE")]
     accounts: Option<PathBuf>,
 
-    /// How many file versions a blobless clone may fetch for the count at
-    /// once: the run fails when it lacks more, which a full clone brings
-    /// sooner.
+    /// How many file versions a blobless clone may fetch for the count: the
+    /// run fails when it lacks more, which a full clone brings sooner.
     #[arg(long, value_name = "N", hide = true)]
     fetch_at_most: Option<usize>,
 
@@ -334,14 +333,21 @@ fn counted(
     mut deadline: Option<Instant>,
 ) -> anyhow::Result<Counted> {
     let mut opened: Option<GixRepo> = None;
-    let mut fetched: Vec<Oid> = Vec::new();
+    let mut fetched: HashSet<Oid> = HashSet::new();
     loop {
         let source = opened.as_ref().unwrap_or(repo);
         match survival.everyone(source, past, survival.previous(), deadline) {
-            Err(OwnError::Missing(lacks)) if !fetching.offline && lacks != fetched => {
-                if lacks.len() > fetching.most {
-                    let (lacks, most) = (lacks.len(), fetching.most);
-                    anyhow::bail!("the clone lacks {lacks} file versions, and may fetch {most}");
+            Err(OwnError::Missing(lacks))
+                if !fetching.offline
+                    && !lacks.is_empty()
+                    && !lacks.iter().any(|blob| fetched.contains(blob)) =>
+            {
+                fetched.extend(&lacks);
+                if fetched.len() > fetching.most {
+                    let (lacks, most) = (fetched.len(), fetching.most);
+                    anyhow::bail!(
+                        "the clone lacks {lacks} file versions or more, and may fetch {most}"
+                    );
                 }
                 let started = Instant::now();
                 for some in lacks.chunks(FETCHED_AT_ONCE) {
@@ -349,7 +355,6 @@ fn counted(
                 }
                 deadline = deadline.and_then(|d| d.checked_add(started.elapsed()));
                 opened = Some(GixRepo::open(&fetching.dir)?);
-                fetched = lacks;
             }
             found => return Ok(found?),
         }

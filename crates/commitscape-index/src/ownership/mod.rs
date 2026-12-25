@@ -33,6 +33,8 @@ pub(crate) struct History<'a> {
     dir: Option<&'a Path>,
     steps: Steps,
     renames: RenameStore,
+    /// What `Telling::ahead` is.
+    pub ahead: usize,
 }
 
 type Wrote = HashMap<u32, u32>;
@@ -60,6 +62,7 @@ impl<'a> History<'a> {
             dir,
             steps: past.trail.steps(index, &all),
             renames: RenameStore::in_dir(dir),
+            ahead: 2,
         }
     }
 
@@ -189,6 +192,7 @@ impl<'a> History<'a> {
             kept: &self.kept_hunks(),
             passes,
             known: &known,
+            ahead: self.ahead,
             until,
         };
         let told = telling.tell(source, &asked, &mut add)?;
@@ -267,6 +271,7 @@ impl<'a> History<'a> {
             kept,
             passes: &|_| false,
             known: &|_| None,
+            ahead: self.ahead,
             until: None,
         };
         let mut wrote = Wrote::default();
