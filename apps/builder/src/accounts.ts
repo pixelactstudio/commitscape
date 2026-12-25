@@ -116,27 +116,30 @@ export async function accountsFor(
   return { accounts, asked, requests };
 }
 
-/** About what `commitscape signatures` will say of a clone, told by `git log` in a fraction of the time: each author address, how many commits it made and its newest, of the commits the `known` ones do not hold. It is only to ask GitHub for the logins while the engine walks the history: where the two differ, the login is asked for again. */
+/** About what `commitscape signatures` will say of a clone, told by `git log` in a fraction of the time: each author address, how many commits it made and its newest, of the commits the `known` ones do not hold. The newest and the order are told as the engine tells them, so what is asked while it walks the history need not be asked again. */
 export async function authorsIn(
   dir: string,
   env: NodeJS.ProcessEnv,
   timeoutMs: number,
   known: string[],
 ): Promise<Signature[]> {
-  const authors = new Map<string, Signature>();
+  const authors = new Map<string, Signature & { at: number }>();
   await eachLine(
     { dir, env, deadline: Date.now() + timeoutMs },
-    ["-c", "mailmap.blob=HEAD:.mailmap", "log", "--all", "--stdin", "--format=%H%x09%aE"],
+    ["-c", "mailmap.blob=HEAD:.mailmap", "log", "--all", "--stdin", "--format=%H%x09%ct%x09%aE"],
     (line) => {
-      const [sha = "", address = ""] = line.split("\t");
+      const [sha = "", time = "", address = ""] = line.split("\t");
       const email = address.toLowerCase();
-      const seen = authors.get(email);
-      if (seen) seen.commits++;
-      else authors.set(email, { email, name: "", commits: 1, sha });
+      const at = Number(time);
+      const seen = authors.get(email) ?? { email, name: "", commits: 0, sha, at };
+      const newer = at > seen.at || (at === seen.at && sha > seen.sha);
+      authors.set(email, { ...seen, commits: seen.commits + 1, ...(newer ? { sha, at } : {}) });
     },
     { input: known.map((sha) => `^${sha}\n`).join("") },
   );
-  return [...authors.values()];
+  return [...authors.values()].sort(
+    (a, b) => b.commits - a.commits || (a.email < b.email ? -1 : 1),
+  );
 }
 
 /** Runs `commitscape signatures` on a clone and reads what it wrote, deleting the file at once; null when it could not. */

@@ -4,7 +4,9 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { expect, test } from "vite-plus/test";
 import { forgetGitHubLimits, schema, type Db } from "@commitscape/server";
+import { repo } from "./gitdata/fixture";
 import {
+  authorsIn,
   accountsFor,
   authorsQuery,
   COMMITS_PER_QUERY,
@@ -87,6 +89,30 @@ test("signatures are read as commitscape writes them, and a noreply address name
   expect(noreplyLogin("octocat@users.noreply.github.com")).toBe("octocat");
   expect(noreplyLogin("49699333+dependabot[bot]@users.noreply.github.com")).toBe("dependabot[bot]");
   expect(noreplyLogin("ada@example.com")).toBeNull();
+});
+
+test("git tells of each author's commits what the engine will: how many, the newest by its time and then its id, most commits first", async () => {
+  const r = repo();
+  const first = r.commit({ a: "1" }, "one", "Ada", 0);
+  const bob = r.commit({ a: "2" }, "two", "Bob", 1);
+  r.sh(r.origin, "checkout", "-q", "-b", "side");
+  const x = r.commit({ b: "1" }, "x", "Ada", 2);
+  r.sh(r.origin, "checkout", "-q", "main");
+  const y = r.commit({ c: "1" }, "y", "Ada", 2);
+  const cy = r.commit({ d: "1" }, "older than its parent", "Cy", 1);
+  r.sync();
+  const told = await authorsIn(r.clone, {}, 30_000, []);
+  expect(told.map((a) => [a.email, a.commits, a.sha])).toEqual([
+    ["ada@example.com", 3, [x, y].sort().at(-1)],
+    ["bob@example.com", 1, bob],
+    ["cy@example.com", 1, cy],
+  ]);
+  const since = await authorsIn(r.clone, {}, 30_000, [first]);
+  expect(since.map((a) => [a.email, a.commits])).toEqual([
+    ["ada@example.com", 2],
+    ["bob@example.com", 1],
+    ["cy@example.com", 1],
+  ]);
 });
 
 test("the authors of several commits are asked in one GraphQL query", () => {
