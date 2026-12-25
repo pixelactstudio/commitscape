@@ -700,7 +700,8 @@ impl PathTable {
     /// Every path a file is at or was renamed from, with the file.
     pub fn places(&self) -> impl Iterator<Item = (PathId, FileId)> + '_ {
         let now = self.current.iter().zip(0u32..);
-        let before = self.departures.iter().map(|&(file, path)| (path, file));
+        let before = self.departures.iter();
+        let before = before.map(|&[file, path]| (PathId(path), FileId(file)));
         now.map(|(&path, file)| (path, FileId(file))).chain(before)
     }
 

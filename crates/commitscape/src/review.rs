@@ -227,10 +227,10 @@ fn without_own(index: &mut Index, own: &[bool]) -> Index {
         authors: AuthorTable::default(),
         head: index.head.clone(),
         head_commit: index.head_commit,
-        file_history: Vec::new(),
+        file_history: Column::default(),
         history_truncated: index.history_truncated,
         span: index.span,
-        co_authors: Vec::new(),
+        co_authors: Column::default(),
     }
 }
 
