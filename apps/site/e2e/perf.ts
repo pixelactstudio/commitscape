@@ -244,17 +244,12 @@ const QUEUES = [
 async function settled(id: string, since: number, minutes: number): Promise<Json> {
   const until = Date.now() + minutes * 60_000;
   for (;;) {
-    const [last] = await rows(
-      "SELECT * FROM builds WHERE repo_id = $1 ORDER BY requested_at DESC LIMIT 1",
-      [id],
+    const [asked] = await rows(
+      "SELECT * FROM builds WHERE repo_id = $1 AND requested_at >= $2 ORDER BY requested_at LIMIT 1",
+      [id, since],
     );
-    if (
-      last &&
-      Number(last.requested_at) >= since &&
-      ["done", "failed"].includes(String(last.state))
-    )
-      return last;
-    if (Date.now() > until) return { state: "not finished", ...last };
+    if (asked && ["done", "failed"].includes(String(asked.state))) return asked;
+    if (Date.now() > until) return { state: "not finished", ...asked };
     await sleep(200);
   }
 }
