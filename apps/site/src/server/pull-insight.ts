@@ -12,7 +12,7 @@ const { indexCommits, pullRequests } = schema;
 
 const MAINLINE = 8;
 const NAMED_MOST = 40;
-const AT_ONCE = 6;
+const AT_ONCE = 2;
 
 const nothing = (number: number): PullInsight => ({
   number,

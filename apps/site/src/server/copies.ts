@@ -98,6 +98,7 @@ const BRANCHES_KEPT = 60;
 const OPEN_PULLS_KEPT = 30;
 const PULL_GIT_BYTES = 200_000;
 const AT_ONCE = 6;
+const GATHERING_AT_ONCE = 2;
 const BODIES = 64 * 1024 ** 2;
 const ID = /^[A-Za-z0-9_-]{22}$/;
 const WINDOWS = ["30d", "90d", "1y", "all"] as const;
@@ -142,12 +143,16 @@ type Made = Omit<NewCopy, "userId" | "parts"> & { parts: () => Promise<NewCopy["
 
 export const gone = () => new SiteError(404, NO_COPY, { reason: "no_copy" });
 
-async function each<T>(items: T[], run: (item: T) => Promise<void>): Promise<void> {
+async function each<T>(
+  items: T[],
+  run: (item: T) => Promise<void>,
+  lanes = AT_ONCE,
+): Promise<void> {
   const left = [...items];
   const work = async () => {
     for (let item = left.shift(); item !== undefined; item = left.shift()) await run(item);
   };
-  await Promise.all(Array.from({ length: AT_ONCE }, work));
+  await Promise.all(Array.from({ length: lanes }, work));
 }
 
 const quiet = <T>(run: Promise<T>): Promise<T | null> =>
@@ -222,14 +227,16 @@ async function askedOf(
       [])
       kept[askedName("pullInsight", number)] = insight;
   };
-  await Promise.all([
-    insights(),
-    pullsAgainst(),
-    each(jobs, async ([ask, run]) => {
+  later("", insights);
+  later("", pullsAgainst);
+  await each(
+    jobs,
+    async ([ask, run]) => {
       const value = await quiet(run());
       if (value !== null && value !== undefined) kept[ask] = value;
-    }),
-  ]);
+    },
+    GATHERING_AT_ONCE,
+  );
   return kept;
 }
 
