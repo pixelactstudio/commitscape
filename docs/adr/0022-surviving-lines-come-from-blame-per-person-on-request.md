@@ -4,7 +4,7 @@ A person's Surviving Lines are the lines at a repository's head that blame attri
 
 ## Status
 
-accepted (2026-10-04, Build Run 5 plan). Builds on ADR-0011 (identities) and ADR-0012 (line counts in a background pass); goes further than Code Age's per-file measure. Amended by ADR-0038 (2026-12-25): whose the lines of every file at the head are follows from what the walk and the line pass keep; only one person's count is still a blame walk.
+accepted (2026-10-04, Build Run 5 plan). Builds on ADR-0011 (identities) and ADR-0012 (line counts in a background pass); goes further than Code Age's per-file measure. Amended by ADR-0039 (2026-12-25): whose the lines of every file at the head are follows from what the walk and the line pass keep; only one person's count is still a blame walk.
 
 ## Context
 
