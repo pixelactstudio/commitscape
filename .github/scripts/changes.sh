@@ -3,6 +3,7 @@ set -euo pipefail
 
 words='^(docs/|(AGENTS|CLAUDE|CONTEXT|CHANGELOG|DEPLOY)\.md$)'
 typescript='^(apps/(site|builder|landing|docs)/|packages/(server|ui)/|tooling/|(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|vite\.config\.ts)$)'
+fixtures='^packages/ui/src/compare/fixtures/'
 rust='crates/|xtask/|Cargo\.|\.cargo/|rust-toolchain|clippy\.toml'
 node='tooling/|package\.json|pnpm-|turbo\.json|vite\.config'
 image='\.dockerignore|\.github/(workflows/docker\.yml|scripts/changes\.sh)'
@@ -10,7 +11,7 @@ image='\.dockerignore|\.github/(workflows/docker\.yml|scripts/changes\.sh)'
 jobs_for() {
   local code rustic
   code="$(grep -vE "$words" || true)"
-  rustic="$(grep -vE "$typescript" <<< "$code" || true)"
+  rustic="$(grep -E "$fixtures" <<< "$code" || grep -vE "$typescript" <<< "$code" || true)"
   echo "code=$([ -n "$code" ] && echo true || echo false)"
   echo "rust=$([ -n "$rustic" ] && echo true || echo false)"
 }
@@ -39,6 +40,7 @@ check() {
   expect "README.md" "code=true rust=true" jobs_for
   expect "apps/site/src/a.ts" "code=true rust=false" jobs_for
   expect "packages/ui/src/a.tsx" "code=true rust=false" jobs_for
+  expect "packages/ui/src/compare/fixtures/compare.json" "code=true rust=true" jobs_for
   expect "package.json" "code=true rust=false" jobs_for
   expect "packages/data/src/types.ts" "code=true rust=true" jobs_for
   expect "apps/engine/src/main.rs" "code=true rust=true" jobs_for
