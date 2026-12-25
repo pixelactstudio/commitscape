@@ -6,8 +6,8 @@ use commitscape_core::{Oid, RepoIdentity};
 use crate::mailmap::Mailmap;
 use crate::source::{
     BlameCommit, BlameSource, BlameThreads, BlobSink, CommitSink, HeadChange, HeadEntry, InParent,
-    Indexed, LineSink, LineWork, Moves, Parents, RawChange, RawChangeKind, RawCommit, RepoSource,
-    WalkStats,
+    Indexed, LineSink, LineWork, Moves, Opener, Parents, RawChange, RawChangeKind, RawCommit,
+    RepoSource, WalkStats,
 };
 
 #[derive(Debug, Clone)]
@@ -324,6 +324,7 @@ impl RepoSource for ScriptedRepo {
                 subject: &crate::message::subject_of(&c.message),
                 parent_count: c.parents.len(),
                 co_authors: &co_authors,
+                numbers: None,
             };
             stats.commits_visited += 1;
             if sink.on_commit(&raw, &changes).is_break() {
@@ -470,6 +471,11 @@ impl RepoSource for ScriptedRepo {
                 }
             })
             .collect())
+    }
+
+    fn opener(&self) -> Option<Opener<Self>> {
+        let repo = self.clone();
+        Some(Box::new(move || repo.clone()))
     }
 
     fn read_blobs(&self, blobs: &[Oid], sink: BlobSink<'_>) -> Result<(), Self::Error> {

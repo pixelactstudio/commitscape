@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { copyFile, cp, link, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 
-const PASSING = /^tmp_|\.lock$/;
+const PASSING = /^(?:tmp_.*|.*\.lock)$/;
 const BESIDE_OBJECTS = ["HEAD", "config", "packed-refs", "shallow", "refs", "info"];
 export const PACK_PARTS = [".pack", ".rev", ".promisor", ".idx"];
 const POINTER = "index.current";
