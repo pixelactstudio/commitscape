@@ -19,13 +19,18 @@ export function placeLateParts({ $RB, $RV }: Streamed): void {
   if ($RB?.length) $RV?.($RB);
 }
 
-/** Gets the page ready to be taken over: the screen's code has come and no part sent late is still waiting. What React has not taken over yet it draws anew as soon as something above it changes, losing what was typed into it or showing a part of it twice. */
+/** Gets the page ready to be taken over: where the server drew a Report its screen's code has come, and no part sent late is still waiting. What React has not taken over yet it draws anew as soon as something above it changes, losing what was typed into it or showing a part of it twice. */
 export function beforeTakeover(router: AnyRouter, { pathname, search }: Location): void {
   const screen = screenAt(pathname, search);
-  const coming = screen ? loadRoute(screen).catch(() => undefined) : undefined;
+  const fetchDrawn = () =>
+    screen && document.querySelector("[data-report]")
+      ? loadRoute(screen).catch(() => undefined)
+      : undefined;
+  const coming = fetchDrawn();
   const { hydrate } = router.options;
   router.options.hydrate = async (sent) => {
     await Promise.all([hydrate?.(sent), coming]);
+    await fetchDrawn();
     placeLateParts(window as Streamed);
   };
 }

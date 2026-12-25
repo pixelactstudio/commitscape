@@ -1,7 +1,14 @@
+import { loadRoute } from "@commitscape/ui";
+import type { AnyRouter } from "@tanstack/react-router";
 import { createElement, Suspense, use } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { expect, test, vi } from "vite-plus/test";
-import { placeLateParts, screenAt } from "./takeover";
+import { beforeTakeover, placeLateParts, screenAt } from "./takeover";
+
+vi.mock("@commitscape/ui", async (original) => ({
+  ...(await original<typeof import("@commitscape/ui")>()),
+  loadRoute: vi.fn(async () => undefined),
+}));
 
 test("the screen a page draws its Report with is told from its address", () => {
   expect(screenAt("/gh/acme/ownership", "?screen=code")?.screen).toBe("code");
@@ -9,6 +16,21 @@ test("the screen a page draws its Report with is told from its address", () => {
   expect(screenAt("/u/alice/acme/ownership", "")?.screen).toBe("people");
   for (const path of ["/u/alice", "/u/alice/work/abc", "/gh/acme/ownership/copy/abc", "/dashboard"])
     expect(screenAt(path, "")).toBeNull();
+});
+
+test("the screen's code is fetched only where the server drew a Report", async () => {
+  const takeOver = async (drawn: object | null) => {
+    vi.stubGlobal("document", { querySelector: () => drawn });
+    vi.stubGlobal("window", {});
+    const router = { options: {} } as AnyRouter;
+    beforeTakeover(router, { pathname: "/gh/acme/ownership", search: "" } as Location);
+    await router.options.hydrate?.(undefined);
+    vi.unstubAllGlobals();
+  };
+  await takeOver(null);
+  expect(loadRoute).not.toHaveBeenCalled();
+  await takeOver({});
+  expect(loadRoute).toHaveBeenCalled();
 });
 
 test("parts sent late and still held back are put in place", () => {
