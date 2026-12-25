@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use commitscape_core::CommitFlags;
 use commitscape_index::cache::cols::Place;
+use commitscape_index::cache::LoadLock;
 use commitscape_index::{current, reading, repo_dir, CacheOptions, GixRepo, Loaded, RepoSource};
 use commitscape_report::pack::{self, Pack};
 use serde::{Deserialize, Serialize};
@@ -21,11 +22,12 @@ struct Note {
     ignored: Vec<u32>,
 }
 
-/// Everything a Report is made from as an earlier run kept it, with the cache folder it lies in and the number of the state it belongs to.
+/// Everything a Report is made from as an earlier run kept it, with the cache folder it lies in and the number of the state it belongs to. No Build changes that folder while `held` lives. The pack can be read without it: a command takes the pack alone and lets go of the lock.
 pub(crate) struct Kept {
     pub(crate) pack: Pack,
     pub(crate) dir: PathBuf,
     pub(crate) id: u64,
+    pub(crate) held: LoadLock,
 }
 
 /// A number for a list of texts, the same on every run.
@@ -65,7 +67,7 @@ pub(crate) fn read(
     if given.is_some_and(|g| g != note.given) || lines.is_some_and(|n| note.lines != Some(n)) {
         return None;
     }
-    let (commits, changes, subjects) = note.columns.open(&dir, &held)?;
+    let (commits, changes, subjects) = note.columns.open(&dir)?;
     let index = &mut pack.index;
     index.repo = identity;
     index.commits = commits;
@@ -78,7 +80,12 @@ pub(crate) fn read(
             }
         }
     }
-    Some(Kept { pack, dir, id })
+    Some(Kept {
+        pack,
+        dir,
+        id,
+        held,
+    })
 }
 
 /// Where a run keeps what it made, once it is sure that nothing changed while it worked.

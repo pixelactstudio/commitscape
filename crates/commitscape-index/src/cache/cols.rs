@@ -3,7 +3,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use commitscape_core::{Column, CommitFlags, CommitMeta, FileChange, Index, Record};
-use commitscape_map::{Held, Records, Stamp};
+use commitscape_map::{Records, Stamp};
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_64;
 
@@ -384,8 +384,8 @@ impl Place {
         })
     }
 
-    /// Maps the columns again, keeping `held` for as long as they are read; None when anything wrote to the file since.
-    pub fn open(&self, dir: &Path, held: &Held) -> Option<Mapped> {
+    /// Maps the columns again, under the cache's lock; None when anything wrote to the file since.
+    pub fn open(&self, dir: &Path) -> Option<Mapped> {
         let mut file = File::open(path_of(dir, self.generation)).ok()?;
         let stamp = Stamp {
             len: self.len,
@@ -397,21 +397,16 @@ impl Place {
         }
         let [commits, changes, subjects, _] = self.sections;
         Some((
-            place(&file, commits, &stamp, held)?,
-            place(&file, changes, &stamp, held)?,
-            place(&file, subjects, &stamp, held)?,
+            place(&file, commits, &stamp)?,
+            place(&file, changes, &stamp)?,
+            place(&file, subjects, &stamp)?,
         ))
     }
 }
 
-fn place<T: Record>(
-    file: &File,
-    (at, count): (u64, u64),
-    stamp: &Stamp,
-    held: &Held,
-) -> Option<Column<T>> {
+fn place<T: Record>(file: &File, (at, count): (u64, u64), stamp: &Stamp) -> Option<Column<T>> {
     let records = Records::<T>::open_stamped(file, at, usize::try_from(count).ok()?, stamp).ok()?;
-    Some(Column::mapped(Box::new(records.holding(held.clone()))))
+    Some(Column::mapped(Box::new(records)))
 }
 
 impl Kept {

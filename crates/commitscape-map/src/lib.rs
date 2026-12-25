@@ -111,25 +111,13 @@ pub struct Records<T: Record> {
     map: Option<MmapMut>,
     len: usize,
     kind: PhantomData<T>,
-    _held: Option<Held>,
 }
-
-/// Something that must outlive the records read under it, such as a lock on their file.
-pub type Held = std::sync::Arc<dyn std::any::Any + Send + Sync>;
 
 fn invalid(why: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why.to_string())
 }
 
 impl<T: Record> Records<T> {
-    /// The same records, keeping `held` for as long as they are read.
-    pub fn holding(self, held: Held) -> Records<T> {
-        Records {
-            _held: Some(held),
-            ..self
-        }
-    }
-
     /// Maps `len` records of `file` from `offset`, which is a multiple of the page size, after checking every record is one: a kind byte outside its kinds, or a record of another size, refuses the whole stretch.
     pub fn open(file: &File, offset: u64, len: usize) -> io::Result<Records<T>> {
         Records::mapped(file, offset, len, true)
@@ -155,7 +143,6 @@ impl<T: Record> Records<T> {
                 map: None,
                 len: 0,
                 kind: PhantomData,
-                _held: None,
             });
         }
         let bytes = len
@@ -172,7 +159,6 @@ impl<T: Record> Records<T> {
             map: Some(map),
             len,
             kind: PhantomData,
-            _held: None,
         })
     }
 }
@@ -189,7 +175,6 @@ impl<T: Record> Records<T> {
                 map: None,
                 len: 0,
                 kind: PhantomData,
-                _held: None,
             });
         }
         let mut map = MmapMut::map_anon(bytes.len())?;
@@ -204,7 +189,6 @@ impl<T: Record> Records<T> {
             map: Some(map),
             len,
             kind: PhantomData,
-            _held: None,
         })
     }
 }

@@ -377,10 +377,11 @@ fn started(args: &[&str], paths: &[&Path], out: Stdio) -> Child {
 fn ended(mut child: Child, what: &str) -> Output {
     let start = Instant::now();
     while child.try_wait().expect("its state").is_none() {
-        if start.elapsed() > Duration::from_secs(60) {
+        let late = start.elapsed() > Duration::from_secs(60);
+        if late {
             child.kill().expect("killed");
-            panic!("{what} never ended");
         }
+        assert!(!late, "{what} never ended");
         std::thread::sleep(Duration::from_millis(20));
     }
     child.wait_with_output().expect("its output")

@@ -239,8 +239,8 @@ pub fn current(
     })
 }
 
-/// Keeps every Build from changing a cache while it is read, for as long as what this returns lives. None while a Build is at work on it.
-pub fn reading(dir: &Path) -> Option<commitscape_map::Held> {
+/// Keeps every Build from changing a cache while it is read, for as long as what this returns lives. `load` waits for that, in this process too, so it is let go before anything loads. None while a Build is at work on it.
+pub fn reading(dir: &Path) -> Option<LoadLock> {
     let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -249,11 +249,12 @@ pub fn reading(dir: &Path) -> Option<commitscape_map::Held> {
         .ok()?;
     match file.try_lock_shared() {
         Err(std::fs::TryLockError::WouldBlock) => None,
-        _ => Some(Arc::new(LoadLock(file))),
+        _ => Some(LoadLock(file)),
     }
 }
 
-struct LoadLock(std::fs::File);
+/// A cache's lock, held for as long as this lives.
+pub struct LoadLock(std::fs::File);
 
 impl Drop for LoadLock {
     fn drop(&mut self) {

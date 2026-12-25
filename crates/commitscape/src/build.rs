@@ -342,7 +342,12 @@ fn again(
     asked: u64,
     anchor: i64,
 ) -> anyhow::Result<Option<String>> {
-    let Kept { pack, dir, id } = kept;
+    let Kept {
+        pack,
+        dir,
+        id,
+        held,
+    } = kept;
     let Some(mut last) = Last::read(&dir, id, asked) else {
         return Ok(None);
     };
@@ -384,6 +389,7 @@ fn again(
             )
         },
     );
+    drop(held);
     sections?;
     meta?;
     pack?;
