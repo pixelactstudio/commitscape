@@ -1,6 +1,7 @@
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use commitscape_core::{AuthorId, CommitMeta, Index, Oid};
 use commitscape_metrics::facts::{Track, NONE};
@@ -164,22 +165,43 @@ fn between<'p>(places: &'p [u32], span: &Range<usize>) -> &'p [u32] {
     places.get(from..to).unwrap_or_default()
 }
 
-fn said_in(index: &Index, word: &str, span: &Range<usize>) -> Hits {
+fn in_order(commits: &[CommitMeta]) -> Option<Range<usize>> {
+    let start = commits.first()?.subject().start;
+    let mut last = start;
+    let in_order = commits.iter().fold(true, |in_order, c| {
+        let own = c.subject();
+        let follows = own.start == last;
+        last = own.end;
+        in_order & follows
+    });
+    in_order.then_some(start..last)
+}
+
+struct Blocks(Vec<OnceLock<Option<Range<usize>>>>);
+
+impl Blocks {
+    fn of(held: &LoadedPack) -> Arc<Blocks> {
+        held.keep(|| {
+            let blocks = held.pack.index.commits.len().div_ceil(TEXTS);
+            Blocks((0..blocks).map(|_| OnceLock::new()).collect())
+        })
+    }
+
+    fn text(&self, block: usize, commits: &[CommitMeta]) -> Option<Range<usize>> {
+        let known = self.0.get(block)?.get_or_init(|| in_order(commits));
+        known.clone()
+    }
+}
+
+fn said_in(index: &Index, blocks: &Blocks, word: &str, span: &Range<usize>) -> Hits {
     let mut out = [0; SPAN];
     let mut odd: Vec<usize> = Vec::new();
     let all = index.commits.get(span.clone()).unwrap_or_default();
     for (n, commits) in all.chunks(TEXTS).enumerate() {
         let from = n * TEXTS;
-        let start = commits.first().map_or(0, |c| c.subject().start);
-        let mut last = start;
-        let in_order = commits.iter().fold(true, |in_order, c| {
-            let own = c.subject();
-            let follows = own.start == last;
-            last = own.end;
-            in_order & follows
-        });
-        let text = index.subjects.get(start..last).filter(|_| in_order);
-        let Some(text) = text else {
+        let own = blocks.text(span.start / TEXTS + n, commits);
+        let start = own.as_ref().map_or(0, |own| own.start);
+        let Some(text) = own.and_then(|own| index.subjects.get(own)) else {
             odd.extend(from..from + commits.len());
             continue;
         };
@@ -330,7 +352,7 @@ impl<'q> Asked<'q> {
         out
     }
 
-    fn keep(&self, held: &LoadedPack, span: &Range<usize>, alive: &mut [u64]) {
+    fn keep(&self, held: &LoadedPack, blocks: &Blocks, span: &Range<usize>, alive: &mut [u64]) {
         let (index, q, mainline) = (&held.pack.index, self.q, held.mainline());
         let nobody = matches!(self.by, By::Nobody);
         let timed = [q.from, q.to, q.since, q.until, q.weekday, q.hour];
@@ -349,7 +371,8 @@ impl<'q> Asked<'q> {
         }
         if let Some(scope) = &self.scope {
             if scope.is_ascii() && !scope.is_empty() {
-                for (alive, hits) in alive.iter_mut().zip(said_in(index, scope, span)) {
+                let hits = said_in(index, blocks, scope, span);
+                for (alive, hits) in alive.iter_mut().zip(hits) {
                     *alive &= hits;
                 }
             }
@@ -413,20 +436,17 @@ pub fn matching(
         return within.cloned().unwrap_or_else(all);
     }
     let asked = Asked::of(held, query);
+    let blocks = Blocks::of(held);
+    let mut words: Vec<&str> = words.iter().map(String::as_str).collect();
+    words.sort_by_key(|word| Reverse(word.len()));
     let mut found = asked.among(held, within);
     let span_of = |n: usize| n * SPAN * 64..((n + 1) * SPAN * 64).min(commits);
-    let look = |(n, alive): (usize, &mut [u64])| -> Vec<Hits> {
+    let is_left = |alive: &[u64]| alive.iter().any(|&w| w != 0);
+    let look = |(n, alive): (usize, &mut [u64])| {
         let span = span_of(n);
-        asked.keep(held, &span, alive);
-        let is_left = alive.iter().any(|&w| w != 0);
-        let hits = |word: &String| {
-            if is_left {
-                said_in(index, word, &span)
-            } else {
-                [0; SPAN]
-            }
-        };
-        words.iter().map(hits).collect()
+        asked.keep(held, &blocks, &span, alive);
+        let longest = words.first().filter(|_| is_left(alive));
+        longest.map(|word| said_in(index, &blocks, word, &span))
     };
     let (named, hits) = beside(
         commits,
@@ -437,10 +457,15 @@ pub fn matching(
         },
     );
     let spans = found.par_chunks_mut(SPAN).zip(hits).enumerate();
-    spans.for_each(|(n, (alive, hits))| {
+    spans.for_each(|(n, (alive, mut longest))| {
         let span = span_of(n);
-        for (word, hits) in named.iter().zip(hits) {
-            word.keep(index, &span, hits, alive);
+        for (word, named) in words.iter().zip(&named) {
+            if !is_left(alive) {
+                return;
+            }
+            let known = longest.take();
+            let hits = known.unwrap_or_else(|| said_in(index, &blocks, word, &span));
+            named.keep(index, &span, hits, alive);
         }
         if let Some(said) = said {
             retain(alive, span.start, |at| {
