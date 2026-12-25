@@ -277,7 +277,7 @@ impl Facts {
     pub fn touched(&self, index: &Index) -> &Postings {
         self.touched.get_or_init(|| {
             let (track, order) = (self.track(index), self.order(index));
-            Postings::listed(
+            let (touched, _) = Postings::listed(
                 track.pieces(postings::PIECE),
                 Vec::new,
                 |here: &mut Vec<u32>, at, out| {
@@ -296,7 +296,8 @@ impl Facts {
                     here.dedup();
                     out.extend_from_slice(here);
                 },
-            )
+            );
+            touched
         })
     }
 

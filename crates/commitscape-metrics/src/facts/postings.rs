@@ -149,13 +149,13 @@ impl Postings {
         }
     }
 
-    /// What each position gives, in order: `each` pushes what a position holds.
-    pub fn listed<S>(
+    /// What each position gives, in order: `each` pushes what a position holds, with a state of its own for every piece, told after.
+    pub fn listed<S: Send>(
         pieces: Vec<Range<usize>>,
         state: impl Fn() -> S + Sync,
         each: impl Fn(&mut S, usize, &mut Vec<u32>) + Sync,
-    ) -> Postings {
-        let mut parts = spread(pieces, |span| {
+    ) -> (Postings, Vec<S>) {
+        let (mut parts, states): (Vec<_>, Vec<S>) = spread(pieces, |span| {
             let mut state = state();
             let mut items: Vec<u32> = Vec::new();
             let mut starts: Vec<u32> = Vec::with_capacity(span.len() + 1);
@@ -163,8 +163,10 @@ impl Postings {
                 starts.push(items.len() as u32);
                 each(&mut state, at, &mut items);
             }
-            (starts, items)
-        });
+            ((starts, items), state)
+        })
+        .into_iter()
+        .unzip();
         if let Some((starts, items)) = parts.last_mut() {
             starts.push(items.len() as u32);
         }
@@ -176,10 +178,11 @@ impl Postings {
         });
         let starts = joined(pieces, |start, from| start + from);
         let items = parts.iter().map(|(_, items)| (items.as_slice(), ()));
-        Postings {
+        let out = Postings {
             starts,
             items: joined(items, |&item, ()| item),
-        }
+        };
+        (out, states)
     }
 }
 
@@ -363,7 +366,12 @@ mod tests {
     fn lists_keep_each_positions_own_items() {
         let given: Vec<Vec<u32>> = (0..50u32).map(|n| (0..n % 4).collect()).collect();
         for split in [spans(50, 50), vec![0..7, 7..7, 7..50]] {
-            let found = Postings::listed(split, || (), |(), at, out| out.extend(&given[at]));
+            let count = |many: &mut usize, at: usize, out: &mut Vec<u32>| {
+                out.extend(&given[at]);
+                *many += given[at].len();
+            };
+            let (found, counts) = Postings::listed(split, || 0, count);
+            assert_eq!(counts.iter().sum::<usize>(), given.concat().len());
             for (at, own) in given.iter().enumerate() {
                 assert_eq!(found.of(at), own.as_slice());
             }
