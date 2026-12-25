@@ -196,7 +196,8 @@ export async function loadExport(pool: pg.Pool, repoId: string, dir: string): Pr
       await client.query("SELECT pg_notify($1, $2)", [LOADED, String(si)]);
       return { si, ...rows };
     });
-    if (manifest.full) void pool.query("ANALYZE index_commits, index_folders").catch(() => undefined);
+    if (manifest.full)
+      void pool.query("ANALYZE index_commits, index_folders").catch(() => undefined);
     return {
       ...done,
       full: manifest.full,
