@@ -118,15 +118,18 @@ export function hill(days: readonly number[], at: readonly number[], sigma: numb
   const reach = Math.ceil(sigma * 3.2);
   const weight: number[] = [];
   for (let k = 0; k <= reach; k++) weight[k] = Math.exp((-k * k) / 2 / sigma / sigma);
+  let whole = 0;
+  for (let k = -reach; k <= reach; k++) whole += weight[Math.abs(k)]!;
   return at.map((t) => {
+    const first = Math.max(0, t - reach);
+    const last = Math.min(days.length - 1, t + reach);
+    const inside = first === t - reach && last === t + reach;
     let v = 0;
-    let m = 0;
-    for (let k = -reach; k <= reach; k++) {
-      const day = days[t + k];
-      if (day === undefined) continue;
-      const w = weight[Math.abs(k)]!;
-      v += day * w;
-      m += w;
+    let m = inside ? whole : 0;
+    for (let day = first; day <= last; day++) {
+      const w = weight[day < t ? t - day : day - t]!;
+      v += days[day]! * w;
+      if (!inside) m += w;
     }
     return m ? (v / m) * 7 : 0;
   });

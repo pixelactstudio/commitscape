@@ -76,15 +76,6 @@ jobs:
       - run: pnpm --filter @commitscape/site build
         env:
           WEIGHT: ${{ runner.temp }}/weight/site
-      - run: |
-          for n in 4000 12000 30000 60000 120000; do
-            rm -rf apps/site/.output
-            SPLIT=$n WEIGHT="$RUNNER_TEMP/weight/split-$n" pnpm --filter @commitscape/site build || continue
-            (cd apps/site/.output/public/assets && ls -l) > "$RUNNER_TEMP/weight/split-$n/sizes.txt"
-          done
-          rm -rf apps/site/.output
-          pnpm --filter @commitscape/site build
-          (cd apps/site/.output/public/assets && ls -l) > "$RUNNER_TEMP/weight/site/sizes.txt"
       - run: pnpm --filter @commitscape/landing build
         env:
           WEIGHT: ${{ runner.temp }}/weight/landing

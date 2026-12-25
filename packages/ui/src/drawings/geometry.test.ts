@@ -14,7 +14,14 @@ import { tableRows } from "./arrivalsLayout";
 import { fewEnoughForColumns, weeksOf } from "./columnsLayout";
 import { coreTone, layoutCore } from "./coreLayout";
 import { dateMarks, fit, hours, short, spaced, written } from "./format";
-import { findCut, HILL_FLOOR, layoutHills, rankRows, stretchFactor } from "./hillsLayout";
+import {
+  findCut,
+  HILL_FLOOR,
+  layoutHills,
+  rankRows,
+  scaleHills,
+  stretchFactor,
+} from "./hillsLayout";
 import { grabbed, move } from "./historyLayout";
 import { placeNames } from "./hotspotsLayout";
 import { topLanguages } from "./languagesLayout";
@@ -73,6 +80,8 @@ describe("the curves", () => {
   test("a hill keeps its weekly rate and takes no samples from nothing", () => {
     const flat = Array<number>(100).fill(2);
     expect(hill(flat, [50], 4)[0]).toBeCloseTo(14, 5);
+    expect(hill(flat, [0, 3, 97, 99], 4).every((v) => Math.abs(v - 14) < 1e-9)).toBe(true);
+    expect(hill([0, 0, 7, 0, 0], [-40, 2, 60], 1)).toEqual([0, expect.closeTo(19.728, 2), 0]);
     expect(samples(0, 0, 2)).toEqual([]);
     expect(samples(0, 1, 2)).toEqual([0]);
     expect(samples(0, 6, 2)).toEqual([0, 2, 4, 5]);
@@ -155,6 +164,8 @@ describe("hills", () => {
     const rows = [row("a", big), row("b", big), row("c", small), row("d", small)];
     const shared = layoutHills(rankRows(rows, 0, 364), { ...hillsOptions, by: "all" });
     const auto = layoutHills(rankRows(rows, 0, 364), { ...hillsOptions, by: "auto" });
+    const { own, ceiling } = scaleHills(rankRows(rows, 0, 364), { ...hillsOptions, by: "auto" });
+    expect([own, ceiling]).toEqual([auto.own, auto.ceiling]);
     expect(shared.own).toBe(false);
     expect(auto.own).toBe(true);
     expect(auto.scales[0]!).toBeGreaterThan(shared.scales[0]! * 2);

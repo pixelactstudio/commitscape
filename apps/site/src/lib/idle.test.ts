@@ -9,7 +9,9 @@ beforeEach(() => {
   frames = [];
   paints = [];
   vi.stubGlobal("requestAnimationFrame", (frame: () => void) => frames.push(frame));
-  vi.spyOn(performance, "getEntriesByType").mockImplementation(() => paints as PerformanceEntryList);
+  vi.spyOn(performance, "getEntriesByType").mockImplementation(
+    () => paints as PerformanceEntryList,
+  );
 });
 
 afterEach(() => {

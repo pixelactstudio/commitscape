@@ -52,30 +52,6 @@ export function tanstackStartConfig(options: TanstackStartOptions) {
             weight(),
           ];
         }),
-        ...(process.env.SPLIT
-          ? {
-              environments: {
-                client: {
-                  build: {
-                    rollupOptions: {
-                      output: {
-                        codeSplitting: {
-                          groups: [
-                            {
-                              name: "shared",
-                              minShareCount: 2,
-                              entriesAware: true,
-                              entriesAwareMergeThreshold: Number(process.env.SPLIT),
-                            },
-                          ],
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            }
-          : {}),
         build: {
           ...(process.env.PLAIN_NAMES ? { minify: false } : {}),
           chunkSizeWarningLimit: 2000,

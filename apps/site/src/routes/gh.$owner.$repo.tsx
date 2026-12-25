@@ -1,5 +1,6 @@
 import {
   Suspense,
+  useCallback,
   useDeferredValue,
   useEffect,
   useMemo,
@@ -772,12 +773,19 @@ function Report({
     [owner, repo, head.at, head.meta, head.ranges],
   );
   const logins = useMemo(() => new Map(head.logins), [head.logins]);
-  const go = (change: Partial<Where>, replace = false) =>
-    void navigate({
-      search: (prev) => toSearch({ ...prev, ...change }),
-      replace,
-      resetScroll: false,
-    });
+  const go = useCallback(
+    (change: Partial<Where>, replace = false) =>
+      void navigate({
+        search: (prev) => toSearch({ ...prev, ...change }),
+        replace,
+        resetScroll: false,
+      }),
+    [navigate],
+  );
+  const link = useCallback(
+    (to: Where) => `/gh/${lookup.owner}/${lookup.name}${queryOf(to)}`,
+    [lookup.owner, lookup.name],
+  );
   const share =
     !counting && (card || head.private) ? (
       <ShareCopy
@@ -797,6 +805,7 @@ function Report({
   const { user } = useRouteContext({ from: "__root__" });
   const slots: WorkspaceSlots = {
     ...base,
+    link,
     actions,
     share,
     counts: countsOf(status),

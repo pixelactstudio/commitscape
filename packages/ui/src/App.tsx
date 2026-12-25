@@ -1,5 +1,7 @@
 import {
+  memo,
   Suspense,
+  useCallback,
   useDeferredValue,
   useEffect,
   useMemo,
@@ -39,7 +41,8 @@ import { ReportHrefContext, type UseReportHref } from "./reportHref";
 import { codePath, isFolderPath } from "./code/address";
 import { LinkContext } from "./entityLink";
 import { FocusBar } from "./screens/FocusBar";
-import { loadRoute, useScreen } from "./screens/registry";
+import type { ScreenProps } from "./screens/props";
+import { loadRoute, useScreen, type ScreenView } from "./screens/registry";
 import { routeTo } from "./to";
 import { RepoContext } from "./repo";
 import { SCREEN_ICONS, Workspace, type WorkspaceSlots } from "./workspace";
@@ -154,7 +157,10 @@ function Shell({
     licence: slots.license ?? null,
     ...(slots.about === undefined ? {} : { about: slots.about }),
   };
-  const setWindow = (w: string) => go({ window: w, from: undefined, to: undefined });
+  const setWindow = useCallback(
+    (w: string) => go({ window: w, from: undefined, to: undefined }),
+    [go],
+  );
   const step = (by: number) => {
     const i = meta.windows.indexOf(span);
     const next = meta.windows[(i + by + meta.windows.length) % meta.windows.length];
@@ -199,7 +205,7 @@ function Shell({
   const client = useQueryClient();
   const recent = useQuery(briefQuery(source, recentDays, WHOLE)).data?.data;
   const history = recent && recent.days.length > 0 ? recent : null;
-  const every = briefQuery(source, historyDays, WHOLE);
+  const every = useMemo(() => briefQuery(source, historyDays, WHOLE), [source]);
   const everyDay = useQuery({ ...every, enabled: false }).data?.data;
   const dependencies = useLazyBrief(depsNeeds, {}).data;
   const hydrated = useSyncExternalStore(
@@ -210,20 +216,45 @@ function Shell({
   const needed = hydrated && dependencies ? dependencies.needed : 0;
   const wide = shown.screen === "universe" || shown.screen === "code";
   const young = history !== null && today - history.first_day < 14;
-  const windowControl = !windowed ? undefined : young && route.screen === "overview" ? (
-    <WindowButton label="All of it" since={`since ${day(history.first_day)}`} fixed />
-  ) : (
-    <WindowControl
-      {...windowOfPage({ history, last: today, windows: meta.windows, span, route })}
-      history={everyDay ? { firstDay: everyDay.first_day, days: everyDay.days } : null}
-      onWake={() => client.prefetchQuery(every)}
-      value={ranged ? null : span}
-      onSpan={setWindow}
-      onRange={ranges ? (from, to) => go({ from, to, window: undefined }) : undefined}
-    />
+  const begun = young && route.screen === "overview" ? history.first_day : null;
+  const windowControl = useMemo(
+    () =>
+      !windowed ? undefined : begun !== null ? (
+        <WindowButton label="All of it" since={`since ${day(begun)}`} fixed />
+      ) : (
+        <WindowControl
+          {...windowOfPage({ history, last: today, windows: meta.windows, span, from, to })}
+          history={everyDay ? { firstDay: everyDay.first_day, days: everyDay.days } : null}
+          onWake={() => client.prefetchQuery(every)}
+          value={ranged ? null : span}
+          onSpan={setWindow}
+          onRange={ranges ? (from, to) => go({ from, to, window: undefined }) : undefined}
+        />
+      ),
+    [
+      windowed,
+      begun,
+      history,
+      today,
+      meta.windows,
+      span,
+      from,
+      to,
+      everyDay,
+      client,
+      every,
+      ranged,
+      setWindow,
+      ranges,
+      go,
+    ],
   );
+  const heldControl = useDeferredValue(windowControl);
 
-  const links = useMemo(() => ({ route, go, link: slots.link }), [route, go, slots.link]);
+  const links = useMemo(
+    () => ({ route: shown, go, link: slots.link }),
+    [shown, go, slots.link],
+  );
   useSearchSource(
     useReportSearch({
       data: source,
@@ -314,15 +345,12 @@ function Shell({
               busy={reading}
               className={shown.screen === "universe" ? "flex flex-1 flex-col" : undefined}
             >
-              <Suspense
-                fallback={
-                  <Reading>
-                    <Skeleton route={shown} />
-                  </Reading>
-                }
-              >
-                {drawn && <View {...props} windowControl={windowControl} />}
-              </Suspense>
+              <Shown
+                {...props}
+                View={drawn ? View : null}
+                Skeleton={Skeleton}
+                windowControl={route.screen === shown.screen ? windowControl : heldControl}
+              />
               {extras?.[shown.screen] && (
                 <div className="flex w-full flex-col pb-8">{extras[shown.screen]}</div>
               )}
@@ -333,6 +361,24 @@ function Shell({
     </LinkContext>
   );
 }
+
+const Shown = memo(function Shown({
+  View,
+  Skeleton,
+  ...props
+}: ScreenProps & Pick<ScreenView, "View" | "Skeleton">) {
+  return (
+    <Suspense
+      fallback={
+        <Reading>
+          <Skeleton route={props.route} />
+        </Reading>
+      }
+    >
+      {View && <View {...props} />}
+    </Suspense>
+  );
+});
 
 const between = ({ from: start, days }: RecentDays, from: number, to: number) =>
   days.slice(Math.max(0, from - start), Math.max(0, to - start + 1)).reduce((a, b) => a + b, 0);
@@ -349,13 +395,15 @@ function windowOfPage({
   last,
   windows,
   span,
-  route,
+  from: asked,
+  to: until,
 }: {
   history: RecentDays | null;
   last: number;
   windows: readonly string[];
   span: string;
-  route: Route;
+  from: number | undefined;
+  to: number | undefined;
 }) {
   const first = history?.first_day ?? null;
   const startOf = (w: string) => {
@@ -368,9 +416,9 @@ function windowOfPage({
     const start = startOf(w) ?? history.first_day;
     return start < history.from ? history.commits : between(history, start, last);
   };
-  const ranged = route.from !== undefined || route.to !== undefined;
-  const from = ranged ? (route.from ?? first) : startOf(span);
-  const to = ranged ? (route.to ?? last) : last;
+  const ranged = asked !== undefined || until !== undefined;
+  const from = ranged ? (asked ?? first) : startOf(span);
+  const to = ranged ? (until ?? last) : last;
   return {
     label: ranged ? "Your dates" : (WINDOW_BUTTONS[span] ?? span),
     since: from === null ? undefined : ranged ? `${day(from)} to ${day(to)}` : `since ${day(from)}`,

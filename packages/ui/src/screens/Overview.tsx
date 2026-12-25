@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery, useSuspenseQueries } from "@tanstack/react-query";
 import type { Ages, Days, FileTable, Landscape, Outline, Yours } from "@commitscape/data";
 import { depsNeeds, historyDays, WHOLE } from "../briefs";
@@ -84,7 +85,11 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
   const tab = TABS.find((t) => t === route.tab) ?? "commits";
   const young = isYoung(outline, meta.anchor);
 
-  const whole = useLazyBrief(historyDays, WHOLE);
+  const { data: all } = useLazyBrief(historyDays, WHOLE);
+  const history = useMemo(
+    () => (all?.days.length ? { firstDay: all.first_day, days: all.days } : null),
+    [all],
+  );
   const yours = useLazySection<Yours>(you === null || young ? null : "/api/yours", {
     ...params,
     id: you,
@@ -168,7 +173,6 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
         )}
       </>
     );
-  const all = whole.data;
   return (
     <OverviewView
       repo={info}
@@ -177,7 +181,7 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
       you={you}
       landscape={landscape.data}
       outline={outline}
-      history={all?.days.length ? { firstDay: all.first_day, days: all.days } : null}
+      history={history}
       yours={yours.data}
       ages={ages}
       days={days}
