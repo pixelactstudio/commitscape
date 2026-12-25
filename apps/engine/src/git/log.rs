@@ -50,15 +50,15 @@ impl Numbers {
 
 struct Numbered {
     files: Vec<FileId>,
-    number: Vec<u32>,
+    places: Vec<u32>,
 }
 
 impl Numbered {
     fn of(index: &Index, pieces: &[Range<usize>]) -> Numbered {
-        let mut number = vec![NONE; index.paths.len()];
-        let mut files: Vec<FileId> = Vec::with_capacity(number.len());
+        let mut places = vec![NONE; index.paths.len()];
+        let mut files: Vec<FileId> = Vec::with_capacity(places.len());
         for h in &index.head {
-            if let Some(slot) = number.get_mut(h.file.idx()) {
+            if let Some(slot) = places.get_mut(h.file.idx()) {
                 *slot = files.len() as u32;
             }
             files.push(h.file);
@@ -66,11 +66,11 @@ impl Numbered {
         let gone: Vec<Vec<FileId>> = pieces
             .par_iter()
             .map_init(
-                || vec![NONE; number.len()],
+                || vec![NONE; places.len()],
                 |met, span| {
                     let mut out = Vec::new();
                     for ch in logged(index, span).flat_map(|c| index.changes_of(c)) {
-                        if number.get(ch.file.idx()) != Some(&NONE) {
+                        if places.get(ch.file.idx()) != Some(&NONE) {
                             continue;
                         }
                         let last = met.get_mut(ch.file.idx());
@@ -84,12 +84,12 @@ impl Numbered {
             )
             .collect();
         for file in gone.into_iter().flatten() {
-            if let Some(slot) = number.get_mut(file.idx()).filter(|n| **n == NONE) {
+            if let Some(slot) = places.get_mut(file.idx()).filter(|n| **n == NONE) {
                 *slot = files.len() as u32;
                 files.push(file);
             }
         }
-        Numbered { files, number }
+        Numbered { files, places }
     }
 }
 
@@ -181,12 +181,12 @@ pub fn log(held: &LoadedPack) -> serde_json::Result<Vec<u8>> {
         .step_by(piece)
         .map(|from| from..(from + piece).min(commits))
         .collect();
-    let Numbered { files, number } = Numbered::of(index, &pieces);
+    let Numbered { files, places } = Numbered::of(index, &pieces);
     let folders = held.facts().folders(index);
     let replay = Replay {
         held,
         who: Numbers::new(who),
-        files: Numbers::new(number),
+        files: Numbers::new(places),
     };
     let (named, replayed) = rayon::join(
         || folders_of(index, folders, &files),
