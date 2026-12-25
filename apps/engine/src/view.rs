@@ -4,9 +4,10 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::OnceLock;
 
-use commitscape_core::{AuthorId, CommitMeta, FileId, HeadFile, Index};
+use commitscape_core::{AuthorId, CommitMeta, FileChange, FileId, HeadFile, Index};
 use commitscape_metrics::facts::{Facts, Track, NONE};
 use commitscape_metrics::quick::Few;
+use commitscape_metrics::spread::{spans, spread};
 use commitscape_metrics::Options;
 use rayon::prelude::*;
 
@@ -19,6 +20,8 @@ const MAINTAINER_DAYS: i64 = 90;
 const MAINTAINER_COMMITS: u32 = 3;
 
 const MARKED_PIECE: usize = 512;
+
+const COMMITS_PIECE: usize = 20_000;
 
 /// What the Site's in-memory view of a Stored Index held beside its columns: the rows of HEAD in the order of their paths, the row of each file, the files at HEAD whose path a newer file had too, and who the Maintainers are.
 pub struct View {
@@ -283,6 +286,29 @@ pub fn files_named(index: &Index, paths: &[&str]) -> Vec<Option<FileId>> {
     out
 }
 
+/// Some files, to ask of any whether it is among them.
+pub struct Among(Vec<bool>);
+
+impl Among {
+    pub fn of(index: &Index, files: &[FileId]) -> Among {
+        let mut out = vec![false; index.paths.len()];
+        for f in files {
+            if let Some(slot) = out.get_mut(f.idx()) {
+                *slot = true;
+            }
+        }
+        Among(out)
+    }
+
+    pub fn has(&self, file: FileId) -> bool {
+        self.0.get(file.idx()).copied().unwrap_or(false)
+    }
+
+    fn is_in(&self, changes: &[FileChange]) -> bool {
+        changes.iter().any(|c| self.has(c.file))
+    }
+}
+
 /// The commits that touched a path at HEAD, or a folder and everything in it, Merge Commits left out, with the files there.
 pub struct Under {
     pub files: Vec<FileId>,
@@ -293,30 +319,43 @@ pub struct Under {
 impl Under {
     pub fn of(index: &Index, facts: &Facts, files: Vec<FileId>) -> Under {
         let (track, by_file) = (facts.track(index), facts.by_file(index));
-        let marked = |files: &[FileId]| {
-            let mut words = vec![0u64; index.commits.len().div_ceil(64)];
-            for f in files {
-                for &p in by_file.of(f.idx()) {
+        let none = || vec![0u64; index.commits.len().div_ceil(64)];
+        let touches: usize = files.iter().map(|f| by_file.of(f.idx()).len()).sum();
+        let parts: Vec<Vec<u64>> = if touches > track.len() {
+            let among = Among::of(index, &files);
+            spread(spans(track.len(), COMMITS_PIECE), |span| {
+                let mut words = none();
+                let places = track.at.get(span.clone()).unwrap_or_default();
+                for (p, &at) in span.zip(places) {
+                    if among.is_in(track.changes(index, p)) {
+                        mark(&mut words, at);
+                    }
+                }
+                words
+            })
+        } else {
+            let marked = |files: &[FileId]| {
+                let mut words = none();
+                for &p in files.iter().flat_map(|f| by_file.of(f.idx())) {
                     if let Some(&at) = track.at.get(p as usize) {
                         mark(&mut words, at);
                     }
                 }
+                words
+            };
+            if files.len() <= MARKED_PIECE {
+                vec![marked(&files)]
+            } else {
+                files.par_chunks(MARKED_PIECE).map(marked).collect()
             }
-            words
         };
-        let words = if files.len() <= MARKED_PIECE {
-            marked(&files)
-        } else {
-            let pieces: Vec<Vec<u64>> = files.par_chunks(MARKED_PIECE).map(marked).collect();
-            let mut pieces = pieces.into_iter();
-            let mut all = pieces.next().unwrap_or_default();
-            for piece in pieces {
-                for (word, own) in all.iter_mut().zip(piece) {
-                    *word |= own;
-                }
+        let mut parts = parts.into_iter();
+        let mut words = parts.next().unwrap_or_else(none);
+        for part in parts {
+            for (word, own) in words.iter_mut().zip(part) {
+                *word |= own;
             }
-            all
-        };
+        }
         Under {
             files,
             on_mainline: Marked::of(words),
@@ -331,17 +370,11 @@ impl Under {
             return &self.on_mainline;
         }
         self.anywhere.get_or_init(|| {
-            let mut wanted = vec![false; index.paths.len()];
-            for f in &self.files {
-                if let Some(slot) = wanted.get_mut(f.idx()) {
-                    *slot = true;
-                }
-            }
-            let is_wanted = |file: FileId| wanted.get(file.idx()).copied().unwrap_or(false);
+            let among = Among::of(index, &self.files);
             let mut words = self.on_mainline.words.clone();
             for &(at, _) in off {
                 let changes = index.commits.get(at as usize).map(|c| index.changes_of(c));
-                if changes.is_some_and(|all| all.iter().any(|ch| is_wanted(ch.file))) {
+                if changes.is_some_and(|all| among.is_in(all)) {
                     mark(&mut words, at);
                 }
             }

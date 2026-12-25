@@ -8,7 +8,10 @@ mod support;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use commitscape_core::{scope_of, AuthorId, CommitKind, CommitMeta, FileId, Index};
+use commitscape_core::{
+    civil_from_unix, scope_of, AuthorId, CommitKind, CommitMeta, FileId, Index,
+};
+use commitscape_engine::code::{self, CodeMoment, CodeStory};
 use commitscape_engine::commits::{self, CommitQuery};
 use commitscape_engine::git::{self, TreeOf};
 use commitscape_engine::loaded::LoadedPack;
@@ -515,6 +518,153 @@ fn a_folder_names_the_newest_commit_of_each_thing_in_it() {
             let found: Vec<(String, bool, String)> =
                 found.map(|e| (e.name, e.dir, e.sha)).collect();
             assert_eq!(found, want, "seed {seed}, {folder}");
+        }
+    }
+}
+
+fn people_of<'c>(
+    plain: &Plain<'_>,
+    commits: impl Iterator<Item = &'c CommitMeta>,
+) -> Vec<(u32, u32)> {
+    let mut all: BTreeMap<u32, u32> = BTreeMap::new();
+    for who in commits.filter_map(|c| u32::try_from(plain.who(c)).ok()) {
+        if !plain.index.authors.is_bot(AuthorId(who)) {
+            *all.entry(who).or_default() += 1;
+        }
+    }
+    let mut all: Vec<(u32, u32)> = all.into_iter().collect();
+    all.sort_by_key(|&(who, n)| (Reverse(n), who));
+    all
+}
+
+struct Asked<'a> {
+    path: &'a str,
+    is_folder: bool,
+    files: HashSet<FileId>,
+    commits: Vec<&'a CommitMeta>,
+}
+
+fn assert_story(plain: &Plain<'_>, asked: &Asked<'_>, story: &CodeStory, at: &str) {
+    let (index, commits) = (plain.index, &asked.commits);
+    let kind = match (asked.files.is_empty(), asked.is_folder) {
+        (true, _) => "missing",
+        (false, true) => "folder",
+        (false, false) => "file",
+    };
+    assert_eq!(story.kind, kind, "{at}");
+    let rows = || index.head.iter().filter(|h| asked.files.contains(&h.file));
+    assert_eq!(story.files, rows().count(), "{at}");
+    assert_eq!(story.bytes, rows().map(|h| h.bytes).sum::<u64>(), "{at}");
+    let counts = |c: &&CommitMeta| !plain.pack.options.is_bulk(c);
+    let counted = || commits.iter().copied().filter(counts);
+    assert_eq!(story.commits, commits.len(), "{at}");
+    assert_eq!(story.counted as usize, counted().count(), "{at}");
+    let everyone = people_of(plain, commits.iter().copied());
+    assert_eq!(story.people, everyone.len(), "{at}");
+    let moment = |m: &Option<CodeMoment>| m.as_ref().map(|m| (m.at, m.sha.clone()));
+    let told = |c: Option<&&CommitMeta>| c.map(|c| (c.time, c.id.to_hex()));
+    assert_eq!(moment(&story.last), told(commits.first()), "{at}");
+    assert_eq!(moment(&story.born), told(commits.last()), "{at}");
+    let owners = people_of(plain, counted());
+    let holders = story.holders.iter().map(|h| (h.person.id, h.commits));
+    let first: Vec<(u32, u32)> = owners.iter().copied().take(5).collect();
+    assert_eq!(holders.collect::<Vec<_>>(), first, "{at}");
+    let mut held = 0;
+    let enough = owners.iter().position(|o| {
+        held += o.1;
+        f64::from(held) > 0.8 * counted().count() as f64
+    });
+    let factor = enough.map_or(owners.len(), |n| n + 1);
+    let has_one = kind == "folder" && counted().count() > 0;
+    assert_eq!(story.bus_factor, has_one.then_some(factor), "{at}");
+    let kinds = |is: fn(CommitKind) -> bool| counted().filter(|c| is(c.kind)).count();
+    assert_eq!(story.fixes as usize, kinds(|k| k == CommitKind::Fix), "{at}");
+    let classified = kinds(|k| k != CommitKind::Other);
+    assert_eq!(story.classified as usize, classified, "{at}");
+    let year = |c: &CommitMeta| civil_from_unix(c.time).0;
+    let years: BTreeSet<i64> = commits.iter().map(|c| year(c)).collect();
+    let found: Vec<i64> = story.years.iter().map(|y| y.year).collect();
+    assert_eq!(found, years.into_iter().collect::<Vec<_>>(), "{at}");
+    for y in &story.years {
+        let here = || commits.iter().copied().filter(|c| year(c) == y.year);
+        assert_eq!(y.commits as usize, here().count(), "{at}");
+        let mut top = people_of(plain, here().filter(counts));
+        top.truncate(3);
+        let owners = y.owners.iter().map(|o| (o.person.id, o.commits));
+        assert_eq!(owners.collect::<Vec<_>>(), top, "{at}");
+        let shown: u32 = top.iter().map(|o| o.1).sum();
+        let others = here().filter(counts).count() as u32 - shown;
+        assert_eq!(y.others, others, "{at}");
+        let changes = here().flat_map(|c| index.changes_of(c));
+        let lines: Vec<(u64, u64)> = changes
+            .filter(|ch| asked.files.contains(&ch.file))
+            .filter_map(|ch| ch.lines())
+            .map(|l| (u64::from(l.added), u64::from(l.removed)))
+            .collect();
+        let sum = |of: fn(&(u64, u64)) -> u64| {
+            (!lines.is_empty()).then(|| lines.iter().map(of).sum::<u64>())
+        };
+        assert_eq!((y.added, y.removed), (sum(|l| l.0), sum(|l| l.1)), "{at}");
+    }
+    let earlier = index.paths.departures().filter(|(f, _)| {
+        let is_file = kind == "file";
+        is_file && asked.files.contains(f)
+    });
+    let earlier: BTreeSet<String> = earlier
+        .map(|(_, p)| String::from_utf8_lossy(p).into_owned())
+        .filter(|p| p != asked.path)
+        .collect();
+    let mut earlier: Vec<String> = earlier.into_iter().collect();
+    earlier.sort_by(|a, b| compare_text(a.as_bytes(), b.as_bytes()));
+    assert_eq!(story.paths, earlier, "{at}");
+}
+
+#[test]
+fn a_story_and_a_log_tell_what_a_plain_pass_finds() {
+    for (seed, held) in packs() {
+        let plain = Plain::of(&held);
+        let index = plain.index;
+        let head = plain.head();
+        let every = (0..index.paths.len() as u32).map(FileId);
+        let newest: HashMap<String, FileId> = every.map(|f| (plain.path(f), f)).collect();
+        let mut paths = BTreeSet::from(["", "nope/", "nope"].map(str::to_string));
+        for (path, _) in head.iter().step_by(1 + head.len() / 12) {
+            paths.insert(path.clone());
+            paths.extend(above(path).into_iter().map(str::to_string));
+        }
+        for path in &paths {
+            let is_folder = path.is_empty() || path.ends_with('/');
+            let is_asked = |(p, f): &&(String, FileId)| {
+                if is_folder {
+                    p.starts_with(path.as_str())
+                } else {
+                    p == path && newest.get(p) == Some(f)
+                }
+            };
+            let files: HashSet<FileId> = head.iter().filter(is_asked).map(|h| h.1).collect();
+            let touches = |c: &&CommitMeta| {
+                let mut changes = index.changes_of(c).iter();
+                changes.any(|ch| files.contains(&ch.file))
+            };
+            let mut commits: Vec<&CommitMeta> = plain.on_mainline().filter(touches).collect();
+            commits.reverse();
+            let at = format!("seed {seed}, {path:?}");
+            for page in [1, 2, 9] {
+                let log = code::code_log(&held, path, page);
+                let pages = commits.len().div_ceil(50).max(1);
+                assert_eq!((log.total, log.pages), (commits.len(), pages), "{at}");
+                let found: Vec<&str> = log.commits.iter().map(|c| c.sha.as_str()).collect();
+                let here = commits.iter().skip((page as usize - 1) * 50).take(50);
+                let want: Vec<String> = here.map(|c| c.id.to_hex()).collect();
+                assert_eq!(found, want, "{at}, page {page}");
+            }
+            let asked = Asked {
+                path,
+                is_folder,
+                files,
+                commits,
+            };
+            assert_story(&plain, &asked, &code::story(&held, path), &at);
         }
     }
 }

@@ -638,6 +638,12 @@ impl PathTable {
             .filter_map(|(file, path)| Some((*file, self.names.get(path.idx())?)))
     }
 
+    /// The paths a file was renamed from.
+    pub fn earlier(&self, file: FileId) -> impl Iterator<Item = &[u8]> {
+        let own = self.departures.iter().filter(move |(f, _)| *f == file);
+        own.filter_map(|(_, path)| self.names.get(path.idx()))
+    }
+
     pub fn len(&self) -> usize {
         self.current.len()
     }
