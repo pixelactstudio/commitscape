@@ -33,7 +33,8 @@ export async function makeAtlas(
   },
 ): Promise<string> {
   const out = join(made.dir, "atlas");
-  const memoryMb = peakMb("atlas", { commits: made.commits ?? 0, sizeKb: 0 });
+  const kind = made.quality > ATLAS_QUALITY ? "atlas-best" : "atlas";
+  const memoryMb = peakMb(kind, { commits: made.commits ?? 0, sizeKb: 0 });
   const ran = await run(
     made.bin,
     ["atlas", made.file, "--out", out, "--quality", String(made.quality)],
