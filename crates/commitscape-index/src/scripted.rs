@@ -478,7 +478,9 @@ impl RepoSource for ScriptedRepo {
                 }
                 let mut out = Compared::of(run.len());
                 for (n, pair) in run.iter().enumerate() {
-                    compare_into([pair.before, pair.after].map(text), n, &mut out);
+                    if !self.lacks(pair.before) && !self.lacks(pair.after) {
+                        compare_into([pair.before, pair.after].map(text), n, &mut out);
+                    }
                 }
                 Some(out)
             })
