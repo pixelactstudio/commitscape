@@ -22,6 +22,8 @@ const ANSWERS: [&str; 11] = [
     "crowd?window=all",
 ];
 
+type Change<'a> = (&'static str, Box<dyn Fn() + 'a>);
+
 fn git(repo: &Path, when: u64, who: &str, args: &[&str]) {
     let date = format!("@{when} +0000");
     let out = Command::new("git")
@@ -67,8 +69,9 @@ fn run(args: &[&str], paths: &[&Path]) -> String {
     let done = Command::new(env!("CARGO_BIN_EXE_commitscape"))
         .env("COMMITSCAPE_SITE", "http://127.0.0.1:9")
         .stdin(Stdio::null())
-        .args(args)
+        .arg(args[0])
         .args(["--offline", "--anchor", ANCHOR])
+        .args(&args[1..])
         .args(paths)
         .output()
         .expect("running commitscape");
@@ -154,7 +157,7 @@ fn whatever_a_kept_report_depends_on_makes_it_unused_when_it_changes() {
     )
     .expect("a commit id");
     get("stats", &repo, &cache);
-    let changes: Vec<(&str, Box<dyn Fn()>)> = vec![
+    let changes: Vec<Change<'_>> = vec![
         (
             "a commit",
             Box::new(|| commit(&repo, 1_700_259_200, "bob", "src/c.rs", "c\n")),
@@ -209,19 +212,23 @@ fn whatever_a_kept_report_depends_on_makes_it_unused_when_it_changes() {
         get("stats", &repo, &cache);
         assert_eq!(file_of(&report(&cache)), before, "nothing changed: {what}");
         change();
-        let accounts = what.contains("account");
-        for answer in [
-            "stats",
-            "people?window=all",
-            "releases",
-            "overview?window=all",
-        ] {
-            let found = get(answer, &repo, &cache);
-            if !accounts {
-                assert_eq!(found, afresh(answer, &repo), "after {what}: {answer}");
-            }
+        let stats = get("stats", &repo, &cache);
+        let written = file_of(&report(&cache));
+        assert_ne!(written.0, before.0, "after {what}");
+        if !what.contains("account") {
+            assert_eq!(stats, afresh("stats", &repo), "after {what}");
         }
-        assert_ne!(file_of(&report(&cache)).0, before.0, "after {what}");
+        let asked = ["people?window=all", "releases", "overview?window=all"];
+        let opened = asked.map(|answer| get(answer, &repo, &cache));
+        assert_eq!(file_of(&report(&cache)), written, "read after {what}");
+        for (answer, opened) in asked.into_iter().zip(opened) {
+            std::fs::remove_file(report(&cache)).expect("removed");
+            assert_eq!(
+                opened,
+                get(answer, &repo, &cache),
+                "after {what}: {answer}"
+            );
+        }
     }
     assert!(get("people?window=all", &repo, &cache).contains("\"login\": \"ada\""));
 }
