@@ -83,7 +83,7 @@ export async function warmRecent(w: Warming, count = RECENT): Promise<number> {
   return warmed;
 }
 
-/** Draws the preview of a public repository ahead once a Build has loaded or published its full Stored Index, and warms its pack when the repository was viewed lately, so its next visitor does not wait for it; nothing until it has a pack. */
+/** Draws the Cards of a public repository ahead once a Build has loaded or published its full Stored Index, and warms its pack when the repository was viewed lately, so its next visitor does not wait for it; nothing until it has a pack. */
 export async function warmLoaded(w: Warming, si: number): Promise<boolean> {
   forgetPack(w.db, si);
   const [repo] = await w.db

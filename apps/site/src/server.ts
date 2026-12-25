@@ -3,7 +3,7 @@ import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { getViewer } from "./functions/account";
 import { getCopy } from "./functions/copies";
 import { getSharedWork } from "./functions/work";
-import { EVERY_VISITORS, makingAhead } from "./server/ahead";
+import { CARDS_AHEAD, EVERY_VISITORS, makingAhead } from "./server/ahead";
 import { bearerOf, holderOf } from "./server/api-tokens";
 import { auth } from "./server/auth";
 import { db, engine, reports, siteTokenOf } from "./server/context";
@@ -60,11 +60,14 @@ const ahead = {
     made.later("pdf writing", async () => (await import("./server/work-pdf")).warmPdf());
     EVERY_VISITORS.forEach(draw);
   },
-  repository: (owner: string, name: string) =>
-    made.later(`preview ${owner}/${name}`, async () => {
-      const { drawPreview } = await import("./server/cards");
-      await drawPreview({ ...deps(), site: new URL(env.BETTER_AUTH_URL).host }, owner, name);
-    }),
+  repository: (owner: string, name: string) => {
+    for (const kind of CARDS_AHEAD)
+      made.later(`card ${kind} ${owner}/${name}`, async () => {
+        const { drawAhead } = await import("./server/cards");
+        const site = new URL(env.BETTER_AUTH_URL).host;
+        await drawAhead({ ...deps(), site }, owner, name, kind);
+      });
+  },
 };
 
 const site = wrapFetchWithSentry({

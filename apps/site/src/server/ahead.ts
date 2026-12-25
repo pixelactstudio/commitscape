@@ -9,6 +9,17 @@ const LEAST_FREE = 256 * 1024 ** 2;
 /** Pages every visitor may open, drawn once after the Site starts so their code is ready. */
 export const EVERY_VISITORS = ["/privacy", "/sign-in", "/nothing-here"];
 
+/** A repository's Cards, drawn ahead for a public one once it is published, so the first to ask for one is given it. */
+export const CARDS_AHEAD = [
+  "repository",
+  "people",
+  "land",
+  "age",
+  "release",
+  "repo-numbers",
+  "repo-strip",
+] as const;
+
 const quiet = new AsyncLocalStorage<true>();
 
 /** Does what no visitor asked for, so none of it is counted as their visit. */

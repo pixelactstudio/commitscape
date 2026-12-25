@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { Resvg } from "@resvg/resvg-js";
-import { and, eq, gt, inArray, like, or } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, like, or } from "drizzle-orm";
 import {
   key,
   repositoriesIn,
@@ -30,7 +30,7 @@ import { SiteError } from "./http";
 import { isHidden } from "./people";
 import { reportEntry, type Deps } from "./repos";
 
-const { closings, personDays, profiles, repositories } = schema;
+const { closings, people, personDays, profiles, repositories } = schema;
 
 export const CARD_FOR = 6 * 3600;
 const PENDING_FOR = 60;
@@ -188,9 +188,14 @@ const pngOf = (svg: string) =>
     .render()
     .asPng();
 
-/** Draws the Card a link to a repository shows from what is published now, and keeps it in place of any kept copy. */
-export async function drawPreview(deps: CardDeps, owner: string, repo: string): Promise<void> {
-  await store(deps, "repository", { owner, repo }, "light", DEFAULT_OPTIONS);
+/** Draws one of a repository's Cards, the one a link to it shows when none is named, from what is published now, and keeps it in place of any kept copy. */
+export async function drawAhead(
+  deps: CardDeps,
+  owner: string,
+  repo: string,
+  kind: DrawnKind = "repository",
+): Promise<void> {
+  await store(deps, kind, { owner, repo }, "light", DEFAULT_OPTIONS);
 }
 
 /** Loads the fonts and the code that draw a Card and its PNG, so the first Card asked for does not pay for it. */
@@ -268,7 +273,17 @@ async function store(
   return drawn;
 }
 
+async function optedOutSince(deps: CardDeps, drawnAt: number): Promise<boolean> {
+  const [any] = await deps.db
+    .select({ login: people.login })
+    .from(people)
+    .where(and(gte(people.updatedAt, drawnAt), or(eq(people.hidden, true), eq(people.listed, false))))
+    .limit(1);
+  return !!any;
+}
+
 async function closedSince(deps: CardDeps, s: Subject, drawnAt: number): Promise<boolean> {
+  if (s.repo && !s.login && (await optedOutSince(deps, drawnAt))) return true;
   const later = gt(closings.at, drawnAt);
   const [any] = await deps.db.select({ key: closings.key }).from(closings).where(later).limit(1);
   if (!any) return false;
@@ -307,7 +322,7 @@ async function closedSince(deps: CardDeps, s: Subject, drawnAt: number): Promise
   return !!closed;
 }
 
-/** A Card as an image: the stored copy while it is under six hours old and no repository it may name closed since, a stale one while a new one is drawn in the background, and a Card that says it is still being read while there is nothing to draw. */
+/** A Card as an image: the stored copy while it is under six hours old, no repository it may name closed since and, for a repository's, nobody chose to stay out of lists since, a stale one while a new one is drawn in the background, and a Card that says it is still being read while there is nothing to draw. */
 export async function cardImage(
   deps: CardDeps,
   kind: Kind,

@@ -17,7 +17,7 @@ import {
   personCardData,
   storedProfile,
 } from "./card-data";
-import { CARD_FOR, cardImage, drawPreview, type CardDeps } from "./cards";
+import { CARD_FOR, cardImage, drawAhead, type CardDeps } from "./cards";
 import { saveChoices } from "./people";
 
 const { profiles } = schema;
@@ -330,7 +330,7 @@ describe("a repository's preview Card", () => {
     );
     await deps.db.update(schema.repositories).set({ reportKey: newer });
     expect(await card()).toBe(first);
-    await drawPreview(deps, "acme", "rocket");
+    await drawAhead(deps, "acme", "rocket");
     expect(await card()).not.toBe(first);
   });
 });
@@ -408,6 +408,23 @@ describe("a repository's and an organisation's Cards", () => {
     await expect(
       cardImage(deps, "people", { owner: "acme", repo: "nothing" }, "light", "svg"),
     ).rejects.toThrow("no Cards");
+  });
+
+  test("a Card drawn ahead is drawn again once somebody in it chose to stay out of lists", async () => {
+    const deps = await cardDeps();
+    await builtRepo(deps, "acme/rocket", {
+      "/api/people?window=1y": {
+        window: "1y",
+        basis: { commits: 94, people: 2 },
+        people: [person(1, "ada", 4), person(2, "bo", 90)],
+      },
+    });
+    await drawAhead(deps, "acme", "rocket", "people");
+    const card = async () =>
+      (await cardImage(deps, "people", { owner: "acme", repo: "rocket" }, "light", "svg")).ms;
+    expect(await card()).toBeNull();
+    await saveChoices(deps, "u-ada", "ada", { listed: false });
+    expect(await card()).not.toBeNull();
   });
 
   test("a Bot is neither drawn nor counted among the people of a repository", async () => {
