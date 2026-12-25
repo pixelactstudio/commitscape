@@ -2621,32 +2621,27 @@ impl ReleaseCommits {
         let ranged = r.ranged(tag, r.asked_base(base)?)?;
         let cx = input.context("all");
         let on = Mainline::of(input.mainline);
-        let range = r.commits(&ranged.commits);
-        let mut kept: Vec<(usize, &CommitMeta)> = range
-            .iter()
-            .filter(|(_, c)| !c.is_merge())
-            .copied()
-            .collect();
-        kept.sort_by(|(_, x), (_, y)| y.time.cmp(&x.time).then(y.id.cmp(&x.id)));
-        let merges = (range.len() - kept.len()) as u32;
+        let row = |&at: &usize| {
+            let c = index.commits.get(at).filter(|c| !c.is_merge())?;
+            Some(CommitRow {
+                index,
+                c,
+                mainline: on.holds(at),
+                lines: input.lines_counted,
+            })
+        };
+        let mut rows: Vec<CommitRow<'_>> = ranged.commits.iter().filter_map(row).collect();
+        rows.sort_by(|x, y| y.c.time.cmp(&x.c.time).then(y.c.id.cmp(&x.c.id)));
+        let merges = (ranged.commits.len() - rows.len()) as u32;
         let mut met = vec![false; index.authors.len()];
         let mut people: Vec<PersonRef> = Vec::new();
-        for id in kept.iter().filter_map(|(_, c)| index.author_of(c)) {
+        for id in rows.iter().filter_map(|row| index.author_of(row.c)) {
             if let Some(met) = met.get_mut(id.idx()).filter(|met| !**met) {
                 *met = true;
                 people.push(cx.person(index, id));
             }
         }
         let mut lists = Lists::new();
-        let rows: Vec<CommitRow<'_>> = kept
-            .into_iter()
-            .map(|(at, c)| CommitRow {
-                index,
-                c,
-                mainline: on.holds(at),
-                lines: input.lines_counted,
-            })
-            .collect();
         let commits = shown(cutter, "commits", &rows, &mut lists)
             .into_iter()
             .filter_map(|n| rows.get(n).map(CommitRow::row))
