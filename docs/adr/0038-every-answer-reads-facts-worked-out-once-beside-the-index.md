@@ -33,5 +33,6 @@ Every answer went through all commits and changes of its Window, and most of the
 
 - On four cores, all of them take about 25 ms on react, 150 ms on rust and 510 ms on linux, spread over the first questions that need each. With every answer asked they hold 15 MB, 96 MB and 292 MB, what is kept of eight Windows included.
 - A pack counts for more in `PACK_MEMORY_MB` than its own columns did: 24 MB for react, 144 MB for rust and 369 MB for linux.
+- `commitscape screens` takes 276 MB at its peak on linux, for 1.9 s, where it took 247 MB for 17 s: ADR-0031's bound of 256 MB no longer holds for it, and the Builder's estimate of a run says so.
 - A new answer starts from `Analysis` and the Facts. Something new that several answers read becomes a part of the Facts, or is kept beside them with `keep`, or with `for_span` when it is of a Window.
 - Tests hold every part and what is counted from it against plain passes over made-up histories (`crates/commitscape-metrics/tests/`, `crates/commitscape-report/tests/windows.rs`, `apps/engine/tests/plain.rs`): merges, criss-cross and octopus merges, shallow and empty histories, and Windows that start or end between commits of the same second.
