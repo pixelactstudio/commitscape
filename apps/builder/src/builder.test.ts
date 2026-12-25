@@ -328,9 +328,10 @@ test("a cold Build clones quickly without file contents and only then fetches th
   expect(versions.map((c) => c.args.slice(0, 3))).toEqual([
     ["-c", "remote.origin.url=https://github.com/acme/rocket.git", "fetch"],
   ]);
-  expect(commands(f.calls).slice(0, 3)).toEqual([
+  expect(commands(f.calls).slice(0, 4)).toEqual([
     "git clone shallow",
     "git clone blobless",
+    "git for-each-ref",
     "git ls-tree",
   ]);
   const quick = join(work, "repos", "acme", "rocket", "lean");
