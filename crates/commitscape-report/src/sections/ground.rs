@@ -424,7 +424,10 @@ impl Tally {
             days,
             people: makers_of(a, counted, makers),
             bulk: makers_of(a, bulk, makers),
-            last: counted.last().and_then(time).max(bulk.last().and_then(time)),
+            last: counted
+                .last()
+                .and_then(time)
+                .max(bulk.last().and_then(time)),
         }
     }
 

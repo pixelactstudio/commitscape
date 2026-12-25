@@ -208,11 +208,7 @@ impl MainOwners {
 }
 
 /// Code lines at HEAD by the state of each file's main owner (Active, Quiet, Gone), and the lines of files no person ever changed.
-pub fn knowledge(
-    code: &[(FileId, u32)],
-    owners: &MainOwners,
-    lasts: &Lasts,
-) -> Knowledge {
+pub fn knowledge(code: &[(FileId, u32)], owners: &MainOwners, lasts: &Lasts) -> Knowledge {
     let mut k = [0u64; 4];
     for &(file, loc) in code {
         let slot = match owners.who(file).map(|p| lasts.presence(p)) {

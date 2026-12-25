@@ -102,7 +102,9 @@ mod tests {
         for len in [0usize, 1, 2, 3, 10, 999] {
             let mut list: Vec<u32> = (0..len)
                 .map(|_| {
-                    state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                    state = state
+                        .wrapping_mul(6_364_136_223_846_793_005)
+                        .wrapping_add(1);
                     let n = (state >> 33) as u32;
                     match n % 7 {
                         0 => n,

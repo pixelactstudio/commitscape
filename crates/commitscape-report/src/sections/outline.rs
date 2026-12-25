@@ -248,12 +248,7 @@ impl Outline {
                     .map(|w| s.waiting((week(w) - 1).min(anchor)))
                     .collect()
             }),
-            left_behind: LeftBehind::of(
-                &whole,
-                &cx,
-                &shared.ownership(&whole).directories,
-                lasts,
-            ),
+            left_behind: LeftBehind::of(&whole, &cx, &shared.ownership(&whole).directories, lasts),
         }
     }
 }

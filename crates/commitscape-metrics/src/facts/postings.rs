@@ -239,9 +239,14 @@ mod tests {
         }
         let none = Postings::gather(3, spans(0, 1), || (), |(), _, _| {});
         assert_eq!(none.of(0), &[] as &[u32]);
-        let turned = Postings::gather(keys, spans(500, 500), || (), |(), at, out| {
-            out.extend(&given[at]);
-        })
+        let turned = Postings::gather(
+            keys,
+            spans(500, 500),
+            || (),
+            |(), at, out| {
+                out.extend(&given[at]);
+            },
+        )
         .ordered(|a, b| b.cmp(a));
         for (k, own) in expected.iter().enumerate() {
             let mut own = own.clone();

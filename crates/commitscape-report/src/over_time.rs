@@ -765,11 +765,7 @@ pub(crate) fn work_in(a: &Analysis<'_>, spans: &[Range<usize>]) -> Vec<Vec<u32>>
 }
 
 /// The Window's non-Merge commits in each period (weeks up to 400 days, months beyond): how many, how many by Bots, how many of each kind of work and of the eight scopes used most (the rest of the scoped ones together), how many were Bulk Commits, and the median, 90th percentile and largest number of files they changed. `scopes` are the Window's scopes by their numbers, those used most first.
-pub fn activity_over_time(
-    a: &Analysis<'_>,
-    periods: &Periods,
-    scopes: &[u32],
-) -> ActivityOverTime {
+pub fn activity_over_time(a: &Analysis<'_>, periods: &Periods, scopes: &[u32]) -> ActivityOverTime {
     let (track, subjects) = (a.track(), a.subjects());
     let top: Vec<u32> = scopes.iter().copied().take(SCOPES_OVER_TIME).collect();
     let mut place = vec![top.len() as u8; subjects.scopes.len() + 1];

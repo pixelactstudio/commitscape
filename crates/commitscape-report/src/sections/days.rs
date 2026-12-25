@@ -101,9 +101,7 @@ fn marks(a: &Analysis<'_>, axis: &Axis) -> Vec<Marked> {
             }
         };
         let theirs = a.by_author().within(person.idx(), &until);
-        let first = theirs
-            .first()
-            .and_then(|&p| a.track().time.get(p as usize));
+        let first = theirs.first().and_then(|&p| a.track().time.get(p as usize));
         if let Some(&first) = first {
             mark(first, true);
         }

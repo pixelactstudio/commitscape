@@ -158,7 +158,7 @@ impl Land {
 mod tests {
     #![allow(clippy::indexing_slicing)]
 
-    use commitscape_metrics::Options;
+    use commitscape_metrics::{Options, Window};
 
     use super::*;
     use crate::presence::Presence;

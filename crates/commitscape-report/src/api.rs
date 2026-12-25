@@ -1019,11 +1019,8 @@ impl Activity {
             .unwrap_or_default();
 
         let (read, scopes) = kinds_in(a);
-        let over_time = crate::over_time::activity_over_time(
-            a,
-            &crate::over_time::Periods::of(a),
-            &scopes,
-        );
+        let over_time =
+            crate::over_time::activity_over_time(a, &crate::over_time::Periods::of(a), &scopes);
         Activity {
             window: cx.window.to_string(),
             first_day: split.first_day,
@@ -1167,13 +1164,7 @@ struct Done {
     bulk: u32,
 }
 
-fn row(
-    index: &Index,
-    cx: &Context<'_>,
-    c: &Contributor,
-    done: Done,
-    lasts: &Lasts,
-) -> PersonRow {
+fn row(index: &Index, cx: &Context<'_>, c: &Contributor, done: Done, lasts: &Lasts) -> PersonRow {
     PersonRow {
         person: cx.person(index, c.author),
         commits: c.commits,
@@ -1368,14 +1359,12 @@ impl MapLevel {
 /// The newest file whose path is or was `path`.
 pub(crate) fn file_named(index: &Index, path: &str) -> Option<FileId> {
     let lossy = path.contains(char::REPLACEMENT_CHARACTER);
-    (0..index.paths.len() as u32)
-        .rev()
-        .map(FileId)
-        .find(|&f| {
-            index.paths.path(f).is_some_and(|p| {
-                p == path.as_bytes() || (lossy && String::from_utf8_lossy(p) == path)
-            })
-        })
+    (0..index.paths.len() as u32).rev().map(FileId).find(|&f| {
+        index
+            .paths
+            .path(f)
+            .is_some_and(|p| p == path.as_bytes() || (lossy && String::from_utf8_lossy(p) == path))
+    })
 }
 
 /// A file's size over time from its Lines Changed: one point per month it changed in, its lines at the end of that month, counted from its first commit on; empty with the reason when some of its changes have no line counts.

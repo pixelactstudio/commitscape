@@ -175,10 +175,7 @@ mod tests {
         };
         assert_eq!((days("src/"), days("docs/"), days("src/a/")), (5, 4, 4));
         assert_eq!(y.more, None);
-        assert_eq!(
-            Yours::of(&input, &Fresh, &a, "range", AuthorId(99)),
-            None
-        );
+        assert_eq!(Yours::of(&input, &Fresh, &a, "range", AuthorId(99)), None);
     }
 
     #[test]

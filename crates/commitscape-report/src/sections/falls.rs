@@ -458,7 +458,10 @@ impl PersonParts {
         let axis = Axis::of(a);
         let by_people = |span: &Range<usize>| -> u32 {
             let makers = track.who.get(span.clone()).unwrap_or_default();
-            makers.iter().filter(|&&w| Track::person(w).is_some()).count() as u32
+            makers
+                .iter()
+                .filter(|&&w| Track::person(w).is_some())
+                .count() as u32
         };
         let everybody: Vec<u32> = axis.spans().iter().map(by_people).collect();
         let since = a.window().to - i64::from(LATELY_DAYS) * DAY;

@@ -254,7 +254,11 @@ fn busiest(a: &Analysis<'_>, places: &Places, commits: &[u32]) -> Option<Busiest
         [] => return None,
         [(one, _), others @ ..] => others.iter().fold(*one, |sum, (n, g)| {
             let first = order.first().map_or(0, |o| o.1);
-            sum + n - together(&places.groups.counted(a, first), &places.groups.counted(a, *g))
+            sum + n
+                - together(
+                    &places.groups.counted(a, first),
+                    &places.groups.counted(a, *g),
+                )
         }),
     };
     Some(Busiest {
@@ -398,11 +402,8 @@ fn folders_in(
                     }
                 }
             }
-            let mut rows: Vec<(u32, usize)> = made
-                .into_iter()
-                .zip(0..)
-                .filter(|&(n, _)| n > 0)
-                .collect();
+            let mut rows: Vec<(u32, usize)> =
+                made.into_iter().zip(0..).filter(|&(n, _)| n > 0).collect();
             rows.sort_by_key(|&(n, g)| (Reverse(n), g));
             let named = rows
                 .into_iter()
@@ -451,9 +452,9 @@ fn led(a: &Analysis<'_>, cx: &Context<'_>, months: &Axis) -> Vec<LedMonth> {
                     makers.add(p);
                 }
             }
-            let most = makers.iter().max_by_key(|o| {
-                (o.commits, made.get(o.author).authored, Reverse(o.author))
-            });
+            let most = makers
+                .iter()
+                .max_by_key(|o| (o.commits, made.get(o.author).authored, Reverse(o.author)));
             LedMonth {
                 start,
                 person: most.map(|o| cx.person(index, o.author)),
@@ -505,8 +506,7 @@ impl River {
             let mut in_band = [0u32; 256];
             let mut all = 0;
             for &who in a.track().who.get(span.clone()).unwrap_or_default() {
-                let Some(&(stream, band)) =
-                    Track::person(who).and_then(|p| drawn.get(p.idx()))
+                let Some(&(stream, band)) = Track::person(who).and_then(|p| drawn.get(p.idx()))
                 else {
                     continue;
                 };

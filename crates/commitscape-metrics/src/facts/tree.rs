@@ -55,9 +55,7 @@ impl Tree {
                 from: name.start as u32,
                 to: name.end as u32,
             };
-            let parent = folders.number(folder, |parent, name| {
-                out.push(parent, NONE, named(name))
-            });
+            let parent = folders.number(folder, |parent, name| out.push(parent, NONE, named(name)));
             let node = out.push(parent, h.file.0, named(folder.len()..path.len()));
             let at = node as usize;
             if let Some(n) = out.lines.get_mut(at) {

@@ -179,7 +179,9 @@ impl AgesCounter {
 
     pub fn done(self, by: AgesBy) -> Ages {
         let whole = Aged::of(self.groups.iter().chain([&self.nowhere]));
-        let (folders, more) = self.groups.split_at(self.places.count.min(self.groups.len()));
+        let (folders, more) = self
+            .groups
+            .split_at(self.places.count.min(self.groups.len()));
         let folders: Vec<Aged> = folders.iter().map(|w| Aged::of([w].into_iter())).collect();
         let more = Aged::of(more.iter());
         let first = whole.years.keys().next().copied();

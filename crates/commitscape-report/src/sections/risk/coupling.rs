@@ -281,11 +281,7 @@ pub fn group_rows(a: &Analysis<'_>, coupling: &Coupling, groups: &Groups) -> Vec
 }
 
 /// The files coupled to the most other files, pairs of one group aside: how many partners each has, how many strongly and across folders, and its strongest partner; most partners first.
-pub fn coupled_files(
-    a: &Analysis<'_>,
-    coupling: &Coupling,
-    groups: &Groups,
-) -> Vec<CoupledFile> {
+pub fn coupled_files(a: &Analysis<'_>, coupling: &Coupling, groups: &Groups) -> Vec<CoupledFile> {
     struct Tally {
         partners: u32,
         strong: u32,

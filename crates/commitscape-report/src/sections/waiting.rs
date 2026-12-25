@@ -39,6 +39,8 @@ pub struct Shipped {
     pub days_since: Option<u32>,
 }
 
+type Arrival = (i64, u32);
+
 struct Shipment {
     tag: String,
     time: i64,
@@ -92,7 +94,7 @@ impl Shipping {
             return None;
         }
         let arrives = |at: usize| arrival_at(input, at).filter(|&t| t <= input.anchor);
-        let parts: Vec<(Vec<(i64, u32)>, Vec<(Oid, i64)>)> = spans(index.commits.len(), 20_000)
+        let parts: Vec<(Vec<Arrival>, Vec<(Oid, i64)>)> = spans(index.commits.len(), 20_000)
             .into_par_iter()
             .map(|span| {
                 let mut arrived = Vec::with_capacity(span.len());
@@ -219,12 +221,7 @@ impl Shipping {
 
 impl WaitingDays {
     /// How many commits waited for a stable release at the end of each day of a Window by the Report clock, and the releases that took them. `released` is false, and the rest empty, when no stable release is on the default branch.
-    pub fn of(
-        input: &Input<'_>,
-        held: &impl Held,
-        a: &Analysis<'_>,
-        label: &str,
-    ) -> WaitingDays {
+    pub fn of(input: &Input<'_>, held: &impl Held, a: &Analysis<'_>, label: &str) -> WaitingDays {
         let to = a.window().to;
         let first_day = a.day(first_of(a));
         let shipping = Shipping::held(input, held);

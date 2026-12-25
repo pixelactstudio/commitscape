@@ -164,10 +164,7 @@ impl Places {
             total: a.commits().counted as u32,
         }
         .choose();
-        let above: HashSet<u32> = chosen
-            .iter()
-            .flat_map(|&d| dirs.up(d).skip(1))
-            .collect();
+        let above: HashSet<u32> = chosen.iter().flat_map(|&d| dirs.up(d).skip(1)).collect();
         let named: HashSet<u32> = chosen.iter().copied().collect();
         let mut leftover: Vec<u32> = above
             .iter()

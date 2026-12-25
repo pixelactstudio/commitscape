@@ -342,49 +342,49 @@ pub fn hot(a: &Analysis<'_>) -> Arc<Hot> {
 
 impl Hot {
     fn of(a: &Analysis<'_>) -> Hot {
-    let (index, files, churn) = (a.index(), a.files(), a.churned());
-    let changed: Vec<(&commitscape_core::HeadFile, u32)> = index
-        .head
-        .iter()
-        .filter(|h| h.class.is_code() && !files.is_skipped(h.file))
-        .filter_map(|h| Some((h, churn.get(h.file.idx()).copied().filter(|&n| n > 0)?)))
-        .collect();
-    let churns: Vec<u64> = changed.iter().map(|&(_, c)| u64::from(c)).collect();
-    let lines: Vec<u64> = changed.iter().map(|&(h, _)| u64::from(h.loc)).collect();
-    let least_churn = percentile(&churns, HOTSPOT_PERCENTILE);
-    let least_lines = percentile(&lines, HOTSPOT_PERCENTILE);
-    let count = changed.len();
-    let (Some(lc), Some(ll)) = (least_churn, least_lines) else {
-        return Hot {
-            found: Vec::new(),
+        let (index, files, churn) = (a.index(), a.files(), a.churned());
+        let changed: Vec<(&commitscape_core::HeadFile, u32)> = index
+            .head
+            .iter()
+            .filter(|h| h.class.is_code() && !files.is_skipped(h.file))
+            .filter_map(|h| Some((h, churn.get(h.file.idx()).copied().filter(|&n| n > 0)?)))
+            .collect();
+        let churns: Vec<u64> = changed.iter().map(|&(_, c)| u64::from(c)).collect();
+        let lines: Vec<u64> = changed.iter().map(|&(h, _)| u64::from(h.loc)).collect();
+        let least_churn = percentile(&churns, HOTSPOT_PERCENTILE);
+        let least_lines = percentile(&lines, HOTSPOT_PERCENTILE);
+        let count = changed.len();
+        let (Some(lc), Some(ll)) = (least_churn, least_lines) else {
+            return Hot {
+                found: Vec::new(),
+                least_churn,
+                least_lines,
+                changed: count,
+            };
+        };
+        let mut found: Vec<HotFile> = changed
+            .into_iter()
+            .filter(|&(h, churn)| {
+                churn >= HOTSPOT_CHURN && u64::from(churn) >= lc && u64::from(h.loc) >= ll
+            })
+            .map(|(h, churn)| HotFile {
+                file: h.file,
+                churn,
+                loc: h.loc,
+                score: u64::from(churn) * u64::from(h.loc),
+                complexity: h.indent_levels,
+                complexity_mean: h.indent_mean,
+                path: index.paths.path_lossy(h.file),
+            })
+            .collect();
+        found.sort_by(|x, y| y.score.cmp(&x.score).then_with(|| x.path.cmp(&y.path)));
+        Hot {
+            found,
             least_churn,
             least_lines,
             changed: count,
-        };
-    };
-    let mut found: Vec<HotFile> = changed
-        .into_iter()
-        .filter(|&(h, churn)| {
-            churn >= HOTSPOT_CHURN && u64::from(churn) >= lc && u64::from(h.loc) >= ll
-        })
-        .map(|(h, churn)| HotFile {
-            file: h.file,
-            churn,
-            loc: h.loc,
-            score: u64::from(churn) * u64::from(h.loc),
-            complexity: h.indent_levels,
-            complexity_mean: h.indent_mean,
-            path: index.paths.path_lossy(h.file),
-        })
-        .collect();
-    found.sort_by(|x, y| y.score.cmp(&x.score).then_with(|| x.path.cmp(&y.path)));
-    Hot {
-        found,
-        least_churn,
-        least_lines,
-        changed: count,
+        }
     }
-}
 }
 
 /// The Hotspots of a Window that are wanted: Source files at HEAD of every Role, lockfiles aside, with Churn of at least 3 whose Churn and lines are both at or above the 75th percentile of the Source files the Window changed, ranked by Churn times lines.
@@ -530,12 +530,7 @@ impl Detail {
     }
 }
 
-fn rows_of(
-    a: &Analysis<'_>,
-    cx: &Context<'_>,
-    hot: &[HotFile],
-    lasts: &Lasts,
-) -> Vec<Hotspot> {
+fn rows_of(a: &Analysis<'_>, cx: &Context<'_>, hot: &[HotFile], lasts: &Lasts) -> Vec<Hotspot> {
     let ends = Buckets::of(a).map_or_else(Vec::new, |b| b.ends(a));
     hot.par_iter()
         .with_min_len(16)
@@ -810,7 +805,11 @@ fn has_island(d: &[&DirectoryOwnership], lasts: &Lasts) -> bool {
     })
 }
 
-fn people_by_state(a: &Analysis<'_>, directories: &[DirectoryOwnership], lasts: &Lasts) -> [u32; 3] {
+fn people_by_state(
+    a: &Analysis<'_>,
+    directories: &[DirectoryOwnership],
+    lasts: &Lasts,
+) -> [u32; 3] {
     let mut seen = Seen::new(a.index().authors.len());
     let mut out = [0u32; 3];
     for o in directories.iter().flat_map(|d| &d.owners) {
@@ -888,7 +887,10 @@ fn shown_by_default(roles: &[&str], strength: Option<Strength>) -> bool {
 
 /// The lines of the Islands that are in no other one.
 fn outermost_lines(islands: &[Island]) -> u64 {
-    let mut rows: Vec<(&str, u64)> = islands.iter().map(|i| (i.folder.as_str(), i.lines)).collect();
+    let mut rows: Vec<(&str, u64)> = islands
+        .iter()
+        .map(|i| (i.folder.as_str(), i.lines))
+        .collect();
     rows.sort_unstable();
     let mut outer: Option<&str> = None;
     let mut lines = 0;
@@ -1123,7 +1125,7 @@ impl Risk {
 mod tests {
     #![allow(clippy::indexing_slicing)]
 
-    use commitscape_core::Index;
+    use commitscape_core::{AuthorId, Index};
     use commitscape_metrics::{Options, Span};
 
     use super::super::scripted::{input, Script, ANCHOR, ANN, BOB, CAT, DAY};
@@ -1454,7 +1456,10 @@ mod tests {
             let node = a.tree().find(&index, folder);
             node.map(|n| code.source[n as usize])
         };
-        assert_eq!((under(""), under("a/"), under("a/b/")), (Some(5), Some(5), Some(3)));
+        assert_eq!(
+            (under(""), under("a/"), under("a/b/")),
+            (Some(5), Some(5), Some(3))
+        );
         assert_eq!((code.lines, code.under[0], code.files.len()), (5, 5, 2));
     }
 

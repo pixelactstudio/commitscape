@@ -356,7 +356,9 @@ impl Crowd {
         let ranked = &everyone.ranked;
         let mut states = [0u32; 3];
         let named = everyone.busiest_by_state();
-        let mut shown: Vec<usize> = (0..BUSIEST).chain(named.iter().flatten().copied()).collect();
+        let mut shown: Vec<usize> = (0..BUSIEST)
+            .chain(named.iter().flatten().copied())
+            .collect();
         shown.sort_unstable();
         shown.dedup();
         let shown: Vec<Made> = shown

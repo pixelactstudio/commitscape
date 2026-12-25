@@ -174,10 +174,7 @@ impl FileFacts {
                 let (since, held, of) = shipping.iter().find_map(|s| s.holding(input, c))?;
                 Some(FileReleased { since, held, of })
             }),
-            yours: theirs
-                .as_ref()
-                .and_then(|t| t.first())
-                .map(Tally::counted),
+            yours: theirs.as_ref().and_then(|t| t.first()).map(Tally::counted),
         })
     }
 }
@@ -199,7 +196,11 @@ fn commit_named<'i>(a: &Analysis<'i>, sha: &str) -> Option<&'i CommitMeta> {
 }
 
 /// The counted commits after a moment that changed some files, newest first: the first few with how many of them each changed, and how many there are.
-fn changing_after(a: &Analysis<'_>, files: &HashSet<FileId>, time: i64) -> (Vec<(usize, u32)>, u32) {
+fn changing_after(
+    a: &Analysis<'_>,
+    files: &HashSet<FileId>,
+    time: i64,
+) -> (Vec<(usize, u32)>, u32) {
     let track = a.track();
     let from = track.time.partition_point(|&t| t <= time);
     let after = from.min(a.span().end)..a.span().end;

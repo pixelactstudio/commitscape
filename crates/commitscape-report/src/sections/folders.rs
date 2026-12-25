@@ -318,7 +318,11 @@ impl FolderFacts {
         let mut folders: Vec<usize> = (1..=opened.folders).collect();
         first_few(&mut folders, ROWS, |&x, &y| longest_first(list, x, y));
         let files = 1 + opened.folders..list.len();
-        let told: Vec<usize> = [0].into_iter().chain(folders.iter().copied()).chain(files).collect();
+        let told: Vec<usize> = [0]
+            .into_iter()
+            .chain(folders.iter().copied())
+            .chain(files)
+            .collect();
         let found = opened.groups.tallies(a, &axis, &told);
         let theirs = reader.map(|id| opened.groups.tallies_of(a, &axis, id));
         let yours = |n: usize| theirs.as_ref().and_then(|t| t.get(n));
@@ -436,7 +440,7 @@ impl FolderFacts {
 mod tests {
     #![allow(clippy::indexing_slicing)]
 
-    use commitscape_metrics::Options;
+    use commitscape_metrics::{Options, Window};
 
     use super::*;
     use crate::sections::scripted::{self, id_of, Script, ANCHOR, ANN, BOB, DAN};

@@ -278,8 +278,8 @@ pub fn apart(a: &Analysis<'_>) -> Apart {
     let mut people = Seen::new(index.authors.len());
     for &(_, who) in off {
         out.off_mainline += 1;
-        let only_off = Track::person(who)
-            .is_some_and(|p| people.add(p.0) && a.made().get(p).authored == 0);
+        let only_off =
+            Track::person(who).is_some_and(|p| people.add(p.0) && a.made().get(p).authored == 0);
         out.off_mainline_people += u32::from(only_off);
     }
     out
@@ -289,8 +289,7 @@ pub fn apart(a: &Analysis<'_>) -> Apart {
 pub fn line_sizes(a: &Analysis<'_>, counted: bool) -> Option<CommitSizes> {
     counted.then(|| {
         let lines = a.shape().lined(a.span());
-        let counts =
-            Counts::of(lines.map(|(_, x, y)| u32::try_from(x + y).unwrap_or(u32::MAX)));
+        let counts = Counts::of(lines.map(|(_, x, y)| u32::try_from(x + y).unwrap_or(u32::MAX)));
         sizes_of(a, &counts, &LINE_BOUNDS)
     })
 }
@@ -480,7 +479,9 @@ impl Suspected {
             .map(|p| logins.get(p).map(|l| l.to_ascii_lowercase()))
             .collect();
         let has = |n: usize, account: &str| {
-            self.accounts.get(n).is_some_and(|set| set.contains(account))
+            self.accounts
+                .get(n)
+                .is_some_and(|set| set.contains(account))
                 || named.get(n).is_some_and(|l| l.as_deref() == Some(account))
         };
         let first = self.accounts.first().into_iter().flatten();

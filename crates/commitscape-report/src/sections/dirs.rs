@@ -99,7 +99,11 @@ impl Dirs {
     fn holding(&self, a: &Analysis<'_>) -> Vec<Holds> {
         let mut out = vec![Holds::default(); self.len()];
         let head = &a.index().head;
-        for h in self.written.iter().filter_map(|&row| head.get(row as usize)) {
+        for h in self
+            .written
+            .iter()
+            .filter_map(|&row| head.get(row as usize))
+        {
             if let Some(held) = out.get_mut(at(&self.of, h.file.0) as usize) {
                 held.files += 1;
                 if h.class.is_code() {
@@ -110,11 +114,7 @@ impl Dirs {
         }
         for d in (1..self.len()).rev() {
             let own = at(&out, d as u32);
-            if let Some(around) = self
-                .parent
-                .get(d)
-                .and_then(|&p| out.get_mut(p as usize))
-            {
+            if let Some(around) = self.parent.get(d).and_then(|&p| out.get_mut(p as usize)) {
                 around.files += own.files;
                 around.lines += own.lines;
                 around.last = around.last.max(own.last);
@@ -127,11 +127,7 @@ impl Dirs {
         let mut sizes = vec![1u32; self.len()];
         for d in (1..self.len()).rev() {
             let own = at(&sizes, d as u32);
-            if let Some(n) = self
-                .parent
-                .get(d)
-                .and_then(|&p| sizes.get_mut(p as usize))
-            {
+            if let Some(n) = self.parent.get(d).and_then(|&p| sizes.get_mut(p as usize)) {
                 *n += own;
             }
         }
@@ -281,7 +277,10 @@ impl Dirs {
     }
 
     fn place_of(&self, index: &Index, row: u32) -> u32 {
-        let own = index.head.get(row as usize).and_then(|h| self.of_file(h.file));
+        let own = index
+            .head
+            .get(row as usize)
+            .and_then(|h| self.of_file(h.file));
         own.map_or(0, |d| at(&self.walk, d).0)
     }
 
@@ -294,9 +293,9 @@ impl Dirs {
             }
         }
         for d in 1..self.len() {
-            let above = self.around(d as u32).map_or(NONE, |p| {
-                out.get(p as usize).copied().unwrap_or(NONE)
-            });
+            let above = self
+                .around(d as u32)
+                .map_or(NONE, |p| out.get(p as usize).copied().unwrap_or(NONE));
             if let Some(slot) = out.get_mut(d).filter(|n| **n == NONE) {
                 *slot = above;
             }

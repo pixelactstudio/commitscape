@@ -317,13 +317,7 @@ impl OwnersCompared {
     ) -> OwnersCompared {
         let cx = input.context(label);
         let lasts = Lasts::of(input.index, input.mainline, input.anchor);
-        OwnersCompared::with(
-            a,
-            &cx,
-            &lasts,
-            |w| Shared::of(held, w),
-            file,
-        )
+        OwnersCompared::with(a, &cx, &lasts, |w| Shared::of(held, w), file)
     }
 
     /// The same comparison from its parts: the Window's Analysis, the context people are drawn in (whose logins name them), where each person stands, and how a Window's Ownership is worked out.
