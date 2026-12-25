@@ -10,6 +10,7 @@ import {
   accountsFor,
   authorsQuery,
   COMMITS_PER_QUERY,
+  FEWEST_PER_QUERY,
   noreplyLogin,
   QUERIES_AT_ONCE,
   signaturesOf,
@@ -137,8 +138,8 @@ test("logins are asked for the emails with most commits, up to the cap, a few co
     list,
     250,
   );
-  const queries = 250 / COMMITS_PER_QUERY;
-  expect(gh.asked.map((a) => a.oids.length)).toEqual(Array(queries).fill(COMMITS_PER_QUERY));
+  const queries = QUERIES_AT_ONCE;
+  expect(gh.asked.map((a) => a.oids.length)).toEqual([...Array(queries - 1).fill(21), 19]);
   expect(
     gh.asked.every(
       (a) =>
@@ -166,12 +167,14 @@ test("logins are asked for the emails with most commits, up to the cap, a few co
     250,
   );
   expect(again.accounts).toEqual(first.accounts);
-  expect(again).toMatchObject({ requests: 2, asked: Math.floor(250 / 7) });
+  const missing = Math.floor(250 / 7);
+  const few = Math.ceil(missing / FEWEST_PER_QUERY);
+  expect(again).toMatchObject({ requests: few, asked: missing });
   const late = gh.asked.slice(queries).flatMap((a) => a.oids);
   expect(late.every((o) => Number.parseInt(o, 16) % 7 === 0)).toBe(true);
 
   await accountsFor(db, api, { owner: "acme", name: "rocket", scope: "acme/rocket" }, list, 250);
-  expect(gh.asked.length).toBe(queries + 2 + queries);
+  expect(gh.asked.length).toBe(queries + few + queries);
 });
 
 test("the queries of a Build are asked at once, not one after another", async () => {
@@ -190,7 +193,7 @@ test("the queries of a Build are asked at once, not one after another", async ()
     db,
     { api: "http://gh.test", token: "t", fetcher },
     { owner: "a", name: "b", scope: "public" },
-    Array.from({ length: 4 * COMMITS_PER_QUERY }, (_, i) => sig(`p${i}@x`, 1000 - i, i + 1)),
+    Array.from({ length: 4 * FEWEST_PER_QUERY }, (_, i) => sig(`p${i}@x`, 1000 - i, i + 1)),
     300,
   );
   expect(most).toBe(4);

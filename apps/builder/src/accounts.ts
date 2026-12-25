@@ -10,6 +10,7 @@ export type Signature = { email: string; name: string; commits: number; sha: str
 
 export const AUTHOR_FOR = 365 * 24 * 3600;
 export const COMMITS_PER_QUERY = 25;
+export const FEWEST_PER_QUERY = 5;
 export const QUERIES_AT_ONCE = 12;
 const OID = /^[0-9a-f]{40}$/;
 const NOREPLY =
@@ -45,7 +46,7 @@ export function authorsQuery(shas: string[]): string {
   return `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`;
 }
 
-/** Each email's GitHub login, from the account GitHub links to its newest commit: asked for the emails with most commits, a few commits to a GraphQL query and several queries at once, since GitHub takes longer the more a query names, and each commit's answer kept in Postgres a year since a commit's author never changes. */
+/** Each email's GitHub login, from the account GitHub links to its newest commit: asked for the emails with most commits, spread over as many GraphQL queries as may be asked at once, since GitHub takes longer the more a query names, and each commit's answer kept in Postgres a year since a commit's author never changes. */
 export async function accountsFor(
   db: Db,
   gh: GitHubApi,
@@ -94,8 +95,9 @@ export async function accountsFor(
   const round = COMMITS_PER_QUERY * QUERIES_AT_ONCE;
   for (let from = 0; from < unknown.length; from += round) {
     const now = unknown.slice(from, from + round);
-    const batches = Array.from({ length: Math.ceil(now.length / COMMITS_PER_QUERY) }, (_, i) =>
-      now.slice(i * COMMITS_PER_QUERY, (i + 1) * COMMITS_PER_QUERY),
+    const size = Math.max(FEWEST_PER_QUERY, Math.ceil(now.length / QUERIES_AT_ONCE));
+    const batches = Array.from({ length: Math.ceil(now.length / size) }, (_, i) =>
+      now.slice(i * size, (i + 1) * size),
     );
     requests += batches.length;
     asked += now.length;
