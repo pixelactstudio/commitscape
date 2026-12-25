@@ -166,6 +166,15 @@ pub fn history(seed: u64, commits: usize) -> MadeUp {
         }
     }
     index.co_authors = helped;
+    if seed % 4 == 3 {
+        let dice = &mut Dice::new(seed ^ 0xff);
+        for at in 0..index.commits.len() {
+            let start = index.commits.get(at).map_or(0, |c| c.subject().start);
+            if let Some(letter) = index.subjects.get_mut(start).filter(|_| dice.one_in(40)) {
+                *letter = 0xff;
+            }
+        }
+    }
     let left_out = [0, 1, 3, 10, usize::MAX];
     let mainline = match *dice.pick(&left_out) {
         0 => Vec::new(),

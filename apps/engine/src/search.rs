@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use commitscape_core::{CommitMeta, Index, Oid};
 use commitscape_metrics::facts::NONE;
-use commitscape_metrics::spread::{joined, spans, spread};
+use commitscape_metrics::spread::{beside, joined, spans, spread};
 use commitscape_metrics::Mainline;
 use rayon::prelude::*;
 
@@ -14,7 +14,11 @@ use crate::view::{kind_code, Marked, DAY};
 
 const BLOCK: usize = 64;
 
+const PART: usize = 16;
+
 const SPAN: usize = 64;
+
+const TEXTS: usize = 256;
 
 const MERGE: u8 = 1 << 4;
 
@@ -34,6 +38,10 @@ fn each_match(text: &[u8], word: &[u8], mut found: impl FnMut(usize)) {
     let either = |b: u8| if b.is_ascii_lowercase() { 0x20 } else { 0 };
     let (soft_first, soft_last) = (either(first), either(last));
     let starts = |a: u8, b: u8| (a | soft_first == first) & (b | soft_last == last);
+    let any = |heads: &[u8], tails: &[u8]| {
+        let pairs = heads.iter().zip(tails);
+        pairs.fold(0u8, |any, (&a, &b)| any | u8::from(starts(a, b))) != 0
+    };
     let heads = text.get(..many).unwrap_or_default();
     let tails = text.get(word.len() - 1..).unwrap_or_default();
     let mut check = |from: usize, heads: &[u8], tails: &[u8]| {
@@ -47,10 +55,15 @@ fn each_match(text: &[u8], word: &[u8], mut found: impl FnMut(usize)) {
     let (head_blocks, head_rest) = heads.as_chunks::<BLOCK>();
     let (tail_blocks, tail_rest) = tails.as_chunks::<BLOCK>();
     for (n, (heads, tails)) in head_blocks.iter().zip(tail_blocks).enumerate() {
-        let pairs = heads.iter().zip(tails);
-        let any = pairs.fold(0u8, |any, (&a, &b)| any | u8::from(starts(a, b)));
-        if any != 0 {
-            check(n * BLOCK, heads, tails);
+        if !any(heads, tails) {
+            continue;
+        }
+        let (heads, _) = heads.as_chunks::<PART>();
+        let (tails, _) = tails.as_chunks::<PART>();
+        for (part, (heads, tails)) in heads.iter().zip(tails).enumerate() {
+            if any(heads, tails) {
+                check(n * BLOCK + part * PART, heads, tails);
+            }
         }
     }
     check(head_blocks.len() * BLOCK, head_rest, tail_rest);
@@ -150,7 +163,6 @@ impl Reader<'_> {
         let commits = &self.index.commits;
         let before = span.start.checked_sub(1).and_then(|at| commits.get(at));
         let mut last = before.map_or(0, |c| c.subject().end);
-        let from = last;
         let mut out = Part {
             who: Vec::with_capacity(span.len()),
             marks: Vec::with_capacity(span.len()),
@@ -159,26 +171,31 @@ impl Reader<'_> {
             in_order: true,
         };
         let mut end = 0;
-        for (at, c) in (span.start..).zip(commits.get(span.clone()).unwrap_or_default()) {
-            let merge = if c.is_merge() { MERGE } else { 0 };
-            let on = if self.mainline.holds(at) {
-                ON_MAINLINE
-            } else {
-                0
-            };
-            out.who.push(self.index.author_of(c).map_or(NONE, |p| p.0));
-            out.marks.push(kind_code(c) | merge | on);
-            end += u32::from(c.subject_len);
-            out.ends.push(end);
-            out.in_order &= c.subject().start == last;
-            last = c.subject().end;
-        }
-        let whole = self.index.subjects.get(from..last);
-        if !(out.in_order && whole.is_some_and(<[u8]>::is_ascii)) {
-            let commits = commits.get(span.clone()).unwrap_or_default();
-            let odd = (span.start as u32..).zip(commits);
-            let odd = odd.filter(|(_, c)| !self.subject(c).is_ascii());
-            out.odd.extend(odd.map(|(at, _)| at));
+        for from in span.clone().step_by(TEXTS) {
+            let commits = commits.get(from..(from + TEXTS).min(span.end));
+            let commits = commits.unwrap_or_default();
+            let (start, mut in_order) = (last, true);
+            for (at, c) in (from..).zip(commits) {
+                let merge = if c.is_merge() { MERGE } else { 0 };
+                let on = if self.mainline.holds(at) {
+                    ON_MAINLINE
+                } else {
+                    0
+                };
+                out.who.push(self.index.author_of(c).map_or(NONE, |p| p.0));
+                out.marks.push(kind_code(c) | merge | on);
+                end += u32::from(c.subject_len);
+                out.ends.push(end);
+                in_order &= c.subject().start == last;
+                last = c.subject().end;
+            }
+            let whole = self.index.subjects.get(start..last);
+            if !(in_order && whole.is_some_and(<[u8]>::is_ascii)) {
+                let odd = (from as u32..).zip(commits);
+                let odd = odd.filter(|(_, c)| !self.subject(c).is_ascii());
+                out.odd.extend(odd.map(|(at, _)| at));
+            }
+            out.in_order &= in_order;
         }
         out
     }
@@ -500,7 +517,11 @@ pub fn matching(
     if *query == plain && words.is_empty() && said.is_none() {
         return within.cloned().unwrap_or_else(all);
     }
-    let roll = Roll::of(held);
+    let (roll, _) = beside(
+        commits,
+        || Roll::of(held),
+        || (!words.is_empty()).then(|| Names::of(held)),
+    );
     let asked = Asked::of(held, &roll, query);
     let words: Vec<Word> = words.iter().map(|w| Word::of(held, &roll, w)).collect();
     let mut found = within.cloned().unwrap_or_else(all).into_words();

@@ -325,14 +325,12 @@ static IMPROVED: LazyLock<Words<CommitKind>> =
 static UNNAMED: LazyLock<Words<()>> = LazyLock::new(|| Words::of(&[((), NOT_SCOPES)]));
 
 fn at_colon(text: &str) -> Option<(&str, &str)> {
-    let mut from = 0;
-    loop {
-        let at = from + text.get(from..)?.find(':')?;
-        if text.as_bytes().get(at + 1) == Some(&b' ') {
-            return text.get(..at).zip(text.get(at + 2..));
-        }
-        from = at + 1;
-    }
+    let (blocks, _) = text.as_bytes().as_chunks::<16>();
+    let has_none = |block: &&[u8; 16]| !block.iter().fold(false, |any, &b| any | (b == b':'));
+    let from = 16 * blocks.iter().take_while(has_none).count();
+    let mut pairs = text.as_bytes().get(from..)?.windows(2);
+    let at = from + pairs.position(|pair| pair == b": ")?;
+    text.get(..at).zip(text.get(at + 2..))
 }
 
 fn conventional<'s>((head, rest): (&'s str, &'s str)) -> Option<Reading<'s>> {
@@ -356,7 +354,12 @@ fn conventional<'s>((head, rest): (&'s str, &'s str)) -> Option<Reading<'s>> {
 
 fn first_word(text: &str) -> (Word, &str) {
     let text = text.trim_start();
-    let end = text.find(char::is_whitespace).unwrap_or(text.len());
+    let is_edge = |&b: &u8| matches!(b, b'\t'..=b'\r' | b' ' | 0x80..);
+    let end = match text.bytes().enumerate().find(|(_, b)| is_edge(b)) {
+        Some((_, 0x80..)) => text.find(char::is_whitespace).unwrap_or(text.len()),
+        Some((end, _)) => end,
+        None => text.len(),
+    };
     let (word, after) = text.split_at(end);
     (Word::without_marks(word), after)
 }

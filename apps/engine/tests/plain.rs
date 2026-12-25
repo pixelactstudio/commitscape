@@ -131,6 +131,8 @@ impl<'p> Plain<'p> {
         let landed = (c.time + i64::from(offset) * 60).div_euclid(DAY) as f64;
         let person = self.index.author_of(c).map_or(-1.0, |p| f64::from(p.0));
         let subject = self.index.subject_of(c);
+        let text = self.index.subjects.get(c.subject()).expect("a subject");
+        let text = String::from_utf8_lossy(text).to_lowercase();
         let author = match self.index.author_of(c) {
             Some(id) => {
                 let name = self.index.authors.get(id).expect("an author").name;
@@ -159,7 +161,7 @@ impl<'p> Plain<'p> {
                 .is_none_or(|s| scope_of(subject) == Some(s.to_lowercase()))
             && (said
                 || words.split_whitespace().take(12).all(|w| {
-                    subject.to_lowercase().contains(w)
+                    text.contains(w)
                         || author.to_lowercase().contains(w)
                         || (commits::is_hash_start(w) && c.id.to_hex().starts_with(w))
                 }))
