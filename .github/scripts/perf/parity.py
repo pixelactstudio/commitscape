@@ -9,11 +9,13 @@ import sys
 import time
 import urllib.parse
 
-from asks import every
+from asks import every, folders, ranges
+from measure import Rows
 
 p = argparse.ArgumentParser()
 for name in ("name", "old", "new", "work"):
     p.add_argument(f"--{name}", required=True)
+p.add_argument("--rows", required=True)
 p.add_argument("--lines-budget", default="600")
 p.add_argument("--surviving", action="store_true")
 a = p.parse_args()
@@ -110,6 +112,10 @@ if a.surviving:
     same("surviving", run(cli_old, "surviving", *kept_old, *more), run(cli_new, "surviving", *kept_new, *more))
 
 
+times = sorted(int(t) for t in subprocess.run(["git", "-C", repo, "log", "--format=%ct", "HEAD"], check=True, capture_output=True, text=True).stdout.split())
+asked = [*every(asks, KEY), *folders(asks, KEY), *ranges(asks, KEY, times)]
+
+
 def answers(engine, out, port):
     source, disk = os.path.join(work, "parity-source"), os.path.join(work, "parity-packs")
     for d in (source, disk):
@@ -126,10 +132,11 @@ def answers(engine, out, port):
         except ConnectionRefusedError:
             time.sleep(0.01)
     got = {}
-    for op, path, body in every(asks, KEY):
+    for op, path, body in asked:
+        started = time.perf_counter()
         line.request("POST", path, json.dumps(body), {"content-type": "application/json", "authorization": "Bearer perf"})
         r = line.getresponse()
-        got[op] = (r.status, r.read())
+        got[op] = (r.status, r.read(), round((time.perf_counter() - started) * 1000, 2))
     line.close()
     child.terminate()
     child.wait()
@@ -137,11 +144,14 @@ def answers(engine, out, port):
 
 
 before, after = answers(engine_old, out_old, 4201), answers(engine_new, out_new, 4202)
-for op, (status, body) in before.items():
+rows = Rows(a.rows, repo=a.name)
+for op, (status, body, ms) in before.items():
+    rows.add("both", op, wall_ms=[after[op][2]], old_ms=ms, code=status, bytes=len(body))
     if after[op][0] != status:
         wrong.append(op)
         print(f"DIFFERS engine {op}: status {status} was, {after[op][0]} is: {after[op][1][:200]!r}", flush=True)
     else:
         same(f"engine {op}", body, after[op][1])
-print(f"{len(before)} engine answers and {len(asks['questions'])} CLI answers compared, {len(wrong)} differ")
+local = sum(q["kind"] != "gathered" for q in asks["questions"])
+print(f"{len(before)} engine answers and {local} CLI answers compared, {len(wrong)} differ")
 sys.exit(1 if wrong else 0)
