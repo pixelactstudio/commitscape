@@ -447,6 +447,65 @@ test("the newest tag of a family says how many commits the default branch has ta
   ]);
 });
 
+test("the commits since the newest tag of every family are what counting them one by one says", async () => {
+  const db = await database();
+  await db.insert(repoGit).values({
+    repoId: "acme/rocket",
+    prefix: "p",
+    buildId: "b",
+    builtAt: 10_000_000,
+    head: "h",
+    branch: "main",
+  });
+  let seed = 7;
+  const random = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+  const commits = Array.from({ length: 120 }, (_, i) => ({
+    sha: (i + 1).toString(16).padStart(40, "0"),
+    at: 1000 + i,
+    person: 1,
+    files: [0],
+    merge: random(5) === 0,
+    mainline: random(6) !== 0,
+    arrival: 5000 + random(40),
+  }));
+  await seedIndex(db, "acme/rocket", {
+    anchor: 10_000_000,
+    persons: [{ id: 1, name: "Ada", login: "ada" }],
+    files: [{ file: 0, path: "src/a.ts" }],
+    commits,
+  });
+  const found: GitBranches = {
+    v: GIT_FORMAT,
+    builtAt: 10_000_000,
+    default: "main",
+    head: "h",
+    total: 1,
+    inferred: true,
+    branches: [tip("main", { ahead: 0 })],
+    tags: [],
+    tagsTotal: 12,
+  };
+  await writeBranches(db, "acme/rocket", found, new Map());
+  const tagged = Array.from({ length: 12 }, () => commits[random(commits.length)]!);
+  await db.insert(schema.repoTags).values(
+    tagged.map((c, position) => ({
+      repoId: "acme/rocket",
+      position,
+      name: `part${position}-v1.0.0`,
+      sha: c.sha,
+      at: c.at,
+    })),
+  );
+  const read = await readBranches(db, "acme/rocket");
+  expect(read?.tags.map((t) => t.since)).toEqual(
+    tagged.map((t) =>
+      t.mainline
+        ? commits.filter((c) => c.mainline && !c.merge && c.arrival > t.arrival).length
+        : undefined,
+    ),
+  );
+});
+
 test("a branch's changes are met with who holds the files, bots never, and the files the default branch changed after the branch left it", async () => {
   const db = await seeded();
   const found: GitBranches = {

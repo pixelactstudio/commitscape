@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env --import ./instrument.server.mjs node_modules/vite-plus/bin/vp dev --port 3100",
     "build": "vp build && cp instrument.server.mjs .output/server/",
-    "start": "node --import ./.output/server/instrument.server.mjs .output/server/index.mjs",
+    "start": "NODE_ENV=production node --import ./.output/server/instrument.server.mjs .output/server/index.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vp test run",
     "e2e": "playwright test"

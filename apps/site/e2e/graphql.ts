@@ -519,6 +519,26 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
     if (query.includes("pullRequests { totalCount }")) fields.pullRequests = { totalCount: 4 };
     return { data: { repository: fields } };
   }
+  if (query.includes("c0: search(")) {
+    const held = (q: string) => {
+      const [, from = "", to = ""] = /created:(\S+)\.\.(\S+)/.exec(q) ?? [];
+      return prs.filter(
+        (p) =>
+          q.includes("author:alice") &&
+          p.createdAt.slice(0, 10) >= from &&
+          p.createdAt.slice(0, 10) <= to &&
+          !(q.includes("is:public") && p.repository.isPrivate),
+      ).length;
+    };
+    return {
+      data: Object.fromEntries(
+        Object.entries(variables).map(([k, q]) => [
+          `c${k.slice(1)}`,
+          { issueCount: held(String(q)) },
+        ]),
+      ),
+    };
+  }
   if (query.includes("closed: search(")) {
     const issueCount = (state: string) =>
       String(variables.merged ?? "").includes("author:alice")

@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { eq, sql } from "drizzle-orm";
 import { OTHER_TAGS, tagFamilyOf } from "@commitscape/data";
-import { schema, type Db } from "@commitscape/server";
+import { schema, scoped, type Db } from "@commitscape/server";
 import { rowsOf } from "./pulls";
 
 const { indexCommits, storedIndexes } = schema;
@@ -45,7 +45,7 @@ export async function releaseArrivals(db: Db, si: number): Promise<TagArrival[]>
   const named = [...bySha];
   if (named.length === 0) return [];
   const found = rowsOf<{ tag: string; at: number | string }>(
-    await db.execute(sql`
+    await scoped(db, [], [si]).execute(sql`
       select t.tag, c.arrival as at
       from unnest(${sql.param(named.map(([, tag]) => tag))}::text[], ${sql.param(named.map(([sha]) => sha))}::text[]) as t(tag, sha)
       join ${indexCommits} c on c.si = ${si} and c.sha = decode(t.sha, 'hex')
