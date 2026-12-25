@@ -153,12 +153,15 @@ describe.skipIf(!url)("two repositories, one of them large, in Postgres", () => 
     await db.execute(sql`
       insert into repositories (id, owner, name, status, index_id)
       values ('acme/large', 'acme', 'large', 'ok', 1), ('acme/small', 'acme', 'small', 'ok', 2)`);
-    await db.execute(sql`
-      insert into index_commits (si, sha, at, "offset", author_delta, signature, kind, flags, subject, files, changes)
-      select si, decode(md5(si || ' ' || c) || '00000000', 'hex'), ${AT}::bigint - c::bigint * 600, 0, 0, 1 + c % 50, 0,
-        case when c % 3 = 0 then 0 else 8 end, 'one', '{}', '{}'
-      from generate_series(1, 2) si, generate_series(1, case when si = 1 then ${LARGE}::int else 100 end) c`);
+    const fill = (si: number, commits: number) =>
+      db.execute(sql`
+        insert into index_commits (si, sha, at, "offset", author_delta, signature, kind, flags, subject, files, changes)
+        select ${si}::int, decode(md5(${si}::int || ' ' || c) || '00000000', 'hex'), ${AT}::bigint - c::bigint * 600, 0, 0, 1 + c % 50, 0,
+          case when c % 3 = 0 then 0 else 8 end, 'one', '{}', '{}'
+        from generate_series(1, ${commits}::int) c`);
+    await fill(1, LARGE);
     await db.execute(sql`analyze`);
+    await fill(2, 100);
     asked.length = 0;
     await repositoryWeeks(db, ["acme/large", "acme/small"], AT - 7 * DAY, AT);
     const made = asked.find(([text]) => text.includes("made as materialized"));
