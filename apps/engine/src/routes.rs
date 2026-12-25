@@ -148,7 +148,9 @@ impl Engine {
                 if let Some(hit) = engine.kept(&key) {
                     return Some(hit);
                 }
-                let bytes = Bytes::from(make(&held)?);
+                let mut bytes = make(&held)?;
+                bytes.shrink_to_fit();
+                let bytes = Bytes::from(bytes);
                 engine.keep(key, bytes.clone());
                 Some(bytes)
             })
