@@ -46,7 +46,7 @@ import { COLOURINGS, STYLE, type Colouring } from "./rows";
 import type { TerrainSource } from "./source";
 import type { StageApi, Under } from "./Stage";
 import { Tip, pointedLines, type Pointed } from "./Tip";
-import { findingOf, holdsWords, shortMonth, spanWords, splitPath } from "./words";
+import { findingOf, holdsWords, shortMonth, spanWords, splitPath, waysBack } from "./words";
 
 const Stage = lazy(() => import("./Stage"));
 
@@ -362,13 +362,25 @@ export function TerrainPage(props: TerrainPageProps) {
   );
 
   const above = level && level.trail.length > 1 ? level.trail[level.trail.length - 2]! : null;
+  const ways = useMemo(
+    () => waysBack(level?.trail ?? [], folder, view.path),
+    [level, folder, view.path],
+  );
+  const gone = useRef(0);
+  useEffect(() => {
+    gone.current = 0;
+  }, [view.path, view.folder]);
   const back = useCallback((): boolean => {
-    if (only !== null) setOnly(null);
-    else if (view.path) onView({ path: null, folder: folder || null });
-    else if (above) onView({ folder: above.path || null });
-    else return false;
+    if (only !== null) {
+      setOnly(null);
+      return true;
+    }
+    const way = ways[gone.current];
+    if (!way) return false;
+    gone.current += 1;
+    onView(way);
     return true;
-  }, [only, view.path, above, onView, folder]);
+  }, [only, ways, onView]);
 
   const pick = useCallback(
     (u: Under) => {
