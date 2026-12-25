@@ -46,13 +46,22 @@ export async function pullInsights(
     })
     .from(pullRequests)
     .where(and(eq(pullRequests.repoId, row.id), inArray(pullRequests.number, [...numbers])));
-  const merged = pulls.flatMap((p) => p.mergeCommit ?? []);
+  const merged = numbers.map((n) => pulls.find((p) => p.number === n)?.mergeCommit ?? "");
   const own = scoped(deps.db, [row.id], [si]);
-  const found = rowsOf<{ sha: string; at: number | string; subject: string }>(
+  const found = rowsOf<{ number: number; sha: string; at: number | string; subject: string }>(
     await own.execute(sql`
-      select encode(sha, 'hex') as sha, at, subject from ${indexCommits}
-      where si = ${si} and (subject ~ ${`#(${numbers.join("|")})`} or sha in (select decode(m, 'hex') from unnest(${sql.param(merged)}::text[]) m))
-        and ((${indexCommits.flags} & ${MAINLINE}) = ${MAINLINE} or not exists (select 1 from ${indexCommits} m where m.si = ${si} and (m.flags & ${MAINLINE}) <> 0))
+      select number, sha, at, subject from (
+        select n.number, c.sha, c.at, c.subject,
+          row_number() over (partition by n.number order by c.at desc) as place
+        from (
+          select encode(sha, 'hex') as sha, at, subject from ${indexCommits}
+          where si = ${si} and (subject ~ ${`#(${numbers.join("|")})`} or sha in (select decode(m, 'hex') from unnest(${sql.param(merged)}::text[]) m))
+            and ((${indexCommits.flags} & ${MAINLINE}) = ${MAINLINE} or not exists (select 1 from ${indexCommits} m where m.si = ${si} and (m.flags & ${MAINLINE}) <> 0))
+        ) c
+        join unnest(${sql.param([...numbers])}::int[], ${sql.param(merged)}::text[]) n(number, merged)
+          on strpos(c.subject, '#' || n.number) > 0 or c.sha = n.merged
+      ) x
+      where place <= ${NAMED_MOST}
       order by at desc`),
   );
   const insightOf = async (number: number): Promise<[number, PullInsight]> => {
@@ -61,8 +70,7 @@ export async function pullInsights(
       () => null,
     );
     const named = found
-      .filter((c) => c.subject.includes(`#${number}`) || c.sha === pull?.mergeCommit)
-      .slice(0, NAMED_MOST)
+      .filter((c) => Number(c.number) === number)
       .filter((c) => pullOf(c.subject) === number || c.sha === pull?.mergeCommit)
       .map((c) => ({ sha: c.sha, at: Number(c.at), subject: c.subject }));
     const changed = pulled ? pulled.files.map((f) => f.path) : [];

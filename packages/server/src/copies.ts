@@ -337,24 +337,54 @@ export async function keepCopy(
   }
 }
 
-/** Puts a part of a Copy that was stored before all of it was gathered in place of it, unless the Copy was deleted meanwhile. */
+async function gzippedWithin(
+  body: { asked: Record<string, unknown> },
+  room: number,
+): Promise<Buffer> {
+  const whole = await gzipAsync(JSON.stringify(body));
+  if (whole.length <= room) return whole;
+  const smallest = Object.entries(body.asked)
+    .map(([name, answer]) => ({ name, answer, size: JSON.stringify(answer).length }))
+    .sort((a, b) => a.size - b.size);
+  let best = await gzipAsync(JSON.stringify({ ...body, asked: {} }));
+  let [low, high] = [1, smallest.length - 1];
+  while (low <= high) {
+    const kept = (low + high) >> 1;
+    const asked = Object.fromEntries(smallest.slice(0, kept).map((e) => [e.name, e.answer]));
+    const tried = await gzipAsync(JSON.stringify({ ...body, asked }));
+    if (tried.length <= room) {
+      best = tried;
+      low = kept + 1;
+    } else high = kept - 1;
+  }
+  return best;
+}
+
+/** Puts a part of a Copy that was stored before all of it was gathered in place of it, unless the Copy was deleted meanwhile; the largest gathered answers that would take the Copy over its size limit are left out. */
 export async function completeCopy(
   db: Db,
   storage: Storage,
   id: string,
   part: number,
-  body: unknown,
+  body: { asked: Record<string, unknown> },
 ): Promise<void> {
   const key = copyKey(id, part);
-  const before = await storage.get(key);
-  const whole = await gzipAsync(JSON.stringify(body));
-  await storage.put(key, whole, { type: "application/gzip" });
-  const [row] = await db
-    .update(copies)
-    .set({ bytes: sql`${copies.bytes} + ${whole.length - (before?.body.length ?? 0)}` })
-    .where(eq(copies.id, id))
-    .returning({ id: copies.id });
-  if (!row) await storage.delete([key]);
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ bytes: copies.bytes })
+      .from(copies)
+      .where(eq(copies.id, id))
+      .for("update");
+    const before = row && (await storage.get(key));
+    if (!row || !before) return;
+    const others = row.bytes - before.body.length;
+    const whole = await gzippedWithin(body, COPY_BYTES - others);
+    await storage.put(key, whole, { type: "application/gzip" });
+    await tx
+      .update(copies)
+      .set({ bytes: others + whole.length })
+      .where(eq(copies.id, id));
+  });
 }
 
 /** What a shared Proof of Work is kept as: the Work itself, its address and the repositories in it. */

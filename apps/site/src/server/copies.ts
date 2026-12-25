@@ -83,7 +83,16 @@ import { workOf } from "./work";
 import { workMoreOf } from "./work-more";
 import { youWindowOf } from "./you-window";
 
-const { copies, githubReleases, profiles, proofs, pullRequests, repositories, repoGit } = schema;
+const {
+  copies,
+  copyRepositories,
+  githubReleases,
+  profiles,
+  proofs,
+  pullRequests,
+  repositories,
+  repoGit,
+} = schema;
 
 export const COPY_LIMIT: Limit = { action: "copy", max: 30, seconds: 3600 };
 export const SAME_WITHIN = 3600;
@@ -379,13 +388,30 @@ async function reportsCopy(
 
 const finishing = new Map<string, Promise<void>>();
 
+async function asCopied(deps: Deps, viewer: Viewer, id: string, body: ReportBody) {
+  const row = await readable(deps, viewer, body.owner, body.name);
+  if (row.isPrivate || row.status !== "ok") return null;
+  const [copied] = await deps.db
+    .select({ githubId: copyRepositories.githubId })
+    .from(copyRepositories)
+    .where(
+      and(
+        eq(copyRepositories.copyId, id),
+        eq(copyRepositories.name, `${body.owner}/${body.name}`.toLowerCase()),
+      ),
+    );
+  return copied && (row.githubId === null || row.githubId === copied.githubId) ? row : null;
+}
+
 async function completePart(deps: Deps, viewer: Viewer, id: string, part: number): Promise<void> {
   const found = await readCopyBody(deps.storage, id, part);
   const body = found?.body as ReportBody | undefined;
   if (!body?.pending) return;
   const { pending: _, ...whole } = body;
-  const row = await readable(deps, viewer, body.owner, body.name);
+  const row = await asCopied(deps, viewer, id, body);
+  if (!row) return;
   const asked = await askedOf(deps, viewer, row.id, body.owner, body.name);
+  if (!(await asCopied(deps, viewer, id, body))) return;
   await completeCopy(deps.db, deps.storage, id, part, { ...whole, asked });
 }
 

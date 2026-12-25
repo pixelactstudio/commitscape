@@ -1,9 +1,12 @@
+import { randomBytes } from "node:crypto";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vite-plus/test";
 import { NO_COPY, type CopyAsk, type Profile } from "@commitscape/data";
 import {
   atlasKey,
+  completeCopy,
+  COPY_BYTES,
   copyKey,
   noteClosed,
   now,
@@ -19,6 +22,7 @@ import {
   copiesOf,
   COPY_LIMIT,
   deleteCopy,
+  finishPart,
   makeCopy as giveCopy,
   NOT_PUBLIC,
   readCopy,
@@ -731,6 +735,45 @@ describe("reading a Copy", () => {
     );
     expect(await pulls(id)).not.toBeNull();
     expect((await stored(id)).pending).toBeUndefined();
+  });
+
+  test.each([
+    ["turned private", { isPrivate: true }],
+    ["another repository took the name of", { githubId: 99 }],
+  ])("nothing is gathered for a repository %s since its link was given", async (_, change) => {
+    const w = await setUp();
+    const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
+    const waiting = {
+      ...((await readCopyBody(w.deps.storage, id, 0))?.body as object),
+      asked: {},
+      pending: true,
+    };
+    await w.deps.storage.put(copyKey(id, 0), gzipSync(JSON.stringify(waiting)), {
+      type: "application/gzip",
+    });
+    await w.deps.db.update(repositories).set(change).where(eq(repositories.id, "acme/rocket"));
+    await finishPart(w.deps, as("ann"), id, 0);
+    expect((await readCopyBody(w.deps.storage, id, 0))?.body).toEqual(waiting);
+  });
+
+  test("the largest gathered answers that would take a Copy over its size are left out", async () => {
+    const w = await setUp();
+    const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
+    const whole = (await readCopyBody(w.deps.storage, id, 0))?.body as object;
+    const huge = randomBytes(9 * 1024 ** 2).toString("base64");
+    await completeCopy(w.deps.db, w.deps.storage, id, 0, {
+      ...whole,
+      asked: { huge, small: "kept", other: "kept too" },
+    });
+    expect((await readCopyBody(w.deps.storage, id, 0))?.body).toEqual({
+      ...whole,
+      asked: { small: "kept", other: "kept too" },
+    });
+    const [row] = await w.deps.db
+      .select({ bytes: copies.bytes })
+      .from(copies)
+      .where(eq(copies.id, id));
+    expect(row?.bytes).toBeLessThanOrEqual(COPY_BYTES);
   });
 
   test("a Copy deleted while it is still gathered leaves nothing stored", async () => {
