@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, describe, expect, test } from "vite-plus/test";
-import { createDb, runMigrations, type Db } from "@commitscape/server";
+import { createDb, fillIndexDays, runMigrations, type Db } from "@commitscape/server";
 import { signedIn, testDeps, viewer } from "#/test/deps";
 import { graphqlOf, hub } from "#/test/estate";
 import { projectsOf } from "./projects";
@@ -53,6 +53,7 @@ async function filled(admin: string): Promise<{ db: Db; pool: pg.Pool }> {
     insert into repo_people (repo_id, person_id, name, login, commits, first, last, report_key)
     select 'acme/r' || c.si, c.signature, 'Person ' || c.signature, 'p' || c.signature, count(*), min(c.at), max(c.at), 'k' || c.si
     from index_commits c group by c.si, c.signature`);
+  for (let si = 1; si <= PROJECTS; si++) await fillIndexDays(db, si);
   await db.execute(sql`analyze`);
   return { db, pool };
 }
@@ -118,7 +119,8 @@ describe.skipIf(!url)("a repository and an account with many rows, in Postgres",
       select 9000, decode(md5('wide ' || c) || '00000000', 'hex'), ${AT}::bigint - c::bigint * 300, 0, 0, 1 + c % ${PEOPLE}::int, 0,
         case when c > ${ELSEWHERE}::int then 8 else 0 end, 'one', '{}', '{}'
       from generate_series(1, ${ELSEWHERE + LANDED}::int) c`);
-    await db.execute(sql`analyze index_commits`);
+    await fillIndexDays(db, 9000);
+    await db.execute(sql`analyze index_commits, index_days`);
     const from = performance.now();
     const [weeks, days] = await Promise.all([
       repositoryWeeks(db, ["acme/wide"], AT - 365 * DAY, AT),

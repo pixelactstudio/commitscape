@@ -12,6 +12,13 @@ export class SiteError extends Error {
   }
 }
 
+/** GitHub's own refusal of a person's token: an answer for as long as GitHub's word holds, where a failure to ask it is none. */
+export class Refused extends SiteError {
+  constructor(message: string) {
+    super(502, message);
+  }
+}
+
 export function json(value: unknown, status = 200, headers: HeadersInit = {}): Response {
   return new Response(JSON.stringify(value), {
     status,

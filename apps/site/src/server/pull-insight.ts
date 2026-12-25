@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { pullOf, type GitPull, type PullInsight } from "@commitscape/data";
-import { gitPullKey, readGitJson, schema } from "@commitscape/server";
+import { gitPullKey, readGitJson, schema, scoped } from "@commitscape/server";
 import { withPack } from "./answers";
 import { gitOf } from "./git";
 import { SiteError } from "./http";
@@ -44,8 +44,9 @@ export async function pullInsight(
     filesTotal: 0,
   };
   if (si === null) return empty;
+  const own = scoped(deps.db, [row.id], [si]);
   const found = rowsOf<{ sha: string; at: number | string; subject: string }>(
-    await deps.db.execute(sql`
+    await own.execute(sql`
       select encode(sha, 'hex') as sha, at, subject from ${indexCommits}
       where si = ${si} and (subject like ${`%#${number}%`} or sha = decode(${pull?.mergeCommit ?? ""}, 'hex'))
         and ((${indexCommits.flags} & ${MAINLINE}) = ${MAINLINE} or not exists (select 1 from ${indexCommits} m where m.si = ${si} and (m.flags & ${MAINLINE}) <> 0))
@@ -54,11 +55,11 @@ export async function pullInsight(
   const named = found
     .filter((c) => pullOf(c.subject) === number || c.sha === pull?.mergeCommit)
     .map((c) => ({ sha: c.sha, at: Number(c.at), subject: c.subject }));
-  const own = pulled ? pulled.files.map((f) => f.path) : [];
+  const changed = pulled ? pulled.files.map((f) => f.path) : [];
   const made = await withPack(
     deps.db,
     si,
-    (pack) => deps.engine.insight(pack, number, own, pull?.author ?? null, named),
+    (pack) => deps.engine.insight(pack, number, changed, pull?.author ?? null, named),
     row.reportAt,
   );
   return made?.value ?? empty;
