@@ -1,4 +1,5 @@
 use commitscape_core::FileClass;
+use gix::bstr::ByteSlice;
 use globset::{Glob, GlobBuilder, GlobSet, GlobSetBuilder};
 
 pub const CLASSIFIER_VERSION: u32 = 5;
@@ -97,6 +98,8 @@ const GENERATED_MARKERS: &[&str] = &[
     "this file was generated",
 ];
 
+const MARKER_WORDS: [&str; 2] = ["generated", "do not edit"];
+
 const PROSE_EXTENSIONS: &[&str] = &[
     ".md",
     ".markdown",
@@ -132,6 +135,8 @@ const HEADER_BYTES: usize = 1024;
 const MINIFIED_LINE_LENGTH: usize = 300;
 
 const MACHINE_SIZED_LINES: usize = 100_000;
+
+const COUNTED_AT_ONCE: usize = 240;
 
 const DEFINE_TABLE_MIN_LINES: usize = 1_000;
 const DEFINE_TABLE_SHARE: f64 = 0.9;
@@ -294,21 +299,24 @@ fn parse_line(dir: &str, line: &str) -> Option<(Glob, Rule)> {
 
 pub fn is_classification_input(path: &[u8], added_or_deleted: bool) -> bool {
     let name = path.rsplit(|&b| b == b'/').next().unwrap_or(path);
-    let name = String::from_utf8_lossy(name);
-    let upper = name.to_ascii_uppercase();
-    name == ".gitattributes"
+    name == b".gitattributes"
         || (added_or_deleted
-            && (LOCKFILES.contains(&name.as_ref())
-                || ["LICENSE", "LICENCE", "COPYING"]
-                    .iter()
-                    .any(|l| upper.starts_with(l))
-                || github_home(path).is_some()))
+            && (is_lockfile(name) || is_licence(name) || github_home(path).is_some()))
+}
+
+fn is_lockfile(name: &[u8]) -> bool {
+    LOCKFILES.iter().any(|known| known.as_bytes() == name)
+}
+
+fn is_licence(name: &[u8]) -> bool {
+    [b"LICENSE", b"LICENCE", b"COPYING"].iter().any(|known| {
+        let start = name.get(..known.len());
+        start.is_some_and(|start| start.eq_ignore_ascii_case(*known))
+    })
 }
 
 fn github_home(path: &[u8]) -> Option<&[u8]> {
-    const MARK: &[u8] = b"/.github/";
-    let at = path.windows(MARK.len()).position(|w| w == MARK)?;
-    path.get(..=at)
+    path.get(..=path.find(b"/.github/")?)
 }
 
 pub fn nested_projects<'p>(paths: impl Iterator<Item = &'p [u8]>) -> Vec<Vec<u8>> {
@@ -319,15 +327,10 @@ pub fn nested_projects<'p>(paths: impl Iterator<Item = &'p [u8]>) -> Vec<Vec<u8>
             continue;
         };
         let (dir, name) = path.split_at(slash + 1);
-        let name = String::from_utf8_lossy(name);
-        if LOCKFILES.contains(&name.as_ref()) {
+        if is_lockfile(name) {
             lockfile_dirs.insert(dir.to_vec());
         }
-        let upper = name.to_ascii_uppercase();
-        if ["LICENSE", "LICENCE", "COPYING"]
-            .iter()
-            .any(|l| upper.starts_with(l))
-        {
+        if is_licence(name) {
             own_dirs.insert(dir.to_vec());
         }
         if let Some(home) = github_home(path) {
@@ -346,7 +349,8 @@ pub fn nested_projects<'p>(paths: impl Iterator<Item = &'p [u8]>) -> Vec<Vec<u8>
 }
 
 fn looks_binary(contents: &[u8]) -> bool {
-    contents.iter().take(8000).any(|&b| b == 0)
+    let start = contents.get(..8000).unwrap_or(contents);
+    start.find_byte(0).is_some()
 }
 
 fn file_name(path: &str) -> &str {
@@ -377,7 +381,7 @@ fn is_generated(path: &str, contents: &[u8]) -> bool {
     has_generator_marker(contents)
         || is_minified(name, contents)
         || is_define_table(name, contents)
-        || line_count(contents) > MACHINE_SIZED_LINES
+        || (contents.len() > MACHINE_SIZED_LINES && line_count(contents) > MACHINE_SIZED_LINES)
 }
 
 fn is_prose(name: &str) -> bool {
@@ -386,7 +390,11 @@ fn is_prose(name: &str) -> bool {
 }
 
 fn line_count(contents: &[u8]) -> usize {
-    contents.iter().filter(|&&b| b == b'\n').count()
+    contents
+        .chunks(COUNTED_AT_ONCE)
+        .map(|part| part.iter().map(|&b| u8::from(b == b'\n')).sum::<u8>())
+        .map(usize::from)
+        .sum()
 }
 
 fn is_define_table(name: &str, contents: &[u8]) -> bool {
@@ -396,9 +404,18 @@ fn is_define_table(name: &str, contents: &[u8]) -> bool {
     if !header {
         return false;
     }
+    let most = line_count(contents) + 1;
+    if most < DEFINE_TABLE_MIN_LINES {
+        return false;
+    }
+    let most_others = (1.0 - DEFINE_TABLE_SHARE) * most as f64 + 1.0;
     let mut lines = 0usize;
     let mut defines = 0usize;
-    for line in contents.split(|&b| b == b'\n') {
+    let mut left = contents;
+    while !left.is_empty() {
+        let end = left.find_byte(b'\n').unwrap_or(left.len());
+        let (line, rest) = left.split_at(end);
+        left = rest.get(1..).unwrap_or_default();
         let trimmed = line.trim_ascii_start();
         let comment = [b"//".as_slice(), b"/*", b"*"]
             .iter()
@@ -409,6 +426,8 @@ fn is_define_table(name: &str, contents: &[u8]) -> bool {
         lines += 1;
         if trimmed.starts_with(b"#define") {
             defines += 1;
+        } else if (lines - defines) as f64 > most_others {
+            return false;
         }
     }
     lines >= DEFINE_TABLE_MIN_LINES && defines as f64 >= DEFINE_TABLE_SHARE * lines as f64
@@ -422,8 +441,9 @@ fn is_orm_snapshot(path: &str, name: &str) -> bool {
 
 fn has_generator_marker(contents: &[u8]) -> bool {
     let head = contents.get(..HEADER_BYTES).unwrap_or(contents);
-    let head = String::from_utf8_lossy(head).to_lowercase();
-    GENERATED_MARKERS.iter().any(|m| head.contains(m))
+    let head = head.to_ascii_lowercase();
+    MARKER_WORDS.iter().any(|m| head.find(m).is_some())
+        && GENERATED_MARKERS.iter().any(|m| head.find(m).is_some())
 }
 
 fn is_minified(name: &str, contents: &[u8]) -> bool {
@@ -433,7 +453,7 @@ fn is_minified(name: &str, contents: &[u8]) -> bool {
     if !script || contents.is_empty() {
         return false;
     }
-    let lines = contents.iter().filter(|&&b| b == b'\n').count().max(1);
+    let lines = line_count(contents).max(1);
     contents.len() / lines > MINIFIED_LINE_LENGTH
 }
 
@@ -531,6 +551,22 @@ mod tests {
         let ts =
             "/* eslint-disable */\n// This file was automatically generated by TanStack Router.\n";
         assert_eq!(class(&c, "src/routes.ts", ts), FileClass::Generated);
+    }
+
+    #[test]
+    fn a_marker_is_found_in_any_case_and_beside_any_bytes() {
+        for marker in GENERATED_MARKERS {
+            assert!(MARKER_WORDS.iter().any(|m| marker.contains(m)), "{marker}");
+            let mut text = b"\xff\xfe caf\xc3\xa9 ".to_vec();
+            text.extend(marker.to_uppercase().bytes());
+            text.push(0xe2);
+            assert!(has_generator_marker(&text), "{marker}");
+            let broken = marker.replacen(' ', "\u{a0}", 1).replacen('e', "\u{e9}", 1);
+            assert!(!has_generator_marker(broken.as_bytes()), "{broken}");
+            let far = [vec![b'x'; HEADER_BYTES - 10], text].concat();
+            assert!(!has_generator_marker(&far), "{marker}");
+        }
+        assert!(!has_generator_marker(b"generated by hand, so do edit"));
     }
 
     #[test]
@@ -775,5 +811,48 @@ mod tests {
         );
         assert_eq!(class(&c, "data/x.json", "{}\n"), FileClass::Generated);
         assert_eq!(class(&c, "config/app.json", "{}\n"), FileClass::Source);
+    }
+
+    #[test]
+    fn lines_are_counted_whatever_the_length() {
+        let text: Vec<u8> = (0..2000u32)
+            .map(|n| if n % 7 < 4 { b'\n' } else { n as u8 })
+            .collect();
+        for from in [0, 1, 9, 250] {
+            for text in (0..text.len()).filter_map(|to| text.get(from..to)) {
+                let expected = text.iter().filter(|&&b| b == b'\n').count();
+                assert_eq!(line_count(text), expected);
+            }
+        }
+        assert_eq!(line_count(&[b'\n'; 5000]), 5000);
+    }
+
+    #[test]
+    fn a_header_is_a_table_when_nine_lines_in_ten_define_something() {
+        for (defines, others, blanks, is_table) in [
+            (900, 100, 0, true),
+            (899, 101, 0, false),
+            (1800, 200, 0, true),
+            (1799, 201, 0, false),
+            (999, 0, 50, false),
+            (1000, 0, 50, true),
+            (900, 101, 50, false),
+            (0, 2000, 0, false),
+        ] {
+            let define = "#define A 1\n".repeat(defines);
+            let other = "int a;\n".repeat(others);
+            let blank = "\n// note\n".repeat(blanks);
+            for text in [
+                format!("{blank}{define}{other}"),
+                format!("{other}{blank}{define}"),
+            ] {
+                assert_eq!(
+                    is_define_table("regs.h", text.as_bytes()),
+                    is_table,
+                    "{defines} {others} {blanks}"
+                );
+                assert!(!is_define_table("regs.c", text.as_bytes()));
+            }
+        }
     }
 }
