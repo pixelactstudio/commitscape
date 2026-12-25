@@ -578,7 +578,11 @@ fn assert_story(plain: &Plain<'_>, asked: &Asked<'_>, story: &CodeStory, at: &st
     let has_one = kind == "folder" && counted().count() > 0;
     assert_eq!(story.bus_factor, has_one.then_some(factor), "{at}");
     let kinds = |is: fn(CommitKind) -> bool| counted().filter(|c| is(c.kind)).count();
-    assert_eq!(story.fixes as usize, kinds(|k| k == CommitKind::Fix), "{at}");
+    assert_eq!(
+        story.fixes as usize,
+        kinds(|k| k == CommitKind::Fix),
+        "{at}"
+    );
     let classified = kinds(|k| k != CommitKind::Other);
     assert_eq!(story.classified as usize, classified, "{at}");
     let year = |c: &CommitMeta| civil_from_unix(c.time).0;

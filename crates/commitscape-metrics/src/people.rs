@@ -303,7 +303,11 @@ pub(crate) fn count(track: &Track, positions: &[u32], tally: &mut Tally) {
 
 fn holder_of(track: &Track, positions: &[u32]) -> Option<(AuthorId, u32)> {
     let makers = positions.iter().map(|&p| track.maker.get(p as usize));
-    let counted = || makers.clone().filter_map(|m| m.copied().filter(|&m| m != NONE));
+    let counted = || {
+        makers
+            .clone()
+            .filter_map(|m| m.copied().filter(|&m| m != NONE))
+    };
     let (mut leader, mut votes, mut total) = (NONE, 0u32, 0u32);
     for who in counted() {
         total += 1;
