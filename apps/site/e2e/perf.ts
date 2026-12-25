@@ -1373,8 +1373,8 @@ async function soak(k: Known, minutes: number): Promise<void> {
   let times: number[] = [];
   const visit = async (from: number) => {
     for (let i = from; Date.now() < until; i += 4) {
-      const day = (n: number) => 1_515_000_000 + n * 86_400;
-      const key = `/api/overview?from=${day(i % 1500)}&to=${day(1600 + Math.floor(i / 1500))}`;
+      const day = (n: number) => 1_515_024_000 + n * 86_400;
+      const key = `/api/overview?from=${day(i % 1500)}&to=${day(1600 + Math.floor(i / 1500)) - 1}`;
       const got = await ask(
         i % 5 === 0
           ? `/api/reports/${k.id}/answer?${new URLSearchParams({ key })}`
