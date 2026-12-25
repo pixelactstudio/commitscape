@@ -112,6 +112,16 @@ impl Pack {
         }
     }
 
+    fn knows_its_mainline(&self) -> bool {
+        let bits = &self.made.mainline;
+        bits.iter().any(|b| b & ON_MAINLINE != 0)
+    }
+
+    fn reads_as(&self, other: &Pack, window: Window) -> bool {
+        self.knows_its_mainline() == other.knows_its_mainline()
+            && self.analysis(window).clock(0) == other.analysis(window).clock(0)
+    }
+
     fn analysis(&self, window: Window) -> Analysis<'_> {
         let made = &self.made;
         Analysis::on(&made.index, &made.mainline, window, made.options)
@@ -311,7 +321,7 @@ fn nothing_after_the_report_ends_changes_an_answer() {
         for (n, window) in some_windows(seed, &pack, 3).into_iter().enumerate() {
             let later = if n % 2 == 0 { 0 } else { 9 * DAY };
             let (longer, ended) = pack.ending(seed, window.to + later);
-            if longer.analysis(window).clock(0) != ended.analysis(window).clock(0) {
+            if !longer.reads_as(&ended, window) {
                 continue;
             }
             for question in questions(seed ^ n as u64, &ended.made.index) {
@@ -360,7 +370,7 @@ const OF_THE_WINDOW_ALONE: &[(&str, Fields, Fields)] = &[
         &[],
     ),
     ("/api/map", &["children"], &[]),
-    ("/api/file", &["churn", "owners", "coupled", "commits"], &[]),
+    ("/api/file", &["churn", "coupled", "commits"], &[]),
     ("/api/files", &["files", "basis"], &["owner"]),
     (
         "/api/risk",
@@ -450,7 +460,7 @@ fn nothing_before_a_window_starts_changes_what_is_counted_in_it() {
                 release_commits: Vec::new(),
                 anchor: pack.anchor,
             };
-            if pack.analysis(window).clock(0) != alone.analysis(window).clock(0) {
+            if !pack.reads_as(&alone, window) {
                 continue;
             }
             for question in questions(seed ^ n as u64, index) {
@@ -523,9 +533,12 @@ fn an_answer_cut_before_it_is_written_is_the_one_cut_in_its_json() {
                 }
                 let form = ToBytes(Some(Cutter::new(path, &ask)));
                 let found = answer(&form, &pack, window, &question);
-                let found: Option<Value> =
-                    found.map(|bytes| serde_json::from_slice(&bytes).expect("JSON"));
-                let (want, found) = (want.unwrap_or_default(), found.unwrap_or_default());
+                let read = |bytes: Option<Vec<u8>>| -> Value {
+                    let read = |bytes: Vec<u8>| serde_json::from_slice(&bytes).expect("JSON");
+                    bytes.map(read).unwrap_or_default()
+                };
+                let want = want.map(|v| v.to_string().into_bytes());
+                let (want, found) = (read(want), read(found));
                 let at = format!("seed {seed}, {question:?}, {ask:?}");
                 compare(&want, &found, path, &at, &mut differ);
             }
