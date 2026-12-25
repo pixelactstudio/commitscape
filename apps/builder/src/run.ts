@@ -15,15 +15,20 @@ import {
   gitEnv,
   isUnfiltered,
   makeOrdinary,
-  missingIn,
-  tipsOf,
   writeGraph,
   type Cloned,
 } from "./clone";
 import type { Config } from "./config";
 import { cacheFor, holdingRepo, lineStoreOf, privateDir, repoDir, scratchDir } from "./disk";
 import { readBuilt, readEvents, type Built } from "./engine";
-import { fetchHead, prefetch } from "./lean";
+import {
+  dropVersions,
+  fetchHead,
+  fetchVersions,
+  holdsTips,
+  prefetch,
+  versionsIn,
+} from "./lean";
 import { hasCache, writesColumns } from "./state";
 import { engineSpans, Phases } from "./telemetry";
 
@@ -236,7 +241,7 @@ const lastLine = (text: string) => text.trim().split("\n").at(-1);
 const failed = (c: Cloned): Step =>
   c.ok ? { ok: true } : { ok: false, reason: c.reason, ...(c.detail ? { detail: c.detail } : {}) };
 
-/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one and given the files at HEAD from a shallow clone made beside it, gives a Stored Index without Lines Changed to publish at once, and only once that clone's bytes are in does the full clone that fills its lines in start, at a lower priority, so the first has the network to itself and the cores when it wants them; a server that leaves nothing out has sent the full clone already, and no second one is made. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the full clone beside it. A Build with no quick phase publishes in a few seconds, so its git data comes after its Report. The logins are asked from what git says of the authors of new commits while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
+/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one and given the files at HEAD from a shallow clone made beside it, gives a Stored Index without Lines Changed to publish at once, and only once that clone's bytes are in are the file versions its lines are counted from fetched into it, at a lower priority, so the first has the network to itself and the cores when it wants them: those of the default branch and the tags, and of the other branches when the repository is small or they hold little of it, else a quiet Build counts them later from a full clone. A server that leaves nothing out has sent the full clone already, and nothing more is fetched. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the same clone beside it. A Build with no quick phase publishes in a few seconds, so its git data comes after its Report. The logins are asked from what git says of the authors of new commits while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
 export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<Outcome> {
   const phases = deps.phases ?? new Phases();
   if (!NAME.test(req.owner) || !NAME.test(req.name) || req.name === "." || req.name === "..") {
@@ -475,7 +480,8 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
     if (!c.ok) return c;
     if (!unfiltered && !isUnfiltered(blobless)) {
       const shallow = await head;
-      if (shallow) await giveShallow(shallow, blobless);
+      if (shallow && (await holdsTips(deps.run, blobless, shallow, env, CHECK_MS)))
+        await giveShallow(shallow, blobless);
       await fetchHead(deps.run, blobless, env, cloneLimit);
       return c;
     }
@@ -487,7 +493,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
     );
     return c;
   };
-  const fullClone = (opts: RunOptions = {}) =>
+  const fullClone = () =>
     lean
       ? leanClone()
       : ensureClone(deps.run, {
@@ -498,23 +504,22 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
           env,
           timeoutMs: cloneLimit,
           sizeKb: req.sizeKb,
-          opts,
         });
-
-  const caughtUp = async () => {
-    const missing =
-      (await missingIn(
-        deps.run,
-        full,
-        await tipsOf(deps.run, blobless, env, CHECK_MS),
-        env,
-        CHECK_MS,
-      )) ?? [];
-    if (missing.length === 0) return;
-    deps.log?.(
-      `clone of ${req.owner}/${req.name}: the full clone lacked ${missing.length} of the quick clone's tips, so it is brought up to date again`,
-    );
-    await phases.time("clone again", "git.clone", fullClone);
+  const versions = async (quickDone: Promise<Cloned | null>): Promise<Cloned> => {
+    const got = await fetchVersions(deps.run, {
+      url,
+      into: join(scratch, "versions"),
+      lean: quickDone.then((c) => (c?.ok ? blobless : null)),
+      sizeKb: req.sizeKb,
+      env,
+      timeoutMs: cloneLimit,
+      opts: { nice: BEHIND_READING },
+    });
+    const quick = await quickDone;
+    if (!quick?.ok) return fullClone();
+    if (!got.ok) return got;
+    full = blobless;
+    return { ...got, fresh: quick.fresh };
   };
 
   const refsOf = async (c: Cloned, dir: string): Promise<string | null> =>
@@ -531,8 +536,13 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         name: req.name,
         home,
       });
-      lean = !req.private && !!req.lean && attempt === 1 && !isUnfiltered(full);
+      const live = await deps.index.live();
+      const given = versionsIn(blobless);
+      const ready = !req.private && !!req.lean && attempt === 1;
+      const holds = !!given && (given.all || !req.more || !live?.lines);
+      lean = !isUnfiltered(full) && (ready || holds);
       if (lean) full = blobless;
+      if (lean && ready) await dropVersions(blobless);
       warm = existsSync(join(full, ".git"));
       phases.kind = warm ? "warm" : "cold";
       await rm(scratch, { recursive: true, force: true });
@@ -553,7 +563,6 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
             deps.log?.(`state of ${req.owner}/${req.name} not restored: ${(e as Error).message}`),
           );
       }
-      const live = await deps.index.live();
       const quickWanted = attempt === 1 && !warm && !req.hasLines && !live?.lines;
       await deps.progress("cloning");
       const cloned = (name: string, clone: () => Promise<Cloned>): Promise<Cloned> =>
@@ -569,7 +578,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
       const fullDone = Promise.race([received, quickDone]).then((c) =>
         cloned("clone full", async () => {
           if (c?.ok && whole()) return c;
-          return fullClone(c === undefined || c?.ok ? { nice: BEHIND_READING } : {});
+          return c === undefined || c?.ok ? versions(quickDone) : fullClone();
         }),
       );
       void fullDone.then(() => {
@@ -596,20 +605,25 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         return { ok: true };
       });
 
+      const graphed = quickPhase.then(async () => {
+        if (quickWanted && existsSync(join(blobless, ".git")))
+          await writeGraph(deps.run, blobless, env, cloneLimit).catch(() => undefined);
+      });
+
       const fullPhase = guarded(async () => {
         const c = await fullDone;
         if (!c.ok) return failed(c);
         deps.log?.(
           `clone of ${req.owner}/${req.name}: ${c.fresh ? "cloned" : "brought up to date"} in ${c.seconds} s`,
         );
-        if (!whole() && (await quickDone)?.ok) await caughtUp();
         const refs = await refsOf(c, full);
         const git = deps.git;
         const readGit = async () => {
           if (!git || req.more) return;
           await phases
             .time("git data", "git", async () => {
-              if (c.fresh) await writeGraph(deps.run, full, env, cloneLimit);
+              if (full === blobless) await graphed;
+              else if (c.fresh) await writeGraph(deps.run, full, env, cloneLimit);
               await git(full, env);
             })
             .catch((e: unknown) =>
@@ -632,7 +646,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         }
       });
 
-      const [, f] = await Promise.all([quickPhase, fullPhase]);
+      const [, f] = await Promise.all([quickPhase, fullPhase, graphed]);
       const made = fullMade ?? quickMade;
       if (state && made) {
         await phases
@@ -648,8 +662,6 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
       }
       const published: Phase | null = fullMade ? "full" : quickMade ? "quick" : null;
       if (f.ok && lean && fullMade) await rm(join(home, "full"), { recursive: true, force: true });
-      if (!req.private && quickWanted && existsSync(join(blobless, ".git")))
-        await writeGraph(deps.run, blobless, env, cloneLimit).catch(() => undefined);
       if (f.ok) return { published, seconds: seconds(), resumable: false, kind: phases.kind, made };
       resumable = f.reason === "timed_out" && attempt < BUILD_ATTEMPTS;
       return {

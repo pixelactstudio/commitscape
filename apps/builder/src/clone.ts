@@ -173,7 +173,7 @@ export async function ensureClone(
   return { ok: true, fresh: true, seconds: seconds() };
 }
 
-const inClone = (dir: string, env: NodeJS.ProcessEnv) => ({ ...env, GIT_DIR: join(dir, ".git") });
+export const inClone = (dir: string, env: NodeJS.ProcessEnv) => ({ ...env, GIT_DIR: join(dir, ".git") });
 
 /** Writes a new clone's commit-graph, which every fetch then adds to: how far a branch is from the default one is asked of it, and no Build waits for it. */
 export async function writeGraph(
@@ -286,6 +286,7 @@ export async function tipsOf(
     ["for-each-ref", "--format=%(objectname)"],
     inClone(dir, env),
     timeoutMs,
+    { maxStdout: 64 << 20 },
   );
   if (ran.code !== 0) return [];
   return [

@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import { missingIn } from "./clone";
+import { peakMb } from "./admission";
+import { givePacks, packsIn, PACK_PARTS } from "./aside";
+import { failure, inClone, missingIn, tipsOf, type Cloned } from "./clone";
 import { git, type Git } from "./gitdata/exec";
-import type { Runner } from "./run";
+import type { RunOptions, Runner } from "./run";
 
 const ZERO = /^0+$/;
 const FETCHED_AT_ONCE = 20_000;
@@ -199,4 +203,119 @@ export async function prefetch(
   const needed = await neededBlobs(g, frontier, bulkFiles);
   await fetchBlobs(g, needed);
   return needed.length;
+}
+
+const VERSIONS = "versions.json";
+const DEFAULT = ["+HEAD:refs/remotes/origin/HEAD", "+refs/tags/*:refs/tags/*"];
+const BRANCHES = ["+refs/heads/*:refs/remotes/origin/*"];
+const SMALL_KB = 50 * 1024;
+const FEW = 1 / 20;
+
+type Versions = { all: boolean; packs: string[] };
+
+/** Whether a clone holds every commit the refs of another one point at, so taking that one's packs brings it no commit whose history it lacks. */
+export async function holdsTips(
+  run: Runner,
+  dir: string,
+  other: string,
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+): Promise<boolean> {
+  const tips = await tipsOf(run, other, env, timeoutMs);
+  return (await missingIn(run, dir, tips, env, timeoutMs))?.length === 0;
+}
+
+/** What a blobless clone was given of its history's file versions: those of `all` branches, or of the default one and the tags, and the packs that can go once nothing needs them; null when it was given none. */
+export function versionsIn(dir: string): Versions | null {
+  try {
+    return JSON.parse(readFileSync(join(dir, ".git", VERSIONS), "utf8")) as Versions;
+  } catch {
+    return null;
+  }
+}
+
+type Fetching = {
+  url: string;
+  into: string;
+  lean: Promise<string | null>;
+  sizeKb: number;
+  env: NodeJS.ProcessEnv;
+  timeoutMs: number;
+  opts?: Pick<RunOptions, "nice" | "lane">;
+};
+
+/** Gives the blobless clone `lean` tells of, once it is made, every file version of its default branch and its tags, fetched beside it into `into`, and those of its other branches too when the repository is small or few of its commits are on them only. */
+export async function fetchVersions(run: Runner, how: Fetching): Promise<Cloned> {
+  const started = Date.now();
+  const deadline = started + how.timeoutMs;
+  const env = inClone(how.into, how.env);
+  const small = how.sizeKb < SMALL_KB;
+  const fetch = async (refs: string[]): Promise<Cloned> => {
+    const ran = await run(
+      "git",
+      [
+        "-c",
+        `remote.origin.url=${how.url}`,
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "--no-write-commit-graph",
+        "--filter=blob:limit=1g",
+        "origin",
+        ...refs,
+      ],
+      env,
+      Math.max(1000, deadline - Date.now()),
+      { ...how.opts, memoryMb: peakMb("clone", { commits: 0, sizeKb: how.sizeKb }) },
+    );
+    if (ran.timedOut)
+      return { ok: false, reason: "timed_out", detail: `${Math.round(how.timeoutMs / 1000)} s` };
+    const detail = ran.stderr.trim().split("\n").at(-1);
+    return ran.code === 0
+      ? { ok: true, fresh: true, seconds: Math.round((Date.now() - started) / 100) / 10 }
+      : { ok: false, reason: failure(ran.stderr), ...(detail ? { detail } : {}) };
+  };
+  await run("git", ["init", "--quiet", "--", how.into], how.env, how.timeoutMs);
+  const elsewhere = how.lean.then((dir) => (dir && !small ? partElsewhere(run, dir, how) : 0));
+  void elsewhere.catch(() => undefined);
+  let got = await fetch(small ? [...DEFAULT, ...BRANCHES] : DEFAULT);
+  const lean = await how.lean;
+  if (!got.ok || !lean) return got;
+  const part = await elsewhere;
+  const all = part <= FEW;
+  if (all && part > 0) got = await fetch(BRANCHES);
+  if (!got.ok) return got;
+  const known = await holdsTips(run, lean, how.into, how.env, how.timeoutMs);
+  const packs = known ? [...(await packsIn(how.into))] : [];
+  await givePacks(how.into, new Set(), lean);
+  await writeFile(join(lean, ".git", VERSIONS), JSON.stringify({ all, packs } satisfies Versions));
+  return got;
+}
+
+async function partElsewhere(run: Runner, dir: string, how: Fetching): Promise<number> {
+  const count = async (...revs: string[]) => {
+    const ran = await run(
+      "git",
+      ["rev-list", "--count", ...revs],
+      inClone(dir, how.env),
+      how.timeoutMs,
+    );
+    return ran.code === 0 ? Number(ran.stdout) : Number.NaN;
+  };
+  const [off, whole] = await Promise.all([
+    count("--remotes", "--not", "refs/remotes/origin/HEAD", "--tags"),
+    count("--all"),
+  ]);
+  return off === 0 ? 0 : off / whole;
+}
+
+/** Lets go of the file versions a blobless clone was given, once every line is counted: what a later Build reads of them it fetches by id. Those of a clone whose packs hold commits it had not seen stay. */
+export async function dropVersions(dir: string): Promise<void> {
+  const given = versionsIn(dir);
+  if (!given || given.packs.length === 0) return;
+  for (const name of given.packs)
+    for (const part of [...PACK_PARTS].reverse())
+      await rm(join(dir, ".git", "objects", "pack", name + part), { force: true });
+  await rm(join(dir, ".git", VERSIONS), { force: true });
 }
