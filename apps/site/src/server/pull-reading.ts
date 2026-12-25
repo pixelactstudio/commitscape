@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { count, eq } from "drizzle-orm";
 import type { PullsReading } from "@commitscape/data";
-import { noteSeenClosed, now, PULLS_VERSION, schema, type Db } from "@commitscape/server";
+import { notAgain, noteSeenClosed, now, PULLS_VERSION, schema, type Db } from "@commitscape/server";
 import { graphql } from "./graphql";
 import type { Deps, Row, Viewer } from "./repos";
 
@@ -67,6 +67,7 @@ async function totalOf(deps: Deps, viewer: Viewer, row: Row): Promise<number | n
     );
     return null;
   }
+  if (!answer) notAgain();
   const total = answer?.repository?.pullRequests.totalCount;
   return typeof total === "number" ? total : null;
 }

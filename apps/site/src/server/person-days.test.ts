@@ -316,6 +316,36 @@ describe("a year of a person's days", () => {
     expect(await db.select().from(personDays)).toEqual([]);
   });
 
+  test("for a page that does not wait comes as it is stored, and is read once behind it", async () => {
+    const db = await testDb();
+    const gh = github([{ repo: "ada/notes", days: [[TODAY, 1]] }]);
+    const deps = { db, github: gh.github };
+    const look = (at = AT) => personDaysOf(deps, as("cy"), "ada", at, false);
+    const [first, second] = await Promise.all([look(), look()]);
+    for (const d of [first, second]) expect([d.reading, d.repositories]).toEqual([true, []]);
+    await expect.poll(async () => (await look()).reading).toBeUndefined();
+    const read = await look();
+    expect([sum(read.made), read.source]).toEqual([1, "github"]);
+    const asked = gh.asked.length;
+    expect(asked).toBe(4);
+    const later = await look(AT + DAY + 1);
+    expect([later.reading, sum(later.made)]).toEqual([true, 1]);
+    await expect.poll(async () => (await look(AT + DAY + 1)).reading).toBeUndefined();
+    expect(gh.asked).toHaveLength(asked * 2);
+  });
+
+  test("for a page that does not wait comes from what the Site read when GitHub does not answer", async () => {
+    const db = await testDb();
+    await repository(db, "rocket");
+    const fetcher = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
+    const deps = { db, github: { api: "http://github.test", fetcher } };
+    const look = () => personDaysOf(deps, as("cy"), "bo", AT, false);
+    expect((await look()).reading).toBe(true);
+    await expect.poll(async () => (await look()).reading, { timeout: 15_000 }).toBeUndefined();
+    const days = await look();
+    expect([days.source, days.repositories.map((r) => r.name)]).toEqual(["stored", ["rocket"]]);
+  }, 20_000);
+
   test("a copy from some days ago moves on to today", () => {
     const made = Array.from({ length: 365 }, (_, i) => (i === 0 || i === 364 ? 1 : 0));
     const read = {

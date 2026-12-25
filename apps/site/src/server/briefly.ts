@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import type { Db } from "@commitscape/server";
+import { holdsUntil, type Db } from "@commitscape/server";
 
 const FOR_MS = 5_000;
 const MOST = 200;
@@ -12,7 +12,10 @@ export function briefly<T>(db: Db, key: string, run: () => Promise<T>): Promise<
   kept.set(db, mine);
   const at = Date.now();
   const hit = mine.get(key);
-  if (hit && hit.until > at) return hit.answer as Promise<T>;
+  if (hit && hit.until > at) {
+    holdsUntil(hit.until);
+    return hit.answer as Promise<T>;
+  }
   if (mine.size >= MOST) for (const [k, v] of mine) if (v.until <= at) mine.delete(k);
   const answer = run();
   mine.set(key, { until: at + FOR_MS, answer });

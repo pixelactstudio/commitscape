@@ -1,6 +1,7 @@
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { and, asc, count, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { unionAll } from "drizzle-orm/pg-core";
 import { endsWhole, publicWork, repositoriesIn, type CopyKind, type Work } from "@commitscape/data";
 import type { Db } from "./db/client";
 import {
@@ -148,39 +149,38 @@ export async function closedAmong(
   repos: CopiedRepository[],
   since: number,
 ): Promise<Set<string>> {
-  const found = new Set<string>();
-  for (const some of chunks(repos)) {
-    const keys = some.flatMap((r) => [nameKey(r.name), ...(r.githubId ? [idKey(r.githubId)] : [])]);
-    const names = some.map((r) => r.name.toLowerCase());
-    const ids = some.flatMap((r) => (r.githubId ? [r.githubId] : []));
-    const ended = await db
+  if (repos.length === 0) return new Set();
+  const names = sql`${sql.param(repos.map((r) => r.name.toLowerCase()))}::text[]`;
+  const ids = sql`${sql.param(repos.flatMap((r) => r.githubId ?? []))}::bigint[]`;
+  const keys = sql`${sql.param(
+    repos.flatMap((r) => [nameKey(r.name), ...(r.githubId ? [idKey(r.githubId)] : [])]),
+  )}::text[]`;
+  const rows = await unionAll(
+    db
       .select({ key: closings.key })
       .from(closings)
-      .where(and(inArray(closings.key, keys), gte(closings.at, since)));
-    const hidden = await db
-      .select({ id: repositories.id, githubId: repositories.githubId })
+      .where(and(sql`${closings.key} = any(${keys})`, gte(closings.at, since))),
+    db
+      .select({
+        key: sql<string>`unnest(array['name:' || ${repositories.id}, 'id:' || ${repositories.githubId}])`,
+      })
       .from(repositories)
       .where(
         and(
-          or(
-            inArray(repositories.id, names),
-            ids.length > 0 ? inArray(repositories.githubId, ids) : undefined,
-          ),
+          or(sql`${repositories.id} = any(${names})`, sql`${repositories.githubId} = any(${ids})`),
           or(
             eq(repositories.isPrivate, true),
             inArray(repositories.status, ["private", "not_found"]),
           ),
         ),
-      );
-    const shut = new Set([
-      ...ended.map((e) => e.key),
-      ...hidden.flatMap((h) => [nameKey(h.id), ...(h.githubId ? [idKey(h.githubId)] : [])]),
-    ]);
-    for (const r of some)
-      if (shut.has(nameKey(r.name)) || (r.githubId && shut.has(idKey(r.githubId))))
-        found.add(r.name.toLowerCase());
-  }
-  return found;
+      ),
+  );
+  const shut = new Set(rows.map((r) => r.key));
+  return new Set(
+    repos
+      .filter((r) => shut.has(nameKey(r.name)) || (r.githubId && shut.has(idKey(r.githubId))))
+      .map((r) => r.name.toLowerCase()),
+  );
 }
 
 /** A Copy's row with the repositories in it, or null when there is none. */

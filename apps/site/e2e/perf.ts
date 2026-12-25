@@ -190,7 +190,10 @@ async function measure(
 const store = join(root, "node_modules/.pnpm");
 const seroval = createRequire(
   join(store, readdirSync(store).find((d) => /^seroval@\d/.test(d)) ?? "", "node_modules/x.js"),
-)("seroval") as { toJSONAsync: (value: unknown) => Promise<unknown> };
+)("seroval") as {
+  toJSONAsync: (value: unknown) => Promise<unknown>;
+  fromCrossJSON: (value: unknown, how: { refs: Map<number, unknown> }) => unknown;
+};
 
 const FUNCTIONS = new Map<string, string>();
 function readFunctions(dir: string): void {
@@ -1188,6 +1191,8 @@ function bundles(): void {
   }
 }
 
+const GITHUB_REST = 70_000;
+
 async function github(token: string): Promise<void> {
   await rows("UPDATE account SET access_token = $1 WHERE user_id = 'u-alice'", [
     await symmetricEncrypt({ key: "e2e-secret-e2e-secret-e2e-secret-e2e", data: token }),
@@ -1196,9 +1201,42 @@ async function github(token: string): Promise<void> {
   const asked = async (op: string, how: () => Promise<Got>, about: Json = {}) => {
     await measure("github", op, how, 4, about);
   };
+  const isReading = (said: unknown): boolean => {
+    if (typeof said !== "object" || said === null) return false;
+    const { state, reading, waiting, ...rest } = said as Json;
+    return (
+      state === "reading" ||
+      reading === true ||
+      waiting === true ||
+      Object.values(rest).some((v) => !Array.isArray(v) && isReading(v))
+    );
+  };
+  const readable = (got: Got): unknown => {
+    const text = got.body.toString("utf8");
+    try {
+      return seroval.fromCrossJSON(JSON.parse(text), { refs: new Map() });
+    } catch {
+      throw new Error(text.replace(/[^\x20-\x7e]/g, "").slice(0, 200));
+    }
+  };
+  const page = async (name: string, path: string, of: string, data: Json) => {
+    await new Promise((go) => setTimeout(go, GITHUB_REST));
+    let since: number | null = performance.now();
+    await asked(name, () => ask(path, html));
+    await asked(`all of it, from when it was first asked for: ${name}`, async () => {
+      const from = since ?? performance.now();
+      since = null;
+      for (;;) {
+        const got = await call(of, "GET", data);
+        const ms = performance.now() - from;
+        if (ms > 180_000 || !isReading(readable(got))) return { ...got, ms };
+        await new Promise((go) => setTimeout(go, 100));
+      }
+    });
+  };
   const month = "from=2026-12-01&to=2026-12-24";
   for (const login of ["gaearon", "sophiebits", "sindresorhus"]) {
-    await asked(`profile page, ${login}`, () => ask(`/u/${login}`, html));
+    await page(`profile page, ${login}`, `/u/${login}`, "getFullProfile", { login });
     await asked(`getProfile, ${login}`, () => call("getProfile", "GET", { login }));
     await asked(`getFullProfile, ${login}`, () => call("getFullProfile", "GET", { login }));
     await asked(`getPersonDays, ${login}`, () => call("getPersonDays", "GET", { login }));
@@ -1213,13 +1251,16 @@ async function github(token: string): Promise<void> {
     await asked(`cards page, ${login}`, () => ask(`/u/${login}/cards`, html));
   }
   await asked("versus page, two read before", () => ask("/vs/gaearon/sophiebits", html));
-  await asked("versus page, two never read", () => ask("/vs/tj/yyx990803", html));
+  await page("versus page, two never read", "/vs/tj/yyx990803", "getVersus", {
+    a: "tj",
+    b: "yyx990803",
+  });
   await asked("getVersusFull", () =>
     call("getVersusFull", "GET", { a: "gaearon", b: "sophiebits" }),
   );
   await asked("getTogether", () => call("getTogether", "GET", { a: "gaearon", b: "sophiebits" }));
   for (const owner of ["sharkdp", "facebook"]) {
-    await asked(`organisation page, ${owner}`, () => ask(`/org/${owner}`, html));
+    await page(`organisation page, ${owner}`, `/org/${owner}`, "getProjects", { owner });
     await asked(`getProjects, ${owner}`, () => call("getProjects", "GET", { owner }));
   }
   await asked("search", () => call("search", "GET", { q: "react" }));
