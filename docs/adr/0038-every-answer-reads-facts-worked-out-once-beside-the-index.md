@@ -14,6 +14,7 @@ Every answer went through all commits and changes of its Window, and most of the
 
 - **Facts are columns and lists beside the Index**, kept on it and gone with it. Columns hold a number for each commit people made (who, which day on the Report clock, which Commit Kind and Roles, running totals of its lines) or for each path (its Role, class and language, whether metrics count it). Lists hold, for each file, each folder and each person, the commits that touched it, in order; and for each commit its ranked files in the order of their paths. Folders are a numbered tree, and paths have a number for their place in the order of text, so an answer compares numbers and not text.
 - **Each part is made the first time an answer needs it**, on every core, so an answer pays only for what it reads.
+- **After a pack's first question the engine service makes the rest**, one part at a time, starting only once nothing is being asked (`Work::run_ahead`), on one thread of its own that gives way to every other (`commitscape_map::give_way`) and holding no permit. Each part is made before it is put where it is kept (`Facts::make_aside`), so nobody ever waits for one made ahead: a question that needs it meanwhile makes its own. On a pool of one permit nothing is made ahead.
 - **A Window is a span of positions.** Commits are kept by time, so any two moments are two binary searches. What adds up over a span is a subtraction of running totals or a cut of a list by binary search. What does not (how many different people, pairs of files, the Bus Factor) is counted over the commits of the lists it needs.
 - **What several answers read of one span is kept for the last eight spans**, by the positions and not by the dates: two Windows that hold the same commits share it.
 - **What is kept beside the Index depends only on the Index, its Mainline and the size of a Bulk Commit.** Any other option that changes a result is part of what it is kept under. What also depends on a pack's tags (its releases, the first of them each commit is in, what waits for one, each person's first landing) is kept with the pack.
@@ -27,7 +28,7 @@ Every answer went through all commits and changes of its Window, and most of the
 - **Sums for each file and folder by day or month, or a tree of them.** Any span would be a few additions, but there would be a row for each file and each period. A file's own list of commits, cut by binary search, costs what the file has and needs nothing beside it.
 - **Writing the Facts into the pack.** The first answer would not wait for them, but the pack would grow by about what they take in memory, and each change to one would be a new pack format, to save less time than fetching and unpacking the pack takes.
 - **Keeping whole answers for more Windows.** A reader can ask for any two dates.
-- **Making the Facts when a pack is opened.** Most packs that are opened answer a stored screen and need none of them.
+- **Making the Facts when a pack is opened.** Most packs that are opened answer a stored screen and need none of them. They are made after the first question instead, so that the first answer waits for nothing; a pack whose one question was a stored screen then holds them without need, within the room already counted for it.
 
 ## Consequences
 

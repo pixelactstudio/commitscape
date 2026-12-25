@@ -34,6 +34,8 @@ pub struct AtlasArgs {
 
 const EACH_THREAD: usize = 1 << 18;
 
+const MOST_PIECES: usize = 4;
+
 struct Raw(Vec<u8>);
 
 impl SliceWrapper<u8> for Raw {
@@ -50,7 +52,9 @@ fn packed(bytes: Vec<u8>, quality: u32) -> anyhow::Result<Vec<u8>> {
         size_hint: bytes.len(),
         ..Default::default()
     };
-    let threads = (bytes.len() / EACH_THREAD + 1).min(rayon::current_num_threads());
+    let threads = (bytes.len() / EACH_THREAD + 1)
+        .min(rayon::current_num_threads())
+        .min(MOST_PIECES);
     let mut out = vec![0u8; BrotliEncoderMaxCompressedSizeMulti(bytes.len(), threads)];
     let mut each: Vec<_> = (0..threads)
         .map(|_| SendAlloc::new(StandardAlloc::default(), UnionHasher::Uninit))

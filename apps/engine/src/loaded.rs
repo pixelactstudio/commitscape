@@ -1,6 +1,7 @@
 use std::any::Any;
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use commitscape_core::AuthorId;
@@ -46,6 +47,7 @@ pub struct LoadedPack {
     pub pack: Pack,
     pub bytes: u64,
     pub screens: Stored,
+    asked: AtomicBool,
     colours: HashMap<AuthorId, u8>,
     login_of: HashMap<AuthorId, String>,
     windows: Kept<api::Shared>,
@@ -79,6 +81,7 @@ impl LoadedPack {
             key: key.to_string(),
             bytes: (pack.heap_bytes() + room(&pack)) as u64,
             screens: Stored::default(),
+            asked: AtomicBool::new(false),
             pack,
             colours,
             login_of,
@@ -88,6 +91,27 @@ impl LoadedPack {
             view: OnceLock::new(),
             store: Store::default(),
             unders: Mutex::new(SizedLru::new(UNDER_KEPT)),
+        }
+    }
+
+    /// How many steps `prepare` makes the shared parts in.
+    pub const STEPS: usize = Facts::PARTS + 2;
+
+    /// True the first time only: a question has now been asked of the pack.
+    pub fn first_question(&self) -> bool {
+        !self.asked.swap(true, Ordering::Relaxed)
+    }
+
+    /// Makes one step of the parts that answers share, if nobody has, so that later questions need not: whoever asks meanwhile makes their own and never waits. Steps go in order; nothing past the last.
+    pub fn prepare(&self, step: usize) {
+        let index = &self.pack.index;
+        match step {
+            0..Facts::PARTS => self.facts().make_aside(index, step),
+            Facts::PARTS => self.view().ready_aside(index),
+            _ if step == Facts::PARTS + 1 => {
+                self.under("");
+            }
+            _ => {}
         }
     }
 

@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use commitscape_core::{AuthorId, CommitMeta, FileChange, FileId, HeadFile, Index};
-use commitscape_metrics::facts::{Facts, Track, NONE};
+use commitscape_metrics::facts::{aside, Facts, Track, NONE};
 use commitscape_metrics::quick::Few;
 use commitscape_metrics::spread::{spans, spread};
 use commitscape_metrics::Options;
@@ -208,10 +208,21 @@ impl View {
         &self.facts.listing(index).rows
     }
 
+    /// Makes what the view keeps, if nobody has, without anyone ever waiting for it; the commits of the Facts must be made already. For work nobody asked for.
+    pub fn ready_aside(&self, index: &Index) {
+        aside(&self.maintainers, || self.read_maintainers(index));
+        aside(&self.rows, || rows_of(index));
+        aside(&self.overtaken, || overtaken_of(index));
+    }
+
     /// Who the Maintainers are.
     pub fn maintainers(&self, index: &Index) -> &HashSet<AuthorId> {
-        let made = || maintainers(index, self.facts.track(index), self.anchor);
-        self.maintainers.get_or_init(made)
+        self.maintainers
+            .get_or_init(|| self.read_maintainers(index))
+    }
+
+    fn read_maintainers(&self, index: &Index) -> HashSet<AuthorId> {
+        maintainers(index, self.facts.track(index), self.anchor)
     }
 
     fn is_overtaken(&self, index: &Index, file: FileId) -> bool {
@@ -294,10 +305,7 @@ pub fn files_named(index: &Index, paths: &[&str]) -> Vec<Option<FileId>> {
     let odd = paths
         .iter()
         .any(|p| p.contains(char::REPLACEMENT_CHARACTER));
-    for f in (0..index.paths.len() as u32).map(FileId) {
-        let Some(path) = index.paths.path(f) else {
-            continue;
-        };
+    for (f, path) in index.paths.iter() {
         let found = if odd {
             wanted.get(String::from_utf8_lossy(path).as_bytes())
         } else {
