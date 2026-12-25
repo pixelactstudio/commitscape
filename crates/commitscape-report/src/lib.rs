@@ -1,4 +1,5 @@
 pub mod api;
+pub mod arrivals;
 pub mod catalog;
 mod counts;
 pub mod export;

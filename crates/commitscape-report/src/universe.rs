@@ -3,6 +3,7 @@ use std::io::Write;
 
 use commitscape_core::{CommitFlags, CommitKind, FileId, Oid, SignatureId};
 use commitscape_metrics::{Analysis, Window};
+use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::export::Files;
@@ -59,7 +60,7 @@ struct Header {
 fn arrived(pack: &Pack, mainline: bool, at: usize) -> i64 {
     let time = pack.index.commits.get(at).map_or(0, |c| c.time);
     if mainline {
-        pack.arrival.get(at).copied().flatten().unwrap_or(time)
+        pack.arrival.at(at).unwrap_or(time)
     } else {
         time
     }
@@ -76,17 +77,7 @@ fn header(pack: &Pack) -> Header {
         .filter(|(at, c)| !c.is_merge() && (!mainline || bits(*at) & REACHABLE != 0))
         .map(|(at, _)| at as u32)
         .collect();
-    let key = |&at: &u32| {
-        let at = at as usize;
-        let c = index.commits.get(at);
-        (
-            arrived(pack, mainline, at),
-            c.map_or(0, |c| c.time),
-            c.map_or([0; 20], |c| c.id.0),
-            at,
-        )
-    };
-    picked.sort_unstable_by_key(key);
+    picked.par_sort_unstable_by_key(|&at| (arrived(pack, mainline, at as usize), at));
     let newest = picked
         .iter()
         .map(|&at| arrived(pack, mainline, at as usize))
@@ -204,6 +195,7 @@ fn files(pack: &Pack) -> Vec<FileRow> {
     let owners = MainOwners::of(&whole);
     let lasts = Lasts::at_end(&whole);
     (0..index.paths.len())
+        .into_par_iter()
         .map(|i| {
             let file = FileId(i as u32);
             let f = facts.facts(file);
@@ -258,7 +250,7 @@ fn people(pack: &Pack) -> Vec<PersonRow> {
 
 fn releases(pack: &Pack) -> Vec<(String, i64)> {
     let index = &pack.index;
-    let arrival = |at: usize| pack.arrival.get(at).copied().flatten();
+    let arrival = |at: usize| pack.arrival.at(at);
     let commit_of: HashMap<&str, Oid> = pack
         .release_commits
         .iter()
@@ -374,14 +366,22 @@ impl Folders {
 /// The Universe's Atlas of a pack, byte for byte as the Site's `encodeAtlas(atlasOf(rows))` and `encodeNames` write it from the rows `write_rows` gives: files numbered in the order they first changed, folders from their paths, people by how many commits they made. Each column is a pass over the pack's commits, so nothing but the files, people and the bytes is held.
 pub fn atlas(pack: &Pack) -> std::io::Result<Atlas> {
     let index = &pack.index;
-    let Header {
-        mainline,
-        newest,
-        picked,
-    } = header(pack);
-    let files = files(pack);
-    let people = people(pack);
-    let mut releases = releases(pack);
+    let (
+        Header {
+            mainline,
+            newest,
+            picked,
+        },
+        (files, (people, mut releases)),
+    ) = rayon::join(
+        || header(pack),
+        || {
+            rayon::join(
+                || files(pack),
+                || rayon::join(|| people(pack), || releases(pack)),
+            )
+        },
+    );
     let commit = |at: u32| index.commits.get(at as usize);
     let picked: Vec<u32> = picked
         .into_iter()

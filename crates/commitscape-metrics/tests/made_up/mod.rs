@@ -165,7 +165,7 @@ pub fn history(seed: u64, commits: usize) -> MadeUp {
             }
         }
     }
-    index.co_authors = helped;
+    index.co_authors = helped.into();
     if seed % 4 == 3 {
         let dice = &mut Dice::new(seed ^ 0xff);
         for at in 0..index.commits.len() {

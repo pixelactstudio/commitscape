@@ -314,7 +314,9 @@ export async function cachedGet<T = unknown>(db: Db | null, get: GitHubGet): Pro
 const SELECTION = "rateLimit { limit remaining resetAt }";
 
 function withRateLimit(query: string): string {
-  return query.includes("rateLimit") ? query : query.replace(/\s*\}\s*$/, ` ${SELECTION} }`);
+  const asked = query.trimEnd();
+  if (asked.includes("rateLimit") || !asked.endsWith("}")) return query;
+  return `${asked.slice(0, -1).trimEnd()} ${SELECTION} }`;
 }
 
 /** One request to GitHub's GraphQL API, answered from Postgres while fresh (no ETags, by ttl alone) and served stale when GitHub is limited or failing. Keep only public answers under the `public` scope. */

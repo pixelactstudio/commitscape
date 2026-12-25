@@ -191,6 +191,10 @@ _Avoid_: index tables, commit store.
 A repository's Index at one head as the engine service reads it, with its people already resolved to their GitHub logins and colours, its Mainline, and no email address. Each publish of a Build writes a new one, which never changes; the Stored Index names the current one. Compressed in R2; the engine service unpacks it once onto its disk and reads its columns in place.
 _Avoid_: snapshot, bundle, cache, export.
 
+**Kept Report**:
+Everything a Report is made from, laid out in the engine cache by the last command or Build that worked it out, so the next one opens it instead of working it out again. It is used only while nothing it depends on has changed (HEAD, the refs, the mailmap, the commits blame passes through, the accounts, the program's version), says nothing of when a Window ends, holds the email addresses in a file of their own, and never leaves the machine. Not to be confused with a Pack, which the engine service answers from and which holds no address.
+_Avoid_: cached report, snapshot, local pack.
+
 **Kept Pack**:
 A Pack a Copy answers from, with its stored screens and Atlas. A later Build replaces it as the repository's current one but does not delete it; it goes once no Copy needs it.
 _Avoid_: archived pack, pinned pack.

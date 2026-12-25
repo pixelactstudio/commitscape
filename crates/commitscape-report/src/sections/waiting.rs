@@ -55,7 +55,7 @@ fn arrival_at(input: &Input<'_>, at: usize) -> Option<i64> {
     if input.mainline.get(at).copied().unwrap_or(0) & ON_MAINLINE == 0 {
         return None;
     }
-    input.arrival.get(at).copied().flatten()
+    input.arrival.at(at)
 }
 
 /// The moments commits of the Mainline reached the default branch and how many had by each, and the stable releases of the main family on it, each where its commit did.
@@ -381,7 +381,7 @@ mod tests {
                 releases: &releases,
                 release_commits: &commits,
                 mainline: &mainline,
-                arrival: &arrival,
+                arrival: (&arrival).into(),
                 ..scripted::input(&index, &[])
             };
             let reached = |at: usize| arrival[at].filter(|&t| t <= ANCHOR);

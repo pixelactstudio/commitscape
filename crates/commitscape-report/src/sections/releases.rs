@@ -1264,7 +1264,7 @@ fn arrival_of(input: &Input<'_>, at: usize) -> Option<i64> {
     if bits & REACHABLE == 0 {
         return None;
     }
-    input.arrival.get(at).copied().flatten()
+    input.arrival.at(at)
 }
 
 fn person_of(input: &Input<'_>, c: &CommitMeta) -> Option<AuthorId> {
@@ -2868,7 +2868,7 @@ mod tests {
             releases: &[],
             release_commits: &r.tags,
             mainline: &r.line.bits,
-            arrival: &r.line.arrival,
+            arrival: (&r.line.arrival).into(),
             parents: &r.parents,
             lines_counted: lines,
             commit_link: link,

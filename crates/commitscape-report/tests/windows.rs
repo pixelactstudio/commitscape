@@ -103,7 +103,7 @@ impl Pack {
             releases: &self.releases,
             release_commits: &self.release_commits,
             mainline: &self.made.mainline,
-            arrival: &self.arrival,
+            arrival: (&self.arrival).into(),
             parents: ParentTable::unknown(),
             lines_counted: true,
             commit_link: None,

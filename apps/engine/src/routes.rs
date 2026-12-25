@@ -200,25 +200,17 @@ impl Engine {
             Some(hit) => Some(hit),
             None => {
                 let held = self.pack(pack).await?;
-                match held.screens.get(&params::key(&path, &uncut)) {
-                    Some(stored) => {
-                        self.keep(whole_key, stored.clone());
-                        Some(stored.clone())
-                    }
-                    None if params::cuts(&path) => {
-                        let made = self.made(key, held, move |held| {
-                            answer::page(held, &path, &uncut, &ask)
-                        });
-                        return Ok(made.await?);
-                    }
-                    None => {
-                        let at = path.clone();
-                        self.made(whole_key, held, move |held| {
-                            answer::whole(held, &at, &uncut)
-                        })
-                        .await?
-                    }
+                let question = params::key(&path, &uncut);
+                if params::cuts(&path) && !held.screens.holds(&question) {
+                    let page = move |held: &LoadedPack| answer::page(held, &path, &uncut, &ask);
+                    return Ok(self.made(key, held, page).await?);
                 }
+                let at = path.clone();
+                self.made(whole_key, held, move |held| {
+                    let stored = held.screens.get(&question);
+                    stored.or_else(|| answer::whole(held, &at, &uncut))
+                })
+                .await?
             }
         };
         let Some(whole) = whole else {

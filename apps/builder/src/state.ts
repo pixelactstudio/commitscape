@@ -26,6 +26,7 @@ const SKIPPED = new Set([
   "graph.writing",
   "blame",
   "merging.part",
+  "kept",
   LOCAL,
 ]);
 const POINTER = "index.current";
