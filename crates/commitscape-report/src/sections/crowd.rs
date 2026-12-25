@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use commitscape_core::{AuthorId, Month};
 use commitscape_metrics::facts::{Seen, Track};
+use commitscape_metrics::spread::beside;
 use commitscape_metrics::{Analysis, Window};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -214,9 +215,9 @@ impl<'i> Everyone<'i> {
         let cx = input.context(label);
         let ids: Vec<AuthorId> = people.iter().map(|m| m.person).collect();
         let tops = TopFolders::of(&self.whole, &HashSet::new());
-        let mut folders = folders_of(&self.whole, &tops, &ids, FOLDERS_OF_LIFE);
+        let folders = folders_of(&self.whole, &tops, &ids, FOLDERS_OF_LIFE);
         people
-            .iter()
+            .par_iter()
             .map(|m| {
                 let (from, counts) = self.weekly(m.person);
                 Life {
@@ -229,7 +230,7 @@ impl<'i> Everyone<'i> {
                     share: ratio(u64::from(m.in_window), u64::from(self.window_commits)),
                     from,
                     counts,
-                    folders: folders.remove(&m.person).unwrap_or_default(),
+                    folders: folders.get(&m.person).cloned().unwrap_or_default(),
                 }
             })
             .collect()
@@ -403,7 +404,9 @@ impl Crowd {
                 b.commits += m.in_window;
             }
         }
-        let layers = layers(&everyone);
+        let commits = everyone.whole.span().len();
+        let lives = || everyone.lives(input, label, &shown);
+        let (layers, lives) = beside(commits, || layers(&everyone), lives);
         let rest = ranked.get(BUSIEST..).unwrap_or(&[]);
         let [active, quiet, gone] = states;
         let [active_ids, quiet_ids, gone_ids] = named.map(|ranks| {
@@ -423,7 +426,7 @@ impl Crowd {
             window_commits: everyone.window_commits,
             weeks_start: everyone.weeks_start,
             weeks: everyone.weeks,
-            lives: everyone.lives(input, label, &shown),
+            lives,
             busiest: ranked.iter().take(BUSIEST).map(|m| m.person.0).collect(),
             by_state: ByState {
                 active: active_ids,
