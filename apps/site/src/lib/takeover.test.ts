@@ -1,3 +1,5 @@
+import { createElement, Suspense, use } from "react";
+import { renderToReadableStream } from "react-dom/server";
 import { expect, test, vi } from "vite-plus/test";
 import { placeLateParts, screenAt } from "./takeover";
 
@@ -17,4 +19,13 @@ test("parts sent late and still held back are put in place", () => {
   const $RB = [{}, {}];
   placeLateParts({ $RB, $RV });
   expect($RV).toHaveBeenCalledExactlyOnceWith($RB);
+});
+
+test("React's script still holds late parts back under the names read here", async () => {
+  const late = new Promise<string>((done) => setTimeout(done, 10, "late"));
+  const Late = () => use(late);
+  const page = createElement(Suspense, null, createElement(Late));
+  const sent = await new Response(await renderToReadableStream(page)).text();
+  expect(sent).toContain("$RB=[]");
+  expect(sent).toContain("$RV=function");
 });

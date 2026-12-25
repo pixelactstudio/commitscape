@@ -47,8 +47,7 @@ test("a part of the page the server sent late is not drawn a second time", async
     for (const name of ["setTimeout", "requestAnimationFrame"] as const) {
       const soon = window[name].bind(window) as (run: () => void, ms?: number) => number;
       Object.assign(window, {
-        [name]: (run: () => void, ms?: number) =>
-          run.name === "bound $RV" ? 0 : soon(run, ms),
+        [name]: (run: () => void, ms?: number) => (run.name === "bound $RV" ? 0 : soon(run, ms)),
       });
     }
   });
