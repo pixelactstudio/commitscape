@@ -423,6 +423,9 @@ describe("a repository's and an organisation's Cards", () => {
     const card = async () =>
       (await cardImage(deps, "people", { owner: "acme", repo: "rocket" }, "light", "svg")).ms;
     expect(await card()).toBeNull();
+    await deps.db
+      .insert(schema.user)
+      .values({ id: "u-ada", name: "Ada", email: "ada@example.com", login: "ada" });
     await saveChoices(deps, "u-ada", "ada", { listed: false });
     expect(await card()).not.toBeNull();
   });

@@ -19,7 +19,7 @@ import {
   copiesOf,
   COPY_LIMIT,
   deleteCopy,
-  makeCopy,
+  makeCopy as giveCopy,
   NOT_PUBLIC,
   readCopy,
   sharedWork,
@@ -35,6 +35,12 @@ import { projectsOf } from "./projects";
 import { known, lookup, reportHead, requestBuild, resolve } from "./repos";
 import { serveCopy } from "./serve-copy";
 import { onWebhook, type Event } from "./webhooks";
+
+const makeCopy = async (...args: Parameters<typeof giveCopy>) => {
+  const made = await giveCopy(...args);
+  await copiesFinishing();
+  return made;
+};
 
 const {
   closings,
@@ -629,7 +635,6 @@ describe("reading a Copy", () => {
   test("answers in any Window from the pack it was made with, though the repository was read again since, asking GitHub nothing and queueing nothing", async () => {
     const w = await setUp();
     const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
-    await copiesFinishing();
     const mine = w.packs["acme/rocket"];
     await w.deps.db
       .update(storedIndexes)
@@ -715,11 +720,10 @@ describe("reading a Copy", () => {
       copyGit(w.deps, HERE, id, 0, "pulls", { window: "all", state: "open" }).then((r) => r.value);
     const stored = async (id: string) =>
       (await readCopyBody(w.deps.storage, id, 0))?.body as { pending?: true; asked: object };
-    const first = await makeCopy(w.deps, as("ann"), ROCKET);
+    const first = await giveCopy(w.deps, as("ann"), ROCKET);
     expect(await pulls(first.id)).not.toBeNull();
     expect((await stored(first.id)).pending).toBeUndefined();
     const { id } = await makeCopy(w.deps, as("bob"), ROCKET);
-    await copiesFinishing();
     await w.deps.storage.put(
       copyKey(id, 0),
       gzipSync(JSON.stringify({ ...(await stored(id)), asked: {}, pending: true })),
@@ -731,7 +735,7 @@ describe("reading a Copy", () => {
 
   test("a Copy deleted while it is still gathered leaves nothing stored", async () => {
     const w = await setUp();
-    const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
+    const { id } = await giveCopy(w.deps, as("ann"), ROCKET);
     await deleteCopy(w.deps, "u-ann", id);
     await copiesFinishing();
     expect([...w.deps.storage.objects.keys()].filter((k) => k.startsWith("copies/"))).toEqual([]);
@@ -740,7 +744,6 @@ describe("reading a Copy", () => {
   test("what was not kept says so, and is not fetched instead", async () => {
     const w = await setUp();
     const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
-    await copiesFinishing();
     w.asked.length = 0;
     for (const name of ["blob", "blame", "conversation", "asks", "constructor", "__proto__"])
       expect(await failure(copyGit(w.deps, HERE, id, 0, name, null)), name).toEqual([

@@ -218,9 +218,8 @@ async function askedOf(
   };
   const pullsAgainst = async () => {
     if (!git) return;
-    for (const [number, insight] of (await quiet(
-      pullInsights(deps, viewer, owner, name, shown),
-    )) ?? [])
+    for (const [number, insight] of (await quiet(pullInsights(deps, viewer, owner, name, shown))) ??
+      [])
       kept[askedName("pullInsight", number)] = insight;
   };
   await Promise.all([

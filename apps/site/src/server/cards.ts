@@ -277,7 +277,9 @@ async function optedOutSince(deps: CardDeps, drawnAt: number): Promise<boolean> 
   const [any] = await deps.db
     .select({ login: people.login })
     .from(people)
-    .where(and(gte(people.updatedAt, drawnAt), or(eq(people.hidden, true), eq(people.listed, false))))
+    .where(
+      and(gte(people.updatedAt, drawnAt), or(eq(people.hidden, true), eq(people.listed, false))),
+    )
     .limit(1);
   return !!any;
 }
