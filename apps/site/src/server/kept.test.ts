@@ -1,11 +1,20 @@
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vite-plus/test";
-import { eachTime, hearing, now, schema, sha256, type Db } from "@commitscape/server";
+import {
+  aside,
+  eachTime,
+  hearing,
+  holdsUntil,
+  now,
+  schema,
+  sha256,
+  type Db,
+} from "@commitscape/server";
 import { heard, heardDb, repoFacts, testDeps } from "#/test/deps";
 import { apiViewer, makeToken, revokeToken } from "./api-tokens";
 import { digestOf } from "./digest";
 import { answer, json, Refused, SiteError } from "./http";
-import { isCall, keeping, keptCall, keptResponse, keptResult, keyOfRequest } from "./kept";
+import { isCall, keeping, keptCall, keptResponse, keptResult, keyOfRequest, PAGE_MS } from "./kept";
 import { pullLabels } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 import { kept, KEPT_MS, keptOf, Shelf, weigh } from "./shelf";
@@ -331,6 +340,54 @@ describe("what is kept", () => {
     const page = (headers: Record<string, string>) =>
       keyOfRequest(new Request(`${SITE}/u/alice`, { headers }), FN);
     expect(page(as("x"))).not.toBe(page(as("y")));
+  });
+
+  test("a kept Card does not say how long it took to draw", async () => {
+    const card = async () =>
+      new Response("<svg/>", {
+        headers: { "content-type": "image/svg+xml", "x-render-ms": "199.2", etag: "one" },
+      });
+    const first = await send("/api/cards/u/b/year.svg", {}, card);
+    const again = await send("/api/cards/u/b/year.svg", {}, card);
+    expect([first.headers.get("x-render-ms"), first.headers.get("etag")]).toEqual(["199.2", "one"]);
+    expect([again.headers.get("x-render-ms"), again.headers.get("etag")]).toEqual([null, "one"]);
+    expect(again.text).toBe(first.text);
+  });
+
+  test("a page is drawn anew before a browser finds what it brought too old, a Card lasts its minute", async () => {
+    const one = page("<head></head>aged");
+    let cards = 0;
+    const card = async () => {
+      cards += 1;
+      return new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } });
+    };
+    const at = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now: at });
+    const both = async () => {
+      await send("/monday?aged", as("x"), one.draw);
+      await send("/api/cards/u/c/year.svg", {}, card);
+      return [one.drawn(), cards];
+    };
+    expect(PAGE_MS).toBeLessThan(30_000);
+    expect(await both()).toEqual([1, 1]);
+    vi.setSystemTime(at + PAGE_MS - 1);
+    expect(await both()).toEqual([1, 1]);
+    vi.setSystemTime(at + PAGE_MS + 1);
+    expect(await both()).toEqual([2, 1]);
+  });
+
+  test("what a page takes along beside it does not shorten how long the page is kept", async () => {
+    const one = page("<head></head>beside");
+    const how = async () => {
+      await aside(async () => holdsUntil(Date.now() + 1000));
+      return one.draw();
+    };
+    const at = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now: at });
+    await send("/monday?beside", as("x"), how);
+    vi.setSystemTime(at + 5000);
+    await send("/monday?beside", as("x"), how);
+    expect(one.drawn()).toBe(1);
   });
 
   test("what is counted each time it is given is counted for the kept one too", async () => {
