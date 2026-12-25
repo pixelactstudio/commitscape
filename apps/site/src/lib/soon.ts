@@ -26,7 +26,7 @@ export const LOOKED_FOR = 800;
 export const SETTLE = 300;
 
 /** How long a page the server draws waits for a read that may end at once, in milliseconds: less than SETTLE, so that what is read so far still comes in time. */
-export const QUICK = 200;
+export const QUICK = 100;
 
 export type Asked = { queryKey: QueryKey; answer: Promise<unknown> };
 
