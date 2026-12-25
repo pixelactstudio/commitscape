@@ -82,6 +82,8 @@ describe("the curves", () => {
     expect(hill(flat, [50], 4)[0]).toBeCloseTo(14, 5);
     expect(hill(flat, [0, 3, 97, 99], 4).every((v) => Math.abs(v - 14) < 1e-9)).toBe(true);
     expect(hill([0, 0, 7, 0, 0], [-40, 2, 60], 1)).toEqual([0, expect.closeTo(19.728, 2), 0]);
+    const known = new Array<number>(60).fill(2, 30);
+    expect(hill(known, [10, 30, 45, 59], 4).map(Math.round)).toEqual([0, 14, 14, 14]);
     expect(samples(0, 0, 2)).toEqual([]);
     expect(samples(0, 1, 2)).toEqual([0]);
     expect(samples(0, 6, 2)).toEqual([0, 2, 4, 5]);
