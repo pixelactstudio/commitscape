@@ -523,7 +523,6 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
     const got = await fetchVersions(deps.run, {
       ...fetchingVersions,
       lean: quickDone.then((c) => (c?.ok ? blobless : null)),
-      bulkFiles: cfg.bulkFiles,
     });
     const quick = await quickDone;
     if (!quick?.ok) return fullClone();

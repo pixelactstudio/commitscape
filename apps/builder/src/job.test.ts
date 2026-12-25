@@ -587,6 +587,49 @@ test("lines show once the Mainline's are counted; commits still left are counted
   expect(last).toEqual([{ state: "done" }]);
 });
 
+test("a Build that left out other branches' file versions has them counted at once by a quiet Build, and Surviving Lines after it, or from a full clone when none can follow", async () => {
+  for (const follows of [true, false]) {
+    const db = await database();
+    const queued: [BuildJob & { attempt: number }, number, number | undefined][] = [];
+    const counts: SurvivalJob[] = [];
+    let left = 40;
+    const ctx = await context(
+      db,
+      {
+        queueBuild: async (job, priority, startAfter) => {
+          if (!follows) throw new Error("the queue is away");
+          queued.push([job, priority, startAfter]);
+        },
+        queueCounts: async (job) => void counts.push(job),
+      },
+      () => ({ left, people: [fakePerson(1, "ada", 5)] }),
+    );
+    await db
+      .insert(repositories)
+      .values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 100 * 1024 });
+    await db
+      .insert(builds)
+      .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+    await runJob("b1", ctx);
+    const everyone = {
+      repoId: "acme/rocket",
+      reportKey: "reports/gh/acme/rocket/b1",
+      personIds: [],
+      everyone: true,
+    };
+    if (!follows) {
+      expect(counts).toEqual([everyone, { ...everyone, full: true }]);
+      continue;
+    }
+    expect(counts).toEqual([everyone]);
+    expect(queued.map(([job, , after]) => [job.more, after])).toEqual([[1, 0]]);
+    left = 0;
+    await runJob(queued[0]?.[0].buildId ?? "", ctx, 1, { more: 1 });
+    expect(counts).toEqual([everyone, everyone]);
+    expect(queued).toHaveLength(1);
+  }
+});
+
 test("a Build whose budget ran out before the Mainline's lines were counted shows no lines yet and says they are being counted", async () => {
   const db = await database();
   const ctx = await context(db, { queueBuild: async () => {} }, { left: 900, mainline: false });

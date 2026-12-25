@@ -287,7 +287,7 @@ async function give(run: Runner, how: Fetching, lean: string, all: boolean): Pro
 /** Gives the blobless clone `lean` tells of, once it is made, every file version of its default branch and its tags, fetched beside it into the repository `into`, and those of its other branches too, with them when the repository is small, by their ids when few commits are on those only. Otherwise `into` stays, for `fetchOtherVersions` to ask only for what it lacks. */
 export async function fetchVersions(
   run: Runner,
-  how: Fetching & { lean: Promise<string | null>; bulkFiles: number },
+  how: Fetching & { lean: Promise<string | null> },
 ): Promise<Cloned> {
   const small = how.sizeKb < SMALL_KB;
   await rm(how.into, { recursive: true, force: true });
@@ -312,11 +312,7 @@ export async function fetchOtherVersions(
   return got;
 }
 
-async function fetchFew(
-  run: Runner,
-  lean: string,
-  how: Fetching & { bulkFiles: number },
-): Promise<boolean> {
+async function fetchFew(run: Runner, lean: string, how: Fetching): Promise<boolean> {
   const { env, timeoutMs, opts } = how;
   const args = ["--count", "--remotes", "--not", "refs/remotes/origin/HEAD", "--tags"];
   const ran = await run("git", ["rev-list", ...args], inClone(lean, env), timeoutMs, opts);
@@ -324,7 +320,7 @@ async function fetchFew(
   if (commits > 0 && commits <= FEW) {
     const tags = await tipsOf(run, lean, env, timeoutMs, "refs/tags");
     const frontier = ["refs/remotes/origin/HEAD", ...tags];
-    await prefetch(lean, env, frontier, timeoutMs, how.bulkFiles, opts?.nice);
+    await prefetch(lean, env, frontier, timeoutMs, Number.POSITIVE_INFINITY, opts?.nice);
   }
   return commits <= FEW;
 }
