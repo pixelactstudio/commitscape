@@ -176,8 +176,8 @@ static NAMED: LazyLock<Names> = LazyLock::new(|| Names::of(NAMES.iter().map(|&(n
 pub struct Highlights<'p>(QuickMap<&'p [u8], (&'static str, bool)>);
 
 impl<'p> Highlights<'p> {
-    pub fn of(&mut self, path: &'p [u8]) -> (&'static str, bool) {
-        let from = path.iter().rposition(|&b| b == b'/').map_or(0, |at| at + 1);
+    /// The language and whether it is no text, of a path whose name starts at a byte.
+    pub fn of(&mut self, path: &'p [u8], from: usize) -> (&'static str, bool) {
         let name = path.get(from..).unwrap_or_default();
         let dot = name.iter().rposition(|&b| b == b'.');
         let stem = match dot {
@@ -202,6 +202,8 @@ impl<'p> Highlights<'p> {
 
 #[cfg(test)]
 mod tests {
+    use commitscape_metrics::facts::folder_part;
+
     use super::*;
 
     #[test]
@@ -246,7 +248,8 @@ mod tests {
         for path in &paths {
             let text = String::from_utf8_lossy(path);
             let alone = (language_of(&text), is_binary_path(&text));
-            assert_eq!(highlights.of(path), alone, "{text}");
+            let name = folder_part(path).len();
+            assert_eq!(highlights.of(path, name), alone, "{text}");
         }
     }
 

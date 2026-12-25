@@ -92,12 +92,25 @@ impl People<'_> {
         }
     }
 
-    fn told(&self, owners: &Owners) -> Vec<u32> {
+    fn told<'o>(&'o self, owners: &'o Owners) -> impl Iterator<Item = u32> + 'o {
         let owners = owners.iter();
         owners
-            .filter_map(|&(who, commits)| Some([*self.at.get(who as usize)?, commits]))
+            .filter_map(move |&(who, commits)| Some([*self.at.get(who as usize)?, commits]))
             .flatten()
-            .collect()
+    }
+
+    fn write(&self, owners: &Owners, out: &mut Vec<u8>) -> serde_json::Result<()> {
+        out.push(b',');
+        let from = out.len();
+        for n in self.told(owners) {
+            number(out, n)?;
+        }
+        match out.get_mut(from) {
+            Some(comma) => *comma = b'[',
+            None => out.push(b'['),
+        }
+        out.push(b']');
+        Ok(())
     }
 }
 
@@ -256,12 +269,14 @@ impl Reader<'_> {
 
     fn read(&self, tally: &mut Tally, rows: &[u32]) -> serde_json::Result<Said> {
         let index = &self.held.pack.index;
+        let folders = self.held.facts().folders(index);
         let mut highlights = Highlights::default();
         let mut out = Said::default();
         let [paths, size, sha, flags, lines, churn, first, last] = &mut out.lists;
         for head in rows.iter().filter_map(|&row| index.head.get(row as usize)) {
             let path = index.paths.path(head.file).unwrap_or_default();
-            let (language, is_binary) = highlights.of(path);
+            let name = folders.end(folders.of(head.file));
+            let (language, is_binary) = highlights.of(path, name);
             let kept = if is_binary || self.is_binary(head) {
                 FILE_BINARY
             } else if head.bytes as f64 > self.file_bytes {
@@ -372,7 +387,7 @@ pub fn tree(
         .map(|said| {
             let mut out = Vec::with_capacity(said.waiting.len() * 16);
             for (_, owners) in &said.waiting {
-                listed(&mut out, &people.told(owners))?;
+                people.write(owners, &mut out)?;
             }
             Ok(out)
         })
@@ -410,7 +425,9 @@ pub fn tree(
             size,
             commits: own.map_or(0, |c| c.many),
             last: own.map_or(0, |c| c.last),
-            owners: own.map(|c| people.told(&c.owners)).unwrap_or_default(),
+            owners: own
+                .map(|c| people.told(&c.owners).collect())
+                .unwrap_or_default(),
         };
         listed(out, &dir)
     })?;
