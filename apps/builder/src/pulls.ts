@@ -39,7 +39,7 @@ const DETAILS = { recent: 50, old: 100 };
 const LATE = { recent: 25, old: 50 };
 const LATE_ROWS = 1000;
 const ASKS_AT_ONCE = 12;
-const OPEN_AT_ONCE = 20;
+const OPEN_IN_ONE = { least: 5, most: 20 };
 const OPEN_READ = 300;
 const OPEN_FRESH_MS = 60_000;
 const TRIES = 6;
@@ -372,7 +372,11 @@ export async function keepOpen(
     .limit(OPEN_READ);
   let kept = 0;
   let times = CHECK_TIMES;
-  await pooled({ deadline }, chunksOf(open, OPEN_AT_ONCE), ASKS_AT_ONCE, async (asked) => {
+  const size = Math.max(
+    OPEN_IN_ONE.least,
+    Math.min(OPEN_IN_ONE.most, Math.ceil(open.length / ASKS_AT_ONCE)),
+  );
+  await pooled({ deadline }, chunksOf(open, size), ASKS_AT_ONCE, async (asked) => {
     const part = asked.map((p) => p.number);
     const query =
       () => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${part.map((n) => `p${n}: pullRequest(number: ${n}) { ...open }`).join(" ")} } }
