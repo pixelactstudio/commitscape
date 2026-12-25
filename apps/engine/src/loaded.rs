@@ -92,19 +92,20 @@ impl LoadedPack {
 
     /// The columns every answer over the pack's Mainline reads.
     pub fn facts(&self) -> &Facts {
+        self.shared_facts()
+    }
+
+    fn shared_facts(&self) -> &Arc<Facts> {
         self.facts.get_or_init(|| {
             let limit = self.pack.options.max_changeset_size;
             Facts::of(&self.pack.index, self.mainline(), Some(limit))
         })
     }
 
-    /// What the Site's view of the Stored Index held beside its columns, worked out the first time an answer needs it.
+    /// What the Site's view of the Stored Index held beside its columns.
     pub fn view(&self) -> &View {
-        if let Some(made) = self.view.get() {
-            return made;
-        }
-        let made = View::of(&self.pack.index, self.facts(), self.pack.anchor);
-        self.view.get_or_init(|| made)
+        let made = || View::of(self.shared_facts().clone(), self.pack.anchor);
+        self.view.get_or_init(made)
     }
 
     /// Something else worked out from all of the pack, once.

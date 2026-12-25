@@ -157,7 +157,7 @@ fn last_in_folder(held: &LoadedPack, path: &str) -> Vec<(String, u32)> {
     let mut names: Vec<String> = Vec::new();
     let mut inside: QuickMap<u32, usize> = QuickMap::default();
     for &row in view
-        .order()
+        .order(index)
         .get(view.range(index, path))
         .unwrap_or_default()
     {

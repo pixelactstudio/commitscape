@@ -361,7 +361,7 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
                 files: *held_files.get(&p)?,
                 commits,
                 last,
-                maintainer: view.maintainers.contains(&p),
+                maintainer: view.maintainers(index).contains(&p),
                 state: lasts.presence(p),
             })
         })

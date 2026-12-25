@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::ops::Range;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use commitscape_core::{AuthorId, CommitMeta, FileChange, FileId, HeadFile, Index};
 use commitscape_metrics::facts::{Facts, Track, NONE};
@@ -23,12 +23,13 @@ const MARKED_PIECE: usize = 512;
 
 const COMMITS_PIECE: usize = 20_000;
 
-/// What the Site's in-memory view of a Stored Index held beside its columns: the rows of HEAD in the order of their paths, the row of each file, the files at HEAD whose path a newer file had too, and who the Maintainers are.
+/// What the Site's in-memory view of a Stored Index held beside its columns, each made the first time it is read: the row of each file, the files at HEAD whose path a newer file had too, and who the Maintainers are.
 pub struct View {
-    order: Vec<u32>,
-    rows: Vec<u32>,
-    overtaken: Vec<u32>,
-    pub maintainers: HashSet<AuthorId>,
+    facts: Arc<Facts>,
+    anchor: i64,
+    rows: OnceLock<Vec<u32>>,
+    overtaken: OnceLock<Vec<u32>>,
+    maintainers: OnceLock<HashSet<AuthorId>>,
 }
 
 /// Some commits by their places in `index.commits`.
@@ -156,69 +157,87 @@ pub fn lines_of(index: &Index, c: &CommitMeta, wanted: impl Fn(FileId) -> bool) 
         .unwrap_or(Some((0, 0)))
 }
 
+fn rows_of(index: &Index) -> Vec<u32> {
+    let mut rows = vec![NONE; index.paths.len()];
+    for (row, h) in (0u32..).zip(&index.head) {
+        if let Some(slot) = rows.get_mut(h.file.idx()) {
+            *slot = row;
+        }
+    }
+    rows
+}
+
+fn overtaken_of(index: &Index) -> Vec<u32> {
+    let mut newest: Vec<u32> = Vec::new();
+    for f in 0..index.paths.len() as u32 {
+        let Some(path) = index.paths.path_id(FileId(f)) else {
+            continue;
+        };
+        if path.idx() >= newest.len() {
+            newest.resize(path.idx() + 1, NONE);
+        }
+        if let Some(slot) = newest.get_mut(path.idx()) {
+            *slot = f;
+        }
+    }
+    let is_overtaken = |f: &u32| {
+        let path = index.paths.path_id(FileId(*f));
+        path.is_some_and(|p| newest.get(p.idx()) != Some(f))
+    };
+    let mut overtaken: Vec<u32> = index.head.iter().map(|h| h.file.0).collect();
+    overtaken.retain(is_overtaken);
+    overtaken.sort_unstable();
+    overtaken
+}
+
 impl View {
     /// The view of an Index whose Mainline has these Facts, on a Report clock that stands at `anchor`.
-    pub fn of(index: &Index, facts: &Facts, anchor: i64) -> View {
-        let files = index.paths.len();
-        let mut rows = vec![NONE; files];
-        for (row, h) in (0u32..).zip(&index.head) {
-            if let Some(slot) = rows.get_mut(h.file.idx()) {
-                *slot = row;
-            }
-        }
-        let mut newest: Vec<u32> = Vec::new();
-        for f in 0..files as u32 {
-            let Some(path) = index.paths.path_id(FileId(f)) else {
-                continue;
-            };
-            if path.idx() >= newest.len() {
-                newest.resize(path.idx() + 1, NONE);
-            }
-            if let Some(slot) = newest.get_mut(path.idx()) {
-                *slot = f;
-            }
-        }
-        let is_overtaken = |f: &u32| {
-            let path = index.paths.path_id(FileId(*f));
-            path.is_some_and(|p| newest.get(p.idx()) != Some(f))
-        };
-        let mut overtaken: Vec<u32> = index.head.iter().map(|h| h.file.0).collect();
-        overtaken.retain(is_overtaken);
-        overtaken.sort_unstable();
+    pub fn of(facts: Arc<Facts>, anchor: i64) -> View {
         View {
-            maintainers: maintainers(index, facts.track(index), anchor),
-            order: facts.listing(index).rows.clone(),
-            rows,
-            overtaken,
+            facts,
+            anchor,
+            rows: OnceLock::new(),
+            overtaken: OnceLock::new(),
+            maintainers: OnceLock::new(),
         }
     }
 
     /// The rows of HEAD in the order of their paths.
-    pub fn order(&self) -> &[u32] {
-        &self.order
+    pub fn order(&self, index: &Index) -> &[u32] {
+        &self.facts.listing(index).rows
+    }
+
+    /// Who the Maintainers are.
+    pub fn maintainers(&self, index: &Index) -> &HashSet<AuthorId> {
+        let made = || maintainers(index, self.facts.track(index), self.anchor);
+        self.maintainers.get_or_init(made)
+    }
+
+    fn is_overtaken(&self, index: &Index, file: FileId) -> bool {
+        let overtaken = self.overtaken.get_or_init(|| overtaken_of(index));
+        overtaken.binary_search(&file.0).is_ok()
     }
 
     /// The file whose path is `path` when it is at HEAD; None when a newer file had that path too and is not there.
     pub fn live_file(&self, index: &Index, path: &str) -> Option<FileId> {
         let one = std::slice::from_ref(&path);
-        let file = if path.contains(char::REPLACEMENT_CHARACTER) {
-            files_named(index, one).first().copied().flatten()?
+        let head = if path.contains(char::REPLACEMENT_CHARACTER) {
+            self.head(index, files_named(index, one).first().copied().flatten()?)
         } else {
-            let row = self.row_named(index, path)?;
-            index.head.get(row as usize)?.file
+            index.head.get(self.row_named(index, path)? as usize)
         };
-        let live = self.head(index, file).is_some();
-        (live && self.overtaken.binary_search(&file.0).is_err()).then_some(file)
+        let file = head?.file;
+        (!self.is_overtaken(index, file)).then_some(file)
     }
 
     fn row_named(&self, index: &Index, path: &str) -> Option<u32> {
-        let row = *self.order.get(self.first(index, path))?;
+        let row = *self.order(index).get(self.first(index, path))?;
         let file = index.head.get(row as usize)?.file;
         (path_of(index, file) == path).then_some(row)
     }
 
     fn first(&self, index: &Index, key: &str) -> usize {
-        self.order.partition_point(|&row| {
+        self.order(index).partition_point(|&row| {
             let head = index.head.get(row as usize);
             let path = head.and_then(|h| index.paths.path(h.file));
             let path = path.unwrap_or_default();
@@ -233,7 +252,8 @@ impl View {
 
     /// A file as HEAD has it, if HEAD has it.
     pub fn head<'a>(&self, index: &'a Index, file: FileId) -> Option<&'a HeadFile> {
-        let row = self.rows.get(file.idx()).copied()?;
+        let rows = self.rows.get_or_init(|| rows_of(index));
+        let row = rows.get(file.idx()).copied()?;
         index.head.get(row as usize)
     }
 
@@ -241,7 +261,7 @@ impl View {
     pub fn files_under(&self, index: &Index, path: &str) -> Vec<FileId> {
         let rows = if path.is_empty() || path.ends_with('/') {
             let range = self.range(index, path);
-            self.order.get(range).unwrap_or_default().to_vec()
+            self.order(index).get(range).unwrap_or_default().to_vec()
         } else {
             self.row_named(index, path).into_iter().collect()
         };
@@ -252,9 +272,14 @@ impl View {
     }
 
     pub fn heap_bytes(&self) -> usize {
-        (self.order.capacity() + self.rows.capacity() + self.overtaken.capacity())
+        let numbers = [&self.rows, &self.overtaken].into_iter();
+        let maintainers = self.maintainers.get().map_or(0, HashSet::capacity);
+        numbers
+            .filter_map(OnceLock::get)
+            .map(Vec::capacity)
+            .sum::<usize>()
             * size_of::<u32>()
-            + self.maintainers.capacity() * size_of::<AuthorId>()
+            + maintainers * size_of::<AuthorId>()
     }
 }
 

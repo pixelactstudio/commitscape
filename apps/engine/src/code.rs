@@ -321,7 +321,7 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
             } else {
                 0.0
             },
-            maintainer: view.maintainers.contains(&o.author),
+            maintainer: view.maintainers(index).contains(&o.author),
         })
         .collect();
     let paths = if want.kind == "file" {
