@@ -4,7 +4,7 @@ A Build costs what changed since the last one, not how long the history is. The 
 
 ## Status
 
-accepted (2026-10-27, owner decisions D1 to D3 and the tier times in the caching architecture review). Amends ADR-0022: Surviving Lines are counted for everyone once per head, not per person on request. Amends ADR-0026: the Builder still owns git, and now also keeps each repository's State apart from its clone. ADR-0028's rule that no email address leaves the Builder stands: the State in R2 is sealed with a key only the Builder holds.
+accepted (2026-10-27, owner decisions D1 to D3 and the tier times in the caching architecture review). Amends ADR-0022: Surviving Lines are counted for everyone once per head, not per person on request. Amends ADR-0026: the Builder still owns git, and now also keeps each repository's State apart from its clone. ADR-0028's rule that no email address leaves the Builder stands: the State in R2 is sealed with a key only the Builder holds. Amended by ADR-0037 (2026-12-25): the Ownership of lines follows from what the walk and the line pass keep, not from a blame walk.
 
 ## Context
 
