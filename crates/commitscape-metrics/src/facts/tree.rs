@@ -5,6 +5,7 @@ use commitscape_core::{FileId, Index};
 use super::folders::{Folders, Named, Renumbered};
 use super::postings::Postings;
 use super::NONE;
+use crate::analysis::top_of;
 use crate::spread::spans;
 use crate::text::{compare_text, first_letters};
 
@@ -19,7 +20,7 @@ pub struct Tree {
     pub complexity: Vec<u64>,
     pub touched: Vec<i64>,
     named: Vec<Named>,
-    children: Postings,
+    inside: Postings,
 }
 
 impl Tree {
@@ -34,7 +35,7 @@ impl Tree {
             complexity: Vec::with_capacity(room),
             touched: Vec::with_capacity(room),
             named: Vec::with_capacity(room),
-            children: Postings::default(),
+            inside: Postings::default(),
         };
         out.push(NONE, NONE, Named::ROOT);
         let mut numbered = Renumbered::of(folders);
@@ -72,8 +73,15 @@ impl Tree {
             }
         }
         out.total();
-        out.family(index);
         out.fit();
+        let nodes = out.parent.len();
+        let around = |node: usize| out.parent.get(node).filter(|&&p| p != NONE);
+        out.inside = Postings::gather(
+            nodes,
+            spans(nodes, 20_000),
+            || (),
+            |(), node, given| given.extend(around(node)),
+        );
         out
     }
 
@@ -112,21 +120,6 @@ impl Tree {
         }
     }
 
-    fn family(&mut self, index: &Index) {
-        let lines = |node: u32| self.lines.get(node as usize).copied().unwrap_or(0);
-        let nodes = self.parent.len();
-        self.children = Postings::gather(
-            nodes,
-            spans(nodes, 20_000),
-            || (),
-            |(), node, given| given.extend(self.parent.get(node).filter(|&&p| p != NONE)),
-        )
-        .ordered(
-            |n| (Reverse(lines(n)), first_letters(self.name(index, n))),
-            |a, b| compare_text(self.name(index, a), self.name(index, b)).then(a.cmp(&b)),
-        );
-    }
-
     /// How many nodes there are.
     pub fn len(&self) -> usize {
         self.parent.len()
@@ -140,9 +133,21 @@ impl Tree {
         self.file.get(node as usize) == Some(&NONE)
     }
 
-    /// What is in a folder, the most lines first.
-    pub fn children(&self, node: u32) -> &[u32] {
-        self.children.of(node as usize)
+    /// What is right inside a folder, in the order of their numbers.
+    pub fn inside(&self, node: u32) -> &[u32] {
+        self.inside.of(node as usize)
+    }
+
+    /// What is right inside a folder, the most lines first: at most `most` of it.
+    pub fn largest(&self, index: &Index, node: u32, most: usize) -> Vec<u32> {
+        let lines = |n: u32| self.lines.get(n as usize).copied().unwrap_or(0);
+        let said = |n: u32| (Reverse(lines(n)), first_letters(self.name(index, n)));
+        let mut out: Vec<_> = self.inside(node).iter().map(|&n| (said(n), n)).collect();
+        top_of(&mut out, most, |(x, a), (y, b)| {
+            let by_name = || compare_text(self.name(index, *a), self.name(index, *b));
+            x.cmp(y).then_with(by_name).then(a.cmp(b))
+        });
+        out.into_iter().map(|(_, n)| n).collect()
     }
 
     pub fn parent_of(&self, node: u32) -> Option<u32> {
@@ -188,7 +193,7 @@ impl Tree {
             let slash = rest.iter().position(|&b| b == b'/');
             let name = rest.get(..slash.unwrap_or(rest.len())).unwrap_or_default();
             let next = self
-                .children(node)
+                .inside(node)
                 .iter()
                 .copied()
                 .find(|&c| self.is_folder(c) == slash.is_some() && self.name(index, c) == name);
@@ -220,7 +225,7 @@ impl Tree {
         numbers * size_of::<u32>()
             + wide * size_of::<u64>()
             + self.named.capacity() * size_of::<Named>()
-            + self.children.heap_bytes()
+            + self.inside.heap_bytes()
     }
 }
 

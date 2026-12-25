@@ -42,7 +42,11 @@ impl Analysis<'_> {
                     name: lossy(tree.name(index, node)),
                     path: lossy(tree.path(index, node)),
                     parent: tree.parent_of(node).map(|p| p as usize),
-                    children: tree.children(node).iter().map(|&c| c as usize).collect(),
+                    children: tree
+                        .largest(index, node, usize::MAX)
+                        .into_iter()
+                        .map(|c| c as usize)
+                        .collect(),
                     file: tree
                         .file
                         .get(at)

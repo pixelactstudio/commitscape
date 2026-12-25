@@ -1393,11 +1393,13 @@ impl MapLevel {
         let index = a.index();
         let tree = a.tree();
         let at = tree.find(index, path)?;
-        let inside = |node: u32| tree.children(node).iter().copied().take(INSIDE_SHOWN);
-        let nodes: Vec<u32> = tree
-            .children(at)
+        let own = tree.largest(index, at, usize::MAX);
+        let inside = |&node: &u32| tree.largest(index, node, INSIDE_SHOWN);
+        let inside: Vec<Vec<u32>> = own.iter().map(inside).collect();
+        let nodes: Vec<u32> = own
             .iter()
-            .flat_map(|&c| std::iter::once(c).chain(inside(c)))
+            .zip(&inside)
+            .flat_map(|(&c, inside)| std::iter::once(c).chain(inside.iter().copied()))
             .collect();
         let mut hot: QuickMap<u32, u32> = QuickMap::default();
         for f in crate::sections::folders::hot_files(a) {
@@ -1427,12 +1429,11 @@ impl MapLevel {
                 inside: Vec::new(),
             }
         });
-        let children = tree
-            .children(at)
+        let children = inside
             .iter()
-            .filter_map(|&c| {
+            .filter_map(|inside| {
                 let mut block = blocks.next()?;
-                block.inside = blocks.by_ref().take(inside(c).count()).collect();
+                block.inside = blocks.by_ref().take(inside.len()).collect();
                 Some(block)
             })
             .collect();

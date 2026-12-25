@@ -173,10 +173,10 @@ fn window(
     let w = span.label();
     let tree = a.tree();
     let folders = tree
-        .children(0)
-        .iter()
-        .filter(|&&n| tree.is_folder(n))
-        .map(|&n| String::from_utf8_lossy(tree.path(index, n)).into_owned())
+        .largest(index, 0, usize::MAX)
+        .into_iter()
+        .filter(|&n| tree.is_folder(n))
+        .map(|n| String::from_utf8_lossy(tree.path(index, n)).into_owned())
         .collect::<Vec<_>>();
     let mut screens = vec![
         Screen::Overview,

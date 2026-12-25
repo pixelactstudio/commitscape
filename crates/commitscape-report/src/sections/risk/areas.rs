@@ -28,7 +28,7 @@ fn shown(a: &Analysis<'_>, code: &Code) -> Vec<u32> {
     let lines = |n: u32| code.under.get(n as usize).copied().unwrap_or(0);
     let path = |n: u32| tree.path(index, n);
     let inside = |n: u32| -> Vec<u32> {
-        let folders = tree.children(n).iter().copied();
+        let folders = tree.inside(n).iter().copied();
         let mut held: Vec<u32> = folders
             .filter(|&c| tree.is_folder(c) && lines(c) > 0)
             .collect();
