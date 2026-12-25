@@ -421,6 +421,25 @@ fn a_late_merge_of_old_commits_is_stored_among_the_months_it_landed_in() {
 }
 
 #[test]
+fn a_history_of_many_months_is_read_back_as_it_was() {
+    let repo = (0..100u8).fold(ScriptedRepo::new(), |repo, n| {
+        let path = format!("{}.txt", n % 7);
+        let kind = if n < 7 { Added } else { Modified };
+        repo.commit(
+            JAN_2024 + i64::from(n) * 31 * DAY,
+            if n % 3 == 0 { BOB } else { ALICE },
+            &[(path.as_bytes(), kind, blob(n + 1))],
+        )
+        .said(&"word ".repeat(usize::from(n % 5)))
+    });
+    let dir = tempfile::tempdir().expect("temp dir");
+    load_all(&repo, dir.path());
+    let warm = load_all(&repo, dir.path());
+    assert_eq!(warm.freshness, Freshness::Warm);
+    assert_eq!(observe(&warm.index), observe(&scratch(&repo)));
+}
+
+#[test]
 fn old_generations_are_removed_keeping_only_the_last_two() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut repo = linear();
