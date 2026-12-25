@@ -1,8 +1,8 @@
 import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
-import { loadRoute, toRoute } from "@commitscape/ui";
 import { NotFound, PageError, PageSkeleton } from "./components/States";
 import { countFromStart } from "./lib/analytics";
+import { codeFirst } from "./lib/code-first";
 import { sendFirstView } from "./lib/first-view";
 import { monitorRouter } from "./lib/monitoring";
 import { parseSearch } from "./lib/search-params";
@@ -36,8 +36,7 @@ export function getRouter() {
   sendFirstView(router, queryClient);
   countFromStart(router);
   if (!router.isServer) {
-    const { pathname, search } = window.location;
-    if (pathname.startsWith("/gh/")) loadRoute(toRoute(parseSearch(search))).catch(() => undefined);
+    codeFirst(router, window.location);
     monitorRouter(router);
   }
   return router;
