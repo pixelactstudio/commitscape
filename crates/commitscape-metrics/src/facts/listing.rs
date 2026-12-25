@@ -78,7 +78,7 @@ impl Listing {
         };
         let entries = files + folders.len();
         let letters: Vec<u64> = if is_plain {
-            let read = |entry| first_letters(name(entry as u32));
+                let read = |entry: usize| first_letters(name(entry as u32));
             spread(spans(entries, PIECE), |span| {
                 span.map(read).collect::<Vec<u64>>()
             })

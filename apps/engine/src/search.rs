@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use commitscape_core::{CommitMeta, Index, Oid};
 use commitscape_metrics::facts::NONE;
-use commitscape_metrics::spread::spans;
+use commitscape_metrics::spread::{joined, spans, spread};
+use commitscape_metrics::Mainline;
 use rayon::prelude::*;
 
 use crate::commits::{is_hash_start, CommitQuery, HOUR};
@@ -70,6 +71,17 @@ impl Texts {
         self.ends.push(self.bytes.len() as u32);
     }
 
+    fn push_ascii<const N: usize>(&mut self, parts: [&str; N]) {
+        let from = self.bytes.len();
+        for part in parts {
+            self.bytes.extend_from_slice(part.as_bytes());
+        }
+        if let Some(text) = self.bytes.get_mut(from..) {
+            text.make_ascii_lowercase();
+        }
+        self.push("");
+    }
+
     /// The numbers of the texts that hold a word, in order.
     fn holding(&self, word: &[u8]) -> Vec<u32> {
         let mut out: Vec<u32> = Vec::new();
@@ -99,29 +111,77 @@ impl Names {
             let mut out = Texts::default();
             for (id, a) in held.pack.index.authors.iter() {
                 let login = held.login(id).unwrap_or_default();
-                out.push(&format!("{} {login}", a.name).to_lowercase());
+                if a.name.is_ascii() && login.is_ascii() {
+                    out.push_ascii([a.name, " ", login]);
+                } else {
+                    out.push(&format!("{} {login}", a.name).to_lowercase());
+                }
             }
             Names(out)
         })
     }
 }
 
-/// What a search reads of every commit, by its place in `index.commits`: who made it, its Commit Kind and whether it is a Merge Commit or on the Mainline, and where its subject starts in the text of them all, which is the pack's own when it holds them in the order of the commits. The few subjects that are not ASCII are beside in lower case.
+/// What a search reads of every commit, by its place in `index.commits`: who made it, its Commit Kind and whether it is a Merge Commit or on the Mainline, and where its subject ends in the text of them all, which is the pack's own when it holds them in the order of the commits. The few subjects that are not ASCII are beside in lower case.
 pub struct Roll {
     who: Vec<u32>,
     marks: Vec<u8>,
-    starts: Vec<u32>,
+    ends: Vec<u32>,
     copied: Option<Vec<u8>>,
     odd: Vec<u32>,
     odd_texts: Texts,
 }
 
-#[derive(Default)]
 struct Part {
     who: Vec<u32>,
     marks: Vec<u8>,
+    ends: Vec<u32>,
     odd: Vec<u32>,
     in_order: bool,
+}
+
+struct Reader<'h> {
+    index: &'h Index,
+    mainline: Mainline<'h>,
+}
+
+impl Reader<'_> {
+    fn subject(&self, c: &CommitMeta) -> &[u8] {
+        self.index.subjects.get(c.subject()).unwrap_or_default()
+    }
+
+    fn read(&self, span: Range<usize>) -> Part {
+        let commits = &self.index.commits;
+        let before = span.start.checked_sub(1).and_then(|at| commits.get(at));
+        let mut last = before.map_or(0, |c| c.subject().end);
+        let from = last;
+        let mut out = Part {
+            who: Vec::with_capacity(span.len()),
+            marks: Vec::with_capacity(span.len()),
+            ends: Vec::with_capacity(span.len()),
+            odd: Vec::new(),
+            in_order: true,
+        };
+        let mut end = 0;
+        for (at, c) in (span.start..).zip(commits.get(span.clone()).unwrap_or_default()) {
+            let merge = if c.is_merge() { MERGE } else { 0 };
+            let on = if self.mainline.holds(at) { ON_MAINLINE } else { 0 };
+            out.who.push(self.index.author_of(c).map_or(NONE, |p| p.0));
+            out.marks.push(kind_code(c) | merge | on);
+            end += u32::from(c.subject_len);
+            out.ends.push(end);
+            out.in_order &= c.subject().start == last;
+            last = c.subject().end;
+        }
+        let whole = self.index.subjects.get(from..last);
+        if !(out.in_order && whole.is_some_and(<[u8]>::is_ascii)) {
+            let commits = commits.get(span.clone()).unwrap_or_default();
+            let odd = (span.start as u32..).zip(commits);
+            let odd = odd.filter(|(_, c)| !self.subject(c).is_ascii());
+            out.odd.extend(odd.map(|(at, _)| at));
+        }
+        out
+    }
 }
 
 impl Roll {
@@ -131,69 +191,44 @@ impl Roll {
 
     fn read(held: &LoadedPack) -> Roll {
         let index = &held.pack.index;
-        let commits = &index.commits;
-        let mainline = held.mainline();
-        let subject = |c: &CommitMeta| index.subjects.get(c.subject()).unwrap_or_default();
-        let parts: Vec<Part> = spans(commits.len(), 8_000)
-            .into_par_iter()
-            .map(|span| {
-                let mut out = Part {
-                    who: Vec::with_capacity(span.len()),
-                    marks: Vec::with_capacity(span.len()),
-                    odd: Vec::new(),
-                    in_order: true,
-                };
-                let mut ends = span
-                    .start
-                    .checked_sub(1)
-                    .and_then(|before| commits.get(before))
-                    .map_or(0, |c| c.subject().end);
-                for (at, c) in (span.start..).zip(commits.get(span).unwrap_or_default()) {
-                    let merge = if c.is_merge() { MERGE } else { 0 };
-                    let on = if mainline.holds(at) { ON_MAINLINE } else { 0 };
-                    out.who.push(index.author_of(c).map_or(NONE, |p| p.0));
-                    out.marks.push(kind_code(c) | merge | on);
-                    if !subject(c).is_ascii() {
-                        out.odd.push(at as u32);
-                    }
-                    out.in_order &= c.subject().start == ends;
-                    ends = c.subject().end;
-                }
-                out
-            })
-            .collect();
-        let in_order = parts.iter().all(|p| p.in_order);
+        let reader = Reader {
+            index,
+            mainline: held.mainline(),
+        };
+        let parts = spread(spans(index.commits.len(), 8_000), |span| reader.read(span));
+        let mut before = 0;
+        let ends = parts.iter().map(|part| {
+            let from = before;
+            before += part.ends.last().copied().unwrap_or(0);
+            (part.ends.as_slice(), from)
+        });
         let mut out = Roll {
-            who: Vec::with_capacity(commits.len()),
-            marks: Vec::with_capacity(commits.len()),
-            starts: Vec::with_capacity(commits.len() + 1),
+            ends: joined(ends, |end, before| end + before),
+            who: joined(parts.iter().map(|p| (p.who.as_slice(), ())), |&w, ()| w),
+            marks: joined(parts.iter().map(|p| (p.marks.as_slice(), ())), |&m, ()| m),
             copied: None,
-            odd: Vec::new(),
+            odd: parts.iter().flat_map(|p| &p.odd).copied().collect(),
             odd_texts: Texts::default(),
         };
-        for part in parts {
-            out.who.extend_from_slice(&part.who);
-            out.marks.extend_from_slice(&part.marks);
-            out.odd.extend_from_slice(&part.odd);
-        }
-        let mut end = 0u32;
-        out.starts.push(end);
-        out.starts.extend(commits.iter().map(|c| {
-            end += u32::from(c.subject_len);
-            end
-        }));
-        if !in_order {
-            let mut text = Vec::with_capacity(end as usize);
-            for c in commits.iter() {
-                text.extend_from_slice(subject(c));
+        if !parts.iter().all(|p| p.in_order) {
+            let mut text = Vec::with_capacity(before as usize);
+            for c in index.commits.iter() {
+                text.extend_from_slice(reader.subject(c));
             }
             out.copied = Some(text);
         }
-        for c in out.odd.iter().filter_map(|&at| commits.get(at as usize)) {
-            let text = String::from_utf8_lossy(subject(c));
-            out.odd_texts.push(&text.to_lowercase());
+        for &at in &out.odd {
+            if let Some(c) = index.commits.get(at as usize) {
+                let text = String::from_utf8_lossy(reader.subject(c));
+                out.odd_texts.push(&text.to_lowercase());
+            }
         }
         out
+    }
+
+    fn start(&self, at: usize) -> usize {
+        let end = at.checked_sub(1).and_then(|before| self.ends.get(before));
+        end.map_or(0, |&end| end as usize)
     }
 
     fn text<'r>(&'r self, index: &'r Index) -> &'r [u8] {
@@ -201,7 +236,7 @@ impl Roll {
     }
 
     pub fn heap_bytes(&self) -> usize {
-        (self.who.capacity() + self.starts.capacity() + self.odd.capacity()) * size_of::<u32>()
+        (self.who.capacity() + self.ends.capacity() + self.odd.capacity()) * size_of::<u32>()
             + self.marks.capacity()
             + self.copied.as_ref().map_or(0, Vec::capacity)
             + self.odd_texts.heap_bytes()
@@ -259,17 +294,16 @@ impl Said {
     /// The commits of a span whose subjects hold the word.
     fn hits(&self, roll: &Roll, index: &Index, span: &Range<usize>) -> [u64; SPAN] {
         let mut out = [0u64; SPAN];
-        let start = |at: usize| roll.starts.get(at).map_or(0, |&s| s as usize);
         if self.word.is_ascii() {
-            let base = start(span.start);
-            let text = roll.text(index).get(base..start(span.end));
+            let base = roll.start(span.start);
+            let text = roll.text(index).get(base..roll.start(span.end));
             let mut at = span.start;
             each_match(text.unwrap_or_default(), &self.word, |found| {
                 let found = base + found;
-                while start(at + 1) <= found {
+                while roll.start(at + 1) <= found {
                     at += 1;
                 }
-                if found + self.word.len() <= start(at + 1) {
+                if found + self.word.len() <= roll.start(at + 1) {
                     set(&mut out, at - span.start, true);
                 }
             });

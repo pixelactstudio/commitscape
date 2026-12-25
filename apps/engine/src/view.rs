@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::OnceLock;
 
-use commitscape_core::{AuthorId, CommitKind, CommitMeta, FileId, HeadFile, Index};
+use commitscape_core::{AuthorId, CommitMeta, FileId, HeadFile, Index};
 use commitscape_metrics::facts::{Facts, Track, NONE};
 use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::Options;
@@ -118,12 +118,9 @@ pub fn counts(options: &Options, c: &CommitMeta) -> bool {
     !c.is_merge() && !options.is_bulk(c)
 }
 
-/// A commit's Commit Kind as the Stored Index numbers it.
+/// A commit's Commit Kind as the Stored Index numbers it: its place in `CommitKind::EVERY`.
 pub fn kind_code(c: &CommitMeta) -> u8 {
-    CommitKind::EVERY
-        .iter()
-        .position(|k| *k == c.kind)
-        .unwrap_or(0) as u8
+    c.kind as u8
 }
 
 /// Who made a commit, unless it was a Bot.
@@ -378,6 +375,13 @@ fn maintainers(index: &Index, track: &Track, anchor: i64) -> HashSet<AuthorId> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn commit_kinds_are_numbered_by_their_places() {
+        for (place, kind) in commitscape_core::CommitKind::EVERY.into_iter().enumerate() {
+            assert_eq!(kind as usize, place);
+        }
+    }
 
     #[test]
     fn lines_not_counted_are_none_and_never_zero() {
