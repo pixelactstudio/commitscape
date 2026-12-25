@@ -6,7 +6,6 @@ use super::folders::{Folders, Named, Renumbered};
 use super::postings::Postings;
 use super::NONE;
 use crate::analysis::top_of;
-use crate::spread::spans;
 use crate::text::{compare_text, first_letters};
 
 /// The folders and the files of HEAD that metrics rank, as numbered nodes: node 0 is the root, a folder comes before what is in it, and nodes are numbered in the order HEAD's files first need them. `file` is a file node's FileId (`NONE` for a folder), `leaf` the node of a FileId, and `lines`, `files`, `complexity` and `touched` cover everything in a node.
@@ -91,14 +90,8 @@ impl Tree {
         }
         out.total();
         out.fit();
-        let nodes = out.parent.len();
-        let around = |node: usize| out.parent.get(node).filter(|&&p| p != NONE);
-        out.inside = Postings::gather(
-            nodes,
-            spans(nodes, 20_000),
-            || (),
-            |(), node, given| given.extend(around(node)),
-        );
+        let around = out.parent.iter().map(|&p| (p != NONE).then_some(p));
+        out.inside = Postings::by_key(out.parent.len(), around);
         out
     }
 

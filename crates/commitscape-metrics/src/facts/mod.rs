@@ -350,21 +350,9 @@ impl Facts {
     /// The commits each author made, by AuthorId, Bots included.
     pub fn by_author(&self, index: &Index) -> &Postings {
         self.by_author.get_or_init(|| {
-            let track = self.track(index);
-            Postings::gather(
-                index.authors.len(),
-                postings::pieces(track.len()),
-                || (),
-                |(), at, out| {
-                    out.extend(
-                        track
-                            .who
-                            .get(at)
-                            .and_then(|&w| Track::author(w))
-                            .map(|a| a.0),
-                    );
-                },
-            )
+            let who = self.track(index).who.iter();
+            let authors = who.map(|&w| Track::author(w).map(|a| a.0));
+            Postings::by_key(index.authors.len(), authors)
         })
     }
 

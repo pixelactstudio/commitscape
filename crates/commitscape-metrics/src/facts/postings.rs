@@ -84,6 +84,33 @@ impl Postings {
         (self.starts.capacity() + self.items.capacity()) * size_of::<u32>()
     }
 
+    /// For each key, the positions it is given at, in order, when a position gives one key at most.
+    pub fn by_key(keys: usize, given: impl Iterator<Item = Option<u32>> + Clone) -> Postings {
+        let mut starts = vec![0u32; keys + 2];
+        for key in given.clone().flatten() {
+            if let Some(many) = starts.get_mut(key as usize + 2) {
+                *many += 1;
+            }
+        }
+        let mut sum = 0;
+        for start in &mut starts {
+            sum += *start;
+            *start = sum;
+        }
+        let mut items = vec![0u32; sum as usize];
+        for (at, key) in (0u32..).zip(given) {
+            let Some(next) = key.and_then(|k| starts.get_mut(k as usize + 1)) else {
+                continue;
+            };
+            if let Some(item) = items.get_mut(*next as usize) {
+                *item = at;
+                *next += 1;
+            }
+        }
+        starts.truncate(keys + 1);
+        Postings { starts, items }
+    }
+
     /// For each key, the positions that give it, in order: `each` pushes the keys a position gives, with a state of its own on every thread.
     pub fn gather<S>(
         keys: usize,
@@ -274,6 +301,16 @@ mod tests {
         }
         let none = Postings::gather(3, spans(0, 1), || (), |(), _, _| {});
         assert_eq!(none.of(0), &[] as &[u32]);
+        assert_eq!(Postings::by_key(3, std::iter::empty()), none);
+        let firsts: Vec<Option<u32>> = given.iter().map(|ks| ks.first().copied()).collect();
+        for few in [keys, keys - 4] {
+            let found = Postings::by_key(few, firsts.iter().copied());
+            let split = spans(500, 100);
+            let several = Postings::gather(few, split, || (), |(), at, out| out.extend(firsts[at]));
+            for k in 0..=keys {
+                assert_eq!(found.of(k), several.of(k));
+            }
+        }
         let sparse = Postings::gather(
             keys,
             spans(500, 100),

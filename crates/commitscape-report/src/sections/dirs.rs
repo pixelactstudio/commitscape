@@ -96,29 +96,18 @@ impl Dirs {
     }
 
     fn inside(&self, index: &Index) -> Postings {
-        Postings::gather(
-            self.len(),
-            spans(self.len(), self.len()),
-            || (),
-            |(), d, given| given.extend(self.around.get(d).filter(|&&p| p != NONE)),
-        )
-        .ordered(
+        let around = self.around.iter().map(|&p| (p != NONE).then_some(p));
+        Postings::by_key(self.len(), around).ordered(
             |d| first_letters(self.name(index, d)),
             |x, y| self.name(index, x).cmp(self.name(index, y)),
         )
     }
 
     fn placed(&self, a: &Analysis<'_>, walk: &[(u32, u32)]) -> Postings {
-        let head = &a.index().head;
-        Postings::gather(
-            self.len(),
-            spans(head.len(), 16_000),
-            || (),
-            |(), row, given| {
-                let written = head.get(row).filter(|h| is_written(a, h));
-                given.extend(written.map(|h| at(walk, at(&self.of, h.file.0)).0));
-            },
-        )
+        let place = |h: &HeadFile| at(walk, at(&self.of, h.file.0)).0;
+        let head = a.index().head.iter();
+        let places = head.map(|h| is_written(a, h).then(|| place(h)));
+        Postings::by_key(self.len(), places)
     }
 
     fn holding(&self, a: &Analysis<'_>) -> Vec<Holds> {

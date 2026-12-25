@@ -67,14 +67,8 @@ impl Listing {
             Some(_) => None,
             None => index.head.get(entry).map(|h| folders.of(h.file)),
         };
-        let entries = files + folders.len();
-        let inside = Postings::gather(
-            folders.len(),
-            spans(entries, PIECE * 4),
-            || (),
-            |(), entry, given| given.extend(around(entry)),
-        )
-        .ordered(
+        let entries = 0..files + folders.len();
+        let inside = Postings::by_key(folders.len(), entries.map(around)).ordered(
             |entry| first_letters(name(entry)),
             |a, b| compare_text(name(a), name(b)).then(a.cmp(&b)),
         );

@@ -6,7 +6,6 @@ use std::sync::Arc;
 use commitscape_core::{AuthorId, FileId, Index};
 use commitscape_metrics::facts::{Postings, Tally, Track};
 use commitscape_metrics::quick::QuickMap;
-use commitscape_metrics::spread::spans;
 use commitscape_metrics::{Analysis, DirectoryOwnership, Window};
 use serde::Serialize;
 
@@ -167,15 +166,9 @@ impl<'i> Holding<'i> {
         let code = Code::of(&whole);
         let main = MainOwners::of(&whole);
         let held = whole.facts().for_span(whole.span(), || {
-            HeldBy(Postings::gather(
-                input.index.authors.len(),
-                spans(code.files.len(), 20_000),
-                || (),
-                |(), at, given| {
-                    let owner = code.files.get(at).and_then(|&(file, _)| main.who(file));
-                    given.extend(owner.map(|p| p.0));
-                },
-            ))
+            let owners = code.files.iter();
+            let owners = owners.map(|&(file, _)| main.who(file).map(|p| p.0));
+            HeldBy(Postings::by_key(input.index.authors.len(), owners))
         });
         Holding {
             shared: held_by.shared(&whole),
