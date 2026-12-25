@@ -1,10 +1,12 @@
+use std::cmp::Reverse;
+
 use commitscape_core::{FileId, Index};
 
 use super::folders::{Folders, Named, Renumbered};
 use super::postings::Postings;
 use super::NONE;
 use crate::spread::spans;
-use crate::text::compare_text;
+use crate::text::{compare_text, first_letters};
 
 /// The folders and the files of HEAD that metrics rank, as numbered nodes: node 0 is the root, a folder comes before what is in it, and nodes are numbered in the order HEAD's files first need them. `file` is a file node's FileId (`NONE` for a folder), `leaf` the node of a FileId, and `lines`, `files`, `complexity` and `touched` cover everything in a node.
 #[derive(Debug, Default)]
@@ -22,9 +24,17 @@ pub struct Tree {
 
 impl Tree {
     pub(super) fn read(index: &Index, folders: &Folders, touched: impl Fn(FileId) -> i64) -> Tree {
+        let room = index.head.len() + folders.len();
         let mut out = Tree {
+            parent: Vec::with_capacity(room),
+            file: Vec::with_capacity(room),
             leaf: vec![NONE; index.paths.len()],
-            ..Tree::default()
+            lines: Vec::with_capacity(room),
+            files: Vec::with_capacity(room),
+            complexity: Vec::with_capacity(room),
+            touched: Vec::with_capacity(room),
+            named: Vec::with_capacity(room),
+            children: Postings::default(),
         };
         out.push(NONE, NONE, Named::ROOT);
         let mut numbered = Renumbered::of(folders);
@@ -63,7 +73,18 @@ impl Tree {
         }
         out.total();
         out.family(index);
+        out.fit();
         out
+    }
+
+    fn fit(&mut self) {
+        self.parent.shrink_to_fit();
+        self.file.shrink_to_fit();
+        self.lines.shrink_to_fit();
+        self.files.shrink_to_fit();
+        self.complexity.shrink_to_fit();
+        self.touched.shrink_to_fit();
+        self.named.shrink_to_fit();
     }
 
     fn push(&mut self, parent: u32, file: u32, named: Named) -> u32 {
@@ -96,16 +117,14 @@ impl Tree {
         let nodes = self.parent.len();
         self.children = Postings::gather(
             nodes,
-            spans(nodes, 40_000),
+            spans(nodes, 20_000),
             || (),
             |(), node, given| given.extend(self.parent.get(node).filter(|&&p| p != NONE)),
         )
-        .ordered(|&a, &b| {
-            lines(b)
-                .cmp(&lines(a))
-                .then_with(|| compare_text(self.name(index, a), self.name(index, b)))
-                .then(a.cmp(&b))
-        });
+        .ordered(
+            |n| (Reverse(lines(n)), first_letters(self.name(index, n))),
+            |a, b| compare_text(self.name(index, a), self.name(index, b)).then(a.cmp(&b)),
+        );
     }
 
     /// How many nodes there are.

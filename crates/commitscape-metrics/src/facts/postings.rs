@@ -14,7 +14,12 @@ pub struct Postings {
 impl Postings {
     /// What a key holds.
     pub fn of(&self, key: usize) -> &[u32] {
-        match (self.starts.get(key), self.starts.get(key + 1)) {
+        self.of_all(key..key + 1)
+    }
+
+    /// What the keys of a range hold, one key after another.
+    pub fn of_all(&self, keys: Range<usize>) -> &[u32] {
+        match (self.starts.get(keys.start), self.starts.get(keys.end)) {
             (Some(&from), Some(&to)) => self
                 .items
                 .get(from as usize..to as usize)
@@ -28,8 +33,12 @@ impl Postings {
         clipped(self.of(key), span)
     }
 
-    /// The same numbers with those of each key in another order.
-    pub fn ordered(mut self, order: impl Fn(&u32, &u32) -> Ordering + Sync) -> Postings {
+    /// The same numbers with those of each key in another order: by what `by` says of each, then by `order` for two of which it says the same.
+    pub fn ordered<B: Ord>(
+        mut self,
+        by: impl Fn(u32) -> B + Sync,
+        order: impl Fn(u32, u32) -> Ordering + Sync,
+    ) -> Postings {
         let starts = &self.starts;
         let held = |key: usize| starts.get(key).copied().unwrap_or(0) as usize;
         let mut pieces: Vec<(Range<usize>, &mut [u32])> = Vec::new();
@@ -40,10 +49,19 @@ impl Postings {
             rest = other;
         }
         spread(pieces, |(keys, mut own)| {
+            let mut said: Vec<(B, u32)> = Vec::new();
             for key in keys {
                 let (here, after) = own.split_at_mut(held(key + 1) - held(key));
-                here.sort_unstable_by(&order);
                 own = after;
+                if here.len() < 2 {
+                    continue;
+                }
+                said.clear();
+                said.extend(here.iter().map(|&n| (by(n), n)));
+                said.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| order(a.1, b.1)));
+                for (slot, (_, n)) in here.iter_mut().zip(&said) {
+                    *slot = *n;
+                }
             }
         });
         self
@@ -236,6 +254,10 @@ mod tests {
                 }
             }
             assert_eq!(found.of(keys), &[] as &[u32]);
+            assert_eq!(found.of_all(0..keys), expected.concat());
+            assert_eq!(found.of_all(3..7), expected[3..7].concat());
+            assert_eq!(found.of_all(7..7), &[] as &[u32]);
+            assert_eq!(found.of_all(7..keys + 1), &[] as &[u32]);
         }
         let none = Postings::gather(3, spans(0, 1), || (), |(), _, _| {});
         assert_eq!(none.of(0), &[] as &[u32]);
@@ -247,10 +269,10 @@ mod tests {
                 out.extend(&given[at]);
             },
         )
-        .ordered(|a, b| b.cmp(a));
+        .ordered(|n| n % 3, |a, b| b.cmp(&a));
         for (k, own) in expected.iter().enumerate() {
             let mut own = own.clone();
-            own.reverse();
+            own.sort_by_key(|&n| (n % 3, std::cmp::Reverse(n)));
             assert_eq!(turned.of(k), own.as_slice());
         }
     }

@@ -33,6 +33,6 @@ pub use people::{
 };
 pub use pulse::{CommitsByPerson, KindCount, Pulse, Streak, Work, WorkCount};
 pub use roles::{is_lockfile, looks_generated, role_of, skipped_files, Role};
-pub use text::compare_text;
+pub use text::{compare_text, first_letters};
 pub use timeline::Moment;
 pub use window::{Span, Window};

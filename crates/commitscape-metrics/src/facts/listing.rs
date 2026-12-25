@@ -3,7 +3,7 @@ use commitscape_core::Index;
 use super::folders::Folders;
 use super::postings::Postings;
 use crate::spread::{sort_spread, spans, spread};
-use crate::text::compare_text;
+use crate::text::{compare_text, first_letters};
 
 const PIECE: usize = 4_000;
 
@@ -15,19 +15,11 @@ pub struct Listing {
 }
 
 fn is_text(path: &[u8]) -> bool {
-    path.is_ascii() || std::str::from_utf8(path).is_ok()
+    std::str::from_utf8(path).is_ok()
 }
 
 fn is_plain(path: &[u8]) -> bool {
     path.iter().all(|&b| b < 0xf0)
-}
-
-fn first_letters(name: &[u8]) -> u64 {
-    let mut out = [0; 8];
-    for (slot, b) in out.iter_mut().zip(name) {
-        *slot = *b;
-    }
-    u64::from_be_bytes(out)
 }
 
 impl Listing {
@@ -38,14 +30,13 @@ impl Listing {
             head.and_then(|h| index.paths.path(h.file))
                 .unwrap_or_default()
         };
-        let every = |holds: fn(&[u8]) -> bool| {
-            spread(spans(files, PIECE), |mut span| {
-                span.all(|row| holds(path(row as u32)))
-            })
-            .into_iter()
-            .all(|here| here)
-        };
-        if !every(is_text) {
+        let others: Vec<u32> = spread(spans(files, PIECE), |span| {
+            let rows = span.start as u32..span.end as u32;
+            let others = rows.filter(|&row| !path(row).is_ascii());
+            others.collect::<Vec<u32>>()
+        })
+        .concat();
+        if !others.iter().all(|&row| is_text(path(row))) {
             let mut rows: Vec<u32> = (0..files as u32).collect();
             sort_spread(&mut rows, PIECE, |&a, &b| compare_text(path(a), path(b)));
             return Listing {
@@ -53,7 +44,7 @@ impl Listing {
                 is_plain: false,
             };
         }
-        let is_plain = every(is_plain);
+        let is_plain = others.iter().all(|&row| is_plain(path(row)));
         let mut is_held = vec![false; folders.len()];
         for h in &index.head {
             for d in folders.up(folders.of(h.file)) {
@@ -77,28 +68,16 @@ impl Listing {
             None => index.head.get(entry).map(|h| folders.of(h.file)),
         };
         let entries = files + folders.len();
-        let letters: Vec<u64> = if is_plain {
-            let read = |entry: usize| first_letters(name(entry as u32));
-            spread(spans(entries, PIECE), |span| {
-                span.map(read).collect::<Vec<u64>>()
-            })
-            .concat()
-        } else {
-            Vec::new()
-        };
-        let letters = |entry: u32| letters.get(entry as usize).copied().unwrap_or(0);
         let inside = Postings::gather(
             folders.len(),
             spans(entries, PIECE * 4),
             || (),
             |(), entry, given| given.extend(around(entry)),
         )
-        .ordered(|&a, &b| {
-            letters(a)
-                .cmp(&letters(b))
-                .then_with(|| compare_text(name(a), name(b)))
-                .then(a.cmp(&b))
-        });
+        .ordered(
+            |entry| first_letters(name(entry)),
+            |a, b| compare_text(name(a), name(b)).then(a.cmp(&b)),
+        );
         let mut rows = Vec::with_capacity(files);
         let mut open = vec![inside.of(0).iter()];
         while let Some(here) = open.last_mut() {

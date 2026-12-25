@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use commitscape_core::{FileId, HeadFile, Index};
 use commitscape_metrics::facts::{Named, Nested, Postings, Reach, Renumbered, NONE};
-use commitscape_metrics::spread::spans;
-use commitscape_metrics::Analysis;
+use commitscape_metrics::spread::{beside, spans};
+use commitscape_metrics::{first_letters, Analysis};
 
 /// What the files people wrote at HEAD in a folder, at any depth, come to: their code lines, how many they are and when one last changed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -31,11 +31,15 @@ pub struct Dirs {
     named: Vec<Named>,
     kids: Postings,
     walk: Vec<(u32, u32)>,
-    written: Vec<u32>,
+    written: Postings,
 }
 
 fn at<T: Copy + Default>(of: &[T], n: u32) -> T {
     of.get(n as usize).copied().unwrap_or_default()
+}
+
+fn is_written(a: &Analysis<'_>, h: &HeadFile) -> bool {
+    h.class.is_rankable() && !a.files().is_skipped(h.file)
 }
 
 impl Dirs {
@@ -62,7 +66,7 @@ impl Dirs {
                 })
             })
             .collect();
-        let mut out = Dirs {
+        let out = Dirs {
             holds: Vec::new(),
             touched: Postings::default(),
             around,
@@ -70,36 +74,57 @@ impl Dirs {
             named,
             kids: Postings::default(),
             walk: Vec::new(),
-            written: Vec::new(),
+            written: Postings::default(),
         };
-        out.kids = Postings::gather(
-            out.len(),
-            spans(out.len(), out.len()),
+        let (touched, (kids, walk, written, holds)) = beside(
+            a.track().len(),
+            || out.touching(a),
+            || {
+                let kids = out.inside(index);
+                let walk = out.walked(&kids);
+                let written = out.placed(a, &walk);
+                (kids, walk, written, out.holding(a))
+            },
+        );
+        Dirs {
+            holds,
+            touched,
+            kids,
+            walk,
+            written,
+            ..out
+        }
+    }
+
+    fn inside(&self, index: &Index) -> Postings {
+        Postings::gather(
+            self.len(),
+            spans(self.len(), self.len()),
             || (),
-            |(), d, given| given.extend(out.around.get(d).filter(|&&p| p != NONE)),
+            |(), d, given| given.extend(self.around.get(d).filter(|&&p| p != NONE)),
         )
-        .ordered(|&x, &y| out.name(index, x).cmp(out.name(index, y)));
-        out.walk = out.walked();
-        let mut written: Vec<(u32, u32)> = (0u32..)
-            .zip(&index.head)
-            .filter(|(_, h)| h.class.is_rankable() && !files.is_skipped(h.file))
-            .map(|(row, _)| (out.place_of(index, row), row))
-            .collect();
-        written.sort_unstable();
-        out.written = written.into_iter().map(|(_, row)| row).collect();
-        out.holds = out.holding(a);
-        out.touched = out.touching(a);
-        out
+        .ordered(
+            |d| first_letters(self.name(index, d)),
+            |x, y| self.name(index, x).cmp(self.name(index, y)),
+        )
+    }
+
+    fn placed(&self, a: &Analysis<'_>, walk: &[(u32, u32)]) -> Postings {
+        let head = &a.index().head;
+        Postings::gather(
+            self.len(),
+            spans(head.len(), 16_000),
+            || (),
+            |(), row, given| {
+                let written = head.get(row).filter(|h| is_written(a, h));
+                given.extend(written.map(|h| at(walk, at(&self.of, h.file.0)).0));
+            },
+        )
     }
 
     fn holding(&self, a: &Analysis<'_>) -> Vec<Holds> {
         let mut out = vec![Holds::default(); self.len()];
-        let head = &a.index().head;
-        for h in self
-            .written
-            .iter()
-            .filter_map(|&row| head.get(row as usize))
-        {
+        for h in a.index().head.iter().filter(|h| is_written(a, h)) {
             if let Some(held) = out.get_mut(at(&self.of, h.file.0) as usize) {
                 held.files += 1;
                 if h.class.is_code() {
@@ -119,7 +144,7 @@ impl Dirs {
         out
     }
 
-    fn walked(&self) -> Vec<(u32, u32)> {
+    fn walked(&self, kids: &Postings) -> Vec<(u32, u32)> {
         let mut sizes = vec![1u32; self.len()];
         for d in (1..self.len()).rev() {
             let own = at(&sizes, d as u32);
@@ -130,7 +155,7 @@ impl Dirs {
         let mut out = vec![(0u32, at(&sizes, 0)); self.len()];
         for d in 0..self.len() {
             let mut next = at(&out, d as u32).0 + 1;
-            for &kid in self.kids.of(d) {
+            for &kid in kids.of(d) {
                 let end = next + at(&sizes, kid);
                 if let Some(slot) = out.get_mut(kid as usize) {
                     *slot = (next, end);
@@ -266,23 +291,8 @@ impl Dirs {
         d: u32,
     ) -> impl Iterator<Item = &'i HeadFile> + use<'d, 'i> {
         let (from, to) = at(&self.walk, d);
-        let before = |end: u32| {
-            let rows = &self.written;
-            rows.partition_point(|&row| self.place_of(index, row) < end)
-        };
-        self.written
-            .get(before(from)..before(to))
-            .unwrap_or_default()
-            .iter()
-            .filter_map(move |&row| index.head.get(row as usize))
-    }
-
-    fn place_of(&self, index: &Index, row: u32) -> u32 {
-        let own = index
-            .head
-            .get(row as usize)
-            .and_then(|h| self.of_file(h.file));
-        own.map_or(0, |d| at(&self.walk, d).0)
+        let rows = self.written.of_all(from as usize..to as usize).iter();
+        rows.filter_map(move |&row| index.head.get(row as usize))
     }
 
     /// For each folder, the number `own` gives it, else that of the nearest folder around it with one; `NONE` where there is none.
@@ -307,9 +317,9 @@ impl Dirs {
     pub fn heap_bytes(&self) -> usize {
         self.touched.heap_bytes()
             + self.kids.heap_bytes()
+            + self.written.heap_bytes()
             + self.holds.capacity() * size_of::<Holds>()
-            + (self.around.capacity() + self.of.capacity() + self.written.capacity())
-                * size_of::<u32>()
+            + (self.around.capacity() + self.of.capacity()) * size_of::<u32>()
             + self.named.capacity() * size_of::<Named>()
             + self.walk.capacity() * size_of::<(u32, u32)>()
     }

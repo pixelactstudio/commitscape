@@ -4,6 +4,9 @@ use commitscape_core::{FileId, Index};
 
 use super::NONE;
 use crate::quick::QuickMap;
+use crate::spread::{spans, spread};
+
+const PIECE: usize = 4_000;
 
 /// Every folder a file of the history is or was in, numbered as the files, by FileId, first need them: 0 is the root, whose path is empty, and a folder comes after the one around it.
 #[derive(Debug, Default)]
@@ -45,6 +48,63 @@ impl Named {
     }
 }
 
+struct Met<'i> {
+    folders: Folders,
+    numbers: QuickMap<&'i [u8], u32>,
+}
+
+impl<'i> Met<'i> {
+    fn read(index: &'i Index, span: Range<usize>) -> Met<'i> {
+        let mut out = Met {
+            folders: Folders {
+                of: Vec::with_capacity(span.len()),
+                around: vec![NONE],
+                named: vec![Named::ROOT],
+            },
+            numbers: QuickMap::default(),
+        };
+        let mut last: (&[u8], u32) = (&[], 0);
+        for f in span.start as u32..span.end as u32 {
+            let folder = folder_part(index.paths.path(FileId(f)).unwrap_or_default());
+            if folder != last.0 {
+                let known = out.numbers.get(folder).copied();
+                last = (folder, known.unwrap_or_else(|| out.number(folder, f)));
+            }
+            out.folders.of.push(last.1);
+        }
+        out
+    }
+
+    fn number(&mut self, folder: &'i [u8], file: u32) -> u32 {
+        let (mut around, mut from) = (0, 0);
+        for (i, _) in folder.iter().enumerate().filter(|(_, &b)| b == b'/') {
+            let to = i as u32 + 1;
+            let part = folder.get(..=i).unwrap_or_default();
+            around = self.numbered(part, around, Named { file, from, to });
+            from = to;
+        }
+        around
+    }
+
+    fn numbered(&mut self, path: &'i [u8], around: u32, named: Named) -> u32 {
+        *self.numbers.entry(path).or_insert_with(|| {
+            self.folders.around.push(around);
+            self.folders.named.push(named);
+            self.folders.around.len() as u32 - 1
+        })
+    }
+
+    fn take(&mut self, index: &'i Index, next: &Folders) {
+        let mut numbers = vec![0u32];
+        for (named, &around) in next.named.iter().zip(&next.around).skip(1) {
+            let around = numbers.get(around as usize).copied().unwrap_or(0);
+            numbers.push(self.numbered(named.path(index), around, *named));
+        }
+        let number = |&own: &u32| numbers.get(own as usize).copied().unwrap_or(0);
+        self.folders.of.extend(next.of.iter().map(number));
+    }
+}
+
 /// The folder part of a path, with its last slash; empty for a file at the root.
 pub fn folder_part(path: &[u8]) -> &[u8] {
     let end = path.iter().rposition(|&b| b == b'/').map_or(0, |i| i + 1);
@@ -53,44 +113,20 @@ pub fn folder_part(path: &[u8]) -> &[u8] {
 
 impl Folders {
     pub(super) fn read(index: &Index) -> Folders {
-        let files = index.paths.len();
-        let mut out = Folders {
-            of: Vec::with_capacity(files),
-            around: vec![NONE],
-            named: vec![Named::ROOT],
-        };
-        let mut met: QuickMap<&[u8], u32> = QuickMap::default();
-        let mut last: (&[u8], u32) = (&[], 0);
-        for f in 0..files as u32 {
-            let folder = folder_part(index.paths.path(FileId(f)).unwrap_or_default());
-            if folder != last.0 {
-                let known = met.get(folder).copied();
-                let own = known.unwrap_or_else(|| out.number(&mut met, folder, f));
-                last = (folder, own);
-            }
-            out.of.push(last.1);
-        }
-        out
+        Folders::over(index, spans(index.paths.len(), PIECE))
     }
 
-    fn number<'i>(
-        &mut self,
-        met: &mut QuickMap<&'i [u8], u32>,
-        folder: &'i [u8],
-        file: u32,
-    ) -> u32 {
-        let (mut around, mut from) = (0, 0);
-        for (i, _) in folder.iter().enumerate().filter(|(_, &b)| b == b'/') {
-            let part = folder.get(..=i).unwrap_or_default();
-            let to = i as u32 + 1;
-            around = *met.entry(part).or_insert_with(|| {
-                self.around.push(around);
-                self.named.push(Named { file, from, to });
-                self.around.len() as u32 - 1
-            });
-            from = to;
+    fn over(index: &Index, pieces: Vec<Range<usize>>) -> Folders {
+        let mut parts = spread(pieces, |span| Met::read(index, span)).into_iter();
+        let Some(mut all) = parts.next() else {
+            return Folders::default();
+        };
+        let left = index.paths.len() - all.folders.of.len();
+        all.folders.of.reserve_exact(left);
+        for part in parts {
+            all.take(index, &part.folders);
         }
-        around
+        all.folders
     }
 
     /// How many folders there are, the root among them.
@@ -207,5 +243,63 @@ impl Renumbered {
             }
         }
         own
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::indexing_slicing)]
+
+    use std::collections::HashMap;
+
+    use commitscape_core::{PathEvent, RepoIdentity};
+
+    use super::*;
+
+    #[test]
+    fn folders_are_numbered_as_the_files_first_need_them_however_the_work_is_split() {
+        let git_dir = "/test/.git".into();
+        let mut index = Index::empty(RepoIdentity { git_dir });
+        let folders = |n: u32| -> String {
+            let deep = 0..n * 7 % 5;
+            deep.map(|k| format!("f{}/", (n * 13 + k * k * 5) % 6))
+                .collect()
+        };
+        let paths: Vec<String> = (0..400).map(|n| format!("{}{n}.rs", folders(n))).collect();
+        for path in &paths {
+            let id = index.paths.push_path(path.as_bytes());
+            index.paths.record(PathEvent::Added(id));
+        }
+        let mut plain = Folders {
+            of: Vec::new(),
+            around: vec![NONE],
+            named: vec![Named::ROOT],
+        };
+        let mut numbers: HashMap<&str, u32> = HashMap::from([("", 0)]);
+        for (file, path) in (0u32..).zip(&paths) {
+            let (mut own, mut from) = (0, 0);
+            for (at, _) in path.match_indices('/') {
+                let to = at as u32 + 1;
+                let next = numbers.len() as u32;
+                let number = *numbers.entry(&path[..=at]).or_insert(next);
+                if number == next {
+                    plain.around.push(own);
+                    plain.named.push(Named { file, from, to });
+                }
+                (own, from) = (number, to);
+            }
+            plain.of.push(own);
+        }
+        assert!(plain.len() > 100);
+        for split in [
+            spans(400, 400),
+            vec![0..100, 100..100, 100..399, 399..400],
+            vec![0..1, 1..250, 250..400],
+        ] {
+            let found = Folders::over(&index, split);
+            assert_eq!(found.of, plain.of);
+            assert_eq!(found.around, plain.around);
+            assert_eq!(found.named, plain.named);
+        }
     }
 }
