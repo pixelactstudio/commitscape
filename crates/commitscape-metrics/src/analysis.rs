@@ -281,11 +281,6 @@ impl<'i> Analysis<'i> {
         self.mainline
     }
 
-    /// Whether the commit at `at` in `index.commits` is counted: it is on the Mainline, or no Mainline is known.
-    pub fn counts_at(&self, at: usize) -> bool {
-        self.mainline.holds(at)
-    }
-
     /// The counted commits of the Window, oldest first: only the Mainline's when it is known.
     pub fn window_commits(&self) -> impl DoubleEndedIterator<Item = &'i CommitMeta> + Clone + 'i {
         let start = self.range.start;
@@ -297,19 +292,6 @@ impl<'i> Analysis<'i> {
             .iter()
             .enumerate()
             .filter(move |(n, _)| mainline.holds(start + n))
-            .map(|(_, c)| c)
-    }
-
-    /// Every counted commit of the Index up to the Window's end, oldest first, whatever the Window's start: only the Mainline's when it is known.
-    pub fn history_commits(&self) -> impl DoubleEndedIterator<Item = &'i CommitMeta> + Clone + 'i {
-        let mainline = self.mainline;
-        self.index
-            .commits
-            .get(..self.range.end)
-            .unwrap_or(&[])
-            .iter()
-            .enumerate()
-            .filter(move |(n, _)| mainline.holds(*n))
             .map(|(_, c)| c)
     }
 
