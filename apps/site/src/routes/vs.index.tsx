@@ -31,7 +31,7 @@ function Pick() {
   const { origin } = Route.useLoaderData();
   const { user } = Route.useRouteContext();
   const me = user?.login ?? null;
-  const { data: profile, isPending } = useQuery({ ...profileQuery(me ?? ""), enabled: !!me });
+  const { data: profile, isError } = useQuery({ ...profileQuery(me ?? ""), enabled: !!me });
   const partners = profile?.partners ?? [];
   const count = (n: number) => n.toLocaleString("en-US");
   const suggestions: Suggestion[] = partners.slice(0, 6).map((p) => ({
@@ -63,7 +63,7 @@ function Pick() {
             </span>
           )}
         </div>
-        {isPending && me ? (
+        {me && !profile && !isError ? (
           <Waiting height={208} label="Reading your review partners" />
         ) : partners.length === 0 ? (
           <p className="type-body-14 text-secondary">

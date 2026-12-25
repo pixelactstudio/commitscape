@@ -27,7 +27,8 @@ import { ConsentBanner } from "#/components/Consent";
 import { PUBLIC_GLOBAL } from "#/lib/env";
 import { leftOut } from "#/lib/first-view";
 import { followLinks } from "#/lib/follow-links";
-import { allowanceQuery, dashboardQuery, myOrgsQuery, myRepositoriesQuery } from "#/lib/queries";
+import { dashboardQuery, myOrgsQuery, myRepositoriesQuery } from "#/lib/queries";
+import { soon } from "#/lib/soon";
 import { AccountProvider } from "#/components/Account";
 import { Frame } from "#/components/Frame";
 import "#/share-key";
@@ -56,13 +57,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
       const places = Promise.allSettled([
         context.queryClient.ensureQueryData(dashboardQuery()),
         context.queryClient.ensureQueryData(myOrgsQuery()),
-        context.queryClient.ensureQueryData(allowanceQuery()),
         context.queryClient.ensureQueryData(myRepositoriesQuery()),
       ]);
-      placed = await Promise.race([
-        places.then(() => true),
-        new Promise<boolean>((r) => setTimeout(() => r(false), PLACES_WAIT)),
-      ]);
+      placed = (await soon(places, PLACES_WAIT)) !== undefined;
     }
     return {
       public: context.public ?? {},

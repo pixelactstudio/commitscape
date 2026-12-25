@@ -23,6 +23,7 @@ import {
 } from "@commitscape/server";
 import { keptFile, keptText, withPack } from "./answers";
 import { SiteError } from "./http";
+import { keptOf } from "./shelf";
 import type { Packed } from "./packed";
 import { readable, type Deps, type Row, type Viewer } from "./repos";
 
@@ -45,7 +46,10 @@ export async function gitOf(
   name: string,
 ): Promise<GitRepo> {
   const row = await readable(deps, viewer, owner, name);
-  const [git] = await deps.db.select().from(repoGit).where(eq(repoGit.repoId, row.id));
+  const git = await keptOf("git", row.id, null, async () => {
+    const [found] = await deps.db.select().from(repoGit).where(eq(repoGit.repoId, row.id));
+    return found;
+  });
   if (!git) throw new SiteError(404, NO_GIT);
   return { row, git };
 }
@@ -223,7 +227,9 @@ export async function branchesOf(
   name: string,
 ): Promise<GitBranches> {
   const { row } = await gitOf(deps, viewer, owner, name);
-  const branches = await readBranches(deps.db, row.id, deps.storage);
+  const branches = await keptOf("branches", row.id, null, () =>
+    readBranches(deps.db, row.id, deps.storage),
+  );
   if (!branches) throw new SiteError(404, NO_GIT, { reason: "no_git" });
   return branches;
 }
