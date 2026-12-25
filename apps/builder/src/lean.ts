@@ -198,8 +198,9 @@ export async function prefetch(
   frontier: string[],
   timeoutMs: number,
   bulkFiles: number,
+  nice?: number,
 ): Promise<number> {
-  const g = { dir, env, deadline: Date.now() + timeoutMs };
+  const g = { dir, env, deadline: Date.now() + timeoutMs, ...(nice ? { nice } : {}) };
   const needed = await neededBlobs(g, frontier, bulkFiles);
   await fetchBlobs(g, needed);
   return needed.length;
@@ -209,7 +210,7 @@ const VERSIONS = "versions.json";
 const DEFAULT = ["+HEAD:refs/remotes/origin/HEAD", "+refs/tags/*:refs/tags/*"];
 const BRANCHES = ["+refs/heads/*:refs/remotes/origin/*"];
 const SMALL_KB = 50 * 1024;
-const FEW = 1 / 20;
+const FEW = 1000;
 
 type Versions = { all: boolean; packs: string[] };
 
@@ -283,24 +284,20 @@ async function give(run: Runner, how: Fetching, lean: string, all: boolean): Pro
   if (all) await rm(how.into, { recursive: true, force: true });
 }
 
-/** Gives the blobless clone `lean` tells of, once it is made, every file version of its default branch and its tags, fetched beside it into the repository `into`, and those of its other branches too when the repository is small or few of its commits are on them only. Otherwise `into` stays, for `fetchOtherVersions` to ask only for what it lacks. */
+/** Gives the blobless clone `lean` tells of, once it is made, every file version of its default branch and its tags, fetched beside it into the repository `into`, and those of its other branches too, with them when the repository is small, by their ids when few commits are on those only. Otherwise `into` stays, for `fetchOtherVersions` to ask only for what it lacks. */
 export async function fetchVersions(
   run: Runner,
-  how: Fetching & { lean: Promise<string | null> },
+  how: Fetching & { lean: Promise<string | null>; bulkFiles: number },
 ): Promise<Cloned> {
   const small = how.sizeKb < SMALL_KB;
   await rm(how.into, { recursive: true, force: true });
   await run("git", ["init", "--quiet", "--", how.into], how.env, how.timeoutMs);
-  const elsewhere = how.lean.then((dir) => (dir && !small ? partElsewhere(run, dir, how) : 0));
-  void elsewhere.catch(() => undefined);
-  const fetch = fetching(run, how);
-  let got = await fetch(small ? [...DEFAULT, ...BRANCHES] : DEFAULT);
-  const lean = await how.lean;
-  if (!got.ok || !lean) return got;
-  const part = await elsewhere;
-  const all = part <= FEW;
-  if (all && part > 0) got = await fetch(BRANCHES);
-  if (got.ok) await give(run, how, lean, all);
+  const others = how.lean
+    .then((dir) => small || (!!dir && fetchFew(run, dir, how)))
+    .catch(() => false);
+  const got = await fetching(run, how)(small ? [...DEFAULT, ...BRANCHES] : DEFAULT);
+  const [lean, all] = await Promise.all([how.lean, others]);
+  if (got.ok && lean) await give(run, how, lean, all);
   return got;
 }
 
@@ -315,21 +312,21 @@ export async function fetchOtherVersions(
   return got;
 }
 
-async function partElsewhere(run: Runner, dir: string, how: Fetching): Promise<number> {
-  const count = async (...revs: string[]) => {
-    const ran = await run(
-      "git",
-      ["rev-list", "--count", ...revs],
-      inClone(dir, how.env),
-      how.timeoutMs,
-    );
-    return ran.code === 0 ? Number(ran.stdout) : Number.NaN;
-  };
-  const [off, whole] = await Promise.all([
-    count("--remotes", "--not", "refs/remotes/origin/HEAD", "--tags"),
-    count("--all"),
-  ]);
-  return off === 0 ? 0 : off / whole;
+async function fetchFew(
+  run: Runner,
+  lean: string,
+  how: Fetching & { bulkFiles: number },
+): Promise<boolean> {
+  const { env, timeoutMs, opts } = how;
+  const args = ["--count", "--remotes", "--not", "refs/remotes/origin/HEAD", "--tags"];
+  const ran = await run("git", ["rev-list", ...args], inClone(lean, env), timeoutMs, opts);
+  const commits = ran.code === 0 ? Number(ran.stdout) : Number.NaN;
+  if (commits > 0 && commits <= FEW) {
+    const tags = await tipsOf(run, lean, env, timeoutMs, "refs/tags");
+    const frontier = ["refs/remotes/origin/HEAD", ...tags];
+    await prefetch(lean, env, frontier, timeoutMs, how.bulkFiles, opts?.nice);
+  }
+  return commits <= FEW;
 }
 
 /** Lets go of the file versions a blobless clone was given, once every line is counted: what a later Build reads of them it fetches by id. Those of a clone whose packs hold commits it had not seen stay. */

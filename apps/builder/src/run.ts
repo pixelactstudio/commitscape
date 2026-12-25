@@ -242,7 +242,7 @@ const lastLine = (text: string) => text.trim().split("\n").at(-1);
 const failed = (c: Cloned): Step =>
   c.ok ? { ok: true } : { ok: false, reason: c.reason, ...(c.detail ? { detail: c.detail } : {}) };
 
-/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one and given the files at HEAD from a shallow clone made beside it, gives a Stored Index without Lines Changed to publish at once, and only once that clone's bytes are in are the file versions its lines are counted from fetched into it, at a lower priority, so the first has the network to itself and the cores when it wants them: those of the default branch and the tags, and of the other branches when the repository is small or they hold little of it, else a quiet Build fetches and counts them later. A server that leaves nothing out has sent the full clone already, and nothing more is fetched. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the same clone beside it. A Build with no quick phase publishes in a few seconds, so its git data comes after its Report. The logins are asked from what git says of the authors of new commits while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
+/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one and given the files at HEAD from a shallow clone made beside it, gives a Stored Index without Lines Changed to publish at once, and only once that clone's bytes are in are the file versions its lines are counted from fetched into it, at a lower priority, so the first has the network to itself and the cores when it wants them: those of the default branch and the tags, and of the other branches when the repository is small or few commits are on them only, else a quiet Build fetches and counts them later. A server that leaves nothing out has sent the full clone already, and nothing more is fetched. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the same clone beside it. A Build with no quick phase publishes in a few seconds, so its git data comes after its Report. The logins are asked from what git says of the authors of new commits while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
 export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<Outcome> {
   const phases = deps.phases ?? new Phases();
   if (!NAME.test(req.owner) || !NAME.test(req.name) || req.name === "." || req.name === "..") {
@@ -523,6 +523,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
     const got = await fetchVersions(deps.run, {
       ...fetchingVersions,
       lean: quickDone.then((c) => (c?.ok ? blobless : null)),
+      bulkFiles: cfg.bulkFiles,
     });
     const quick = await quickDone;
     if (!quick?.ok) return fullClone();

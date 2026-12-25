@@ -141,6 +141,7 @@ async function context(
     app: null,
     run: tools(built),
     loadIndex: loader(db),
+    prefetch: async () => 0,
     telemetry,
     captured,
     github: {

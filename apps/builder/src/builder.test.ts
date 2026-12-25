@@ -491,6 +491,16 @@ async function served(filters: boolean) {
     if (branch !== "main") git(origin, "checkout", "--quiet", "main");
     return blob;
   };
+  const branch = (name: string, commits: number) => {
+    const from = `from ${git(origin, "rev-parse", "main").trim()}\n`;
+    const said = Array.from(
+      { length: commits },
+      (_, i) =>
+        `commit refs/heads/${name}\ncommitter A <a@x> ${i + 1} +0000\ndata 1\nx\n${i === 0 ? from : ""}M 100644 inline a.txt\ndata ${`${name} ${i}`.length}\n${name} ${i}\n`,
+    );
+    execFileSync("git", ["-C", origin, "fast-import", "--quiet"], { input: said.join("") });
+    return git(origin, "rev-parse", `${name}:a.txt`).trim();
+  };
   const old = await commit("one");
   await commit("two");
   const work = await mkdtemp(join(tmpdir(), "builder-"));
@@ -523,7 +533,7 @@ async function served(filters: boolean) {
       return false;
     }
   };
-  return { work, home, lean: join(home, "lean"), old, commit, building, holds, git };
+  return { work, home, lean: join(home, "lean"), old, commit, branch, building, holds, git };
 }
 
 const LARGE_KB = 100 * 1024;
@@ -596,7 +606,7 @@ test("a server that keeps to the filter gives one blobless clone, which its line
 
 test("a large repository's other branches wait for the quiet Build that counts them, and a Build before it reads the clone it has", async () => {
   const s = await served(true);
-  const other = await s.commit("other", "next");
+  const other = s.branch("next", 1001);
   const cold = s.building({ sizeKb: LARGE_KB });
   expect(await cold.done).toMatchObject({ published: "full", kind: "cold" });
   expect([cold.clones(), cold.fetches(), cold.read()]).toEqual([[true], 1, [s.lean, s.lean]]);
@@ -636,16 +646,15 @@ test("a large repository's other branches wait for the quiet Build that counts t
   expect(await readdir(s.home)).toEqual(["lean"]);
 });
 
-test("a large repository with few commits on its other branches only is given those at once", async () => {
+test("a large repository with few commits on its other branches only is given what they changed at once", async () => {
   const s = await served(true);
-  for (let i = 0; i < 25; i++) await s.commit(`main ${i}`);
   const other = await s.commit("other", "next");
   const cold = s.building({ sizeKb: LARGE_KB });
   expect(await cold.done).toMatchObject({ published: "full", kind: "cold" });
-  expect([cold.clones(), cold.fetches()]).toEqual([[true], 2]);
+  expect([cold.clones(), cold.fetches()]).toEqual([[true], 1]);
   expect([s.old, other].map((blob) => s.holds(s.lean, blob))).toEqual([true, true]);
   const { all, packs } = await given(s.lean);
-  expect([all, packs.length]).toEqual([true, 2]);
+  expect([all, packs.length]).toEqual([true, 1]);
 });
 
 test("a push before HEAD's files were cloned leaves no commit in the blobless clone whose history it lacks", async () => {
@@ -669,7 +678,7 @@ test("a push before HEAD's files were cloned leaves no commit in the blobless cl
 
 test("a push between the clone and its file versions leaves the Build at the head it began with, and the packs that hold the push stay", async () => {
   const s = await served(true);
-  const other = await s.commit("other", "next");
+  const other = s.branch("next", 1001);
   let newer = "";
   const cold = s.building({ sizeKb: LARGE_KB }, async (c) => {
     if (isVersions(c) && !newer) newer = await s.commit("three");
