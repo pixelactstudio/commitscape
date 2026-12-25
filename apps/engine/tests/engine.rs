@@ -8,6 +8,8 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::Router;
 use commitscape_core::Oid;
+use commitscape_engine::answer;
+use commitscape_engine::loaded::LoadedPack;
 use commitscape_engine::routes::{router, Engine};
 use commitscape_engine::settings::{Settings, Source, S3};
 use commitscape_index::source::RawChangeKind::{Added, Deleted, Modified};
@@ -1175,4 +1177,21 @@ async fn a_pack_whose_stored_screens_are_an_earlier_builds_answers_what_was_coun
         assert_eq!(status, StatusCode::OK, "{key}");
         assert_eq!(got, want, "{key}");
     }
+}
+
+#[test]
+fn the_releases_answered_ahead_are_those_the_first_question_works_out() {
+    let ahead = LoadedPack::of("k", pack("acme"));
+    let asked = LoadedPack::of("k", pack("acme"));
+    let made = answer::releases_ahead(&ahead);
+    let keys: Vec<&str> = made.iter().map(|(key, _)| key.as_str()).collect();
+    assert_eq!(keys, ["/api/releases?\nwhole", "/api/release?tag=v1.0.0"]);
+    let read = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).unwrap();
+    let list = answer::whole(&asked, "/api/releases", &Default::default()).unwrap();
+    assert_eq!(read(&made[0].1), read(&list));
+    let params = commitscape_engine::params::from_query("tag=v1.0.0");
+    let by_tag = commitscape_engine::params::asked(&params);
+    let cut = commitscape_engine::params::ask_of(&by_tag);
+    let one = answer::page(&asked, "/api/release", &by_tag, &cut).unwrap();
+    assert_eq!(read(&made[1].1), read(&one));
 }

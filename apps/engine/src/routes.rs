@@ -161,21 +161,31 @@ impl Engine {
         made
     }
 
-    /// After a pack's first question, makes the parts answers share while nothing is being asked, so that a later question does not pay for them.
-    fn prepare_after(&self, held: Arc<LoadedPack>) {
+    /// After a pack's first question, makes the parts answers share and the answers its Releases screen asks first while nothing is being asked, so that a later question does not pay for them.
+    fn prepare_after(self: &Arc<Self>, held: Arc<LoadedPack>) {
         if !held.first_question() {
             return;
         }
         let pack = Arc::downgrade(&held);
-        let work = self.work.clone();
+        let engine = self.clone();
         tokio::spawn(async move {
             for step in 0..LoadedPack::STEPS {
                 let pack = pack.clone();
-                let made = work.run_ahead(move || pack.upgrade().map(|held| held.prepare(step)));
-                if made.await.flatten().is_none() {
-                    break;
+                let made = move || pack.upgrade().map(|held| held.prepare(step));
+                if engine.work.run_ahead(made).await.flatten().is_none() {
+                    return;
                 }
             }
+            let keeper = engine.clone();
+            let made = move || {
+                let held = pack.upgrade()?;
+                for (question, mut bytes) in answer::releases_ahead(&held) {
+                    bytes.shrink_to_fit();
+                    keeper.keep(format!("{}\n{question}", held.key), Bytes::from(bytes));
+                }
+                Some(())
+            };
+            engine.work.run_ahead(made).await;
         });
     }
 

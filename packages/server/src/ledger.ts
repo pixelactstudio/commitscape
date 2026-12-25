@@ -114,6 +114,14 @@ let hears = false;
 
 const noteOf = (table: string, key: string | null) => (key === null ? table : `${table}\n${key}`);
 
+const watchers = new Map<string, (key: string) => void>();
+
+/** Calls `on` with the key of each row of a table heard to change, until the returned function is called; changes too many to name are left out. */
+export function watchRows(table: string, on: (key: string) => void): () => void {
+  watchers.set(table, on);
+  return () => void watchers.delete(table);
+}
+
 /** Says that changes to the tables are heard from now on, or no longer are; whatever was made before is not held to be right any more. */
 export function hearing(on: boolean): void {
   hears = on;
@@ -140,6 +148,7 @@ export function heardChange(payload: string): void {
   }
   changes.set(payload.slice(0, at), clock);
   changes.set(payload, clock);
+  watchers.get(payload.slice(0, at))?.(payload.slice(at + 1));
 }
 
 /** Whether everything an answer was made from is still as it was. */

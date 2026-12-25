@@ -11,6 +11,7 @@ import {
 import {
   gitFileKey,
   gitPullKey,
+  isQuickPack,
   readBlobs,
   readBranchDetail,
   readBranchInsight,
@@ -22,13 +23,13 @@ import {
   sha256,
   type StoredObject,
 } from "@commitscape/server";
-import { keptFile, keptText, withPack } from "./answers";
+import { keptFile, keptText, packOf, withPack } from "./answers";
 import { SiteError } from "./http";
 import { keptOf } from "./shelf";
 import type { Packed } from "./packed";
 import { readable, type Deps, type Row, type Viewer } from "./repos";
 
-const { pullRequests, repoGit, storedIndexes } = schema;
+const { pullRequests, repoGit, repositories, storedIndexes } = schema;
 
 export const NO_GIT =
   "This repository's files, branches and pull requests are read at its next Build.";
@@ -108,8 +109,10 @@ export type Served = {
 const matches = (seen: string | null | undefined, etag: string) =>
   !!seen && seen.split(",").some((t) => t.trim().replace(/^W\//, "") === etag);
 
+type Making = Pick<Deps, "db" | "storage" | "engine">;
+
 async function fromEngine(
-  deps: Deps,
+  deps: Making,
   row: GitRepo["row"],
   git: GitRepo["git"],
   file: "tree" | "coupling",
@@ -196,8 +199,23 @@ export async function gitFile(
   return { packed: null, object, etag, cacheControl };
 }
 
+/** Makes a repository's tree, Change Coupling and branches files once it has git data and a full pack, and keeps them packed, so the first to ask for one is only sent it. */
+export async function makeGitFiles(deps: Making, repoId: string): Promise<void> {
+  const [[row], [git]] = await Promise.all([
+    deps.db.select().from(repositories).where(eq(repositories.id, repoId)),
+    deps.db.select().from(repoGit).where(eq(repoGit.repoId, repoId)),
+  ]);
+  if (!row?.reportKey || row.status !== "ok" || !git) return;
+  const pack = await packOf(deps.db, row.indexId, { waits: 0 });
+  if (!pack || isQuickPack(pack)) return;
+  const named = { ...row, reportKey: row.reportKey };
+  await fromEngine(deps, named, git, "tree", null, "");
+  await fromEngine(deps, named, git, "coupling", null, "");
+  await branchesFile(deps, named, git, null);
+}
+
 async function branchesFile(
-  deps: Deps,
+  deps: Making,
   row: GitRepo["row"],
   git: GitRepo["git"],
   seen: string | null | undefined,
