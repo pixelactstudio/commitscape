@@ -11,7 +11,7 @@ import {
 } from "@commitscape/server";
 import { fakeEngine, packed, testDeps, viewer, type Asked } from "#/test/deps";
 import { SiteError } from "./http";
-import { pullInsight } from "./pull-insight";
+import { pullInsight, pullInsights } from "./pull-insight";
 
 const { pullRequests, repoGit, repositories } = schema;
 
@@ -239,5 +239,23 @@ describe("a pull request against the Stored Index", () => {
       );
     expect(await failure(pullInsight(deps, viewer(), "acme", "rocket", 0))).toBe(400);
     expect(await pullInsight(deps, viewer(), "acme", "rocket", 99)).toMatchObject({ number: 99 });
+  });
+
+  test("asks of many pull requests together what it asks of each alone", async () => {
+    const one = await stored(true);
+    const many = await stored(true);
+    for (const deps of [one, many])
+      await deps.db
+        .update(pullRequests)
+        .set({ mergeCommit: commit(2) })
+        .where(sql`number = 8`);
+    const numbers = [7, 8, 9, 99];
+    const alone = [];
+    for (const number of numbers)
+      alone.push([number, await pullInsight(one, viewer(), "acme", "rocket", number)]);
+    expect([...(await pullInsights(many, viewer(), "acme", "rocket", numbers))]).toEqual(alone);
+    const bodies = (asked: Asked[]) =>
+      asked.map((a) => ({ ...a.body, pack: 0 })).sort((a, b) => a.number - b.number);
+    expect(bodies(many.engine.asked)).toEqual(bodies(one.engine.asked));
   });
 });

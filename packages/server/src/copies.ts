@@ -337,6 +337,26 @@ export async function keepCopy(
   }
 }
 
+/** Puts a part of a Copy that was stored before all of it was gathered in place of it, unless the Copy was deleted meanwhile. */
+export async function completeCopy(
+  db: Db,
+  storage: Storage,
+  id: string,
+  part: number,
+  body: unknown,
+): Promise<void> {
+  const key = copyKey(id, part);
+  const before = await storage.get(key);
+  const whole = await gzipAsync(JSON.stringify(body));
+  await storage.put(key, whole, { type: "application/gzip" });
+  const [row] = await db
+    .update(copies)
+    .set({ bytes: sql`${copies.bytes} + ${whole.length - (before?.body.length ?? 0)}` })
+    .where(eq(copies.id, id))
+    .returning({ id: copies.id });
+  if (!row) await storage.delete([key]);
+}
+
 /** What a shared Proof of Work is kept as: the Work itself, its address and the repositories in it. */
 export const workCopy = (work: Work, userId: string) => ({
   userId,

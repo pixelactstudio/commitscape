@@ -19,7 +19,14 @@ import { AGES_PATH } from "./ages";
 import { isKept, isRange, keptText, type askedKey } from "./answers";
 import { missingReason } from "./catalog";
 import type { CommitAsk } from "./commits";
-import { bodyOf, gone, within, type CopiedPull, type ReportBody } from "./copies";
+import {
+  bodyOf,
+  finishPart,
+  gone,
+  within,
+  type CopiedPull,
+  type ReportBody,
+} from "./copies";
 import { DIGEST_PATH } from "./digest";
 import { NoPack } from "./engine-service";
 import { SiteError } from "./http";
@@ -309,6 +316,23 @@ async function treeOf(deps: Deps, r: Reading): Promise<string | null> {
   });
 }
 
+async function gathered(
+  deps: Deps,
+  address: string,
+  r: Reading,
+  part: number,
+): Promise<ReportBody> {
+  if (!r.body.pending) return r.body;
+  const anyone = {
+    address,
+    sameOrigin: true,
+    session: async () => null,
+    token: async () => null,
+  };
+  await finishPart(deps, anyone, r.row.id, part);
+  return bodyOf<ReportBody>(deps, r.row, part);
+}
+
 /** What a Copy answers about its files, branches, commits and pull requests: what the pack knows is worked out from it, everything else is what was kept when the Copy was made, and nothing else is answered. */
 export async function copyGit(
   deps: Deps,
@@ -360,9 +384,9 @@ export async function copyGit(
         case "commit":
           return work(() => commitOf(deps, address, r, typeof ask === "string" ? ask : ""));
         default:
-          return isAsked(r.body.asked, question)
-            ? packed(packText(JSON.stringify(r.body.asked[question])))
-            : null;
+          return gathered(deps, address, r, part).then(({ asked }) =>
+            isAsked(asked, question) ? packed(packText(JSON.stringify(asked[question]))) : null,
+          );
       }
     })();
     if (!found) throw notKept();

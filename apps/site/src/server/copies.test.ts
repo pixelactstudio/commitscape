@@ -1,11 +1,21 @@
-import { brotliCompressSync } from "node:zlib";
+import { brotliCompressSync, gzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vite-plus/test";
 import { NO_COPY, type CopyAsk, type Profile } from "@commitscape/data";
-import { atlasKey, noteClosed, now, randomId, schema, seedIndex } from "@commitscape/server";
+import {
+  atlasKey,
+  copyKey,
+  noteClosed,
+  now,
+  randomId,
+  readCopyBody,
+  schema,
+  seedIndex,
+} from "@commitscape/server";
 import { fakeEngine, packed, repoFacts, signedIn, testDeps, viewer, type Asked } from "#/test/deps";
 import { graphqlOf, hub, type Hub } from "#/test/estate";
 import {
+  copiesFinishing,
   copiesOf,
   COPY_LIMIT,
   deleteCopy,
@@ -619,6 +629,7 @@ describe("reading a Copy", () => {
   test("answers in any Window from the pack it was made with, though the repository was read again since, asking GitHub nothing and queueing nothing", async () => {
     const w = await setUp();
     const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
+    await copiesFinishing();
     const mine = w.packs["acme/rocket"];
     await w.deps.db
       .update(storedIndexes)
@@ -698,9 +709,41 @@ describe("reading a Copy", () => {
       expect((await get(w, id, `${part}/answer?path=%2Fapi%2Frisk`)()).status, part).toBe(404);
   });
 
+  test("what is gathered after the link is given is waited for, and gathered by the first to ask when nothing is gathering it", async () => {
+    const w = await setUp();
+    const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
+    const pulls = () =>
+      copyGit(w.deps, HERE, id, 0, "pulls", { window: "all", state: "open" }).then((r) => r.value);
+    const stored = async () =>
+      (await readCopyBody(w.deps.storage, id, 0))?.body as { pending?: true; asked: object };
+    const waited = await pulls();
+    expect(waited).not.toBeNull();
+    const whole = await stored();
+    expect(whole.pending).toBeUndefined();
+    await w.deps.storage.put(
+      copyKey(id, 0),
+      gzipSync(JSON.stringify({ ...whole, asked: {}, pending: true })),
+      { type: "application/gzip" },
+    );
+    const other = await makeCopy(w.deps, as("bob"), ROCKET);
+    await copiesFinishing();
+    expect(other.id).not.toBe(id);
+    expect(await pulls()).toEqual(waited);
+    expect((await stored()).pending).toBeUndefined();
+  });
+
+  test("a Copy deleted while it is still gathered leaves nothing stored", async () => {
+    const w = await setUp();
+    const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
+    await deleteCopy(w.deps, "u-ann", id);
+    await copiesFinishing();
+    expect([...w.deps.storage.objects.keys()].filter((k) => k.startsWith("copies/"))).toEqual([]);
+  });
+
   test("what was not kept says so, and is not fetched instead", async () => {
     const w = await setUp();
     const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
+    await copiesFinishing();
     w.asked.length = 0;
     for (const name of ["blob", "blame", "conversation", "asks", "constructor", "__proto__"])
       expect(await failure(copyGit(w.deps, HERE, id, 0, name, null)), name).toEqual([
