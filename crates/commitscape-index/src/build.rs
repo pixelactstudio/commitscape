@@ -457,9 +457,8 @@ fn merge_history(
     for (before, new) in new_commits.iter().enumerate().rev() {
         let old = commits.get(..left).unwrap_or(&[]);
         let from = old.partition_point(|c| key(c) <= key(new));
-        let (changes_from, subjects_from) = old
-            .get(from)
-            .map_or((changes_left, subjects_left), |c| {
+        let (changes_from, subjects_from) =
+            old.get(from).map_or((changes_left, subjects_left), |c| {
                 (c.changes().start, c.subject().start)
             });
         let (changes_on, subjects_on) = (new.changes().end, new.subject().end);
