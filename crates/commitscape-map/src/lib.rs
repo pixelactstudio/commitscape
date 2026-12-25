@@ -32,6 +32,26 @@ pub fn release_free_memory() {
     }
 }
 
+/// Asks the system to back all the room of a block with large pages, before anything is written there: filling it then takes one page fault where it took hundreds, and reading here and there in it fewer looks at the page tables. Does nothing for a block of less than two such pages, nor where the system has none to give.
+pub fn in_large_pages<T>(block: &mut Vec<T>) {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[allow(unsafe_code)]
+    {
+        const PAGE: usize = 4096;
+        const LARGE_PAGE: usize = 2 << 20;
+        let start = block.as_mut_ptr().cast::<u8>();
+        let skipped = start.align_offset(PAGE);
+        let whole = (block.capacity() * size_of::<T>()).saturating_sub(skipped) / PAGE * PAGE;
+        if whole >= 2 * LARGE_PAGE {
+            unsafe {
+                libc::madvise(start.add(skipped).cast(), whole, libc::MADV_HUGEPAGE);
+            }
+        }
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    let _ = block;
+}
+
 /// Fills `buf` from `file` at `offset`. Windows moves the file's position doing so, so a caller that also reads the same handle in sequence seeks first.
 pub fn read_exact_at(file: &std::fs::File, buf: &mut [u8], offset: u64) -> std::io::Result<()> {
     #[cfg(unix)]
@@ -243,6 +263,16 @@ mod tests {
         read_exact_at(&file, &mut middle, 4).expect("read");
         assert_eq!(&middle, b"o w");
         assert!(read_exact_at(&file, &mut [0u8; 4], 9).is_err());
+    }
+
+    #[test]
+    fn a_block_in_large_pages_holds_what_is_written_to_it() {
+        for len in [0, 700, 3 << 20] {
+            let mut block: Vec<u32> = Vec::with_capacity(len);
+            in_large_pages(&mut block);
+            block.extend(0..len as u32);
+            assert!(block.iter().copied().eq(0..len as u32));
+        }
     }
 
     const PAGE: u64 = 4096;

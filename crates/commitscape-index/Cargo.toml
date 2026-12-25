@@ -15,6 +15,7 @@ workspace = true
 commitscape-map.workspace = true
 commitscape-core.workspace = true
 serde = { version = "1.0.229", features = ["derive"] }
+serde_bytes = "0.11.19"
 thiserror = "2.0.21"
 
 bincode = { version = "=2.0.1", features = ["serde"] }
@@ -25,6 +26,7 @@ gix = { version = "0.91.0", default-features = false, features = [
     "parallel",
     "max-performance",
     "revision",
+    "zlib-sirocco",
 ] }
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
 globset = "0.4.22"

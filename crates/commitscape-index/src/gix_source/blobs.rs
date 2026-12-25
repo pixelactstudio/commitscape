@@ -4,64 +4,75 @@ use std::sync::Mutex;
 use commitscape_core::Oid;
 use gix::objs::FindExt;
 
-use super::{GixError, GixRepo};
+use super::objects::{At, Kind, Objects};
+use super::{with_delta_cache, GixError, GixRepo};
 use crate::source::BlobSink;
+use crate::threads::{of_each, on_each, threads};
 
-const BATCH: usize = 256;
+const BATCH: usize = 32;
 
-const THREAD_DELTA_CACHE_BYTES: usize = 2 * 1024 * 1024;
+const FINDS: usize = 4096;
 
+const THREAD_BYTES: usize = 8 * 1024 * 1024;
+
+const MANY: usize = 64;
+
+/// Hands the blobs over as they lie in the packs, on several threads unless the source is one thread's own.
 pub(super) fn read(source: &GixRepo, blobs: &[Oid], sink: BlobSink<'_>) -> Result<(), GixError> {
-    let threads = crate::threads::threads(blobs.len().div_ceil(BATCH));
+    let packs = source.packs();
+    if blobs.len() * MANY > packs.objects() {
+        packs.ready_for_many();
+    }
+    let order = in_pack_order(source, blobs);
     let next = AtomicUsize::new(0);
     let failed = AtomicBool::new(false);
     let first_error: Mutex<Option<GixError>> = Mutex::new(None);
+    let sync = &source.sync;
 
-    std::thread::scope(|scope| {
-        for _ in 0..threads {
-            let (next, failed, first_error) = (&next, &failed, &first_error);
-            let sync = &source.sync;
-            scope.spawn(move || {
-                let repo = sync.to_thread_local();
-                let mut objects = repo.objects.clone();
-                objects.set_pack_cache(|| {
-                    Box::new(gix::odb::pack::cache::lru::MemoryCappedHashmap::new(
-                        THREAD_DELTA_CACHE_BYTES,
-                    ))
+    let work = if source.is_local { 1 } else { order.len() };
+    on_each(threads(work.div_ceil(BATCH)), |_| {
+        let mut objects = Objects::new(packs, THREAD_BYTES);
+        let mut others = None;
+        let mut buf = Vec::new();
+        while !failed.load(Ordering::Relaxed) {
+            let start = next.fetch_add(BATCH, Ordering::Relaxed);
+            let Some(batch) = order.get(start..(start + BATCH).min(order.len())) else {
+                return;
+            };
+            if batch.is_empty() {
+                return;
+            }
+            for &(at, place) in batch {
+                let packed = match at {
+                    Some(at) => objects.read(at),
+                    None => None,
+                };
+                if let Some((Kind::Blob, bytes)) = packed {
+                    sink(place, bytes);
+                    continue;
+                }
+                let Some(id) = blobs.get(place).and_then(|id| GixRepo::to_gix(*id)) else {
+                    continue;
+                };
+                let repo = others.get_or_insert_with(|| {
+                    let mut repo = sync.to_thread_local();
+                    with_delta_cache(&mut repo);
+                    repo
                 });
-                let mut buf = Vec::new();
-                loop {
-                    if failed.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    let start = next.fetch_add(BATCH, Ordering::Relaxed);
-                    let Some(chunk) = blobs.get(start..(start + BATCH).min(blobs.len())) else {
-                        return;
-                    };
-                    if chunk.is_empty() {
-                        return;
-                    }
-                    for (offset, id) in chunk.iter().enumerate() {
-                        let found = gix::ObjectId::try_from(id.0.as_slice())
-                            .ok()
-                            .map(|oid| objects.find_blob(&oid, &mut buf));
-                        match found {
-                            Some(Ok(blob)) => sink(start + offset, blob.data),
-                            Some(Err(e)) => {
-                                failed.store(true, Ordering::Relaxed);
-                                if let Ok(mut slot) = first_error.lock() {
-                                    slot.get_or_insert(GixError::Git {
-                                        context: "reading a file at HEAD",
-                                        source: Box::new(e),
-                                    });
-                                }
-                                return;
-                            }
-                            None => {}
+                match repo.objects.find_blob(&id, &mut buf) {
+                    Ok(blob) => sink(place, blob.data),
+                    Err(e) => {
+                        failed.store(true, Ordering::Relaxed);
+                        if let Ok(mut slot) = first_error.lock() {
+                            slot.get_or_insert(GixError::Git {
+                                context: "reading a file at HEAD",
+                                source: Box::new(e),
+                            });
                         }
+                        return;
                     }
                 }
-            });
+            }
         }
     });
 
@@ -69,4 +80,23 @@ pub(super) fn read(source: &GixRepo, blobs: &[Oid], sink: BlobSink<'_>) -> Resul
         Some(e) => Err(e),
         None => Ok(()),
     }
+}
+
+pub(super) fn in_pack_order(source: &GixRepo, blobs: &[Oid]) -> Vec<(Option<At>, usize)> {
+    let packs = source.packs();
+    let part = if source.is_local { blobs.len() } else { FINDS };
+    let parts: Vec<(usize, &[Oid])> = (0..)
+        .step_by(part.max(1))
+        .zip(blobs.chunks(part.max(1)))
+        .collect();
+    let mut order: Vec<(Option<At>, usize)> = of_each(parts, |(first, ids)| {
+        let mut found = Vec::with_capacity(ids.len());
+        packs.find_all(ids, &mut found);
+        found.into_iter().zip(first..).collect::<Vec<_>>()
+    })
+    .into_iter()
+    .flatten()
+    .collect();
+    order.sort_unstable();
+    order
 }

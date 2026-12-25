@@ -106,7 +106,7 @@ fn read(
     meter.clear();
     let truncated = loaded.index.history_truncated;
     let mut graph = (!truncated)
-        .then(|| CommitGraph::of(repo, &options, &loaded.index, loaded.lineage))
+        .then(|| CommitGraph::of_loaded(repo, &options, &mut loaded))
         .transpose()?;
     let generation = loaded.columns.at.as_ref().map(|(_, g)| *g);
     let since = args.since.as_deref().and_then(Mark::parse);

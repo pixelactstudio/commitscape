@@ -22,5 +22,6 @@ for key, value in {
     "skip": given.get("skip", ""),
     "only": given.get("only", ""),
     "filter": json.dumps("filter" in given),
+    "old": json.dumps("old" in given),
 }.items():
     print(f"{key}={value}")
