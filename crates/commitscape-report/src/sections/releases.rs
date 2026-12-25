@@ -2929,10 +2929,7 @@ mod tests {
             .find(|t| t.channel == Some(Channel::Stable) && t.family == list.main_family);
         let newest = newest_listed(&input, &Fresh);
         assert!(first.is_some());
-        assert_eq!(
-            newest,
-            first.map(|t| (t.name.clone(), t.base.clone()))
-        );
+        assert_eq!(newest, first.map(|t| (t.name.clone(), t.base.clone())));
     }
 
     #[test]
