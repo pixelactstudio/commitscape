@@ -1467,12 +1467,12 @@ impl MapLevel {
 /// The newest file whose path is or was `path`.
 pub(crate) fn file_named(index: &Index, path: &str) -> Option<FileId> {
     let lossy = path.contains(char::REPLACEMENT_CHARACTER);
-    (0..index.paths.len() as u32).rev().map(FileId).find(|&f| {
-        index
-            .paths
-            .path(f)
-            .is_some_and(|p| p == path.as_bytes() || (lossy && String::from_utf8_lossy(p) == path))
-    })
+    let found = index
+        .paths
+        .iter()
+        .rev()
+        .find(|&(_, p)| p == path.as_bytes() || (lossy && String::from_utf8_lossy(p) == path));
+    found.map(|(f, _)| f)
 }
 
 /// A file's size over time from its Lines Changed: one point per month it changed in, its lines at the end of that month, counted from its first commit on; empty with the reason when some of its changes have no line counts.

@@ -64,6 +64,13 @@ type Kept = Arc<dyn Any + Send + Sync>;
 
 type History = Vec<Option<FileHistory>>;
 
+/// Puts what `make` gives in `kept`, if nothing is there, making it before touching the lock: whoever asks while it is made makes their own and never waits for this one.
+pub fn aside<T>(kept: &OnceLock<T>, make: impl FnOnce() -> T) {
+    if kept.get().is_none() {
+        let _ = kept.set(make());
+    }
+}
+
 /// The ranked files at HEAD in the order of their paths: each FileId's place in it (`NONE` for a file that is not ranked), and the FileId at each place.
 #[derive(Debug, Default)]
 pub struct Order {
@@ -217,8 +224,11 @@ impl Facts {
 
     /// The commits as columns.
     pub fn track(&self, index: &Index) -> &Track {
-        self.track
-            .get_or_init(|| Track::read(index, self.mainline(), self.limit, self.offset))
+        self.track.get_or_init(|| self.read_track(index))
+    }
+
+    fn read_track(&self, index: &Index) -> Track {
+        Track::read(index, self.mainline(), self.limit, self.offset)
     }
 
     /// The folder of each file of the history.
@@ -228,123 +238,145 @@ impl Facts {
 
     /// What each file's path and its row at HEAD say.
     pub fn files(&self, index: &Index) -> &Files {
-        self.files
-            .get_or_init(|| Files::read(index, self.folders(index)))
+        self.files.get_or_init(|| self.read_files(index))
+    }
+
+    fn read_files(&self, index: &Index) -> Files {
+        Files::read(index, self.folders(index))
     }
 
     /// The kind of work, the Roles and the Lines Changed of each commit.
     pub fn shape(&self, index: &Index) -> &Shape {
-        self.shape
-            .get_or_init(|| Shape::read(index, self.track(index), self.files(index)))
+        self.shape.get_or_init(|| self.read_shape(index))
+    }
+
+    fn read_shape(&self, index: &Index) -> Shape {
+        Shape::read(index, self.track(index), self.files(index))
     }
 
     /// The scope of each commit and which step gave its Commit Kind.
     pub fn subjects(&self, index: &Index) -> &Subjects {
-        self.subjects
-            .get_or_init(|| Subjects::read(index, self.track(index)))
+        self.subjects.get_or_init(|| self.read_subjects(index))
+    }
+
+    fn read_subjects(&self, index: &Index) -> Subjects {
+        Subjects::read(index, self.track(index))
     }
 
     /// The folders and ranked files of HEAD.
     pub fn tree(&self, index: &Index) -> &Tree {
-        self.tree.get_or_init(|| {
-            Tree::read(index, self.folders(index), |f| {
-                self.history_of(index, f).map_or(0, |h| h.last_touched)
-            })
+        self.tree.get_or_init(|| self.read_tree(index))
+    }
+
+    fn read_tree(&self, index: &Index) -> Tree {
+        Tree::read(index, self.folders(index), |f| {
+            self.history_of(index, f).map_or(0, |h| h.last_touched)
         })
     }
 
     /// Every file at HEAD in the order of their paths.
     pub fn listing(&self, index: &Index) -> &Listing {
-        self.listing
-            .get_or_init(|| Listing::read(index, self.folders(index)))
+        self.listing.get_or_init(|| self.read_listing(index))
+    }
+
+    fn read_listing(&self, index: &Index) -> Listing {
+        Listing::read(index, self.folders(index))
     }
 
     /// The ranked files at HEAD in the order of their paths.
     pub fn order(&self, index: &Index) -> &Order {
-        self.order.get_or_init(|| {
-            let rows = self.listing(index).rows.iter();
-            let files: Vec<u32> = rows
-                .filter_map(|&row| index.head.get(row as usize))
-                .filter(|h| h.class.is_rankable() && index.paths.path_id(h.file).is_some())
-                .map(|h| h.file.0)
-                .collect();
-            let mut rank = vec![NONE; index.paths.len()];
-            for (n, &f) in (0u32..).zip(&files) {
-                if let Some(slot) = rank.get_mut(f as usize) {
-                    *slot = n;
-                }
+        self.order.get_or_init(|| self.read_order(index))
+    }
+
+    fn read_order(&self, index: &Index) -> Order {
+        let rows = self.listing(index).rows.iter();
+        let files: Vec<u32> = rows
+            .filter_map(|&row| index.head.get(row as usize))
+            .filter(|h| h.class.is_rankable() && index.paths.path_id(h.file).is_some())
+            .map(|h| h.file.0)
+            .collect();
+        let mut rank = vec![NONE; index.paths.len()];
+        for (n, &f) in (0u32..).zip(&files) {
+            if let Some(slot) = rank.get_mut(f as usize) {
+                *slot = n;
             }
-            Order { rank, files }
-        })
+        }
+        Order { rank, files }
     }
 
     /// The ranked files each counted commit touched, by position: their places in `order`, each once, in that order; none for a Bulk Commit.
     pub fn touched(&self, index: &Index) -> &Postings {
-        self.touched.get_or_init(|| {
-            let (track, order) = (self.track(index), self.order(index));
-            let (touched, _) = Postings::listed(
-                track.pieces(postings::PIECE),
-                Vec::new,
-                |here: &mut Vec<u32>, at, out| {
-                    if !track.is_counted(at) {
-                        return;
-                    }
-                    here.clear();
-                    here.extend(
-                        track
-                            .changes(index, at)
-                            .iter()
-                            .filter_map(|c| order.rank.get(c.file.idx()).copied())
-                            .filter(|&r| r != NONE),
-                    );
-                    here.sort_unstable();
-                    here.dedup();
-                    out.extend_from_slice(here);
-                },
-            );
-            touched
-        })
+        self.touched.get_or_init(|| self.read_touched(index))
+    }
+
+    fn read_touched(&self, index: &Index) -> Postings {
+        let (track, order) = (self.track(index), self.order(index));
+        let (touched, _) = Postings::listed(
+            track.pieces(postings::PIECE),
+            Vec::new,
+            |here: &mut Vec<u32>, at, out| {
+                if !track.is_counted(at) {
+                    return;
+                }
+                here.clear();
+                here.extend(
+                    track
+                        .changes(index, at)
+                        .iter()
+                        .filter_map(|c| order.rank.get(c.file.idx()).copied())
+                        .filter(|&r| r != NONE),
+                );
+                here.sort_unstable();
+                here.dedup();
+                out.extend_from_slice(here);
+            },
+        );
+        touched
     }
 
     /// The commits that changed each file, by FileId, a file changed twice in one commit twice.
     pub fn by_file(&self, index: &Index) -> &Postings {
-        self.by_file.get_or_init(|| {
-            let track = self.track(index);
-            Postings::gather(
-                index.paths.len(),
-                track.pieces(postings::PIECE),
-                || (),
-                |(), at, out| out.extend(track.changes(index, at).iter().map(|c| c.file.0)),
-            )
-        })
+        self.by_file.get_or_init(|| self.read_by_file(index))
+    }
+
+    fn read_by_file(&self, index: &Index) -> Postings {
+        let track = self.track(index);
+        Postings::gather(
+            index.paths.len(),
+            track.pieces(postings::PIECE),
+            || (),
+            |(), at, out| out.extend(track.changes(index, at).iter().map(|c| c.file.0)),
+        )
     }
 
     /// The commits by people that touched a ranked file of HEAD in each folder, by its number in `folders`, Bulk Commits included.
     pub fn by_folder(&self, index: &Index) -> &Postings {
-        self.by_folder.get_or_init(|| {
-            let (track, folders) = (self.track(index), self.folders(index));
-            let mut folder_of = vec![NONE; index.paths.len()];
-            for h in index.head.iter().filter(|h| h.class.is_rankable()) {
-                if let Some(slot) = folder_of.get_mut(h.file.idx()) {
-                    *slot = folders.of(h.file);
-                }
+        self.by_folder.get_or_init(|| self.read_by_folder(index))
+    }
+
+    fn read_by_folder(&self, index: &Index) -> Postings {
+        let (track, folders) = (self.track(index), self.folders(index));
+        let mut folder_of = vec![NONE; index.paths.len()];
+        for h in index.head.iter().filter(|h| h.class.is_rankable()) {
+            if let Some(slot) = folder_of.get_mut(h.file.idx()) {
+                *slot = folders.of(h.file);
             }
-            let nested = folders.nested();
-            Postings::gather(
-                folders.len(),
-                track.pieces(postings::PIECE),
-                || Reach::new(&nested),
-                |reach, at, out| {
-                    let who = track.who.get(at).copied().unwrap_or(NONE);
-                    if Track::person(who).is_some() {
-                        let changes = track.changes(index, at).iter();
-                        let folder = |f: FileId| folder_of.get(f.idx()).copied().unwrap_or(NONE);
-                        reach.take(changes.map(|c| folder(c.file)));
-                        reach.every(out);
-                    }
-                },
-            )
-        })
+        }
+        let nested = folders.nested();
+        Postings::gather(
+            folders.len(),
+            track.pieces(postings::PIECE),
+            || Reach::new(&nested),
+            |reach, at, out| {
+                let who = track.who.get(at).copied().unwrap_or(NONE);
+                if Track::person(who).is_some() {
+                    let changes = track.changes(index, at).iter();
+                    let folder = |f: FileId| folder_of.get(f.idx()).copied().unwrap_or(NONE);
+                    reach.take(changes.map(|c| folder(c.file)));
+                    reach.every(out);
+                }
+            },
+        )
     }
 
     /// The same commits by the folder's node in `tree`. The two are made side by side on rayon's pool, so never inside a `OnceLock`.
@@ -356,11 +388,39 @@ impl Facts {
 
     /// The commits each author made, by AuthorId, Bots included.
     pub fn by_author(&self, index: &Index) -> &Postings {
-        self.by_author.get_or_init(|| {
-            let who = self.track(index).who.iter();
-            let authors = who.map(|&w| Track::author(w).map(|a| a.0));
-            Postings::by_key(index.authors.len(), authors)
-        })
+        self.by_author.get_or_init(|| self.read_by_author(index))
+    }
+
+    fn read_by_author(&self, index: &Index) -> Postings {
+        let who = self.track(index).who.iter();
+        let authors = who.map(|&w| Track::author(w).map(|a| a.0));
+        Postings::by_key(index.authors.len(), authors)
+    }
+
+    /// How many parts `make_aside` makes.
+    pub const PARTS: usize = 14;
+
+    /// Makes one of the parts, if nobody has, without anyone ever waiting for it. Parts are made in the order of their numbers, so that what one is made from is there; a number past the last does nothing. For work nobody asked for.
+    pub fn make_aside(&self, index: &Index, part: usize) {
+        match part {
+            0 => aside(&self.folders, || Folders::read(index)),
+            1 => aside(&self.track, || self.read_track(index)),
+            2 => aside(&self.files, || self.read_files(index)),
+            3 => aside(&self.by_file, || self.read_by_file(index)),
+            4 => aside(&self.history, || self.file_history(index)),
+            5 => aside(&self.shape, || self.read_shape(index)),
+            6 => aside(&self.tree, || self.read_tree(index)),
+            7 => aside(&self.listing, || self.read_listing(index)),
+            8 => aside(&self.order, || self.read_order(index)),
+            9 => aside(&self.touched, || self.read_touched(index)),
+            10 => aside(&self.by_folder, || self.read_by_folder(index)),
+            11 => aside(&self.by_author, || self.read_by_author(index)),
+            12 => aside(&self.subjects, || self.read_subjects(index)),
+            13 => {
+                self.starts(index);
+            }
+            _ => {}
+        }
     }
 
     /// When a file was first and last changed by a commit that counts, Merge Commits included.
@@ -454,5 +514,34 @@ impl Facts {
         let shared: Kept = made.clone();
         kept.push((id, span.clone(), shared));
         made
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use super::*;
+
+    #[test]
+    fn whoever_asks_while_a_part_is_made_aside_does_not_wait() {
+        let kept = OnceLock::new();
+        let ((started, starting), (go, going)) = (channel(), channel::<()>());
+        std::thread::scope(|scope| {
+            let kept = &kept;
+            scope.spawn(move || {
+                aside(kept, || {
+                    let _ = started.send(());
+                    let _ = going.recv();
+                    1
+                });
+            });
+            assert!(starting.recv().is_ok());
+            assert_eq!(*kept.get_or_init(|| 2), 2);
+            let _ = go.send(());
+        });
+        assert_eq!(kept.get(), Some(&2));
+        aside(&kept, || 3);
+        assert_eq!(kept.get(), Some(&2));
     }
 }

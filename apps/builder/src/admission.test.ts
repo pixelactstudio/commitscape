@@ -146,17 +146,33 @@ test("an estimate is above every peak measured on linux, rust and react", () => 
   const linux = { commits: 1_501_892, sizeKb: 5_800_000 };
   const react = { commits: 21_722, sizeKb: 1_100_000 };
   const rust = { commits: 0, sizeKb: 1_090_000 };
+  const rustBuilt = { commits: 358_000, sizeKb: 1_090_000 };
   const measured: [Parameters<typeof peakMb>[0], typeof linux, number][] = [
-    ["build", linux, 170],
+    ["build", linux, 448],
+    ["build", rustBuilt, 198],
     ["build", react, 38],
     ["columns", linux, 498],
-    ["cold", linux, 1120],
-    ["cold", rust, 555],
-    ["surviving", linux, 199],
-    ["surviving", react, 121],
+    ["lines", rustBuilt, 204],
+    ["cold", linux, 1193],
+    ["cold", rust, 583],
+    ["surviving", linux, 338],
+    ["surviving", rustBuilt, 286],
+    ["surviving", react, 134],
+    ["signatures", rustBuilt, 51],
+    ["gather", rustBuilt, 714],
+    ["gather", react, 337],
+    ["gather", linux, 1226],
+    ["clone", linux, 2015],
+    ["clone", rust, 785],
+    ["blobless", linux, 2218],
+    ["blobless", rust, 578],
     ["screens", linux, 277],
-    ["atlas", linux, 98],
-    ["atlas", react, 13],
+    ["atlas", linux, 186],
+    ["atlas", rustBuilt, 100],
+    ["atlas", react, 15],
+    ["atlas-best", linux, 540],
+    ["atlas-best", rustBuilt, 303],
+    ["atlas-best", react, 79],
   ];
   for (const [kind, repo, peak] of measured) {
     const estimate = peakMb(kind, repo);

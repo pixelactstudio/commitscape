@@ -28,6 +28,8 @@ const OFFSETS_A_PART: u32 = 1 << 20;
 
 const LOOKED_UP_TOGETHER: usize = 64;
 
+const STEPS_TOWARDS_AN_ID: u32 = 3;
+
 const BYTES_ASKED_FOR: u64 = 64;
 
 const OFFSET_MASK: u128 = (1 << 40) - 1;
@@ -214,6 +216,40 @@ impl Pack {
         self.index.num_objects() as usize
     }
 
+    fn starting_with<'a>(&'a self, start: &'a [u8]) -> impl Iterator<Item = u32> + 'a {
+        let from = self.first_from(start);
+        (from..self.index.num_objects()).take_while(move |&n| self.id(n).starts_with(start))
+    }
+
+    fn first_from(&self, start: &[u8]) -> u32 {
+        let count = self.index.num_objects();
+        let is_before = |n: u32| n < count && self.id(n) < start;
+        let mut near = 0;
+        for _ in 0..count.min(STEPS_TOWARDS_AN_ID) {
+            let away = i128::from(head(start)) - i128::from(head(self.id(near)));
+            let place = i128::from(near) + ((away * i128::from(count)) >> u32::BITS);
+            near = place.clamp(0, i128::from(count) - 1) as u32;
+        }
+        let (mut low, mut high, mut step) = (near, near, 1u32);
+        while is_before(high) {
+            (low, high) = (high + 1, high.saturating_add(step).min(count));
+            step = step.saturating_mul(2);
+        }
+        while low > 0 && !is_before(low - 1) {
+            (low, high) = ((low - 1).saturating_sub(step), low - 1);
+            step = step.saturating_mul(2);
+        }
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if is_before(middle) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        low
+    }
+
     fn stretches(&self, every: u64) -> Vec<Option<u64>> {
         let count = self.index.num_objects();
         let stretches = (self.data.pack_end() as u64 / every + 1) as usize;
@@ -304,6 +340,16 @@ impl Packs {
     pub fn find(&self, id: &Oid) -> Option<At> {
         let mut packs = self.packs.iter().enumerate();
         packs.find_map(|(n, pack)| At::new(n, pack.offset(id)?))
+    }
+
+    /// The objects whose ids begin with these bytes, each with where it lies.
+    pub fn starting_with<'a>(&'a self, start: &'a [u8]) -> impl Iterator<Item = (Oid, At)> + 'a {
+        self.packs.iter().enumerate().flat_map(move |(n, pack)| {
+            pack.starting_with(start).filter_map(move |position| {
+                let at = At::new(n, pack.index.pack_offset_at_index(position))?;
+                Some((Oid::from_bytes(pack.id(position))?, at))
+            })
+        })
     }
 
     /// Finds many ids. Where they likely lie is read for a few of them at once first: waiting for memory is most of what finding one takes, and it answers many reads in about the time of one.
@@ -462,14 +508,24 @@ impl Inflater {
         if entry.size == 0 {
             return Some(0);
         }
+        let (status, taken, written) = self.decoder(entry).once(entry.packed, out).ok()?;
+        (status == Status::StreamEnd && written == entry.size).then_some(taken)
+    }
+
+    /// The first bytes an entry inflates to, as many as there is room for.
+    pub fn start<'o>(&mut self, entry: &Entry<'_>, out: &'o mut [u8]) -> Option<&'o [u8]> {
+        let (_, _, written) = self.decoder(entry).prefix(entry.packed, out).ok()?;
+        out.get(..written)
+    }
+
+    fn decoder(&mut self, entry: &Entry<'_>) -> &mut Inflate {
         let is_fixed = entry.packed.get(2).is_some_and(|b| (b >> 1) & 3 == 1);
         let decoder = match is_fixed {
             true => &mut self.fixed,
             false => &mut self.other,
         };
         decoder.reset();
-        let (status, taken, written) = decoder.once(entry.packed, out).ok()?;
-        (status == Status::StreamEnd && written == entry.size).then_some(taken)
+        decoder
     }
 }
 
@@ -766,6 +822,20 @@ mod tests {
                 let (kind, bytes) = &expected[id];
                 let mut objects = Objects::new(&packs, 0);
                 assert_eq!(objects.read(at), Some((*kind, bytes.as_slice())));
+                let mut room = [0; 9];
+                let entry = packs.entry(at).expect("an entry");
+                let start = Inflater::default().start(&entry, &mut room).expect("bytes");
+                assert_eq!(start.len(), entry.size.min(9));
+                for len in [1, 5, 20] {
+                    let start = &id.0[..len];
+                    let mut found: Vec<Oid> = packs.starting_with(start).map(|f| f.0).collect();
+                    let alike = expected.keys().filter(|other| other.0.starts_with(start));
+                    let mut alike: Vec<Oid> = alike.copied().collect();
+                    found.sort_unstable();
+                    found.dedup();
+                    alike.sort_unstable();
+                    assert_eq!(found, alike);
+                }
             }
             let twice = listed.iter().flat_map(|(_, id)| [*id, *id, Oid::ZERO]);
             let ids: Vec<Oid> = twice.collect();

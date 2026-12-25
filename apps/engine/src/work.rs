@@ -1,11 +1,15 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::{oneshot, Semaphore};
+
+const LONGEST_WAIT: Duration = Duration::from_millis(50);
 
 pub struct Work {
     permits: Arc<Semaphore>,
     pool: rayon::ThreadPool,
+    ahead: rayon::ThreadPool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,10 +45,44 @@ impl Work {
             .num_threads(threads)
             .thread_name(|i| format!("engine-cpu-{i}"))
             .build()?;
+        let ahead = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .thread_name(|i| format!("engine-ahead-{i}"))
+            .start_handler(|_| commitscape_map::give_way())
+            .build()?;
         Ok(Work {
             permits: Arc::new(Semaphore::new(threads)),
             pool,
+            ahead,
         })
+    }
+
+    /// Runs work nobody asked for, once nothing is being asked, on one thread of its own that gives way to every other. It holds no permit, so it never keeps a question waiting. None where there is one permit only, once the engine is stopping, or when the work failed.
+    pub async fn run_ahead<T, F>(&self, f: F) -> Option<T>
+    where
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static,
+    {
+        let threads = self.threads();
+        if threads < 2 {
+            return None;
+        }
+        let mut wait = Duration::from_millis(1);
+        loop {
+            if self.permits.is_closed() {
+                return None;
+            }
+            if self.permits.available_permits() == threads {
+                break;
+            }
+            tokio::time::sleep(wait).await;
+            wait = (wait * 2).min(LONGEST_WAIT);
+        }
+        let (tx, rx) = oneshot::channel();
+        self.ahead.spawn(move || {
+            let _ = tx.send(catch_unwind(AssertUnwindSafe(f)).ok());
+        });
+        rx.await.ok().flatten()
     }
 
     /// Runs CPU work on the pool, never on the async runtime, once a permit is free; waits for it without holding a thread, in the caller's span and Sentry hub.
@@ -126,6 +164,48 @@ mod tests {
             t.await.unwrap().unwrap();
         }
         assert!(most.load(Ordering::SeqCst) <= 2);
+    }
+
+    #[tokio::test]
+    async fn work_ahead_waits_until_nothing_is_being_worked_on() {
+        let work = Arc::new(Work::new(2).unwrap());
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let asked = work.clone();
+        let asked = tokio::spawn(async move { asked.run(move || held.recv().is_ok()).await });
+        while work.permits.available_permits() == 2 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        let ran = Arc::new(AtomicUsize::new(0));
+        let (ahead, seen) = (work.clone(), ran.clone());
+        let ahead = tokio::spawn(async move {
+            ahead
+                .run_ahead(move || {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                    std::thread::current().name().map(str::to_string)
+                })
+                .await
+        });
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert_eq!(ran.load(Ordering::SeqCst), 0);
+        release.send(()).unwrap();
+        assert_eq!(asked.await.unwrap(), Ok(true));
+        let name = ahead.await.unwrap().flatten().unwrap_or_default();
+        assert!(name.starts_with("engine-ahead-"), "{name}");
+        assert_eq!(ran.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn one_permit_or_a_closed_pool_works_nothing_ahead() {
+        assert_eq!(Work::new(1).unwrap().run_ahead(|| 1).await, None);
+        let work = Work::new(2).unwrap();
+        assert_eq!(
+            work.run_ahead(|| -> u8 { std::panic::panic_any("boom") })
+                .await,
+            None
+        );
+        assert_eq!(work.run(|| 7).await, Ok(7));
+        work.close();
+        assert_eq!(work.run_ahead(|| 1).await, None);
     }
 
     #[tokio::test]

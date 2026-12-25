@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use commitscape_core::{
     civil_from_unix, scope_of, AuthorId, CommitKind, CommitMeta, FileId, Index,
 };
+use commitscape_engine::answer;
 use commitscape_engine::code::{self, CodeMoment, CodeStory};
 use commitscape_engine::commits::{self, CommitQuery};
 use commitscape_engine::git::{self, TreeOf};
@@ -678,5 +679,25 @@ fn a_story_and_a_log_tell_what_a_plain_pass_finds() {
             };
             assert_story(&plain, &asked, &code::story(&held, path), &at);
         }
+    }
+}
+
+#[test]
+fn parts_made_ahead_change_no_answer() {
+    for ((seed, ahead), (_, asked)) in packs().zip(packs()).take(6) {
+        for step in 0..=LoadedPack::STEPS {
+            ahead.prepare(step);
+        }
+        assert!(ahead.facts().heap_bytes() > asked.facts().heap_bytes() || seed == 0);
+        for path in ["/api/overview", "/api/people", "/api/map", "/api/risk"] {
+            let told = |held: &LoadedPack| {
+                answer::whole(held, path, &Default::default())
+                    .map(|bytes| serde_json::from_slice::<Value>(&bytes).expect("JSON"))
+            };
+            assert_eq!(told(&ahead), told(&asked), "seed {seed}: {path}");
+        }
+        let log =
+            |held: &LoadedPack| serde_json::to_value(code::code_log(held, "", 1)).expect("JSON");
+        assert_eq!(log(&ahead), log(&asked), "seed {seed}: the history");
     }
 }

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 /// Numbers that look random and are the same for the same seed.
-pub(super) struct Random(u64);
+pub(crate) struct Random(u64);
 
 impl Random {
     pub fn new(seed: u64) -> Random {
@@ -30,7 +30,7 @@ impl Random {
 }
 
 /// Runs git in a folder and returns what it printed.
-pub(super) fn git(dir: &Path, args: &[&str]) -> String {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     fed(dir, args, Vec::new())
 }
 
@@ -229,7 +229,7 @@ fn change(files: &mut Files, writing: &mut Writing, random: &mut Random) {
 }
 
 /// A repository with a made-up history of so many commits, the same for the same seed: files written, moved, copied, dropped, made links, folders and submodules, several first commits, merges of two and more, and merges of those.
-pub(super) fn history(seed: u64, commits: usize) -> tempfile::TempDir {
+pub(crate) fn history(seed: u64, commits: usize) -> tempfile::TempDir {
     let mut random = Random::new(seed);
     let mut writing = Writing {
         out: Vec::new(),

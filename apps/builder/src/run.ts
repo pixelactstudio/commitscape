@@ -309,11 +309,14 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
     await rm(out, { recursive: true, force: true });
     await rm(events, { force: true });
     const before = await deps.index.live();
-    const kind = !(await hasCache(cacheRoot))
-      ? "cold"
-      : (await writesColumns(cacheRoot))
-        ? "columns"
-        : "build";
+    const kind =
+      !before || !(await hasCache(cacheRoot))
+        ? "cold"
+        : phase === "full" && !before.lines
+          ? "lines"
+          : (await writesColumns(cacheRoot))
+            ? "columns"
+            : "build";
     const memoryMb = peakMb(kind, { commits: before?.commits ?? 0, sizeKb: req.sizeKb });
     const args = [
       "build",
@@ -392,7 +395,9 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
     await restoring;
     const events = join(scratch, "signatures.events");
     const signatures = await phases.time("signatures", "engine", async () => {
-      const sized = { commits: (await deps.index.live())?.commits ?? 0, sizeKb: req.sizeKb };
+      const live = await deps.index.live();
+      const kind = live && (await hasCache(cacheRoot)) ? "signatures" : "cold";
+      const sized = { commits: live?.commits ?? 0, sizeKb: req.sizeKb };
       const found = await readSignatures(deps.run, {
         bin: cfg.bin,
         dir,
@@ -401,7 +406,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         env: engineEnv,
         timeoutMs: binLimit * 1000,
         nice: cfg.nice,
-        memoryMb: peakMb("signatures", sized),
+        memoryMb: peakMb(kind, sized),
         lane,
         events,
         ...(deps.log ? { log: deps.log } : {}),

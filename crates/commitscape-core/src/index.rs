@@ -573,12 +573,7 @@ impl Packed {
     }
 
     fn get(&self, i: usize) -> Option<&[u8]> {
-        let end = *self.ends.get(i)? as usize;
-        let start = match i {
-            0 => 0,
-            i => *self.ends.get(i - 1)? as usize,
-        };
-        self.bytes.get(start..end)
+        text_at(&self.bytes, &self.ends, i)
     }
 
     fn text(&self, i: usize) -> Option<&str> {
@@ -586,8 +581,19 @@ impl Packed {
     }
 
     fn iter(&self) -> impl Iterator<Item = &[u8]> {
-        (0..self.ends.len()).filter_map(|i| self.get(i))
+        let bytes: &[u8] = &self.bytes;
+        let ends: &[u32] = &self.ends;
+        (0..ends.len()).filter_map(move |i| text_at(bytes, ends, i))
     }
+}
+
+fn text_at<'a>(bytes: &'a [u8], ends: &[u32], i: usize) -> Option<&'a [u8]> {
+    let end = *ends.get(i)? as usize;
+    let start = match i {
+        0 => 0,
+        i => *ends.get(i - 1)? as usize,
+    };
+    bytes.get(start..end)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -702,6 +708,14 @@ impl PathTable {
             .filter_map(|&[file, path]| Some((FileId(file), self.names.get(path as usize)?)))
     }
 
+    /// Every path a file is at or was renamed from, with the file.
+    pub fn places(&self) -> impl Iterator<Item = (PathId, FileId)> + '_ {
+        let now = self.current.iter().zip(0u32..);
+        let before = self.departures.iter();
+        let before = before.map(|&[file, path]| (PathId(path), FileId(file)));
+        now.map(|(&path, file)| (path, FileId(file))).chain(before)
+    }
+
     /// The paths a file was renamed from.
     pub fn earlier(&self, file: FileId) -> impl Iterator<Item = &[u8]> {
         let own = self.departures.iter().filter(move |[f, _]| *f == file.0);
@@ -723,11 +737,11 @@ impl PathTable {
             .map(|(i, p)| (PathId(i as u32), p))
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (FileId, &[u8])> {
-        self.current
-            .iter()
-            .enumerate()
-            .filter_map(|(i, p)| self.names.get(p.idx()).map(|name| (FileId(i as u32), name)))
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = (FileId, &[u8])> {
+        let bytes: &[u8] = &self.names.bytes;
+        let ends: &[u32] = &self.names.ends;
+        let files = self.current.iter().enumerate();
+        files.filter_map(move |(i, p)| Some((FileId(i as u32), text_at(bytes, ends, p.idx())?)))
     }
 }
 
@@ -1021,6 +1035,32 @@ mod tests {
         let first = t.record(PathEvent::Added(p));
         t.record(PathEvent::Deleted(p));
         assert_eq!(t.record(PathEvent::Added(p)), first);
+    }
+
+    #[test]
+    fn walking_every_file_tells_each_path_where_it_is_now_from_either_end() {
+        let mut t = PathTable::default();
+        assert_eq!(t.iter().next(), None);
+        let paths: [&[u8]; 4] = [b"a", b"", b"sub/b", b"c"];
+        let [a, empty, b, c] = paths.map(|p| t.push_path(p));
+        let first = t.record(PathEvent::Added(a));
+        let second = t.record(PathEvent::Added(empty));
+        t.record(PathEvent::Renamed { from: a, to: b });
+        let third = t.record(PathEvent::Added(c));
+        let told: Vec<(FileId, &[u8])> = t.iter().collect();
+        let [_, nothing, moved, last] = paths;
+        assert_eq!(told, vec![(first, moved), (second, nothing), (third, last)]);
+        let by_hand: Vec<(FileId, &[u8])> = (0..t.len() as u32)
+            .filter_map(|f| Some((FileId(f), t.path(FileId(f))?)))
+            .collect();
+        assert_eq!(told, by_hand);
+        let mut back: Vec<(FileId, &[u8])> = t.iter().rev().collect();
+        back.reverse();
+        assert_eq!(back, told);
+        assert_eq!(
+            t.path_names().map(|(_, p)| p).collect::<Vec<_>>(),
+            paths.to_vec()
+        );
     }
 
     #[test]

@@ -3,10 +3,12 @@ pub mod build;
 pub mod cache;
 mod classify;
 mod commit_at;
+pub mod differ;
 pub mod gix_source;
 pub mod graph;
 mod hash_index;
 mod head_pass;
+pub mod hunks;
 mod id_search;
 pub mod identity;
 pub mod lines;
@@ -20,6 +22,7 @@ pub mod similarity;
 pub mod source;
 pub mod surviving;
 mod threads;
+mod trail;
 
 pub use build::IndexBuilder;
 pub use cache::{
@@ -34,14 +37,18 @@ pub use identity::{resolve_authors, IdentityRules};
 pub use lines::{line_pass, LinePlan};
 pub use mailmap::Mailmap;
 pub use mainline::{mainline, Mainline};
+pub use ownership::{Ownership, SomeLines};
 pub use scripted::{ScriptedChangeSpec, ScriptedRepo};
 pub use source::{
-    BlameCommit, BlameSource, BlameThreads, BlobSink, CommitSink, Frontier, HeadChange, HeadEntry,
-    InParent, Indexed, LineSink, LineWork, Moves, RawChange, RawChangeKind, RawCommit, RepoSource,
-    WalkStats,
+    Between, BlameCommit, BlameSource, BlameThreads, BlobSink, CommitSink, Comparing, Frontier,
+    HeadChange, HeadEntry, HeldAt, InParent, Indexed, Moves, RawChange, RawChangeKind, RawCommit,
+    RepoSource, Taken, Versions, WalkStats,
 };
-pub use surviving::{Everyones, Survival, Survived};
-pub use threads::threads;
+pub use surviving::{
+    who_wrote, Everyones, OwnError, Past, Standing, Standings, Survival, Survived,
+};
+pub use threads::{both, threads};
+pub use trail::Trail;
 
 use commitscape_core::Index;
 use head_pass::{head_pass, Paths};

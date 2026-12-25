@@ -32,6 +32,21 @@ const EMPTY: Oid = Oid([
     0xfb, 0xee, 0x49, 0x04,
 ]);
 
+/// What a commit did to a file, or took for a file or a folder from another parent than its first one. From none says that a submodule came there, or went and left nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Did {
+    Changed {
+        kind: RawChangeKind,
+        blob: Oid,
+        before: Option<Oid>,
+        symlink: bool,
+    },
+    Took {
+        folder: bool,
+        from: Option<u32>,
+    },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Held {
     mode: EntryKind,
@@ -45,6 +60,10 @@ impl Held {
             EntryKind::Blob | EntryKind::BlobExecutable | EntryKind::Link
         )
     }
+}
+
+fn submodule(held: &Option<Held>) -> bool {
+    held.is_some_and(|h| h.mode == EntryKind::Commit)
 }
 
 #[derive(Clone, Copy)]
@@ -777,7 +796,7 @@ pub(super) trait Finds {
     /// What comes next is in this folder, given by its path with a slash at the end.
     fn enter(&mut self, folder: &[u8]);
 
-    fn changed(&mut self, commit: u32, name: &[u8], kind: RawChangeKind, blob: Oid, symlink: bool);
+    fn did(&mut self, commit: u32, name: &[u8], did: Did);
 
     /// A tree of the commit is not in the packs or not as git writes them: what was found of it is not all.
     fn lost(&mut self, commit: u32);
@@ -858,7 +877,7 @@ impl<'p> Folders<'p> {
         self.made
     }
 
-    /// Hands over each file the commits changed: the files a commit's tree holds otherwise than every one of its parents' trees does, a parent that is missing holding none. Of each commit the files of a folder come first and then what is in its folders, both in the order git keeps them.
+    /// Hands over each file the commits changed: the files a commit's tree holds otherwise than every one of its parents' trees does, a parent that is missing holding none. Of each commit the files of a folder come first and then what is in its folders, both in the order git keeps them. What a commit holds otherwise than its first parent and did not change is handed over among them.
     pub fn tell(&mut self, root: Folder, found: &mut impl Finds) {
         let mut left = vec![root];
         while let Some(folder) = left.pop() {
@@ -885,7 +904,7 @@ impl<'p> Folders<'p> {
             let others: Vec<Lies> = others.collect();
             let told = self
                 .differences(this, parent)
-                .and_then(|()| self.leave_out_shared(&others));
+                .and_then(|()| self.leave_out_shared(task.commit, &others, found));
             if told.is_none() {
                 found.lost(task.commit);
                 continue;
@@ -896,8 +915,8 @@ impl<'p> Folders<'p> {
                     continue;
                 }
                 let name = self.log.name(seen);
-                let others = self.others.iter().skip(n).step_by(count).copied();
-                let by_parents = std::iter::once(seen.last).chain(others);
+                let by_others = self.others.iter().skip(n).step_by(count).copied();
+                let by_parents = std::iter::once(seen.last).chain(by_others);
                 if seen.folder {
                     let id = |held: Option<Held>| held.map(|held| held.id);
                     let within = within(&mut self.inner, &mut inner, &folder.path, name);
@@ -906,27 +925,43 @@ impl<'p> Folders<'p> {
                     }
                     continue;
                 }
-                let mut before = by_parents.flatten().filter(Held::is_file);
-                let change = match seen.first {
-                    Some(this) if !this.is_file() => None,
-                    Some(this) => match before.next() {
-                        Some(_) => Some((RawChangeKind::Modified, this.id)),
-                        None => Some((RawChangeKind::Added, this.id)),
+                let before = by_parents.flatten().find(Held::is_file);
+                let did = match (seen.first, before) {
+                    (Some(this), before) if this.is_file() => Did::Changed {
+                        kind: match before {
+                            Some(_) => RawChangeKind::Modified,
+                            None => RawChangeKind::Added,
+                        },
+                        blob: this.id,
+                        before: before.filter(|_| others.is_empty()).map(|held| held.id),
+                        symlink: this.mode == EntryKind::Link,
                     },
-                    None => before.next().map(|h| (RawChangeKind::Deleted, h.id)),
+                    (None, Some(before)) => Did::Changed {
+                        kind: RawChangeKind::Deleted,
+                        blob: before.id,
+                        before: None,
+                        symlink: false,
+                    },
+                    _ if submodule(&seen.first) != submodule(&seen.last) => Did::Took {
+                        folder: false,
+                        from: None,
+                    },
+                    _ => continue,
                 };
-                if let Some((kind, id)) = change {
-                    let symlink = seen.first.is_some_and(|this| this.mode == EntryKind::Link);
-                    found.changed(task.commit, name, kind, id, symlink);
-                }
+                found.did(task.commit, name, did);
             }
         }
         inner
     }
 
-    fn leave_out_shared(&mut self, parents: &[Lies]) -> Option<()> {
+    fn leave_out_shared(
+        &mut self,
+        commit: u32,
+        parents: &[Lies],
+        found: &mut impl Finds,
+    ) -> Option<()> {
         self.others.clear();
-        for parent in parents {
+        for (from, parent) in (1..).zip(parents) {
             if self.log.seen.iter().all(|s| s.first == s.last) {
                 self.log.clear();
                 return Some(());
@@ -940,9 +975,14 @@ impl<'p> Folders<'p> {
                 let asked = (s.first != s.last).then_some(page);
                 let there = asked.and_then(|page| page.held(name, s.folder));
                 self.others.push(there);
-                if there == s.first {
-                    s.last = s.first;
+                if there != s.first {
+                    continue;
                 }
+                if s.first != s.last && !(submodule(&s.first) && submodule(&s.last)) {
+                    let (folder, from) = (s.folder, Some(from));
+                    found.did(commit, name, Did::Took { folder, from });
+                }
+                s.last = s.first;
             }
         }
         Some(())
@@ -1112,7 +1152,16 @@ impl Finds for Compared {
         self.folder = folder.to_vec();
     }
 
-    fn changed(&mut self, _: u32, name: &[u8], kind: RawChangeKind, blob: Oid, symlink: bool) {
+    fn did(&mut self, _: u32, name: &[u8], did: Did) {
+        let Did::Changed {
+            kind,
+            blob,
+            symlink,
+            ..
+        } = did
+        else {
+            return;
+        };
         let path = [&self.folder, name].concat();
         self.changes.push(HeadChange {
             entry: HeadEntry {
@@ -1149,7 +1198,9 @@ mod tests {
     use super::super::GixRepo;
     use super::*;
 
-    type Told = Vec<(Vec<u8>, RawChangeKind, Oid, bool)>;
+    type Told = Vec<(Vec<u8>, Did)>;
+
+    type Took = Vec<(Vec<u8>, bool, Option<u32>)>;
 
     fn oid(id: gix::ObjectId) -> Oid {
         Oid::from_bytes(id.as_bytes()).expect("an id")
@@ -1157,7 +1208,7 @@ mod tests {
 
     struct Kept {
         folder: Vec<u8>,
-        told: Vec<Told>,
+        told: Vec<(Told, Took)>,
     }
 
     impl Finds for Kept {
@@ -1165,16 +1216,13 @@ mod tests {
             self.folder = folder.to_vec();
         }
 
-        fn changed(
-            &mut self,
-            commit: u32,
-            name: &[u8],
-            kind: RawChangeKind,
-            blob: Oid,
-            symlink: bool,
-        ) {
+        fn did(&mut self, commit: u32, name: &[u8], did: Did) {
             let path = [&self.folder, name].concat();
-            self.told[commit as usize].push((path, kind, blob, symlink));
+            let (told, took) = &mut self.told[commit as usize];
+            match did {
+                Did::Took { folder, from } => took.push((path, folder, from)),
+                did => told.push((path, did)),
+            }
         }
 
         fn lost(&mut self, commit: u32) {
@@ -1187,7 +1235,7 @@ mod tests {
         let sync = repo.clone().into_sync();
         let packs = Packs::open(&sync.objects);
         let mut differ = TreeDiffer::new(repo.object_hash());
-        let mut commits: Vec<(Oid, Vec<Option<Oid>>, Told)> = Vec::new();
+        let mut commits: Vec<(Oid, Vec<Option<Oid>>, Told, Took)> = Vec::new();
         for id in git(dir, &["rev-list", "--all", "--topo-order"]).lines() {
             let of = |id: gix::ObjectId| repo.find_commit(id).expect("a commit");
             let tree_of = |c: &gix::Commit<'_>| c.tree_id().expect("a tree").detach();
@@ -1202,29 +1250,49 @@ mod tests {
                 .expect("what changed");
             let expected = changed
                 .into_iter()
-                .map(|c| (c.path, c.kind, oid(c.blob), c.symlink))
+                .map(|c| {
+                    let did = Did::Changed {
+                        kind: c.kind,
+                        blob: oid(c.blob),
+                        before: c.before.map(oid),
+                        symlink: c.symlink,
+                    };
+                    (c.path, did)
+                })
                 .collect();
-            let parents = parents.into_iter().map(|p| p.map(oid)).collect();
-            commits.push((oid(tree_of(&commit)), parents, expected));
+            let mut taken: Took = std::mem::take(&mut differ.taken)
+                .into_iter()
+                .map(|t| (t.path, t.folder, t.from.map(|n| n as u32)))
+                .collect();
+            taken.sort();
+            let tree = oid(tree_of(&commit));
+            let parents: Vec<Option<Oid>> = parents.into_iter().map(|p| p.map(oid)).collect();
+            if !parents.contains(&Some(tree)) {
+                commits.push((tree, parents, expected, taken));
+            }
         }
         for batch in [1, 9, commits.len()] {
             let mut folders = Folders::new(&packs, room);
             for commits in commits.chunks(batch) {
                 let mut root = Folder::default();
-                for (n, (tree, parents, _)) in (0..).zip(commits) {
+                for (n, (tree, parents, ..)) in (0..).zip(commits) {
                     root.add(n, Some(*tree), parents.iter().copied());
                 }
                 let mut kept = Kept {
                     folder: Vec::new(),
-                    told: vec![Vec::new(); commits.len()],
+                    told: vec![Default::default(); commits.len()],
                 };
                 folders.tell(root, &mut kept);
-                for (told, (tree, _, expected)) in kept.told.iter().zip(commits) {
-                    assert_eq!(told, expected, "{tree:?}");
+                for ((told, mut took), (tree, _, expected, taken)) in
+                    kept.told.into_iter().zip(commits)
+                {
+                    took.sort();
+                    assert_eq!(&told, expected, "{tree:?}");
+                    assert_eq!(&took, taken, "{tree:?}");
                 }
             }
         }
-        commits.iter().map(|(_, _, changed)| changed.len()).sum()
+        commits.iter().map(|(_, _, changed, _)| changed.len()).sum()
     }
 
     #[test]
@@ -1274,6 +1342,8 @@ mod tests {
         assert!(listed > 300, "{listed}");
     }
 
+    type Between = Vec<(Vec<u8>, RawChangeKind, Oid, bool)>;
+
     #[test]
     fn what_changed_between_two_trees_is_what_gix_finds() {
         let made = history(12, 80);
@@ -1293,12 +1363,12 @@ mod tests {
                 differ
                     .diff(&source.repo.objects, to, &[Some(from)], &mut changed)
                     .expect("what changed");
-                let expected: Told = changed
+                let expected: Between = changed
                     .into_iter()
                     .map(|c| (c.path, c.kind, oid(c.blob), c.symlink))
                     .collect();
                 let found = changes_between(source.packs(), oid(from), oid(to));
-                let found: Told = found
+                let found: Between = found
                     .expect("trees as git writes them")
                     .into_iter()
                     .map(|c| (c.entry.path, c.kind, c.entry.blob, c.entry.symlink))

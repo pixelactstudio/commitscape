@@ -56,9 +56,10 @@ All of it can run on one server. Keep these rules wherever they run:
   advisory lock), so replace it stop-first, never with an overlapping
   update, and run one replica.
 
-Sizing: the Builder needs about 3 GB of memory for repositories the size of
+Sizing: the Builder needs about 4 GB of memory for repositories the size of
 torvalds/linux (`ENGINE_MEMORY_MB` caps what its runs take at once, 1.2 GB
-by default) and a volume with room for the clones it keeps (`DISK_BUDGET_GB`).
+by default; a larger run goes alone) and a volume with room for the clones it
+keeps (`DISK_BUDGET_GB`).
 The Site needs about 700 MB with its caches, and the engine service up to
 about 900 MB with the default `PACK_MEMORY_MB`.
 
@@ -200,7 +201,7 @@ Optional, with their defaults:
 | Variable | Default | What |
 |---|---|---|
 | `CONCURRENCY` | 1 | Builds at a time, for repositories under `LARGE_REPOSITORY_MB`. Their clones, GitHub reads and Postgres loads overlap; their runs of the engine share `ENGINE_MEMORY_MB` |
-| `ENGINE_MEMORY_MB` | 1200 | Memory the runs of the engine, and git's clones, fetches and repacks, may take at once, across every Build and count of Surviving Lines: each run waits, in the order it asked, until its estimate fits beside the others (on linux a warm build about 230 MB, a cold one about 1.2 GB, everyone's Surviving Lines about 260, the standard screens about 290, the Atlas about 110, a fetch about 180, a whole clone about 1.8 GB; react's runs about 50 to 620); a run larger than this runs alone. |
+| `ENGINE_MEMORY_MB` | 1200 | Memory the runs of the engine, and git's clones, fetches and repacks, may take at once, across every Build and count of Surviving Lines: each run waits, in the order it asked, until its estimate fits beside the others (on linux a warm build about 230 MB, a cold one about 1.2 GB, everyone's Surviving Lines about 520, the standard screens about 290, the Atlas about 200, a fetch about 180, a whole clone about 1.8 GB; react's runs about 50 to 620); a run larger than this runs alone. |
 | `BULK_COMMIT_FILES` | 50 | A commit changing more files than this is a Bulk Commit: left out of Churn, Ownership, Change Coupling and Lines Changed, and passed through by Surviving Lines. A lean clone fetches no file versions for commits changing more than twice as many paths |
 | `COMMITSCAPE_THREADS` | every core, up to 16 | Threads one run of the engine may use |
 | `ENGINE_NICE` | 10 | The engine runs at this lower priority (0 to 19), so git, the database and the Builder stay responsive |
@@ -208,10 +209,10 @@ Optional, with their defaults:
 | `MORE_LINES_BUDGET_SECONDS` | 600 | How long such a quiet Build may count, kept two minutes inside `TIME_LIMIT_SECONDS`: nobody waits for it, so it counts what is left in one go and publishes once |
 | `PACK_FORMAT` | none | `2` to `6`: the pack format to write, whatever the engine service says. Set `2` while an engine service of the release before runs (a rollback), and unset it once the engine service is of this release |
 | `ENGINE_URL` | none | Only where the Builder can reach the engine service (on one server, or over a private network): its address as the Site uses it. The Builder then asks its health answer which pack formats it reads, every five minutes, and writes the newest it also writes (format 2 for an engine service of the release before, which lists none) |
-| `ATLAS_QUALITY` | 5 | The brotli quality `commitscape atlas` packs each pack's Universe Atlas with, 1 to 11. On linux 5 gives a 7.8 MB map (the whole Atlas: 2.9 s, 98 MB); the Atlas is made once per pack, in a process of its own that waits for its share of `ENGINE_MEMORY_MB` |
+| `ATLAS_QUALITY` | 5 | The brotli quality `commitscape atlas` packs each pack's Universe Atlas with, 1 to 11. On linux, on four threads, 5 gives a 9.2 MB map (the whole Atlas: 1.5 s, 190 MB) and 11 a 7.9 MB one (17 s, 540 MB); brotli takes at most four threads for the map and four for the names, so more cores add no memory; the Atlas is made once per pack, in a process of its own that waits for its share of `ENGINE_MEMORY_MB` |
 | `LARGE_REPOSITORY_MB` | 1500 | Repositories larger than this, by GitHub's size, are built in a lane of their own |
 | `LARGE_CONCURRENCY` | 1 | Builds at a time in that lane |
-| `MAX_REPOSITORY_MB` | none | Unset, every repository is cloned, however big; set, larger repositories are refused.. A full clone of a repository needs about its size in disk, and git about 1 GB of memory to receive one the size of torvalds/linux |
+| `MAX_REPOSITORY_MB` | none | Unset, every repository is cloned, however big; set, larger repositories are refused.. A full clone of a repository needs about its size in disk, and git about 2.2 GB of memory to receive one the size of torvalds/linux |
 | `TIME_LIMIT_SECONDS` | 900 | How long one run of the binary may take on a Build's first attempt, the clone not included. One that runs out is queued again, each attempt given twice the time, four attempts in all |
 | `CLONE_TIME_LIMIT_SECONDS` | 1800 | How long a clone or fetch may take on the first attempt, doubled with each attempt |
 | `LOGINS_ASKED` | 300 | At most this many commit authors a Build asks GitHub for the login of, a hundred to a GraphQL request; each commit's answer is kept for a year, so a rebuild asks only for new ones |

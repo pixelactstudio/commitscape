@@ -7,7 +7,8 @@ use commitscape_core::{CommitFlags, Index, Oid, ParentTable};
 use commitscape_index::graph::CommitGraph;
 use commitscape_index::mainline::mainline_since;
 use commitscape_index::{
-    cache_generations, load, parent_table, GixRepo, LineStore, Loaded, Mainline, RepoSource,
+    cache_generations, load, parent_table, Freshness, GixRepo, LineStore, Loaded, Mainline,
+    RepoSource,
 };
 use commitscape_metrics::Span;
 use commitscape_report::api;
@@ -97,7 +98,7 @@ struct Read {
 
 fn read(
     args: &ExportArgs,
-    repo: &GixRepo,
+    repo: &mut GixRepo,
     given: Option<&HashMap<String, String>>,
 ) -> anyhow::Result<Read> {
     let options = args.common.cache();
@@ -108,6 +109,10 @@ fn read(
     let mut graph = (!truncated)
         .then(|| CommitGraph::of_loaded(repo, &options, &mut loaded))
         .transpose()?;
+    if matches!(loaded.freshness, Freshness::Built { .. }) {
+        *repo = GixRepo::open(&args.repo)?;
+        commitscape_map::release_free_memory();
+    }
     let generation = loaded.columns.at.as_ref().map(|(_, g)| *g);
     let since = args.since.as_deref().and_then(Mark::parse);
     let extends = since
@@ -470,7 +475,7 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
     let accounts = args.accounts.as_deref().map(read_accounts).transpose()?;
     let given = kept::given_by(accounts.as_ref());
     let asked = asked(&args, given)?;
-    let repo = GixRepo::open(&args.repo)?;
+    let mut repo = GixRepo::open(&args.repo)?;
     let bulk = args.common.metrics().max_changeset_size;
     last::clear(&args.out)?;
     if args.pack_format == FORMAT {
@@ -503,7 +508,7 @@ pub fn build(args: ExportArgs) -> anyhow::Result<()> {
         mark,
         releases,
         release_commits,
-    } = read(&args, &repo, accounts.as_ref())?;
+    } = read(&args, &mut repo, accounts.as_ref())?;
     let all_counted = lines.as_ref().is_some_and(|l| l.left == 0);
     let keeping = Keeping::of(
         &repo,

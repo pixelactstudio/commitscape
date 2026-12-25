@@ -4,11 +4,13 @@ import type { RunOptions, Runner } from "./run";
 export type EngineRun =
   | "build"
   | "columns"
+  | "lines"
   | "cold"
   | "signatures"
   | "surviving"
   | "screens"
   | "atlas"
+  | "atlas-best"
   | "clone"
   | "blobless"
   | "fetch"
@@ -19,22 +21,24 @@ export type Sized = { commits: number; sizeKb: number };
 
 const UNKNOWN_MB = 256;
 
-/** About how many MB of memory an engine run takes at its peak, a little over what was measured on two threads (2026-10-27: linux, 1.5M commits, and facebook/react, 22k): a warm build 94–170 MB on linux and 9–38 on react, the first one that writes the Index's column file 498 on linux, a cold one on four threads 1120 on linux, 555 on rust and 304 on react (2026-12-25), everyone's Surviving Lines 199 and 121, the standard screens 276 on four threads (2026-12-25), the Atlas 98 and 13. A cold run knows no commit count yet, so it goes by the repository's size, as git's runs do: a whole clone (react: 82 to 92 MB for a 150 MB pack, `git index-pack` holding every object it receives), a blobless one (commits and trees only) and a fetch into a kept clone. A gather reads the manifests' history from the Index and holds what the registries and GitHub answered (2026-12-25: 44 on hexyl, 136 on react, 264 on rust, 353k commits). */
+/** About how many MB of memory an engine run takes at its peak, a little over what was measured on two threads (2026-10-27: linux, 1.5M commits, and facebook/react, 22k): a warm build 94–170 MB on linux and 9–38 on react, and 448 on linux with 25,035 new commits and 198 on rust with 6,135 (2026-12-25), the first one that writes the Index's column file 498 on linux, the first one that counts lines 204 on rust on four threads (2026-12-25), a cold one on four threads 1193 on linux, 583 on rust and 314 on react (2026-12-25), everyone's Surviving Lines on four threads 338, 188 and 75, and 286 on rust and 134 on react in a blobless clone that holds every version (2026-12-25), the standard screens 276 on four threads (2026-12-25), the Atlas on four threads 186 on linux, 100 on rust and 15 on react at brotli quality 5, and 540, 303 and 79 at quality 11 (2026-12-25). A cold run knows no commit count yet, so it goes by the repository's size, as git's runs do: a whole clone (on four threads 211 MB on react, 785 on rust and 2015 on linux, `git index-pack` holding every object it receives), a blobless one (commits and trees only: 72, 578 and 2218, 2026-12-25) and a fetch into a kept clone. A gather reads the manifests' history from the Index and holds what the registries and GitHub answered (2026-12-25: 35 on hexyl, 337 on react, 714 on rust, 1226 on linux). */
 export function peakMb(kind: EngineRun, repo: Sized): number {
   const thousands = repo.commits / 1000;
   const sizeMb = repo.sizeKb / 1024;
   const mb = {
-    build: 48 + 0.12 * thousands,
+    build: 110 + 0.25 * thousands,
     columns: 64 + 0.3 * thousands,
-    cold: Math.max(Math.min(270 + 0.3 * sizeMb, 480 + 0.12 * sizeMb), 64 + 0.72 * thousands),
-    signatures: 32 + 0.04 * thousands,
-    surviving: Math.max(130, 64 + 0.13 * thousands),
+    lines: 110 + 0.32 * thousands,
+    cold: Math.max(Math.min(280 + 0.3 * sizeMb, 500 + 0.13 * sizeMb), 64 + 0.76 * thousands),
+    signatures: 40 + 0.05 * thousands,
+    surviving: Math.min(130 + 0.45 * thousands, 220 + 0.2 * thousands),
     screens: 48 + 0.17 * thousands,
-    atlas: 48 + 0.04 * thousands,
-    clone: 64 + 0.3 * sizeMb,
-    blobless: 64 + 0.1 * sizeMb,
+    atlas: 80 + 0.08 * thousands,
+    "atlas-best": Math.min(90 + 0.7 * thousands, 260 + 0.21 * thousands),
+    clone: Math.min(64 + 0.7 * sizeMb, 700 + 0.25 * sizeMb),
+    blobless: Math.min(64 + 0.49 * sizeMb, 400 + 0.33 * sizeMb),
     fetch: 64 + 0.02 * sizeMb,
-    gather: 160 + 0.3 * thousands,
+    gather: Math.min(330 + 1.1 * thousands, 600 + 0.42 * thousands),
   }[kind];
   return Math.ceil(mb);
 }
