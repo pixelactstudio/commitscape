@@ -343,13 +343,8 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
         })
     }
 
-    fn ranged(
-        &self,
-        tag: &'t Tag,
-        asked: Option<&'t Tag>,
-    ) -> Result<Walked<'t>, String> {
-        let missing =
-            |t: &Tag| format!("{} points at a commit the history does not hold", t.name);
+    fn ranged(&self, tag: &'t Tag, asked: Option<&'t Tag>) -> Result<Walked<'t>, String> {
+        let missing = |t: &Tag| format!("{} points at a commit the history does not hold", t.name);
         let reach = tag.at.and_then(|at| self.walked(at));
         let base = asked.or_else(|| self.default_base(tag, reach.as_deref()));
         let in_order = base.map_or(reach.is_none(), |b| {
@@ -656,7 +651,11 @@ fn checked(m: &Made, dice: &mut Dice, round: usize) {
             .collect();
         for (at, got) in some.iter().zip(r.released(&some)) {
             let (stable, any, tags, _) = plain.released(*at);
-            let got = (got.stable.map(|h| h.name), got.any.map(|h| h.name), got.tags);
+            let got = (
+                got.stable.map(|h| h.name),
+                got.any.map(|h| h.name),
+                got.tags,
+            );
             assert_eq!(got, (stable, any, tags), "round {round}: {some:?}");
         }
     }

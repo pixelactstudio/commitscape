@@ -329,7 +329,8 @@ fn nothing_after_the_report_ends_changes_an_answer() {
                     continue;
                 }
                 let told = |pack: &Pack| {
-                    let mut found = answer(&ToValue(None), pack, window, &question).unwrap_or_default();
+                    let mut found =
+                        answer(&ToValue(None), pack, window, &question).unwrap_or_default();
                     without_what_came_later(question.0, partial, &mut found);
                     found
                 };
@@ -566,8 +567,9 @@ fn an_answer_is_the_same_whatever_was_asked_before() {
                 anchor: pack.anchor,
             };
             for question in questions(seed ^ n as u64, &pack.made.index) {
-                let told =
-                    |pack: &Pack| answer(&ToValue(None), pack, window, &question).unwrap_or_default();
+                let told = |pack: &Pack| {
+                    answer(&ToValue(None), pack, window, &question).unwrap_or_default()
+                };
                 let at = format!("seed {seed}, {window:?}, {question:?}");
                 compare(&told(&pack), &told(&fresh), question.0, &at, &mut differ);
             }

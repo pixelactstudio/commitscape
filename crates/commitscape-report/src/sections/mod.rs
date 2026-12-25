@@ -420,12 +420,9 @@ pub fn answer_in<F: Form>(
         releases::LIST_PATH => form.cut_written(releases::Releases::of(input, held)),
         releases::PATH => form.cut(releases::answer(input, held, asked)),
         releases::RELEASED_PATH => form.write(releases::released_answer(input, held, asked)),
-        releases::COMMITS_PATH => form.write(releases::commits_answer(
-            input,
-            held,
-            asked,
-            form.cutter(),
-        )),
+        releases::COMMITS_PATH => {
+            form.write(releases::commits_answer(input, held, asked, form.cutter()))
+        }
         risk::TREND_PATH => form.write(risk::RiskTrend::of(input)),
         outline::PATH => form.write(outline::Outline::of(input, held)),
         ages::PATH => form.write(ages::Ages::of(input)),

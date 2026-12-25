@@ -8,8 +8,8 @@ use rayon::prelude::*;
 
 use super::{
     area_in, arrival_of, in_days, kind_counts, lines_note, listed_row, lowered, rank_of, why_empty,
-    Kinds, Landed, Lines, Plan, RangeBy, ReleaseRow, Releasing, RowArea, Tag, DAY, NOBODY, ROW_AREAS,
-    ROW_SCOPES,
+    Kinds, Landed, Lines, Plan, RangeBy, ReleaseRow, Releasing, RowArea, Tag, DAY, NOBODY,
+    ROW_AREAS, ROW_SCOPES,
 };
 use crate::api::ScopeCount;
 

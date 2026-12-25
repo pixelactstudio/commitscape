@@ -847,11 +847,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
     }
 
     /// The Release range of `tag` from `asked`, or by default its default base, as `plans` reads it: its commits, and which people had a commit before it.
-    fn ranged<'t>(
-        &'t self,
-        tag: &'t Tag,
-        asked: Option<&'t Tag>,
-    ) -> Option<Ranged<'t>> {
+    fn ranged<'t>(&'t self, tag: &'t Tag, asked: Option<&'t Tag>) -> Option<Ranged<'t>> {
         let reach = self.history.as_ref().zip(tag.at);
         let reach = reach.map(|(h, at)| RefCell::new(h.reach(at)));
         let reached = |n: usize| {
@@ -1078,8 +1074,8 @@ impl<'i, 'a> Releasing<'i, 'a> {
 
     fn released(&self, commits: &[usize]) -> Vec<Released> {
         let index = self.input.index;
-        let tags = &self.tags.list;
-        let mut order: Vec<&Tag> = tags.iter().filter(|t| t.at.is_some()).collect();
+        let all = &self.tags.list;
+        let mut order: Vec<&Tag> = all.iter().filter(|t| t.at.is_some()).collect();
         order.sort_by(|x, y| {
             x.time
                 .cmp(&y.time)
@@ -1137,7 +1133,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
                     (None, true) => Some(
                         "this Report was made without the commit parents needed to follow tags off the default branch",
                     ),
-                    (None, false) if tags.is_empty() => Some("the repository has no tags"),
+                    (None, false) if all.is_empty() => Some("the repository has no tags"),
                     (None, false) => Some("no tag holds this commit yet"),
                 };
                 Some(Released {
@@ -2042,11 +2038,7 @@ fn names_of(
 }
 
 /// Fills in the release each of a File's commits first shipped in.
-pub fn fill_released(
-    input: &Input<'_>,
-    held: &impl Held,
-    commits: &mut [crate::api::CommitLine],
-) {
+pub fn fill_released(input: &Input<'_>, held: &impl Held, commits: &mut [crate::api::CommitLine]) {
     let wanted: Vec<(Option<Oid>, Option<i64>)> = commits
         .iter()
         .map(|c| (Oid::from_hex(&c.id), Some(c.time)))
@@ -2538,7 +2530,6 @@ impl ReleaseReport {
             lists: Lists::new(),
         })
     }
-
 }
 
 reads_rows! {
@@ -2548,11 +2539,7 @@ reads_rows! {
 
 cuts_lists!(ReleaseReport: people, areas);
 
-fn asked_of<'i, 'a>(
-    input: &'i Input<'a>,
-    held: &'i impl Held,
-    asked: &Asked,
-) -> Releasing<'i, 'a> {
+fn asked_of<'i, 'a>(input: &'i Input<'a>, held: &'i impl Held, asked: &Asked) -> Releasing<'i, 'a> {
     let channel = asked.get("channel").and_then(|w| BaseChannel::of_word(w));
     Releasing::of(input, held.store()).with_bases_of(channel.unwrap_or_default())
 }
@@ -2679,13 +2666,12 @@ impl CommitRow<'_> {
         let (index, c) = (self.index, self.c);
         let changes = index.changes_of(c);
         let counted = changes.is_empty() || changes.iter().any(|ch| ch.lines().is_some());
-        let (added, removed) =
-            changes
-                .iter()
-                .filter_map(|ch| ch.lines())
-                .fold((0u32, 0u32), |(a, d), l| {
-                    (a.saturating_add(l.added), d.saturating_add(l.removed))
-                });
+        let (added, removed) = changes
+            .iter()
+            .filter_map(|ch| ch.lines())
+            .fold((0u32, 0u32), |(a, d), l| {
+                (a.saturating_add(l.added), d.saturating_add(l.removed))
+            });
         ReleaseCommit {
             sha: c.id.to_string(),
             at: c.time + i64::from(c.author_delta),
