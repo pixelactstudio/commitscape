@@ -140,11 +140,11 @@ test("a branch git had no time to answer for is left out instead of kept without
   const late = {
     ...r.git,
     get deadline() {
-      return asked++ === 0 ? Number.POSITIVE_INFINITY : 0;
+      return asked++ < 3 ? Number.POSITIVE_INFINITY : 0;
     },
   };
   expect((await readBranchDetails(late, found, 10)).size).toBe(0);
-  expect(asked).toBeGreaterThan(1);
+  expect(asked).toBeGreaterThan(3);
 });
 
 test("a branch that shares no history with the default branch keeps its commits", async () => {
@@ -178,6 +178,40 @@ test("a branch merged by squash counts as merged though the default branch lacks
   expect(by.apart).toMatchObject({ ahead: 1, merged: false, squashed: false });
   const details = await readBranchDetails(r.git, out, 10);
   expect([...details.values()].map((d) => d.name)).toEqual(["apart"]);
+});
+
+test("in a blobless clone the file versions the branches need are fetched ahead, so git never has to fetch them itself", async () => {
+  const r = repo();
+  const lines = (first: string, last: string) =>
+    [first, "b", "c", "d", "e", "f", "g", last, ""].join("\n");
+  const m0 = r.commit({ "a.txt": lines("1", "9"), "b.txt": "1\n" }, "m0", "Ada", 0);
+  r.sh(r.origin, "checkout", "-q", "-b", "squashed", m0);
+  r.commit({ "a.txt": lines("2", "9") }, "s1", "Bob", 1);
+  r.sh(r.origin, "checkout", "-q", "-b", "open", m0);
+  r.commit({ "b.txt": "2\n" }, "o1", "Cy", 2);
+  r.sh(r.origin, "checkout", "-q", "-b", "onto");
+  r.commit({ "b.txt": "3\n" }, "p1", "Dee", 3);
+  r.sh(r.origin, "checkout", "-q", "main");
+  r.commit({ "a.txt": lines("2", "9") }, "Squash s (#4)", "Ada", 4);
+  r.commit({ "a.txt": lines("2", "10") }, "m2", "Ada", 5);
+  r.sync();
+  for (const key of ["allowFilter", "allowAnySHA1InWant"])
+    r.sh(r.origin, "config", `uploadpack.${key}`, "true");
+  const dir = `${r.origin}-lean`;
+  r.sh(r.origin, "clone", "-q", "--filter=blob:none", `file://${r.origin}`, dir);
+  const lean = { ...r.git, dir, env: { GIT_NO_LAZY_FETCH: "1" } };
+  const found = await readBranches(lean, limits, 1);
+  const by = Object.fromEntries(found.branches.map((b) => [b.name, b]));
+  expect(by.squashed).toMatchObject({ merged: true, squashed: true });
+  expect(by.open).toMatchObject({ merged: false });
+  expect(by.onto).toMatchObject({ merged: false, parent: "open" });
+  const details = [...(await readBranchDetails(lean, found, 10)).values()].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  expect(details.map((d) => [d.name, d.against, d.files])).toEqual([
+    ["onto", "open", [{ path: "b.txt", added: 1, removed: 1 }]],
+    ["open", "main", [{ path: "b.txt", added: 1, removed: 1 }]],
+  ]);
 });
 
 test("only a branch that changes a file the default branch left alone is told apart without a trial merge", async () => {

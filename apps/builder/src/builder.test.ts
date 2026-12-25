@@ -692,7 +692,7 @@ test("the full phase's clone is brought up to date again when it lacks a tip the
   expect(commands(level.calls)).not.toContain("git fetch");
 });
 
-test("git data is read from the full clone beside the line pass, and its failure leaves the Build published", async () => {
+test("git data is read from the full clone beside a first Build's line pass and after a warm Build's Report, and its failure leaves the Build published", async () => {
   const work = await mkdtemp(join(tmpdir(), "builder-"));
   let gitStarted = false;
   let builtAfterGit = false;
@@ -727,6 +727,14 @@ test("git data is read from the full clone beside the line pass, and its failure
   });
   expect(failed).toMatchObject({ published: "full" });
   expect(logged).toContain("git data of acme/rocket: git is gone");
+
+  const warm = fake();
+  let before: string[] = [];
+  await build(req({ id: "build-0004" }), cfg(work), {
+    ...warm.deps,
+    git: async () => void (before = [...warm.published]),
+  });
+  expect(before).toEqual(["full"]);
 
   const more = fake();
   let ran = false;

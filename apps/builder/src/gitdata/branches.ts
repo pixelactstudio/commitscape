@@ -7,7 +7,7 @@ import {
   type GitTag,
 } from "@commitscape/data";
 import { git, Late, pooled, text, type Git } from "./exec";
-import { eachLine } from "../lean";
+import { blobOf, eachLine, fetchBlobs, missingBlobs } from "../lean";
 import { parseNumstat } from "./pulls";
 
 export type BranchLimits = { branches: number; tags: number; commits: number };
@@ -237,6 +237,43 @@ export function parentsOf(dag: Dag, tips: Ref[]): { parent: (string | null)[]; s
 }
 
 type Tip = { sha: string; bases: string[] };
+type Version = { mode: string; oid: string };
+
+async function eachChange(
+  g: Git,
+  tips: Tip[],
+  onChange: (tip: string, path: string, was: Version, is: Version) => void,
+): Promise<void> {
+  const pairs = tips.flatMap((t) => t.bases.map((base) => `${t.sha} ${base}\n`));
+  if (pairs.length === 0) return;
+  let tip = "";
+  await eachLine(
+    g,
+    ["diff-tree", "--stdin", "-r", "--no-renames", "--raw", "--no-abbrev"],
+    (line) => {
+      if (!line.startsWith(":")) {
+        tip = line;
+        return;
+      }
+      const [facts = "", path = ""] = line.slice(1).split("\t");
+      const [wasMode = "", isMode = "", was = "", is = ""] = facts.split(" ");
+      onChange(tip, path, { mode: wasMode, oid: was }, { mode: isMode, oid: is });
+    },
+    { input: pairs.join("") },
+  );
+}
+
+/** Fetches at once what a blobless clone lacks of the files these branches change since their bases. Git would fetch it too when it merges or compares them, but with a request for each branch or more. */
+async function fetchChanged(g: Git, tips: Tip[]): Promise<void> {
+  const wanted = new Set<string>();
+  await eachChange(g, tips, (_tip, _path, was, is) => {
+    for (const { mode, oid } of [was, is]) {
+      const blob = blobOf(mode, oid);
+      if (blob) wanted.add(blob);
+    }
+  });
+  await fetchBlobs(g, await missingBlobs(g, [...wanted]));
+}
 
 /** The branches that change a file the default branch still holds as their only merge base did. Merging one of these would change that file, so none is on the default branch already, and only the others need a trial merge to tell. */
 export async function apartFrom(g: Git, head: string, tips: Tip[]): Promise<Set<string>> {
@@ -249,21 +286,9 @@ export async function apartFrom(g: Git, head: string, tips: Tip[]): Promise<Set<
     const [mode = "", , oid = ""] = facts.split(" ");
     held.set(path, `${mode} ${oid}`);
   });
-  let tip = "";
-  await eachLine(
-    g,
-    ["diff-tree", "--stdin", "-r", "--no-renames", "--raw", "--no-abbrev"],
-    (line) => {
-      if (!line.startsWith(":")) {
-        tip = line;
-        return;
-      }
-      const [facts = "", path = ""] = line.slice(1).split("\t");
-      const [mode = "", , oid = ""] = facts.split(" ");
-      if (held.get(path) === `${mode} ${oid}`) apart.add(tip);
-    },
-    { input: alone.map((t) => `${t.sha} ${t.bases[0]}\n`).join("") },
-  );
+  await eachChange(g, alone, (tip, path, was) => {
+    if (held.get(path) === `${was.mode} ${was.oid}`) apart.add(tip);
+  });
   return apart;
 }
 
@@ -274,6 +299,7 @@ async function takenBy(g: Git, head: string, tips: Tip[]): Promise<Set<string>> 
   if (unsure.length === 0) return taken;
   const tree = (await text(g, ["rev-parse", `${head}^{tree}`]).catch(() => "")).trim();
   if (!tree) return taken;
+  await fetchChanged(g, unsure).catch(() => undefined);
   await pooled(g, unsure, AT_ONCE, async (r) => {
     const merged = await git(g, ["merge-tree", "--write-tree", "--no-messages", head, r.sha]).catch(
       () => null,
@@ -529,9 +555,15 @@ export async function readBranchDetails(
     .filter(({ b }) => b.name !== found.default && !b.merged)
     .slice(0, max);
   const details = new Map<number, GitBranchDetail>();
+  const fromOf = (b: GitBranch) => tip.get(b.parent ?? found.default) ?? found.head;
+  const tips = open.map(({ b }) => {
+    const base = fromOf(b) === found.head ? b.base : fromOf(b);
+    return { sha: b.sha, bases: base ? [base] : [] };
+  });
+  await fetchChanged(g, tips).catch(() => undefined);
   await pooled(g, open, AT_ONCE, async ({ b, i }) => {
     const against = b.parent ?? found.default;
-    const from = tip.get(against) ?? found.head;
+    const from = fromOf(b);
     const read = await Promise.all([
       text(
         g,

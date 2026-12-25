@@ -233,7 +233,7 @@ const lastLine = (text: string) => text.trim().split("\n").at(-1);
 const failed = (c: Cloned): Step =>
   c.ok ? { ok: true } : { ok: false, reason: c.reason, ...(c.detail ? { detail: c.detail } : {}) };
 
-/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one, gives a Stored Index without Lines Changed to publish at once, and only once that clone is in does the full clone that fills its lines in start, so the two do not share the network and the cores; a server that leaves nothing out has sent the full clone already, and no second one is made. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the full clone beside it. The logins are asked from what git says of the authors of new commits while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
+/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one, gives a Stored Index without Lines Changed to publish at once, and only once that clone is in does the full clone that fills its lines in start, so the two do not share the network and the cores; a server that leaves nothing out has sent the full clone already, and no second one is made. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the full clone beside it. A Build with no quick phase publishes in a few seconds, so its git data comes after its Report. The logins are asked from what git says of the authors of new commits while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
 export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<Outcome> {
   const phases = deps.phases ?? new Phases();
   if (!NAME.test(req.owner) || !NAME.test(req.name) || req.name === "." || req.name === "..") {
@@ -573,19 +573,18 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         if (!whole() && (await quickDone)?.ok) await caughtUp();
         const refs = await refsOf(c, full);
         const git = deps.git;
-        const gitData =
-          git && !req.more
-            ? quickPhase
-                .then(() =>
-                  phases.time("git data", "git", async () => {
-                    if (c.fresh) await writeGraph(deps.run, full, env, cloneLimit);
-                    await git(full, env);
-                  }),
-                )
-                .catch((e: unknown) =>
-                  deps.log?.(`git data of ${req.owner}/${req.name}: ${(e as Error).message}`),
-                )
-            : Promise.resolve();
+        const readGit = async () => {
+          if (!git || req.more) return;
+          await phases
+            .time("git data", "git", async () => {
+              if (c.fresh) await writeGraph(deps.run, full, env, cloneLimit);
+              await git(full, env);
+            })
+            .catch((e: unknown) =>
+              deps.log?.(`git data of ${req.owner}/${req.name}: ${(e as Error).message}`),
+            );
+        };
+        const gitData = quickWanted ? quickPhase.then(readGit) : null;
         try {
           await quickPhase;
           const file = await accounts;
@@ -597,7 +596,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
             fullMade = done.made;
           return { ok: true };
         } finally {
-          await gitData;
+          await (gitData ?? readGit());
         }
       });
 
