@@ -178,6 +178,11 @@ impl Shape {
         };
         let mut parts = spread(pieces(track.len()), |span| reader.part(span)).into_iter();
         let mut out = parts.next().unwrap_or_default();
+        let left = track.len().saturating_sub(out.work.len());
+        out.work.reserve_exact(left);
+        out.marks.reserve_exact(left);
+        out.added.reserve_exact(left);
+        out.removed.reserve_exact(left);
         for part in parts {
             let (added, removed) = (out.added.pop().unwrap_or(0), out.removed.pop().unwrap_or(0));
             out.work.extend_from_slice(&part.work);

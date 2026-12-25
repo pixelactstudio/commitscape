@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use commitscape_core::FileId;
-use commitscape_metrics::facts::{folder_part, Track};
+use commitscape_metrics::facts::{folder_part, Folders, Track};
 use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::spread::spans_of;
 use commitscape_metrics::Analysis;
@@ -37,13 +37,14 @@ impl Components {
     fn of(a: &Analysis<'_>) -> Arc<Components> {
         a.facts().keep(|| {
             let paths = &a.index().paths;
-            let mut met: QuickMap<&[u8], u32> = QuickMap::default();
-            let mut names: Vec<(String, u32)> = Vec::new();
+            let mut folders = Folders::default();
+            let mut names: Vec<(String, u32)> = vec![(area_of(&[]), 0)];
             let mut of: Vec<u32> = (0..paths.len() as u32)
                 .map(|f| {
                     let folder = folder_part(paths.path(FileId(f)).unwrap_or_default());
-                    *met.entry(folder).or_insert_with(|| {
-                        names.push((area_of(folder), names.len() as u32));
+                    folders.number(folder, |_, name| {
+                        let own = folder.get(..name.end).unwrap_or_default();
+                        names.push((area_of(own), names.len() as u32));
                         names.len() as u32 - 1
                     })
                 })

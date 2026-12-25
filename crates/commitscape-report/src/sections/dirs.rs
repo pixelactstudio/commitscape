@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::sync::Arc;
 
 use commitscape_core::{FileId, HeadFile, Index};
@@ -13,12 +14,18 @@ pub struct Holds {
     pub last: Option<i64>,
 }
 
-/// Every folder a file of the history is or was in, generated files and lockfiles aside, by number: 0 is the root, and a folder comes after the one around it. `counted` are the commits that changed a file in each folder, at any depth, as Churn counts them, `alone` those of them that changed none further inside, and `bulk` the Bulk Commits that did.
+/// Which of the commits that changed a file in a folder, at any depth, are meant: those Churn counts, those of them that changed none further inside, or the Bulk Commits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Touch {
+    Counted,
+    Alone,
+    Bulk,
+}
+
+/// Every folder a file of the history is or was in, generated files and lockfiles aside, by number: 0 is the root, and a folder comes after the one around it. `touched` holds the commits of each `Touch` one after another, each by folder.
 pub struct Dirs {
-    pub counted: Postings,
-    pub alone: Postings,
-    pub bulk: Postings,
     pub holds: Vec<Holds>,
+    touched: Postings,
     parent: Vec<u32>,
     of: Vec<u32>,
     named: Vec<(u32, u32)>,
@@ -63,10 +70,8 @@ impl Dirs {
             .map(|(row, _)| row)
             .collect();
         let mut out = Dirs {
-            counted: Postings::default(),
-            alone: Postings::default(),
-            bulk: Postings::default(),
             holds: Vec::new(),
+            touched: Postings::default(),
             parent,
             of,
             named,
@@ -86,13 +91,7 @@ impl Dirs {
         let mut written = std::mem::take(&mut out.written);
         written.sort_by_key(|&row| out.place_of(index, row));
         out.written = written;
-        out.counted = out.touching(a, |any, _, given| given.extend_from_slice(any), true);
-        out.alone = out.touching(
-            a,
-            |any, deep, given| given.extend(any.iter().filter(|&&d| !deep.has(d))),
-            true,
-        );
-        out.bulk = out.touching(a, |any, _, given| given.extend_from_slice(any), false);
+        out.touched = out.touching(a);
         out
     }
 
@@ -145,21 +144,19 @@ impl Dirs {
         out
     }
 
-    fn touching(
-        &self,
-        a: &Analysis<'_>,
-        give: impl Fn(&[u32], &Seen, &mut Vec<u32>) + Sync,
-        counted: bool,
-    ) -> Postings {
+    fn key(&self, touch: Touch, d: u32) -> usize {
+        touch as usize * self.len() + d as usize
+    }
+
+    fn touching(&self, a: &Analysis<'_>) -> Postings {
         let (index, track) = (a.index(), a.track());
+        let key = |touch, d| self.key(touch, d) as u32;
         Postings::gather(
-            self.len(),
+            self.key(Touch::Bulk, self.len() as u32),
             spans(track.len(), 6_000),
             || (Vec::new(), Seen::new(self.len()), Seen::new(self.len())),
             |(any, seen, deep), p, given| {
-                if track.is_counted(p) != counted {
-                    return;
-                }
+                let counted = track.is_counted(p);
                 any.clear();
                 seen.clear();
                 deep.clear();
@@ -168,12 +165,25 @@ impl Dirs {
                         continue;
                     };
                     any.extend(self.up(own).take_while(|&d| seen.add(d)));
-                    let further = self.up(own).skip(1);
-                    further.take_while(|&d| deep.add(d)).for_each(drop);
+                    if counted {
+                        let further = self.up(own).skip(1);
+                        further.take_while(|&d| deep.add(d)).for_each(drop);
+                    }
                 }
-                give(any, deep, given);
+                if counted {
+                    given.extend(any.iter().map(|&d| key(Touch::Counted, d)));
+                    let alone = any.iter().filter(|&&d| !deep.has(d));
+                    given.extend(alone.map(|&d| key(Touch::Alone, d)));
+                } else {
+                    given.extend(any.iter().map(|&d| key(Touch::Bulk, d)));
+                }
             },
         )
+    }
+
+    /// The commits of a span that changed a file in a folder, at any depth.
+    pub fn touched(&self, touch: Touch, d: u32, span: &Range<usize>) -> &[u32] {
+        self.touched.within(self.key(touch, d), span)
     }
 
     pub fn len(&self) -> usize {
@@ -304,9 +314,7 @@ impl Dirs {
     }
 
     pub fn heap_bytes(&self) -> usize {
-        self.counted.heap_bytes()
-            + self.alone.heap_bytes()
-            + self.bulk.heap_bytes()
+        self.touched.heap_bytes()
             + self.kids.heap_bytes()
             + self.holds.capacity() * size_of::<Holds>()
             + (self.parent.capacity() + self.of.capacity() + self.written.capacity())

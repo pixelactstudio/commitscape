@@ -7,7 +7,7 @@ use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::Analysis;
 use serde::Serialize;
 
-use super::dirs::Dirs;
+use super::dirs::{Dirs, Touch};
 use super::ground::{
     all_fixes, first_few, hot_in, next_of, Axis, Counted, Group, Groups, Knower, LandFile, Nested,
     RowMain, Tally, TopFolders,
@@ -346,7 +346,7 @@ impl FolderFacts {
             .max_by(|(p, x), (q, y)| x.cmp(y).then(q.cmp(p)));
         let last = holder.and_then(|(p, _)| lasts.last(p));
         let track = a.track();
-        let ever = dirs.counted.within(d as usize, &a.until());
+        let ever = dirs.touched(Touch::Counted, d, &a.until());
         let since = last.map_or(0, |t| {
             let upto = track.time.partition_point(|&x| x <= t);
             let later = ever.partition_point(|&p| (p as usize) < upto);

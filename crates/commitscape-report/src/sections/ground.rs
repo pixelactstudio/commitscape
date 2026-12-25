@@ -11,7 +11,7 @@ use commitscape_metrics::{Analysis, Owner};
 use rayon::prelude::*;
 use serde::Serialize;
 
-use super::dirs::{Dirs, Holds};
+use super::dirs::{Dirs, Holds, Touch};
 use super::risk;
 use crate::api::{Context, PersonRef};
 use crate::over_time::{first_of, Periods, Step};
@@ -256,18 +256,14 @@ impl Groups {
 
     fn positions<'p>(&'p self, a: &'p Analysis<'_>, group: usize, bulk: bool) -> Cow<'p, [u32]> {
         let span = a.span();
-        let of = if bulk {
-            &self.dirs.bulk
-        } else {
-            &self.dirs.counted
-        };
+        let touch = if bulk { Touch::Bulk } else { Touch::Counted };
         match self.parts.get(group) {
             Some(Part::Folders(folders)) => match folders.as_slice() {
-                [one] => Cow::Borrowed(of.within(*one as usize, span)),
+                [one] => Cow::Borrowed(self.dirs.touched(touch, *one, span)),
                 many => {
                     let mut all: Vec<u32> = many
                         .iter()
-                        .flat_map(|&d| of.within(d as usize, span))
+                        .flat_map(|&d| self.dirs.touched(touch, d, span))
                         .copied()
                         .collect();
                     all.sort_unstable();

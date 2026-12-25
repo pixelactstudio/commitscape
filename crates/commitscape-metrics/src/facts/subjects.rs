@@ -55,6 +55,9 @@ impl Subjects {
     pub(super) fn read(index: &Index, track: &Track) -> Subjects {
         let mut parts = spread(pieces(track.len()), |span| part(index, track, span)).into_iter();
         let (mut out, mut scopes) = parts.next().unwrap_or_default();
+        let left = track.len().saturating_sub(out.by.len());
+        out.by.reserve_exact(left);
+        out.scope.reserve_exact(left);
         for (own, theirs) in parts {
             let numbers: Vec<u32> = theirs.named.iter().map(|s| scopes.number(s)).collect();
             out.by.extend_from_slice(&own.by);

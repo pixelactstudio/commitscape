@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use commitscape_core::Index;
 use commitscape_metrics::Analysis;
 
-use super::dirs::Dirs;
+use super::dirs::{Dirs, Touch};
 use super::ground::{Group, Groups};
 
 pub const PLACES_MAX: usize = 10;
@@ -48,11 +48,15 @@ struct Choosing<'c> {
 
 impl Choosing<'_> {
     fn weight(&self, d: u32) -> u32 {
-        self.dirs.counted.within(d as usize, self.a.span()).len() as u32
+        self.touched(Touch::Counted, d)
     }
 
     fn inside(&self, d: u32) -> u32 {
-        self.weight(d) - self.dirs.alone.within(d as usize, self.a.span()).len() as u32
+        self.weight(d) - self.touched(Touch::Alone, d)
+    }
+
+    fn touched(&self, touch: Touch, d: u32) -> u32 {
+        self.dirs.touched(touch, d, self.a.span()).len() as u32
     }
 
     fn by_weight(&self, x: u32, y: u32) -> std::cmp::Ordering {
