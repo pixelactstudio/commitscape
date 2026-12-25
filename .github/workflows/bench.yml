@@ -177,15 +177,15 @@ jobs:
         run: python3 .github/scripts/perf/cli.py --name ${{ matrix.name }} --url ${{ matrix.url }} --scale ${{ matrix.scale }} --binary "$PWD/bin/new/commitscape" --work "$RUNNER_TEMP/work" --rows "$PWD/perf/cli-${{ matrix.name }}.jsonl"
       - name: The engine service, every question
         run: python3 .github/scripts/perf/engine.py --name ${{ matrix.name }} --binary "$PWD/bin/new/commitscape-engine" --cli "$PWD/bin/new/commitscape" --work "$RUNNER_TEMP/work" --rows "$PWD/perf/engine-${{ matrix.name }}.jsonl"
+      - name: Every answer, old against new
+        if: matrix.name != 'linux'
+        run: python3 .github/scripts/perf/parity.py --name ${{ matrix.name }} --old "$PWD/bin/old" --new "$PWD/bin/new" --work "$RUNNER_TEMP/work" --rows "$PWD/perf/parity-${{ matrix.name }}.jsonl" ${{ matrix.name != 'rust' && '--surviving' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: bench-engine-${{ matrix.name }}
           path: perf
           retention-days: 30
-      - name: Every answer, old against new
-        if: matrix.name != 'linux'
-        run: python3 .github/scripts/perf/parity.py --name ${{ matrix.name }} --old "$PWD/bin/old" --new "$PWD/bin/new" --work "$RUNNER_TEMP/work" ${{ matrix.name != 'rust' && '--surviving' || '' }}
 
   stack:
     name: Site and Builder on ${{ matrix.name }}
