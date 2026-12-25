@@ -7,7 +7,9 @@ let paint = () => {};
 beforeEach(() => {
   vi.useFakeTimers();
   paints = [];
-  vi.spyOn(performance, "getEntriesByType").mockImplementation(() => paints as PerformanceEntryList);
+  vi.spyOn(performance, "getEntriesByType").mockImplementation(
+    () => paints as PerformanceEntryList,
+  );
   vi.stubGlobal(
     "PerformanceObserver",
     class {
