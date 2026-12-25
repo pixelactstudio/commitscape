@@ -1,0 +1,41 @@
+{
+ "crates": [
+  {
+   "id": "itoa",
+   "name": "itoa",
+   "updated_at": "2026-11-09T01:42:29.996457Z",
+   "versions": null,
+   "keywords": null,
+   "categories": null,
+   "badges": [],
+   "created_at": "2016-06-25T21:50:33.832Z",
+   "downloads": 1951326661,
+   "recent_downloads": 570237704,
+   "default_version": "1.0.19",
+   "num_versions": 38,
+   "yanked": false,
+   "max_version": "1.0.19",
+   "newest_version": "1.0.19",
+   "max_stable_version": "1.0.19",
+   "description": "Fast integer primitive to string conversion",
+   "homepage": null,
+   "documentation": "https://docs.rs/itoa",
+   "repository": "https://github.com/dtolnay/itoa",
+   "links": {
+    "version_downloads": "/api/v1/crates/itoa/downloads",
+    "versions": "/api/v1/crates/itoa/versions",
+    "owners": "/api/v1/crates/itoa/owners",
+    "owner_team": "/api/v1/crates/itoa/owner_team",
+    "owner_user": "/api/v1/crates/itoa/owner_user",
+    "reverse_dependencies": "/api/v1/crates/itoa/reverse_dependencies"
+   },
+   "exact_match": false,
+   "trustpub_only": false
+  }
+ ],
+ "meta": {
+  "total": 1,
+  "next_page": null,
+  "prev_page": null
+ }
+}

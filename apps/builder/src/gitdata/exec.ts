@@ -124,7 +124,7 @@ export async function text(
 
 /** Runs `fn` over `items` a few at a time and returns the results in order; stops starting new ones at the deadline. */
 export async function pooled<T, R>(
-  g: Git,
+  g: Pick<Git, "deadline">,
   items: T[],
   size: number,
   fn: (item: T) => Promise<R>,
