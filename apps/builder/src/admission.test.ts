@@ -146,16 +146,21 @@ test("an estimate is above every peak measured on linux, rust and react", () => 
   const linux = { commits: 1_501_892, sizeKb: 5_800_000 };
   const react = { commits: 21_722, sizeKb: 1_100_000 };
   const rust = { commits: 0, sizeKb: 1_090_000 };
-  const rustBuilt = { commits: 353_000, sizeKb: 1_090_000 };
+  const rustBuilt = { commits: 358_000, sizeKb: 1_090_000 };
   const measured: [Parameters<typeof peakMb>[0], typeof linux, number][] = [
     ["build", linux, 170],
     ["build", react, 38],
     ["columns", linux, 498],
+    ["lines", rustBuilt, 204],
     ["cold", linux, 1193],
     ["cold", rust, 583],
     ["surviving", linux, 338],
     ["surviving", rustBuilt, 286],
     ["surviving", react, 134],
+    ["signatures", rustBuilt, 51],
+    ["gather", rustBuilt, 313],
+    ["gather", react, 136],
+    ["clone", rust, 785],
     ["screens", linux, 277],
     ["atlas", linux, 186],
     ["atlas", rustBuilt, 100],

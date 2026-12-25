@@ -1239,6 +1239,20 @@ test("a Build whose cache has no column file for its generation yet asks the mem
   expect(peakMb("columns", sized)).toBeGreaterThanOrEqual(498);
 });
 
+test("the first Build of a repository asks the memory gate for what reading its whole history takes, its signatures run too", async () => {
+  const work = await mkdtemp(join(tmpdir(), "builder-"));
+  const cache = join(cacheDir(cfg(work), "acme", "rocket"), "key-0123");
+  await mkdir(cache, { recursive: true });
+  await writeFile(join(cache, "index.current"), "00000000000000aa\n");
+  await writeFile(join(cache, "00000000000000aa.cols"), "");
+  const f = fake();
+  await build(req(), cfg(work), f.deps);
+  const cold = peakMb("cold", { commits: 0, sizeKb: 10 * 1024 });
+  const signed = f.calls.find((c) => c.args[0] === "signatures");
+  expect(signed?.opts.memoryMb).toBe(cold);
+  expect(builds(f.calls)[0]?.opts.memoryMb).toBe(cold);
+});
+
 test("a repository a job holds is never pruned, its clone or its cache, and two prunes at once each keep their own record of sizes", async () => {
   const work = await mkdtemp(join(tmpdir(), "builder-"));
   for (const folder of ["repos", "caches"]) {
