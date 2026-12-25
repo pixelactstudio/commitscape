@@ -402,6 +402,11 @@ impl Facts {
         self.kept.keep(make)
     }
 
+    /// The same for a thing that takes long to make: one thread makes it while the others that ask wait, so nothing it does may run on rayon's pool.
+    pub fn keep_once<T: Any + Send + Sync>(&self, make: impl FnOnce() -> T) -> Arc<T> {
+        self.kept.keep_once(make)
+    }
+
     /// The start of every commit's id.
     pub fn starts(&self, index: &Index) -> Arc<Starts> {
         self.keep(|| Starts::read(index))

@@ -60,6 +60,18 @@ pub fn beside<A: Send, B: Send>(
     }
 }
 
+/// Works two things out side by side, the first on a thread of its own: as safe inside a `OnceLock` as `spread` is.
+pub fn apart<A: Send, B>(one: impl FnOnce() -> A + Send, other: impl FnOnce() -> B) -> (A, B) {
+    std::thread::scope(|scope| {
+        let one = scope.spawn(one);
+        let other = other();
+        match one.join() {
+            Ok(one) => (one, other),
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
+    })
+}
+
 /// Pieces one after another, each item as `each` makes it from what goes with its piece, on a thread for each when there is much of it.
 pub fn joined<'p, T: Sync + 'p, W: Sync + Send, U: Copy + Default + Send>(
     pieces: impl Iterator<Item = (&'p [T], W)>,
@@ -134,6 +146,7 @@ mod tests {
         for commits in [0, COMMITS_ALONE] {
             assert_eq!(beside(commits, || 1, || "two"), (1, "two"));
         }
+        assert_eq!(apart(|| 1, || "two"), (1, "two"));
     }
 
     #[test]

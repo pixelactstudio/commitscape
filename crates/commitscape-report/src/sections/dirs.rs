@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use commitscape_core::{FileId, HeadFile, Index};
 use commitscape_metrics::facts::{Named, Nested, Postings, Reach, Renumbered, NONE};
-use commitscape_metrics::spread::{beside, spans};
+use commitscape_metrics::spread::{apart, spans};
 use commitscape_metrics::{first_letters, Analysis};
 
 /// What the files people wrote at HEAD in a folder, at any depth, come to: their code lines, how many they are and when one last changed.
@@ -45,7 +45,7 @@ fn is_written(a: &Analysis<'_>, h: &HeadFile) -> bool {
 impl Dirs {
     /// The folders of an Index's history, worked out once.
     pub fn of(a: &Analysis<'_>) -> Arc<Dirs> {
-        a.facts().keep(|| Dirs::read(a))
+        a.facts().keep_once(|| Dirs::read(a))
     }
 
     fn read(a: &Analysis<'_>) -> Dirs {
@@ -76,8 +76,7 @@ impl Dirs {
             walk: Vec::new(),
             written: Postings::default(),
         };
-        let (touched, (kids, walk, written, holds)) = beside(
-            a.track().len(),
+        let (touched, (kids, walk, written, holds)) = apart(
             || out.touching(a),
             || {
                 let kids = out.inside(index);
