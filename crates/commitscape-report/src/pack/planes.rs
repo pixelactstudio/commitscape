@@ -338,7 +338,7 @@ mod tests {
             .collect();
         assert!(back(Shape::steps(4, &[(0, 4)]), &grown) < 1000);
         let falling: Vec<u8> = (0..60_000i64)
-            .flat_map(|i| (i64::MIN + 5 - i * 7).to_ne_bytes())
+            .flat_map(|i| (i64::MIN + 5).wrapping_sub(i * 7).to_ne_bytes())
             .collect();
         assert!(back(Shape::steps(8, &[(0, 8)]), &falling) < 2000);
         assert!(back(Shape::of(1), &noise(100_000)) <= 100_001);

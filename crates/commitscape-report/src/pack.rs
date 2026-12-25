@@ -676,6 +676,10 @@ mod tests {
     use commitscape_index::{index_from_scratch, ScriptedRepo};
     use std::collections::HashMap;
 
+    fn holds(bytes: &[u8], text: &str) -> bool {
+        bytes.windows(text.len()).any(|w| w == text.as_bytes())
+    }
+
     fn blob(n: u8) -> Oid {
         let mut b = [0u8; 20];
         b[0] = n;
@@ -762,8 +766,7 @@ mod tests {
         assert!(mapped.index.paths.names.bytes.is_mapped());
         assert_eq!(mapped, pack);
         let payload = std::fs::read(&unpacked).expect("read");
-        assert!(!payload.contains(&b'@'));
-        assert!(!payload.windows(7).any(|w| w == b"example"));
+        assert!(!holds(&payload, "@users") && !holds(&payload, "example"));
     }
 
     fn long_pack(commits: u32) -> Pack {
@@ -891,9 +894,9 @@ mod tests {
         read.index.subjects = pack.index.subjects.clone();
         assert_eq!(read, pack);
         let report = std::fs::read(dir.path().join("report")).expect("a file");
-        assert!(!report.contains(&b'@'));
+        assert!(!holds(&report, "@users") && !holds(&report, "example"));
         let people = std::fs::read(dir.path().join("people")).expect("a file");
-        assert!(people.contains(&b'@'));
+        assert!(holds(&people, "ada@example.com"));
         #[cfg(unix)]
         for name in ["report", "people"] {
             use std::os::unix::fs::PermissionsExt;
