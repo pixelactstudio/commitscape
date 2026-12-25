@@ -180,7 +180,7 @@ The complete set of facts extracted from a repository by walking its history onc
 _Avoid_: database, cache, model, store.
 
 **Facts**:
-What answers read of an Index, worked out from it once and kept beside it for as long as it is held: who made each commit and on which day, which commits touched each file, folder and person, and what each path says. They hold nothing the Index does not say, each part is made the first time an answer needs it, and none is ever written to a file.
+What answers read of an Index, worked out from it once and kept beside it for as long as it is held: who made each commit and on which day, which commits touched each file, folder and person, and what each path says. They hold nothing the Index does not say, each part is made the first time an answer needs it, or by the engine service ahead of that while it is asked nothing, and none is ever written to a file.
 _Avoid_: cache, derived index, precomputed answers.
 
 **Stored Index**:

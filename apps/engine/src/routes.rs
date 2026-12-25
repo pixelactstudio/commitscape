@@ -143,7 +143,9 @@ impl Engine {
         make: impl FnOnce(&LoadedPack) -> Option<Vec<u8>> + Send + 'static,
     ) -> Result<Option<Bytes>, WorkError> {
         let engine = self.clone();
-        self.work
+        let asked = held.clone();
+        let made = self
+            .work
             .run(move || {
                 if let Some(hit) = engine.kept(&key) {
                     return Some(hit);
@@ -154,7 +156,27 @@ impl Engine {
                 engine.keep(key, bytes.clone());
                 Some(bytes)
             })
-            .await
+            .await;
+        self.prepare_after(asked);
+        made
+    }
+
+    /// After a pack's first question, makes the parts answers share while nothing is being asked, so that a later question does not pay for them.
+    fn prepare_after(&self, held: Arc<LoadedPack>) {
+        if !held.first_question() {
+            return;
+        }
+        let pack = Arc::downgrade(&held);
+        let work = self.work.clone();
+        tokio::spawn(async move {
+            for step in 0..LoadedPack::STEPS {
+                let pack = pack.clone();
+                let made = work.run_ahead(move || pack.upgrade().map(|held| held.prepare(step)));
+                if made.await.flatten().is_none() {
+                    break;
+                }
+            }
+        });
     }
 
     /// One question's answer from a pack, kept by pack and question, worked out on the CPU pool the first time.
