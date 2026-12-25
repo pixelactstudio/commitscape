@@ -1,4 +1,4 @@
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use commitscape_core::ParentTable;
 use rayon::prelude::*;
@@ -8,10 +8,10 @@ const WORD: usize = u64::BITS as usize;
 /// A history's parents, by which what reaches what is read in one pass for 64 commits at a time.
 pub(super) struct History<'i> {
     parents: &'i ParentTable,
-    order: OnceLock<Order>,
+    order: Arc<OnceLock<Order>>,
 }
 
-struct Order {
+pub(super) struct Order {
     places: Vec<u32>,
     rank: Vec<u32>,
 }
@@ -91,11 +91,8 @@ impl Reach<'_> {
 }
 
 impl<'i> History<'i> {
-    pub(super) fn of(parents: &'i ParentTable) -> History<'i> {
-        History {
-            parents,
-            order: OnceLock::new(),
-        }
+    pub(super) fn of(parents: &'i ParentTable, order: Arc<OnceLock<Order>>) -> History<'i> {
+        History { parents, order }
     }
 
     /// What the commit at `from` reaches.

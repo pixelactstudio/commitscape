@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::aside::Aside;
 use crate::column::Column;
 use crate::{AuthorId, FileId, Oid, PathId, SignatureId};
 
@@ -681,8 +682,12 @@ impl PathTable {
     }
 
     pub fn path(&self, id: FileId) -> Option<&[u8]> {
-        let path = self.current.get(id.idx())?;
-        self.names.get(path.idx())
+        self.names.get(self.path_id(id)?.idx())
+    }
+
+    /// The path a file has now, or had when it was deleted: another file may have had it too.
+    pub fn path_id(&self, id: FileId) -> Option<PathId> {
+        self.current.get(id.idx()).copied()
     }
 
     pub fn path_lossy(&self, id: FileId) -> String {
@@ -695,6 +700,12 @@ impl PathTable {
         self.departures
             .iter()
             .filter_map(|&[file, path]| Some((FileId(file), self.names.get(path as usize)?)))
+    }
+
+    /// The paths a file was renamed from.
+    pub fn earlier(&self, file: FileId) -> impl Iterator<Item = &[u8]> {
+        let own = self.departures.iter().filter(move |[f, _]| *f == file.0);
+        own.filter_map(|&[_, path]| self.names.get(path as usize))
     }
 
     pub fn len(&self) -> usize {
@@ -750,6 +761,7 @@ pub struct LinePass {
 
 impl LinePass {
     pub fn apply(self, index: &mut Index) {
+        index.aside = Aside::default();
         if self.lines.len() == index.changes.len() {
             for (change, lines) in index.changes.iter_mut().zip(self.lines) {
                 change.set_lines(lines);
@@ -788,6 +800,8 @@ pub struct Index {
     pub span: HistorySpan,
     #[serde(skip)]
     pub co_authors: Column<CoAuthor>,
+    #[serde(skip)]
+    pub aside: Aside,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -839,6 +853,7 @@ impl Index {
             history_truncated: false,
             span: HistorySpan::default(),
             co_authors: Column::default(),
+            aside: Aside::default(),
         }
     }
 

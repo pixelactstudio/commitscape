@@ -8,12 +8,30 @@ use commitscape_core::{
 };
 use commitscape_index::source::RawChangeKind::{Added, Modified};
 use commitscape_index::{index_from_scratch, mainline, parent_table, ScriptedRepo};
-use commitscape_metrics::Options;
+use commitscape_metrics::{Analysis, Coupling, Options};
 
+use super::super::{answer_in, Fresh, ToValue};
 use super::*;
-use crate::api::kinds_read;
+use crate::api::{kinds_read, Shared};
+use crate::lists::{self, Ask};
 
 const DAY0: i64 = 1_704_067_200;
+
+struct Keeping<'s>(&'s Store);
+
+impl Held for Keeping<'_> {
+    fn shared(&self, a: &Analysis<'_>) -> Arc<Shared> {
+        Fresh.shared(a)
+    }
+
+    fn coupling(&self, a: &Analysis<'_>) -> Arc<Coupling> {
+        Fresh.coupling(a)
+    }
+
+    fn store(&self) -> Option<&Store> {
+        Some(self.0)
+    }
+}
 
 struct Dice(u64);
 
@@ -218,8 +236,8 @@ struct Plain<'t, 'i, 'a> {
     first: HashMap<AuthorId, i64>,
 }
 
-struct Walked<'t, 'i> {
-    base: Option<&'t Tag<'i>>,
+struct Walked<'t> {
+    base: Option<&'t Tag>,
     commits: Vec<usize>,
     by: RangeBy,
     seen: Option<HashSet<AuthorId>>,
@@ -283,25 +301,26 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
         Some(reached)
     }
 
-    fn default_base(&self, tag: &Tag<'_>, reach: Option<&[bool]>) -> Option<&'t Tag<'i>> {
+    fn default_base(&self, tag: &Tag, reach: Option<&[bool]>) -> Option<&'t Tag> {
         let family = self.r.family_of(tag)?;
         let head = tag.name == HEAD;
         let channel = self.r.channel;
-        let held = |t: &Tag<'i>| match (reach, tag.at) {
+        let held = |t: &Tag| match (reach, tag.at) {
             (Some(reach), Some(at)) => t.at.is_some_and(|a| (a != at || head) && reach[a]),
             _ => t
                 .arrival
                 .zip(tag.arrival)
                 .is_some_and(|(a, to)| a < to || head && a == to),
         };
-        let candidates: Vec<&'t Tag<'i>> = self
+        let candidates: Vec<&'t Tag> = self
             .r
             .tags
+            .list
             .iter()
             .filter(|t| channel.takes(t.ver.as_ref()) && t.family.as_deref() == Some(family))
             .filter(|&t| held(t))
             .collect();
-        let below = |t: &&&'t Tag<'i>| match (&t.ver, &tag.ver) {
+        let below = |t: &&&'t Tag| match (&t.ver, &tag.ver) {
             (Some(b), Some(v)) => {
                 let (x, y) = (written_as(b, &v.numbers), written_as(v, &b.numbers));
                 if channel == BaseChannel::Stable {
@@ -312,25 +331,20 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
             }
             _ => true,
         };
-        let lower: Vec<&'t Tag<'i>> = candidates.iter().filter(below).copied().collect();
+        let lower: Vec<&'t Tag> = candidates.iter().filter(below).copied().collect();
         let pool = if lower.is_empty() { candidates } else { lower };
         pool.into_iter().max_by(|x, y| {
-            let numbers = |t: &Tag<'_>| t.ver.as_ref().map(|v| written_as(v, &[]));
+            let numbers = |t: &Tag| t.ver.as_ref().map(|v| written_as(v, &[]));
             numbers(x)
                 .cmp(&numbers(y))
                 .then(x.arrival.cmp(&y.arrival))
                 .then(x.time.cmp(&y.time))
-                .then(x.name.cmp(y.name))
+                .then_with(|| x.name.cmp(&y.name))
         })
     }
 
-    fn ranged(
-        &self,
-        tag: &'t Tag<'i>,
-        asked: Option<&'t Tag<'i>>,
-    ) -> Result<Walked<'t, 'i>, String> {
-        let missing =
-            |t: &Tag<'_>| format!("{} points at a commit the history does not hold", t.name);
+    fn ranged(&self, tag: &'t Tag, asked: Option<&'t Tag>) -> Result<Walked<'t>, String> {
+        let missing = |t: &Tag| format!("{} points at a commit the history does not hold", t.name);
         let reach = tag.at.and_then(|at| self.walked(at));
         let base = asked.or_else(|| self.default_base(tag, reach.as_deref()));
         let in_order = base.map_or(reach.is_none(), |b| {
@@ -383,7 +397,7 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
         })
     }
 
-    fn is_new(&self, w: &Walked<'_, '_>, id: AuthorId, tag: &Tag<'_>) -> bool {
+    fn is_new(&self, w: &Walked<'_>, id: AuthorId, tag: &Tag) -> bool {
         if let Some(seen) = &w.seen {
             return !seen.contains(&id);
         }
@@ -397,7 +411,7 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
         after && tag.arrival.is_some_and(|to| first <= to)
     }
 
-    fn kept(&self, w: &Walked<'_, '_>) -> Vec<(usize, &'i CommitMeta)> {
+    fn kept(&self, w: &Walked<'_>) -> Vec<(usize, &'i CommitMeta)> {
         let commits = &self.r.input.index.commits;
         w.commits
             .iter()
@@ -406,14 +420,14 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
             .collect()
     }
 
-    fn people(&self, w: &Walked<'_, '_>) -> HashSet<AuthorId> {
+    fn people(&self, w: &Walked<'_>) -> HashSet<AuthorId> {
         self.kept(w)
             .into_iter()
             .filter_map(|(_, c)| person_of(self.r.input, c))
             .collect()
     }
 
-    fn row(&self, tag: &'t Tag<'i>) -> ReleaseRow {
+    fn row(&self, tag: &'t Tag) -> ReleaseRow {
         let input = self.r.input;
         let index = input.index;
         let mut row = listed_row(tag);
@@ -510,10 +524,10 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
     }
 
     fn unreleased(&self) -> Option<Unreleased> {
-        if !self.r.tags.iter().any(|t| t.version) {
+        if !self.r.tags.list.iter().any(|t| t.version) {
             return None;
         }
-        let head = self.r.head.as_ref()?;
+        let head = self.r.tags.head.as_ref()?;
         let w = self.ranged(head, None).ok()?;
         let people = self.people(&w);
         let oldest = self
@@ -543,7 +557,7 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
         let mut waits: Vec<i64> = Vec::new();
         let mut releases = 0;
         let mut longest: Option<(i64, &str)> = None;
-        for tag in &self.r.tags {
+        for tag in &self.r.tags.list {
             let in_year = tag.time <= anchor && tag.time >= anchor - 365 * DAY;
             if !self.r.listed(tag) || tag.at.is_none() || !in_year {
                 continue;
@@ -556,7 +570,7 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
                 let wait = (tag.time - c.time).max(0);
                 waits.push(wait);
                 if longest.is_none_or(|(w, _)| wait > w) {
-                    longest = Some((wait, tag.name));
+                    longest = Some((wait, &tag.name));
                 }
             }
         }
@@ -573,8 +587,9 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
     }
 
     fn released(&self, at: usize) -> (Option<String>, Option<String>, u32, bool) {
-        let mut order: Vec<&Tag<'i>> = self.r.tags.iter().filter(|t| t.at.is_some()).collect();
-        order.sort_by_key(|t| (t.time, t.arrival, t.name));
+        let tags = self.r.tags.list.iter();
+        let mut order: Vec<&Tag> = tags.filter(|t| t.at.is_some()).collect();
+        order.sort_by(|x, y| (x.time, x.arrival, &x.name).cmp(&(y.time, y.arrival, &y.name)));
         let (mut stable, mut any, mut tags, mut unknown) = (None, None, 0, false);
         for tag in order {
             let holds = arrival_of(self.r.input, at)
@@ -594,8 +609,12 @@ impl<'t, 'i, 'a> Plain<'t, 'i, 'a> {
 
 fn checked(m: &Made, dice: &mut Dice, round: usize) {
     let input = input(m);
-    let mut r = Releasing::of(&input);
-    for t in &r.tags {
+    let store = Store::default();
+    let held = Keeping(&store);
+    let mut r = Releasing::of(&input, held.store());
+    let all = r.tags.clone();
+    let tags = &all.list;
+    for t in tags {
         let at = m
             .index
             .commits
@@ -604,8 +623,8 @@ fn checked(m: &Made, dice: &mut Dice, round: usize) {
         assert_eq!(t.at, at, "round {round}: {} is at", t.name);
     }
     let plain = Plain::of(&r);
-    let found = Releases::of(&input);
-    assert_eq!(found.tags.len(), r.tags.len());
+    let found = Releases::of(&input, &held);
+    assert_eq!(found.tags.len(), tags.len());
     for (row, tag) in found.tags.iter().zip(r.newest()) {
         assert_eq!(*row, plain.row(tag), "round {round}: {}", tag.name);
     }
@@ -626,9 +645,26 @@ fn checked(m: &Made, dice: &mut Dice, round: usize) {
         let parents = got.why.as_deref().is_some_and(|w| w.contains("parents"));
         assert_eq!(parents, unknown && any.is_none());
     }
-    let some: Vec<usize> = (0..m.index.commits.len()).take(1).collect();
-    for (at, got) in some.iter().zip(r.released(&some)) {
-        assert_eq!(got.tags, plain.released(*at).2);
+    let shipped = r.shipped();
+    for at in 0..m.index.commits.len() {
+        let (stable, any, ..) = plain.released(at);
+        let first = shipped.first(at, arrival_of(&input, at));
+        let first = first.map(|n| tags[n].name.clone());
+        assert_eq!(first, stable.or(any), "round {round}: {at}");
+    }
+    for _ in 0..6 {
+        let some: Vec<usize> = (0..=dice.roll(2))
+            .map(|_| dice.roll(m.index.commits.len()))
+            .collect();
+        for (at, got) in some.iter().zip(r.released(&some)) {
+            let (stable, any, tags, _) = plain.released(*at);
+            let got = (
+                got.stable.map(|h| h.name),
+                got.any.map(|h| h.name),
+                got.tags,
+            );
+            assert_eq!(got, (stable, any, tags), "round {round}: {some:?}");
+        }
     }
     let channels = [
         BaseChannel::Stable,
@@ -636,11 +672,11 @@ fn checked(m: &Made, dice: &mut Dice, round: usize) {
         BaseChannel::Any,
     ];
     let pairs: Vec<(usize, Option<usize>, BaseChannel)> = (0..12)
-        .filter(|_| !r.tags.is_empty())
+        .filter(|_| !tags.is_empty())
         .map(|_| {
             (
-                dice.roll(r.tags.len() + 1),
-                (dice.roll(2) == 0).then(|| dice.roll(r.tags.len())),
+                dice.roll(tags.len() + 1),
+                (dice.roll(2) == 0).then(|| dice.roll(tags.len())),
                 channels[dice.roll(3)],
             )
         })
@@ -648,14 +684,14 @@ fn checked(m: &Made, dice: &mut Dice, round: usize) {
     for (tag, base, channel) in pairs {
         r.channel = channel;
         let plain = Plain::of(&r);
-        let Some(tag) = r.tags.get(tag).or(r.head.as_ref()) else {
+        let Some(tag) = tags.get(tag).or(all.head.as_ref()) else {
             continue;
         };
-        let base = base.map(|b| &r.tags[b]);
+        let base = base.map(|b| &tags[b]);
         let said = format!(
             "round {round}: {} from {:?}",
             tag.name,
-            base.map(|b| b.name)
+            base.map(|b| &b.name)
         );
         let want = plain.ranged(tag, base).ok();
         let got = r.ranged(tag, base);
@@ -666,8 +702,8 @@ fn checked(m: &Made, dice: &mut Dice, round: usize) {
         assert_eq!(got.commits, want.commits, "{said}");
         assert_eq!(got.plan.by, want.by, "{said}");
         assert_eq!(
-            got.plan.base.map(|b| b.name),
-            want.base.map(|b| b.name),
+            got.plan.base.map(|b| &b.name),
+            want.base.map(|b| &b.name),
             "{said}"
         );
         for id in plain.people(&want) {
@@ -679,19 +715,20 @@ fn checked(m: &Made, dice: &mut Dice, round: usize) {
             .zip(want.base.and_then(|b| b.at))
             .is_some_and(|(reach, b)| !reach[b]);
         assert_eq!(got.plan.diverged, diverged, "{said}");
-        paged(&input, tag.name, want.base.map(|b| b.name), channel, dice);
+        let base = want.base.map(|b| b.name.as_str());
+        paged(&input, &held, (&tag.name, base, channel), dice);
     }
 }
 
-fn reported(plain: &Plain<'_, '_, '_>, tag: &Tag<'_>, round: usize) {
+fn reported(plain: &Plain<'_, '_, '_>, tag: &Tag, round: usize) {
     let input = plain.r.input;
     let index = input.index;
     let said = format!("round {round}: the report of {}", tag.name);
-    let Some(tag) = plain.r.named(tag.name) else {
+    let Some(tag) = plain.r.named(&tag.name) else {
         panic!("{said}");
     };
     let row = plain.row(tag);
-    let Some(report) = ReleaseReport::of(input, None, tag.name) else {
+    let Some(report) = ReleaseReport::of(input, None, &tag.name) else {
         assert_eq!(row.range, None, "{said}");
         return;
     };
@@ -785,7 +822,12 @@ fn reported(plain: &Plain<'_, '_, '_>, tag: &Tag<'_>, round: usize) {
     assert_eq!(built, report.commits, "{said}");
 }
 
-fn paged(input: &Input<'_>, tag: &str, base: Option<&str>, channel: BaseChannel, dice: &mut Dice) {
+fn paged(
+    input: &Input<'_>,
+    held: &impl Held,
+    (tag, base, channel): (&str, Option<&str>, BaseChannel),
+    dice: &mut Dice,
+) {
     let words = ["stable", "pre-release", "all"];
     let word = words
         .iter()
@@ -799,20 +841,22 @@ fn paged(input: &Input<'_>, tag: &str, base: Option<&str>, channel: BaseChannel,
     asked.extend(base.map(|b| ("base".to_string(), b.to_string())));
     let list = dice.one(&["people", "areas", "commits"]);
     let prefix = dice.one(&["", "src/", "docs/"]);
+    let sort = dice.one(&["-commits", "folder", "landed", "person.name", "-subject"]);
     let ask = Ask {
         list: (dice.roll(2) == 0).then(|| list.to_string()),
         top: (dice.roll(2) == 0).then(|| dice.roll(6)),
         offset: dice.roll(5),
         prefix: (dice.roll(2) == 0).then(|| prefix.to_string()),
+        sort: (dice.roll(3) == 0).then(|| sort.to_string()),
         ..Ask::default()
     };
     for path in [PATH, COMMITS_PATH] {
-        let held = &super::super::Fresh;
-        let mut whole = super::super::answer(input, held, path, &asked).unwrap_or_default();
+        let whole = answer_in(&ToValue(None), input, &Fresh, path, &asked);
+        let mut whole = whole.unwrap_or_default();
         lists::cut(path, &mut whole, &ask, false);
-        let page = super::super::page(input, path, &asked, &ask);
-        let page = serde_json::to_value(page).unwrap_or_default();
-        assert_eq!(page, whole, "{path} {tag} {ask:?}");
+        let form = ToValue(Some(Cutter::new(path, &ask)));
+        let page = answer_in(&form, input, held, path, &asked);
+        assert_eq!(page.unwrap_or_default(), whole, "{path} {tag} {ask:?}");
     }
 }
 

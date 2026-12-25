@@ -405,6 +405,7 @@ pub(super) fn pack_of(rest: &[u8], from: &impl Columns) -> Result<Pack, PackErro
         history_truncated: rest.history_truncated,
         span: rest.span,
         co_authors: from.column(Section::CoAuthors)?,
+        aside: Default::default(),
     };
     Ok(Pack {
         format: rest.format,

@@ -9,7 +9,6 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use commitscape_report::sections;
 use sentry::SentryFutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -149,7 +148,9 @@ impl Engine {
                 if let Some(hit) = engine.kept(&key) {
                     return Some(hit);
                 }
-                let bytes = Bytes::from(make(&held)?);
+                let mut bytes = make(&held)?;
+                bytes.shrink_to_fit();
+                let bytes = Bytes::from(bytes);
                 engine.keep(key, bytes.clone());
                 Some(bytes)
             })
@@ -199,16 +200,15 @@ impl Engine {
             Some(hit) => Some(hit),
             None => {
                 let held = self.pack(pack).await?;
-                let stored = held.screens.holds(&params::key(&path, &uncut));
-                if !stored && sections::pages(&path, &ask) {
+                let question = params::key(&path, &uncut);
+                if params::cuts(&path) && !held.screens.holds(&question) {
                     let page = move |held: &LoadedPack| answer::page(held, &path, &uncut, &ask);
                     return Ok(self.made(key, held, page).await?);
                 }
-                let (at, ask) = (path.clone(), uncut);
+                let at = path.clone();
                 self.made(whole_key, held, move |held| {
-                    held.screens
-                        .get(&params::key(&at, &ask))
-                        .or_else(|| serde_json::to_vec(&answer::whole(held, &at, &ask)?).ok())
+                    let stored = held.screens.get(&question);
+                    stored.or_else(|| answer::whole(held, &at, &uncut))
                 })
                 .await?
             }

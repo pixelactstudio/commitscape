@@ -8,8 +8,8 @@ use rayon::prelude::*;
 
 use super::{
     area_in, arrival_of, in_days, kind_counts, lines_note, listed_row, lowered, rank_of, why_empty,
-    Kinds, Lines, Plan, RangeBy, ReleaseRow, Releasing, RowArea, Tag, DAY, NOBODY, ROW_AREAS,
-    ROW_SCOPES,
+    Kinds, Landed, Lines, Plan, RangeBy, ReleaseRow, Releasing, RowArea, Tag, DAY, NOBODY,
+    ROW_AREAS, ROW_SCOPES,
 };
 use crate::api::ScopeCount;
 
@@ -172,9 +172,9 @@ struct Shared<'i> {
 }
 
 /// One row of the Releases list with what the summary reads of its Release range.
-pub(super) struct Size<'t, 'i> {
-    pub(super) tag: &'t Tag<'i>,
-    pub(super) base: Option<&'t Tag<'i>>,
+pub(super) struct Size<'t> {
+    pub(super) tag: &'t Tag,
+    pub(super) base: Option<&'t Tag>,
     pub(super) ranged: bool,
     pub(super) row: ReleaseRow,
     pub(super) oldest: Option<i64>,
@@ -184,26 +184,19 @@ pub(super) struct Size<'t, 'i> {
 struct Reader<'t, 'i, 'a> {
     r: &'t Releasing<'i, 'a>,
     who: Vec<u32>,
-    first: Vec<i64>,
+    landed: Arc<Landed>,
     areas: Areas<'i>,
 }
 
-type Planned<'t, 'i> = Result<Plan<'t, 'i>, String>;
+type Planned<'t> = Result<Plan<'t>, String>;
 
-type Off<'t, 'i> = (usize, &'t Tag<'i>, Option<&'t Tag<'i>>);
+type Off<'t> = (usize, &'t Tag, Option<&'t Tag>);
 
 impl<'i, 'a> Releasing<'i, 'a> {
     /// The rows of some tags, each with its default base. The commits the Release ranges share are read once: they are cut into pieces of commits that the same ranges hold, and each row adds up its pieces.
-    pub(super) fn sizes<'t>(&'t self, tags: &[&'t Tag<'i>]) -> Vec<Size<'t, 'i>> {
+    pub(super) fn sizes<'t>(&'t self, tags: &[&'t Tag]) -> Vec<Size<'t>> {
         let plans = self.plans(tags);
         let index = self.input.index;
-        let who = self.who();
-        let mut first = vec![i64::MAX; index.authors.len()];
-        for (i, &p) in who.iter().enumerate() {
-            if let (Some(f), Some(a)) = (first.get_mut(p as usize), arrival_of(self.input, i)) {
-                *f = a.min(*f);
-            }
-        }
         let files = index.paths.len();
         let mut areas = Areas::new(files);
         for f in 0..files {
@@ -211,8 +204,8 @@ impl<'i, 'a> Releasing<'i, 'a> {
         }
         let reader = Reader {
             r: self,
-            who,
-            first,
+            who: self.who(),
+            landed: self.landed(),
             areas,
         };
         tags.chunks(ROWS)
@@ -238,7 +231,7 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
         }
     }
 
-    fn sized(&self, tags: &[&'t Tag<'i>], plans: &[Planned<'t, 'i>]) -> Vec<Size<'t, 'i>> {
+    fn sized(&self, tags: &[&'t Tag], plans: &[Planned<'t>]) -> Vec<Size<'t>> {
         let cut = self.cut(tags, plans);
         let mut pieces: Vec<Piece<'i>> = cut
             .pieces
@@ -301,7 +294,7 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
             .collect()
     }
 
-    fn cut(&self, tags: &[&'t Tag<'i>], plans: &[Planned<'t, 'i>]) -> Cut {
+    fn cut(&self, tags: &[&'t Tag], plans: &[Planned<'t>]) -> Cut {
         let input = self.r.input;
         let ranged = |by: RangeBy| {
             tags.iter()
@@ -351,13 +344,13 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
 
         let mut off = vec![usize::MAX; tags.len()];
         let mut seen: Vec<Vec<u64>> = Vec::new();
-        let ancestry: Vec<Off<'_, 'i>> = ranged(RangeBy::Ancestry).collect();
+        let ancestry: Vec<Off<'_>> = ranged(RangeBy::Ancestry).collect();
         for (n, &(k, _, _)) in ancestry.iter().enumerate() {
             if let Some(slot) = off.get_mut(k) {
                 *slot = n;
             }
         }
-        let sweeps: Vec<&[Off<'_, 'i>]> = ancestry.chunks(MARKED).collect();
+        let sweeps: Vec<&[Off<'_>]> = ancestry.chunks(MARKED).collect();
         for some in sweeps.chunks(rayon::current_num_threads()) {
             let marked: Vec<(Vec<u64>, Vec<u64>)> =
                 some.par_iter().map(|rows| self.marked(rows)).collect();
@@ -432,7 +425,7 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
         }
     }
 
-    fn marked(&self, rows: &[Off<'_, 'i>]) -> (Vec<u64>, Vec<u64>) {
+    fn marked(&self, rows: &[Off<'_>]) -> (Vec<u64>, Vec<u64>) {
         let Some(history) = &self.r.history else {
             return (Vec::new(), Vec::new());
         };
@@ -442,7 +435,7 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
                 (base.and_then(|b| b.at), 1u128 << (MARKED + bit)),
             ]
         });
-        let mut people = vec![0u64; self.first.len()];
+        let mut people = vec![0u64; self.landed.first.len()];
         let words = history
             .carried(given)
             .into_iter()
@@ -527,12 +520,12 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
 
     fn row(
         &self,
-        tag: &'t Tag<'i>,
-        plan: &Plan<'t, 'i>,
+        tag: &'t Tag,
+        plan: &Plan<'t>,
         k: usize,
         shared: &Shared<'i>,
         s: &mut Scratch,
-    ) -> Size<'t, 'i> {
+    ) -> Size<'t> {
         let input = self.r.input;
         let cut = &shared.cut;
         let mine = || {
@@ -556,9 +549,8 @@ impl<'t, 'i> Reader<'t, 'i, '_> {
         let seen = cut.seen.get(off / MARKED);
         let new = |who: u32| match plan.by {
             RangeBy::Mainline => from.is_none_or(|from| {
-                self.first
-                    .get(who as usize)
-                    .is_some_and(|&first| first > from)
+                let first = self.landed.first.get(who as usize);
+                first.is_some_and(|&first| first > from)
             }),
             RangeBy::Ancestry => seen
                 .and_then(|s| s.get(who as usize))

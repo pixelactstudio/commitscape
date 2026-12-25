@@ -69,4 +69,5 @@ pub fn index_incremental<S: RepoSource>(
 pub fn reresolve_authors(index: &mut Index, rules: &IdentityRules) {
     let (signatures, used) = std::mem::take(&mut index.authors).into_signatures();
     index.authors = resolve_authors(signatures, used, rules);
+    index.aside = Default::default();
 }

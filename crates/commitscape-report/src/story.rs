@@ -1,15 +1,20 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
-use commitscape_core::{AuthorId, CommitMeta, Index, Month};
-use commitscape_metrics::{role_of, Analysis, Role, Work};
+use commitscape_core::{AuthorId, Index, Month};
+use commitscape_metrics::facts::{Seen, Shape, Track};
+use commitscape_metrics::{Analysis, Role, Work};
 use serde::Serialize;
 
-use crate::api::{KindCount, PersonRef};
-use crate::over_time::{rank, CommitSizes, LineRule, SizeRange};
+use crate::api::KindCount;
+use crate::counts::Counts;
+use crate::over_time::{sizes_of, CommitSizes, Steps};
 
 const DAY: i64 = 86_400;
 
 const MONTHS_ALL_TIME: usize = 24;
+
+const YEAR_OF_WEEKS: usize = 52;
 
 const LINE_BOUNDS: [u32; 5] = [10, 50, 200, 1000, u32::MAX];
 
@@ -69,158 +74,163 @@ pub struct Habit {
     pub everyone: f64,
 }
 
-fn author_day(c: &CommitMeta) -> i64 {
-    c.author_clock().div_euclid(DAY)
-}
-
 fn monday(day: i64) -> i64 {
     day - (day + 3).rem_euclid(7)
 }
 
-fn non_merge<'i>(a: &Analysis<'i>) -> impl Iterator<Item = &'i CommitMeta> + 'i {
-    a.window_commits().filter(|c| !c.is_merge())
-}
+struct Months(Steps);
 
 /// Every calendar month from the first counted commit to the Window's end, whatever the Window: its non-Merge commits (Bots counted, as the Overview's days count them), the people who made them (Bots left out) and the lines there were at its end (None when lines are not counted).
 pub fn months(a: &Analysis<'_>, counted: bool) -> Vec<MonthPoint> {
-    let index = a.index();
-    let rule = LineRule::of(a);
     let to = a.window().to;
-    let mut commits = a.history_commits().filter(|c| !c.is_merge()).peekable();
-    let Some(first) = commits.peek() else {
+    let Some(&first) = a.track().time.first().filter(|&&t| t <= to) else {
         return Vec::new();
     };
-    let (from, last) = (
-        Month::of(a.clock(first.time)).0,
-        Month::of(a.clock(to.max(first.time))).0,
-    );
-    let mut out = Vec::new();
+    let kept = a.facts().keep(|| {
+        Months(Steps::of(
+            a,
+            a.clock(0),
+            |t| Month::of(t).0,
+            |m| Month(m).start(),
+        ))
+    });
     let mut lines = 0i64;
-    for m in from..=last {
-        let end = Month(m + 1).start();
-        let mut point = MonthPoint {
-            start: Month(m).start(),
-            commits: 0,
-            people: 0,
-            lines: None,
-        };
-        let mut people: HashSet<AuthorId> = HashSet::new();
-        while let Some(c) = commits.next_if(|c| a.clock(c.time) < end) {
-            point.commits += 1;
-            people.extend(a.person_of(c));
+    (Month::of(a.clock(first)).0..=Month::of(a.clock(to.max(first))).0)
+        .map(|m| {
+            let step = kept.0.at(a, m);
             if counted {
-                if let Some((added, removed)) = rule.lines(index, c) {
-                    lines += added as i64 - removed as i64;
-                }
+                let (added, removed) = a.shape().lines_in(&step.span);
+                lines += added as i64 - removed as i64;
             }
-        }
-        point.people = people.len() as u32;
-        point.lines = counted.then_some(lines.max(0) as u64);
-        out.push(point);
-    }
-    out
+            MonthPoint {
+                start: Month(m).start(),
+                commits: step.span.len() as u32,
+                people: step.people,
+                lines: counted.then_some(lines.max(0) as u64),
+            }
+        })
+        .collect()
 }
 
 /// Each listed person's non-Merge commits in each calendar month of the Window (the last 24 for all time), aligned with `people`, and the start of each month.
 pub fn person_months(a: &Analysis<'_>, people: &[AuthorId]) -> (Vec<i64>, Vec<Vec<u32>>) {
     let window = a.window();
-    let index = a.index();
-    let to = Month::of(a.clock(window.to)).0;
+    let (track, span) = (a.track(), a.span());
+    let month_of = |t: i64| Month::of(a.clock(t)).0;
+    let to = month_of(window.to);
     let from = match window.from {
-        Some(f) => Month::of(a.clock(f)).0,
+        Some(f) => month_of(f),
         None => {
-            let first = a
-                .window_commits()
-                .next()
-                .map_or(to, |c| Month::of(a.clock(c.time)).0);
+            let first = first_time(a).map_or(to, month_of);
             first.max(to + 1 - MONTHS_ALL_TIME as i64)
         }
     }
     .min(to);
     let starts: Vec<i64> = (from..=to).map(|m| Month(m).start()).collect();
-    let at: HashMap<AuthorId, usize> = people.iter().enumerate().map(|(i, &p)| (p, i)).collect();
-    let mut out = vec![vec![0u32; starts.len()]; people.len()];
-    for c in non_merge(a) {
-        let m = Month::of(a.clock(c.time)).0;
-        if m < from || m > to {
-            continue;
+    let mut row = vec![usize::MAX; a.index().authors.len()];
+    for (n, p) in people.iter().enumerate() {
+        if let Some(slot) = row.get_mut(p.idx()) {
+            *slot = n;
         }
-        let Some(&row) = index.author_of(c).and_then(|p| at.get(&p)) else {
-            continue;
-        };
-        if let Some(n) = out
-            .get_mut(row)
-            .and_then(|r| r.get_mut((m - from) as usize))
-        {
-            *n += 1;
+    }
+    let mut out = vec![vec![0u32; starts.len()]; people.len()];
+    let shift = a.clock(0);
+    let after = |start: i64| {
+        let at = track.time.partition_point(|&t| t + shift < start);
+        at.clamp(span.start, span.end)
+    };
+    for (m, &start) in starts.iter().enumerate() {
+        let until = starts.get(m + 1).map_or(span.end, |&next| after(next));
+        for &who in track.who.get(after(start)..until).unwrap_or_default() {
+            let theirs = Track::author(who)
+                .and_then(|p| row.get(p.idx()))
+                .and_then(|&n| out.get_mut(n));
+            if let Some(n) = theirs.and_then(|r| r.get_mut(m)) {
+                *n += 1;
+            }
         }
     }
     (starts, out)
 }
 
+fn first_time(a: &Analysis<'_>) -> Option<i64> {
+    a.window_commits().next().map(|c| c.time)
+}
+
 /// Each Monday-start week from the one holding `first_day` for `days` days: its non-Merge commits (Bots counted, as the Activity's days count them), the people who made them (Bots left out), their lines added and removed (None when not counted), and the commits of the week 52 weeks before.
 pub fn weeks(a: &Analysis<'_>, first_day: i64, days: usize, counted: bool) -> Vec<WeekPoint> {
-    let index = a.index();
-    let rule = LineRule::of(a);
+    let (track, span) = (a.track(), a.span());
     let first = monday(first_day);
     let last = monday(first_day + days.max(1) as i64 - 1);
-    let n = ((last - first) / 7 + 1).max(0) as usize;
-    let mut out: Vec<WeekPoint> = (0..n)
-        .map(|i| WeekPoint {
-            start: (first + i as i64 * 7) * DAY,
-            commits: 0,
-            people: 0,
-            added: counted.then_some(0),
-            removed: counted.then_some(0),
-            year_before: 0,
+    let n = usize::try_from((last - first) / 7 + 1).unwrap_or(0);
+    let year_ago = first - 364;
+    let mut from = 0;
+    let starts: Vec<usize> = (0..n + YEAR_OF_WEEKS + 1)
+        .map(|w| {
+            let start = a.day_start(year_ago + w as i64 * 7);
+            let rest = track.time.get(from..).unwrap_or_default();
+            from += rest.partition_point(|&t| t < start);
+            from
         })
         .collect();
-    let mut people: Vec<HashSet<AuthorId>> = vec![HashSet::new(); n];
-    for c in non_merge(a) {
-        let w = (monday(a.day(c.time)) - first) / 7;
-        let (Some(p), Some(who)) = (
-            usize::try_from(w).ok().and_then(|w| out.get_mut(w)),
-            usize::try_from(w).ok().and_then(|w| people.get_mut(w)),
-        ) else {
-            continue;
-        };
-        p.commits += 1;
-        who.extend(a.person_of(c));
-        if let Some((added, removed)) = counted.then(|| rule.lines(index, c)).flatten() {
-            p.added = p.added.map(|x| x + added);
-            p.removed = p.removed.map(|x| x + removed);
-        }
-    }
-    let before = first - 364;
-    for c in a.history_commits().filter(|c| !c.is_merge()) {
-        let w = (monday(a.day(c.time)) - before) / 7;
-        if let Some(p) = usize::try_from(w).ok().and_then(|w| out.get_mut(w)) {
-            p.year_before += 1;
-        }
-    }
-    for (p, who) in out.iter_mut().zip(people) {
-        p.people = who.len() as u32;
-    }
-    out
+    let week = |w: usize| match (starts.get(w), starts.get(w + 1)) {
+        (Some(&from), Some(&to)) => from..to,
+        _ => 0..0,
+    };
+    let mut people = Seen::new(a.index().authors.len());
+    (0..n)
+        .map(|w| {
+            let all = week(w + YEAR_OF_WEEKS);
+            let here = all.start.clamp(span.start, span.end)..all.end.clamp(span.start, span.end);
+            people.clear();
+            let who = track.who.get(here.clone()).unwrap_or_default();
+            let made = who
+                .iter()
+                .filter(|&&w| Track::person(w).is_some_and(|p| people.add(p.0)))
+                .count();
+            let lines = counted.then(|| a.shape().lines_in(&here));
+            let before = week(w);
+            WeekPoint {
+                start: (first + w as i64 * 7) * DAY,
+                commits: here.len() as u32,
+                people: made as u32,
+                added: lines.map(|l| l.0),
+                removed: lines.map(|l| l.1),
+                year_before: (before.end.min(span.end) - before.start.min(span.end)) as u32,
+            }
+        })
+        .collect()
 }
 
 /// The Window's non-Merge commits by people (Bots left out) grouped by their author time's offset from UTC, with the people at each, most commits first.
 pub fn offsets(a: &Analysis<'_>) -> Vec<OffsetCount> {
-    let mut by: HashMap<i16, (u32, HashSet<AuthorId>)> = HashMap::new();
-    for c in non_merge(a) {
-        let Some(p) = a.person_of(c) else {
+    let (track, span) = (a.track(), a.span());
+    let words = track.zones.len().div_ceil(64);
+    let mut seen = vec![0u64; words * a.index().authors.len()];
+    let mut by: Vec<(u32, u32)> = vec![(0, 0); track.zones.len()];
+    let who = track.who.get(span.clone()).unwrap_or_default();
+    let zone = track.zone.get(span.clone()).unwrap_or_default();
+    for (&who, &zone) in who.iter().zip(zone) {
+        let zone = usize::from(zone);
+        let (Some(p), Some(here)) = (Track::person(who), by.get_mut(zone)) else {
             continue;
         };
-        let e = by.entry(c.offset_minutes).or_default();
-        e.0 += 1;
-        e.1.insert(p);
+        here.0 += 1;
+        if let Some(word) = seen.get_mut(p.idx() * words + zone / 64) {
+            let bit = 1u64 << (zone % 64);
+            here.1 += u32::from(*word & bit == 0);
+            *word |= bit;
+        }
     }
-    let mut out: Vec<OffsetCount> = by
-        .into_iter()
-        .map(|(m, (commits, people))| OffsetCount {
-            minutes: i32::from(m),
+    let mut out: Vec<OffsetCount> = track
+        .zones
+        .iter()
+        .zip(by)
+        .filter(|(_, (commits, _))| *commits > 0)
+        .map(|(&minutes, (commits, people))| OffsetCount {
+            minutes: i32::from(minutes),
             commits,
-            people: people.len() as u32,
+            people,
         })
         .collect();
     out.sort_by(|x, y| y.commits.cmp(&x.commits).then(x.minutes.cmp(&y.minutes)));
@@ -229,16 +239,16 @@ pub fn offsets(a: &Analysis<'_>) -> Vec<OffsetCount> {
 
 /// The Window's non-Merge commits by people (Bots left out) by how long they waited from being written to landing: the same day, the next, 2 to 3 days, 4 to 7, later.
 pub fn landed(a: &Analysis<'_>) -> Vec<u32> {
+    let (track, span) = (a.track(), a.span());
     let mut out = vec![0u32; 5];
-    for c in non_merge(a).filter(|c| a.person_of(c).is_some()) {
-        let slot = match c.landed_clock().div_euclid(DAY) - author_day(c) {
-            i64::MIN..=0 => 0,
-            1 => 1,
-            2..=3 => 2,
-            4..=7 => 3,
-            _ => 4,
-        };
-        if let Some(n) = out.get_mut(slot) {
+    let who = track.who.get(span.clone()).unwrap_or_default();
+    let landed = track.landed.get(span.clone()).unwrap_or_default();
+    for (_, &after) in who
+        .iter()
+        .zip(landed)
+        .filter(|(&w, _)| Track::person(w).is_some())
+    {
+        if let Some(n) = out.get_mut(usize::from(after)) {
             *n += 1;
         }
     }
@@ -247,84 +257,40 @@ pub fn landed(a: &Analysis<'_>) -> Vec<u32> {
 
 /// What the Window's numbers leave out: commits by Bots, Merge Commits, Bulk Commits, and the non-Merge commits (and their people) that only branches other than the Mainline reach.
 pub fn apart(a: &Analysis<'_>) -> Apart {
-    let index = a.index();
-    let options = a.options();
+    let (index, track) = (a.index(), a.track());
+    let window = a.window();
+    let who = track.who.get(a.span().clone()).unwrap_or_default();
+    let commits = a.commits();
+    let start = window
+        .from
+        .map_or(0, |f| index.commits.partition_point(|c| c.time < f));
+    let end = index.commits.partition_point(|c| c.time <= window.to);
+    let off = track.off.iter().filter(|(at, _)| {
+        let at = *at as usize;
+        start <= at && at < end
+    });
     let mut out = Apart {
-        merges: a.commits().merges as u32,
+        bots: who.iter().filter(|&&w| Track::is_bot(w)).count() as u32,
+        merges: commits.merges as u32,
+        bulk: commits.bulk as u32,
         ..Apart::default()
     };
-    for c in non_merge(a) {
-        if index.author_of(c).is_some_and(|p| index.authors.is_bot(p)) {
-            out.bots += 1;
-        }
-        if options.is_bulk(c) {
-            out.bulk += 1;
-        }
-    }
-    if a.mainline().known() {
-        let window = a.window();
-        let start = window
-            .from
-            .map_or(0, |f| index.commits.partition_point(|c| c.time < f));
-        let end = index.commits.partition_point(|c| c.time <= window.to);
-        let (mut on, mut off) = (HashSet::new(), HashSet::new());
-        for (at, c) in index
-            .commits
-            .iter()
-            .enumerate()
-            .take(end)
-            .skip(start)
-            .filter(|(_, c)| !c.is_merge())
-        {
-            if a.counts_at(at) {
-                on.extend(a.person_of(c));
-            } else {
-                out.off_mainline += 1;
-                off.extend(a.person_of(c));
-            }
-        }
-        out.off_mainline_people = off.difference(&on).count() as u32;
+    let mut people = Seen::new(index.authors.len());
+    for &(_, who) in off {
+        out.off_mainline += 1;
+        let only_off =
+            Track::person(who).is_some_and(|p| people.add(p.0) && a.made().get(p).authored == 0);
+        out.off_mainline_people += u32::from(only_off);
     }
     out
 }
 
 /// The lines each non-Merge commit of the Window changed (added and removed, as counted for each person: Bulk and blame-ignored commits, generated and vendored files and lockfiles left out; Bots counted), in ranges up to 10, 50, 200, 1,000 and more; None when lines are not counted.
 pub fn line_sizes(a: &Analysis<'_>, counted: bool) -> Option<CommitSizes> {
-    if !counted {
-        return None;
-    }
-    let index = a.index();
-    let options = a.options();
-    let rule = LineRule::of(a);
-    let mut lines: Vec<u32> = non_merge(a)
-        .filter_map(|c| rule.lines(index, c))
-        .map(|(x, y)| u32::try_from(x + y).unwrap_or(u32::MAX))
-        .collect();
-    lines.sort_unstable();
-    let mut from = 0u32;
-    let buckets = LINE_BOUNDS
-        .iter()
-        .map(|&to| {
-            let lo = lines.partition_point(|&s| s < from);
-            let hi = lines.partition_point(|&s| s <= to);
-            let out = SizeRange {
-                from,
-                to: (to != u32::MAX).then_some(to),
-                commits: hi.saturating_sub(lo) as u32,
-            };
-            from = to.saturating_add(1);
-            out
-        })
-        .collect();
-    Some(CommitSizes {
-        commits: lines.len() as u32,
-        max_changeset_size: options.max_changeset_size,
-        bulk: non_merge(a).filter(|c| options.is_bulk(c)).count() as u32,
-        median: rank(&lines, 0.5),
-        p90: rank(&lines, 0.9),
-        p99: rank(&lines, 0.99),
-        max: lines.last().copied().unwrap_or(0),
-        buckets,
+    counted.then(|| {
+        let lines = a.shape().lined(a.span());
+        let counts = Counts::of(lines.map(|(_, x, y)| u32::try_from(x + y).unwrap_or(u32::MAX)));
+        sizes_of(a, &counts, &LINE_BOUNDS)
     })
 }
 
@@ -346,52 +312,33 @@ pub fn kinds_of(work: &[commitscape_metrics::WorkCount], other: bool) -> Vec<Kin
     k
 }
 
-struct Roles<'i> {
-    index: &'i Index,
-    of: Vec<Option<Role>>,
-}
-
-impl Roles<'_> {
-    fn new(index: &Index) -> Roles<'_> {
-        Roles {
-            index,
-            of: vec![None; index.paths.len()],
-        }
-    }
-
-    fn role(&mut self, file: commitscape_core::FileId) -> Role {
-        if let Some(r) = self.of.get(file.idx()).copied().flatten() {
-            return r;
-        }
-        let r = self.index.paths.path(file).map_or(Role::Code, role_of);
-        if let Some(slot) = self.of.get_mut(file.idx()) {
-            *slot = Some(r);
-        }
-        r
-    }
-}
-
 /// The distinct files a person changed in the Window by Role, with their commits touching each Role, largest first.
 pub fn roles_of(a: &Analysis<'_>, id: AuthorId) -> Vec<RoleCount> {
     let index = a.index();
-    let mut roles = Roles::new(index);
-    let mut by: HashMap<Role, (HashSet<commitscape_core::FileId>, u32)> = HashMap::new();
-    for c in non_merge(a).filter(|c| index.author_of(c) == Some(id)) {
-        let mut touched: HashSet<Role> = HashSet::new();
-        for ch in index.changes_of(c) {
-            let r = roles.role(ch.file);
-            by.entry(r).or_default().0.insert(ch.file);
-            touched.insert(r);
+    let (track, shape, roles) = (a.track(), a.shape(), a.files());
+    let mut seen = Seen::new(index.paths.len());
+    let mut by = Role::EVERY.map(|r| (r, 0u32, 0u32));
+    for &p in a.by_author().within(id.idx(), a.span()) {
+        let marks = shape.marks.get(p as usize).copied().unwrap_or(0);
+        for (role, _, commits) in &mut by {
+            *commits += u32::from(marks & Shape::mark(*role) != 0);
         }
-        for r in touched {
-            by.entry(r).or_default().1 += 1;
+        for change in track.changes(index, p as usize) {
+            if !seen.add(change.file.0) {
+                continue;
+            }
+            let role = roles.role_of(change.file);
+            if let Some((_, files, _)) = by.iter_mut().find(|b| b.0 == role) {
+                *files += 1;
+            }
         }
     }
     let mut out: Vec<RoleCount> = by
         .into_iter()
-        .map(|(r, (files, commits))| RoleCount {
+        .filter(|b| b.2 > 0)
+        .map(|(r, files, commits)| RoleCount {
             role: r.word().to_string(),
-            files: files.len() as u32,
+            files,
             commits,
         })
         .collect();
@@ -411,18 +358,6 @@ struct Tally {
 }
 
 impl Tally {
-    fn one(yes: bool) -> Tally {
-        Tally {
-            count: u32::from(yes),
-            of: 1,
-        }
-    }
-
-    fn join(&mut self, other: Tally) {
-        self.count += other.count;
-        self.of += other.of;
-    }
-
     fn share(self) -> f64 {
         if self.of == 0 {
             0.0
@@ -434,44 +369,41 @@ impl Tally {
 
 const HABITS: [&str; 3] = ["tests", "fixes", "docs"];
 
-/// What sets a person's work in the Window apart, each with its rule's count and the same share over everyone's commits (Bots left out): code commits that also change a test, fixes, and commits that change docs.
-pub fn habits(a: &Analysis<'_>, id: AuthorId) -> Vec<Habit> {
-    let index = a.index();
-    let mut roles = Roles::new(index);
-    let mut theirs = [Tally::default(); 3];
-    let mut all = [Tally::default(); 3];
-    for c in non_merge(a) {
-        let Some(p) = a.person_of(c) else {
+fn habits_in(a: &Analysis<'_>, positions: impl Iterator<Item = usize>) -> [Tally; 3] {
+    let shape = a.shape();
+    let mut code = Tally::default();
+    let mut fixes = Tally::default();
+    let mut docs = Tally::default();
+    for p in positions {
+        let (Some(&marks), Some(&work)) = (shape.marks.get(p), shape.work.get(p)) else {
             continue;
         };
-        let mut code = false;
-        let mut test = false;
-        let mut docs = false;
-        let mut here = Vec::new();
-        for ch in index.changes_of(c) {
-            let r = roles.role(ch.file);
-            here.push(r);
-            code |= r == Role::Code;
-            test |= r == Role::Test;
-            docs |= r == Role::Docs;
-        }
-        let fix = Work::of(here.into_iter(), c.kind) == Work::Fix;
-        let t = [
-            if code {
-                Tally::one(test)
-            } else {
-                Tally::default()
-            },
-            Tally::one(fix),
-            Tally::one(docs),
-        ];
-        for ((x, e), mine) in t.into_iter().zip(all.iter_mut()).zip(theirs.iter_mut()) {
-            e.join(x);
-            if p == id {
-                mine.join(x);
-            }
-        }
+        let has = |role: Role| u32::from(marks & Shape::mark(role) != 0);
+        code.of += has(Role::Code);
+        code.count += has(Role::Code) & has(Role::Test);
+        fixes.of += 1;
+        fixes.count += u32::from(work == Work::Fix as u8);
+        docs.of += 1;
+        docs.count += has(Role::Docs);
     }
+    [code, fixes, docs]
+}
+
+/// What sets a person's work in the Window apart, each with its rule's count and the same share over everyone's commits (Bots left out): code commits that also change a test, fixes, and commits that change docs.
+pub fn habits(a: &Analysis<'_>, id: AuthorId) -> Vec<Habit> {
+    if a.index().authors.is_bot(id) {
+        return Vec::new();
+    }
+    let (track, span) = (a.track(), a.span());
+    let by_people = |p: &usize| {
+        track
+            .who
+            .get(*p)
+            .is_some_and(|&w| Track::person(w).is_some())
+    };
+    let own = a.by_author().within(id.idx(), span);
+    let theirs = habits_in(a, own.iter().map(|&p| p as usize));
+    let all = habits_in(a, span.clone().filter(by_people));
     HABITS
         .iter()
         .zip(theirs.iter().zip(all.iter()))
@@ -486,55 +418,97 @@ pub fn habits(a: &Analysis<'_>, id: AuthorId) -> Vec<Habit> {
         .collect()
 }
 
-/// Why a group of identities is suspected to be one person: the same GitHub account, the same name, or the same name before the @ of their emails.
-pub fn suspect_reason(
-    index: &Index,
-    people: &[PersonRef],
-    logins: &HashMap<AuthorId, String>,
-) -> String {
-    let ids: Vec<AuthorId> = people.iter().map(|p| AuthorId(p.id)).collect();
-    let sets = |f: &dyn Fn(&str, &str) -> Option<String>| -> Vec<HashSet<String>> {
-        ids.iter()
-            .map(|&id| {
-                index
-                    .authors
-                    .get(id)
-                    .map(|a| {
-                        a.signatures
-                            .iter()
-                            .filter_map(|s| index.authors.signature(*s))
-                            .filter_map(|s| f(s.name, s.email))
-                            .collect()
-                    })
-                    .unwrap_or_default()
-            })
-            .collect()
-    };
-    let shared = |sets: &[HashSet<String>]| -> bool {
-        sets.split_first()
-            .is_some_and(|(first, rest)| first.iter().any(|x| rest.iter().all(|s| s.contains(x))))
-    };
-    let mut accounts = sets(&|_, email| {
-        let lower = email.to_ascii_lowercase();
-        let local = lower.strip_suffix("@users.noreply.github.com")?;
-        Some(local.rsplit('+').next().unwrap_or(local).to_string())
-    });
-    for (set, id) in accounts.iter_mut().zip(&ids) {
-        set.extend(logins.get(id).map(|l| l.to_ascii_lowercase()));
+/// People suspected to be one person: who they are and their commits, the one with the most first, the GitHub accounts each one's emails name, and whether they share a name.
+pub struct Suspected {
+    pub people: Vec<AuthorId>,
+    pub commits: Vec<u32>,
+    accounts: Vec<HashSet<String>>,
+    same_name: bool,
+}
+
+/// Every group of an Index's people suspected to be one person.
+pub struct SuspectedPeople(pub Vec<Suspected>);
+
+fn shared(sets: &[HashSet<String>]) -> bool {
+    sets.split_first()
+        .is_some_and(|(first, rest)| first.iter().any(|x| rest.iter().all(|s| s.contains(x))))
+}
+
+impl Suspected {
+    pub(crate) fn of(index: &Index, people: Vec<AuthorId>, commits: Vec<u32>) -> Suspected {
+        let sets = |f: fn(&str, &str) -> Option<String>| -> Vec<HashSet<String>> {
+            people
+                .iter()
+                .map(|&id| {
+                    let signatures = index.authors.get(id).map(|a| a.signatures);
+                    signatures
+                        .unwrap_or_default()
+                        .iter()
+                        .filter_map(|s| index.authors.signature(*s))
+                        .filter_map(|s| f(s.name, s.email))
+                        .collect()
+                })
+                .collect()
+        };
+        let accounts = sets(|_, email| {
+            let lower = email.to_ascii_lowercase();
+            let local = lower.strip_suffix("@users.noreply.github.com")?;
+            Some(local.rsplit('+').next().unwrap_or(local).to_string())
+        });
+        let names = sets(|name, _| {
+            let n = name
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase();
+            (!n.is_empty()).then_some(n)
+        });
+        Suspected {
+            accounts,
+            same_name: shared(&names),
+            people,
+            commits,
+        }
     }
-    if shared(&accounts) {
-        return "same_account".into();
+
+    /// Why they are suspected to be one person: the same GitHub account, the same name, or the same name before the @ of their emails.
+    pub fn reason(&self, logins: &HashMap<AuthorId, String>) -> &'static str {
+        let named: Vec<Option<String>> = self
+            .people
+            .iter()
+            .map(|p| logins.get(p).map(|l| l.to_ascii_lowercase()))
+            .collect();
+        let has = |n: usize, account: &str| {
+            self.accounts
+                .get(n)
+                .is_some_and(|set| set.contains(account))
+                || named.get(n).is_some_and(|l| l.as_deref() == Some(account))
+        };
+        let first = self.accounts.first().into_iter().flatten();
+        let same_account = first
+            .map(String::as_str)
+            .chain(named.first().and_then(|l| l.as_deref()))
+            .any(|account| (1..self.people.len()).all(|n| has(n, account)));
+        if same_account {
+            "same_account"
+        } else if self.same_name {
+            "same_name"
+        } else {
+            "same_email_name"
+        }
     }
-    let names = sets(&|name, _| {
-        let n = name
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase();
-        (!n.is_empty()).then_some(n)
-    });
-    if shared(&names) {
-        return "same_name".into();
+}
+
+impl SuspectedPeople {
+    /// Those of an Analysis's Index, worked out once.
+    pub fn of(a: &Analysis<'_>) -> Arc<SuspectedPeople> {
+        a.facts().keep(|| {
+            let groups = a.suspected_duplicates().into_iter();
+            SuspectedPeople(
+                groups
+                    .map(|g| Suspected::of(a.index(), g.people, g.commits))
+                    .collect(),
+            )
+        })
     }
-    "same_email_name".into()
 }

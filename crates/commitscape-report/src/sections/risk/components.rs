@@ -1,10 +1,18 @@
-use std::collections::{BTreeSet, HashMap};
+use std::ops::Range;
+use std::sync::Arc;
 
+use commitscape_core::FileId;
+use commitscape_metrics::quick::QuickMap;
+use commitscape_metrics::spread::spans_of;
 use commitscape_metrics::Analysis;
+use rayon::prelude::*;
 use serde::Serialize;
 
 use super::{rounded, Strength, COUPLED_LIMIT, COUPLED_WEAK};
-use crate::sections::releases::area_of;
+use crate::sections::ground::add;
+use crate::sections::releases::{area_of, AREA_DEPTH};
+
+const PIECE: usize = 10_000;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -18,70 +26,164 @@ pub struct FolderCoupledRow {
     pub strength: Strength,
 }
 
-/// Change Coupling between components: the folders two levels deep (`src/ui/`; a file higher up counts under its own folder, the top level as ``), from the Window's commits people made (Merge and Bulk Commits aside). A folder counts when at least `coupling_support` of those commits changed it, as a file does for file coupling; a pair is kept from the weak degree up, its degree the commits that changed both over those that changed either.
-pub fn folder_coupling(a: &Analysis<'_>) -> Vec<FolderCoupledRow> {
-    let index = a.index();
-    let options = a.options();
-    let support = options.coupling_support.max(1);
-    let mut touched: Vec<BTreeSet<String>> = Vec::new();
-    let mut churn: HashMap<String, u32> = HashMap::new();
-    for c in a.window_commits() {
-        if c.is_merge() || options.is_bulk(c) || a.person_of(c).is_none() {
-            continue;
-        }
-        let folders: BTreeSet<String> = index
-            .changes_of(c)
-            .iter()
-            .map(|ch| area_of(index.paths.path(ch.file).unwrap_or_default()))
-            .collect();
-        for f in &folders {
-            *churn.entry(f.clone()).or_default() += 1;
-        }
-        if folders.len() > 1 {
-            touched.push(folders);
-        }
+struct Components {
+    names: Vec<String>,
+    of: Vec<u32>,
+}
+
+impl Components {
+    fn of(a: &Analysis<'_>) -> Arc<Components> {
+        a.facts().keep(|| {
+            let (index, folders) = (a.index(), a.folders());
+            let depth = folders.handed_down(index, 0usize, |depth, _| depth + 1);
+            let mut names: Vec<(String, u32)> = (0u32..)
+                .zip(&depth)
+                .filter(|(_, &depth)| depth <= AREA_DEPTH)
+                .map(|(d, _)| (area_of(folders.path(index, d)), d))
+                .collect();
+            names.sort_unstable();
+            let mut place = vec![0u32; folders.len()];
+            let mut sorted: Vec<String> = Vec::new();
+            for (name, d) in names {
+                if sorted.last() != Some(&name) {
+                    sorted.push(name);
+                }
+                if let Some(slot) = place.get_mut(d as usize) {
+                    *slot = sorted.len() as u32 - 1;
+                }
+            }
+            for (d, _) in (0u32..).zip(&depth).filter(|(_, &n)| n > AREA_DEPTH) {
+                let around = folders.around(d).and_then(|p| place.get(p as usize));
+                let around = around.copied().unwrap_or(0);
+                if let Some(slot) = place.get_mut(d as usize) {
+                    *slot = around;
+                }
+            }
+            let place_of = |f| place.get(folders.of(FileId(f)) as usize).copied();
+            let of = (0..index.paths.len() as u32)
+                .map(|f| place_of(f).unwrap_or(0))
+                .collect();
+            Components { names: sorted, of }
+        })
     }
-    let supported = |f: &String| churn.get(f).copied().unwrap_or(0) >= support;
-    let mut together: HashMap<(String, String), u32> = HashMap::new();
-    for folders in &touched {
-        let kept: Vec<&String> = folders.iter().filter(|f| supported(f)).collect();
-        for (i, x) in kept.iter().enumerate() {
-            for y in kept.iter().skip(i + 1) {
-                *together.entry(((*x).clone(), (*y).clone())).or_default() += 1;
+
+    fn name(&self, n: u32) -> String {
+        self.names.get(n as usize).cloned().unwrap_or_default()
+    }
+}
+
+#[derive(Default)]
+struct Together {
+    churn: Vec<u32>,
+    many: Vec<u32>,
+    ends: Vec<u32>,
+}
+
+impl Together {
+    fn of(a: &Analysis<'_>, components: &Components, span: Range<usize>) -> Together {
+        let (index, track) = (a.index(), a.track());
+        let mut out = Together {
+            churn: vec![0; components.names.len()],
+            ..Together::default()
+        };
+        let mut here: Vec<u32> = Vec::new();
+        for p in span {
+            if track.maker_of(p).is_none() {
+                continue;
+            }
+            here.clear();
+            here.extend(
+                track
+                    .changes(index, p)
+                    .iter()
+                    .filter_map(|c| components.of.get(c.file.idx()).copied()),
+            );
+            here.sort_unstable();
+            here.dedup();
+            for &n in &here {
+                add(&mut out.churn, n as usize);
+            }
+            if here.len() > 1 {
+                out.many.extend_from_slice(&here);
+                out.ends.push(out.many.len() as u32);
             }
         }
+        out
     }
-    let mut rows: Vec<FolderCoupledRow> = together
+
+    fn pairs(&self, supported: impl Fn(u32) -> bool) -> QuickMap<(u32, u32), u32> {
+        let mut out: QuickMap<(u32, u32), u32> = QuickMap::default();
+        let mut kept: Vec<u32> = Vec::new();
+        let mut from = 0usize;
+        for &end in &self.ends {
+            let here = self.many.get(from..end as usize).unwrap_or_default();
+            from = end as usize;
+            kept.clear();
+            kept.extend(here.iter().copied().filter(|&n| supported(n)));
+            for (i, &x) in kept.iter().enumerate() {
+                for &y in kept.iter().skip(i + 1) {
+                    *out.entry((x, y)).or_default() += 1;
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Change Coupling between components: the folders two levels deep (`src/ui/`; a file higher up counts under its own folder, the top level as ``), from the Window's commits people made (Merge and Bulk Commits aside). A folder counts when at least `coupling_support` of those commits changed it, as a file does for file coupling; a pair is kept from the weak degree up, its degree the commits that changed both over those that changed either.
+pub fn folder_coupling(a: &Analysis<'_>) -> Vec<FolderCoupledRow> {
+    let support = a.options().coupling_support.max(1);
+    let components = Components::of(a);
+    let parts: Vec<Together> = spans_of(a.span(), PIECE)
+        .into_par_iter()
+        .map(|span| Together::of(a, &components, span))
+        .collect();
+    let mut churn = vec![0u32; components.names.len()];
+    for part in &parts {
+        for (n, own) in churn.iter_mut().zip(&part.churn) {
+            *n += own;
+        }
+    }
+    let commits = |n: u32| churn.get(n as usize).copied().unwrap_or(0);
+    let mut counted: Vec<QuickMap<(u32, u32), u32>> = parts
+        .par_iter()
+        .map(|part| part.pairs(|n| commits(n) >= support))
+        .collect();
+    let mut together = counted.pop().unwrap_or_default();
+    for (pair, n) in counted.into_iter().flatten() {
+        *together.entry(pair).or_default() += n;
+    }
+    let mut found: Vec<(f64, u32, (u32, u32))> = together
         .into_iter()
-        .filter_map(|((first, second), both)| {
-            let first_commits = churn.get(&first).copied().unwrap_or(0);
-            let second_commits = churn.get(&second).copied().unwrap_or(0);
-            let either = first_commits + second_commits - both;
+        .filter_map(|((x, y), both)| {
+            let either = commits(x) + commits(y) - both;
             let degree = if either == 0 {
                 0.0
             } else {
                 f64::from(both) / f64::from(either)
             };
-            (degree >= COUPLED_WEAK).then(|| FolderCoupledRow {
-                first,
-                second,
-                together: both,
-                first_commits,
-                second_commits,
-                degree: rounded(degree),
-                strength: Strength::of(degree).unwrap_or(Strength::Weak),
-            })
+            (degree >= COUPLED_WEAK).then_some((degree, both, (x, y)))
         })
         .collect();
-    rows.sort_by(|x, y| {
-        y.degree
-            .total_cmp(&x.degree)
-            .then(y.together.cmp(&x.together))
-            .then_with(|| x.first.cmp(&y.first))
-            .then_with(|| x.second.cmp(&y.second))
+    found.sort_unstable_by(|x, y| {
+        rounded(y.0)
+            .total_cmp(&rounded(x.0))
+            .then(y.1.cmp(&x.1))
+            .then(x.2.cmp(&y.2))
     });
-    rows.truncate(COUPLED_LIMIT);
-    rows
+    found.truncate(COUPLED_LIMIT);
+    found
+        .into_iter()
+        .map(|(degree, together, (x, y))| FolderCoupledRow {
+            first: components.name(x),
+            second: components.name(y),
+            together,
+            first_commits: commits(x),
+            second_commits: commits(y),
+            degree: rounded(degree),
+            strength: Strength::of(degree).unwrap_or(Strength::Weak),
+        })
+        .collect()
 }
 
 #[cfg(test)]

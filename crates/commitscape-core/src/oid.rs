@@ -40,12 +40,16 @@ impl Oid {
     }
 
     pub fn to_hex(self) -> String {
-        let mut s = String::with_capacity(40);
-        for b in self.0 {
-            s.push(nibble(b >> 4));
-            s.push(nibble(b & 0xf));
+        String::from_utf8(self.hex().to_vec()).unwrap_or_default()
+    }
+
+    /// The letters of its hexadecimal form.
+    pub fn hex(self) -> [u8; 40] {
+        let mut out = [0; 40];
+        for (two, b) in out.as_chunks_mut::<2>().0.iter_mut().zip(self.0) {
+            *two = [nibble(b >> 4), nibble(b & 0xf)];
         }
-        s
+        out
     }
 
     pub fn short(self) -> String {
@@ -62,10 +66,10 @@ fn hex_val(c: u8) -> Option<u8> {
     }
 }
 
-fn nibble(n: u8) -> char {
+fn nibble(n: u8) -> u8 {
     match n {
-        0..=9 => (b'0' + n) as char,
-        _ => (b'a' + n - 10) as char,
+        0..=9 => b'0' + n,
+        _ => b'a' + n - 10,
     }
 }
 

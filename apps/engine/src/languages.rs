@@ -1,3 +1,8 @@
+use std::sync::LazyLock;
+
+use commitscape_core::Names;
+use commitscape_metrics::quick::QuickMap;
+
 const EXTENSIONS: &[(&str, &str)] = &[
     ("ts", "typescript"),
     ("mts", "typescript"),
@@ -164,9 +169,89 @@ pub fn is_binary_path(path: &str) -> bool {
     !ext.is_empty() && BINARY.contains(&ext.as_str())
 }
 
+static NAMED: LazyLock<Names> = LazyLock::new(|| Names::of(NAMES.iter().map(|&(name, _)| name)));
+
+/// What `language_of` and `is_binary_path` say of one path after another, each extension looked up once.
+#[derive(Default)]
+pub struct Highlights<'p>(QuickMap<&'p [u8], (&'static str, bool)>);
+
+impl<'p> Highlights<'p> {
+    /// The language and whether it is no text, of a path whose name starts at a byte.
+    pub fn of(&mut self, path: &'p [u8], from: usize) -> (&'static str, bool) {
+        let name = path.get(from..).unwrap_or_default();
+        let dot = name.iter().rposition(|&b| b == b'.');
+        let stem = match dot {
+            Some(dot) if dot + 1 < name.len() => name.get(..dot).unwrap_or_default(),
+            _ => name,
+        };
+        if !name.is_ascii() || NAMED.has(name) || NAMED.has(stem) {
+            let path = String::from_utf8_lossy(path);
+            return (language_of(&path), is_binary_path(&path));
+        }
+        let ext = match dot {
+            Some(dot) if dot > 0 => name.get(dot + 1..).unwrap_or_default(),
+            _ => &[],
+        };
+        *self.0.entry(ext).or_insert_with(|| {
+            let ext = String::from_utf8_lossy(ext).to_ascii_lowercase();
+            let is_binary = !ext.is_empty() && BINARY.contains(&ext.as_str());
+            (by_extension(&ext).unwrap_or("text"), is_binary)
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use commitscape_metrics::facts::folder_part;
+
     use super::*;
+
+    #[test]
+    fn highlights_are_what_each_path_alone_says() {
+        const PIECES: [&[u8]; 24] = [
+            b"a",
+            b"src/",
+            b".",
+            b"..",
+            b".rs",
+            b".TSX",
+            b".png",
+            b".PNG",
+            b".tar.gz",
+            b"Makefile",
+            b"makefile.am",
+            b"\xe2\x84\xaaefile",
+            b"Dockerfile.",
+            b"Cargo.lock",
+            b"go.MOD",
+            b"license",
+            b"README",
+            b".env",
+            b".gitignore",
+            b"\xc3\x89",
+            b"\xff",
+            b"/",
+            b"cmakelists.txt",
+            b".unheard-of",
+        ];
+        let mut paths: Vec<Vec<u8>> = Vec::new();
+        for n in 0..PIECES.len().pow(3) {
+            let mut at = n;
+            let mut path = Vec::new();
+            for _ in 0..3 {
+                path.extend_from_slice(PIECES.get(at % PIECES.len()).copied().unwrap_or_default());
+                at /= PIECES.len();
+            }
+            paths.push(path);
+        }
+        let mut highlights = Highlights::default();
+        for path in &paths {
+            let text = String::from_utf8_lossy(path);
+            let alone = (language_of(&text), is_binary_path(&text));
+            let name = folder_part(path).len();
+            assert_eq!(highlights.of(path, name), alone, "{text}");
+        }
+    }
 
     #[test]
     fn languages_come_from_the_name_then_the_extension() {

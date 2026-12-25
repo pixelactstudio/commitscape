@@ -200,7 +200,7 @@ Optional, with their defaults:
 | Variable | Default | What |
 |---|---|---|
 | `CONCURRENCY` | 1 | Builds at a time, for repositories under `LARGE_REPOSITORY_MB`. Their clones, GitHub reads and Postgres loads overlap; their runs of the engine share `ENGINE_MEMORY_MB` |
-| `ENGINE_MEMORY_MB` | 1200 | Memory the runs of the engine, and git's clones, fetches and repacks, may take at once, across every Build and count of Surviving Lines: each run waits, in the order it asked, until its estimate fits beside the others (on linux a warm build about 230 MB, a cold one about 1.2 GB, everyone's Surviving Lines about 260, the standard screens about 200, the Atlas about 110, a fetch about 180, a whole clone about 1.8 GB; react's runs about 50 to 620); a run larger than this runs alone. |
+| `ENGINE_MEMORY_MB` | 1200 | Memory the runs of the engine, and git's clones, fetches and repacks, may take at once, across every Build and count of Surviving Lines: each run waits, in the order it asked, until its estimate fits beside the others (on linux a warm build about 230 MB, a cold one about 1.2 GB, everyone's Surviving Lines about 260, the standard screens about 290, the Atlas about 110, a fetch about 180, a whole clone about 1.8 GB; react's runs about 50 to 620); a run larger than this runs alone. |
 | `BULK_COMMIT_FILES` | 50 | A commit changing more files than this is a Bulk Commit: left out of Churn, Ownership, Change Coupling and Lines Changed, and passed through by Surviving Lines. A lean clone fetches no file versions for commits changing more than twice as many paths |
 | `COMMITSCAPE_THREADS` | every core, up to 16 | Threads one run of the engine may use |
 | `ENGINE_NICE` | 10 | The engine runs at this lower priority (0 to 19), so git, the database and the Builder stay responsive |
@@ -273,7 +273,7 @@ Optional, with their defaults:
 | Variable | Default | What |
 |---|---|---|
 | `PACK_DISK_GB` | 10 | Packs kept on the volume; past this, the least recently used are deleted. Fractions are allowed. A pack is kept unpacked, its columns laid out to be read in place, about 2.6 times its size in the bucket (linux: 107 MB there, 275 MB unpacked) |
-| `PACK_MEMORY_MB` | 512 | Packs kept open in memory, the least recently used first to go. Only what a pack keeps on the heap counts, not the columns read in place from the volume (linux: about 52 MB, facebook/react: a few MB). Its answers are kept besides, up to 128 MB |
+| `PACK_MEMORY_MB` | 512 | Packs kept open in memory, the least recently used first to go; the newest always stays. A pack counts with what it keeps on the heap and what its answers work out once and share, as if every answer had been asked (linux: about 370 MB, rust-lang/rust: 145 MB, facebook/react: 24 MB), but not with the columns read in place from the volume. Raise it for a Site with many repositories that size. Answers are kept besides, up to 128 MB |
 | `COMMITSCAPE_THREADS` | every core, up to 16 | Threads working out answers, and answers worked out at once |
 | `PORT` | 4100 | The port it listens on |
 | `PACK_DIR` | `/data/packs` | Where packs are kept on disk |

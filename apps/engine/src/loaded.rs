@@ -1,20 +1,24 @@
+use std::any::Any;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use commitscape_core::AuthorId;
-use commitscape_metrics::{Analysis, Coupling};
+use commitscape_metrics::facts::{Facts, Store};
+use commitscape_metrics::{Analysis, Coupling, Mainline};
 use commitscape_report::api;
 use commitscape_report::pack::{read_pack, Pack, PackError};
 use commitscape_report::sections::{Held, Input};
 
 use crate::lru::SizedLru;
 use crate::screens::Stored;
-use crate::view::View;
+use crate::view::{Under, View};
 
 const WINDOWS_KEPT: u64 = 8;
 
 const UNDER_KEPT: u64 = 16;
+
+const TAG_ROOM: usize = 320;
 
 type WindowKey = (Option<i64>, i64);
 
@@ -33,6 +37,10 @@ fn kept_or_made<T>(kept: &Kept<T>, a: &Analysis<'_>, make: impl FnOnce() -> T) -
     made
 }
 
+fn room(pack: &Pack) -> usize {
+    Facts::room(&pack.index) + pack.releases.len() * TAG_ROOM
+}
+
 pub struct LoadedPack {
     pub key: String,
     pub pack: Pack,
@@ -42,8 +50,10 @@ pub struct LoadedPack {
     login_of: HashMap<AuthorId, String>,
     windows: Kept<api::Shared>,
     couplings: Kept<Coupling>,
+    facts: OnceLock<Arc<Facts>>,
     view: OnceLock<View>,
-    unders: Mutex<SizedLru<String, Arc<Vec<u32>>>>,
+    store: Store,
+    unders: Mutex<SizedLru<String, Arc<Under>>>,
 }
 
 impl LoadedPack {
@@ -67,49 +77,66 @@ impl LoadedPack {
             .collect();
         LoadedPack {
             key: key.to_string(),
-            bytes: pack.heap_bytes() as u64,
+            bytes: (pack.heap_bytes() + room(&pack)) as u64,
             screens: Stored::default(),
             pack,
             colours,
             login_of,
             windows: Mutex::new(SizedLru::new(WINDOWS_KEPT)),
             couplings: Mutex::new(SizedLru::new(WINDOWS_KEPT)),
+            facts: OnceLock::new(),
             view: OnceLock::new(),
+            store: Store::default(),
             unders: Mutex::new(SizedLru::new(UNDER_KEPT)),
         }
     }
 
-    /// What the Site's view of the Stored Index held beside its columns, worked out the first time an answer needs it.
-    pub fn view(&self) -> &View {
-        self.view.get_or_init(|| View::of(&self.pack))
+    /// The columns every answer over the pack's Mainline reads.
+    pub fn facts(&self) -> &Facts {
+        self.shared_facts()
     }
 
-    /// The commits under a path, newest first, worked out once and kept for the few paths most asked.
-    pub fn under(&self, path: &str) -> Arc<Vec<u32>> {
+    fn shared_facts(&self) -> &Arc<Facts> {
+        self.facts.get_or_init(|| {
+            let limit = self.pack.options.max_changeset_size;
+            Facts::of(&self.pack.index, self.mainline(), Some(limit))
+        })
+    }
+
+    /// What the Site's view of the Stored Index held beside its columns.
+    pub fn view(&self) -> &View {
+        let made = || View::of(self.shared_facts().clone(), self.pack.anchor);
+        self.view.get_or_init(made)
+    }
+
+    /// Something else worked out from all of the pack, once.
+    pub fn keep<T: Any + Send + Sync>(&self, make: impl FnOnce() -> T) -> Arc<T> {
+        self.store.keep(make)
+    }
+
+    /// The commits under a path, worked out once and kept for the few paths most asked.
+    pub fn under(&self, path: &str) -> Arc<Under> {
         let key = path.to_string();
         if let Some(hit) = self.unders.lock().ok().and_then(|mut u| u.get(&key)) {
             return hit;
         }
-        let made = Arc::new(self.view().commits_under(&self.pack.index, path));
+        let index = &self.pack.index;
+        let files = self.view().files_under(index, path);
+        let made = Arc::new(Under::of(index, self.facts(), files));
         if let Ok(mut u) = self.unders.lock() {
             u.insert(key, made.clone(), 1);
         }
         made
     }
 
-    /// The commits that touched a file at HEAD, or a folder and everything in it, newest first, Merge Commits left out, only those on the Mainline (every one when no Mainline is known): what the Code window counts.
-    pub fn under_mainline(&self, path: &str) -> Vec<u32> {
-        let on = self.mainline();
-        self.under(path)
-            .iter()
-            .copied()
-            .filter(|&c| on.holds(c as usize))
-            .collect()
+    /// The pack's Mainline: the commits its default branch holds.
+    pub fn mainline(&self) -> Mainline<'_> {
+        Mainline::of(&self.pack.mainline)
     }
 
-    /// The pack's Mainline: the commits its default branch holds.
-    pub fn mainline(&self) -> commitscape_metrics::Mainline<'_> {
-        commitscape_metrics::Mainline::of(&self.pack.mainline)
+    /// A person's GitHub login, when it is known.
+    pub fn login(&self, id: AuthorId) -> Option<&str> {
+        self.login_of.get(&id).map(String::as_str)
     }
 
     /// A person as the screens show them: name, colour and GitHub login, never an email address.
@@ -159,5 +186,9 @@ impl Held for LoadedPack {
         kept_or_made(&self.couplings, a, || {
             commitscape_report::sections::risk::coupled(a)
         })
+    }
+
+    fn store(&self) -> Option<&Store> {
+        Some(&self.store)
     }
 }

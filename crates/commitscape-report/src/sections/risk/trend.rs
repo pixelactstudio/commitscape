@@ -1,11 +1,13 @@
-use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
-use commitscape_core::{AuthorId, FileId, Month};
+use commitscape_core::{FileId, Month};
+use commitscape_metrics::facts::{each_once, Track, NONE};
 use commitscape_metrics::{Analysis, Mainline, Window};
+use rayon::prelude::*;
 use serde::Serialize;
 
 use super::{rounded, COUPLED_MODERATE, ISLAND_COMMITS};
-use crate::presence::{Presence, ACTIVE_DAYS};
+use crate::presence::{ACTIVE_DAYS, DAY};
 use crate::sections::Input;
 
 pub const TREND_PATH: &str = "/api/risk/trend";
@@ -49,90 +51,63 @@ fn quarter_of(t: i64) -> i64 {
     Month::of(t).0.div_euclid(3)
 }
 
+fn in_each(positions: &[u32], spans: &[Range<usize>]) -> Vec<u32> {
+    let before = |end: usize| positions.partition_point(|&p| (p as usize) < end);
+    spans
+        .iter()
+        .map(|s| (before(s.end) - before(s.start)) as u32)
+        .collect()
+}
+
+fn shared(x: &[u32], y: &[u32]) -> Vec<u32> {
+    let (few, many) = if x.len() < y.len() { (x, y) } else { (y, x) };
+    few.iter()
+        .copied()
+        .filter(|n| many.binary_search(n).is_ok())
+        .collect()
+}
+
 /// How the most coupled pairs of files of the last year coupled over time: each pair's degree at every quarter over the four quarters up to it (the commits that changed both over those that changed either, from the commits people made, Merge and Bulk Commits aside), None while either file had fewer than `coupling_support` of those commits, as file coupling asks; and whether it grew, shrank or held against the year before.
-fn pair_trends(input: &Input<'_>, from: i64, to: i64) -> Vec<PairTrend> {
-    let index = input.index;
-    let year = Analysis::on(
-        index,
-        input.mainline,
-        Window::last(YEAR_DAYS as u32, input.anchor),
-        input.options,
-    );
-    let coupling = year.coupling_by_people();
-    let tracked: Vec<(FileId, FileId)> = coupling
+fn pair_trends(whole: &Analysis<'_>, quarters: &[Range<usize>]) -> Vec<PairTrend> {
+    let (index, track) = (whole.index(), whole.track());
+    let year = whole.over(Window::last(YEAR_DAYS as u32, whole.window().to));
+    let tracked: Vec<(FileId, FileId)> = year
+        .coupling_by_people()
         .pairs
         .iter()
         .filter(|p| p.jaccard >= COUPLED_MODERATE)
         .take(PAIRS_TRACKED)
         .map(|p| (p.first, p.second))
         .collect();
-    if tracked.is_empty() || to < from {
-        return Vec::new();
-    }
-    let mut files: Vec<FileId> = tracked.iter().flat_map(|&(x, y)| [x, y]).collect();
-    files.sort_unstable();
-    files.dedup();
-    let slot = |f: FileId| files.binary_search(&f).ok();
-    let quarters = (to - from + 1) as usize;
-    let mut churn = vec![vec![0u32; files.len()]; quarters];
-    let mut both = vec![vec![0u32; tracked.len()]; quarters];
-    let whole = Analysis::on(
-        index,
-        input.mainline,
-        Window::all(input.anchor),
-        input.options,
-    );
-    let options = input.options;
-    let mut hit = vec![false; files.len()];
-    for c in whole.history_commits() {
-        if c.is_merge() || options.is_bulk(c) || whole.person_of(c).is_none() {
-            continue;
-        }
-        let Some(q) = usize::try_from(quarter_of(c.time) - from)
-            .ok()
-            .filter(|&q| q < quarters)
-        else {
-            continue;
-        };
-        hit.iter_mut().for_each(|h| *h = false);
-        for ch in index.changes_of(c) {
-            if let Some(h) = slot(ch.file).and_then(|i| hit.get_mut(i)) {
-                *h = true;
-            }
-        }
-        for (i, &h) in hit.iter().enumerate() {
-            if let (true, Some(n)) = (h, churn.get_mut(q).and_then(|r| r.get_mut(i))) {
-                *n += 1;
-            }
-        }
-        for (i, &(x, y)) in tracked.iter().enumerate() {
-            let on = |f: FileId| slot(f).and_then(|s| hit.get(s)).copied().unwrap_or(false);
-            if let (true, Some(n)) = (on(x) && on(y), both.get_mut(q).and_then(|r| r.get_mut(i))) {
-                *n += 1;
-            }
-        }
-    }
-    let support = options.coupling_support.max(1);
+    let touched = |f: FileId| -> Vec<u32> {
+        let theirs = |&p: &u32| track.maker_of(p as usize).is_some();
+        each_once(whole.by_file().within(f.idx(), whole.span()))
+            .filter(theirs)
+            .collect()
+    };
+    let support = whole.options().coupling_support.max(1);
     let path =
         |f: FileId| String::from_utf8_lossy(index.paths.path(f).unwrap_or_default()).into_owned();
     tracked
         .iter()
-        .enumerate()
-        .map(|(i, &(x, y))| {
-            let (sx, sy) = (slot(x).unwrap_or(0), slot(y).unwrap_or(0));
-            let degrees: Vec<Option<f64>> = (0..quarters)
+        .map(|&(x, y)| {
+            let (of_x, of_y) = (touched(x), touched(y));
+            let both = in_each(&shared(&of_x, &of_y), quarters);
+            let (of_x, of_y) = (in_each(&of_x, quarters), in_each(&of_y, quarters));
+            let degrees: Vec<Option<f64>> = (0..quarters.len())
                 .map(|q| {
-                    let span = q.saturating_sub(3)..=q;
-                    let sum = |f: &dyn Fn(usize) -> u32| span.clone().map(f).sum::<u32>();
-                    let cx = sum(&|j| churn.get(j).and_then(|r| r.get(sx)).copied().unwrap_or(0));
-                    let cy = sum(&|j| churn.get(j).and_then(|r| r.get(sy)).copied().unwrap_or(0));
-                    let b = sum(&|j| both.get(j).and_then(|r| r.get(i)).copied().unwrap_or(0));
+                    let sum = |of: &[u32]| -> u32 {
+                        let year = of.get(q.saturating_sub(3)..=q);
+                        year.unwrap_or_default().iter().sum()
+                    };
+                    let (cx, cy, b) = (sum(&of_x), sum(&of_y), sum(&both));
                     (cx >= support && cy >= support)
                         .then(|| rounded(f64::from(b) / f64::from((cx + cy - b).max(1))))
                 })
                 .collect();
             let now = degrees.last().copied().flatten();
             let year_before = quarters
+                .len()
                 .checked_sub(5)
                 .and_then(|at| degrees.get(at))
                 .copied()
@@ -184,112 +159,138 @@ fn quarter_start(q: i64) -> i64 {
     Month(q * 3).start()
 }
 
-fn islands_at(a: &Analysis<'_>, last: &HashMap<AuthorId, i64>, end: i64) -> u32 {
-    a.ownership()
-        .held_alone()
-        .iter()
-        .filter(|d| d.commits >= ISLAND_COMMITS)
-        .filter(|d| {
-            d.owners.first().is_some_and(|h| {
-                Presence::at(last.get(&h.author).copied(), end) == Presence::Active
+struct Chain {
+    next: Vec<u32>,
+    first: Vec<bool>,
+}
+
+impl Chain {
+    fn of(a: &Analysis<'_>, until: usize) -> Chain {
+        let makers = a.track().who.get(..until).unwrap_or_default();
+        let mut next = vec![NONE; until];
+        let mut first = vec![false; until];
+        let mut last = vec![NONE; a.index().authors.len()];
+        for (p, &who) in (0u32..).zip(makers) {
+            let Some(slot) = Track::person(who).and_then(|id| last.get_mut(id.idx())) else {
+                continue;
+            };
+            let before = std::mem::replace(slot, p);
+            if let Some(n) = next.get_mut(before as usize) {
+                *n = p;
+            } else if let Some(f) = first.get_mut(p as usize) {
+                *f = true;
+            }
+        }
+        Chain { next, first }
+    }
+
+    fn last_in(&self, makers: &[u32], span: Range<usize>, end: usize) -> u32 {
+        let next = self.next.get(span.clone()).unwrap_or_default();
+        let makers = makers.get(span).unwrap_or_default();
+        let theirs = next.iter().zip(makers);
+        theirs
+            .filter(|&(&n, &who)| n as usize >= end && Track::person(who).is_some())
+            .count() as u32
+    }
+
+    fn first_in(&self, span: Range<usize>) -> u32 {
+        let first = self.first.get(span).unwrap_or_default();
+        first.iter().filter(|&&f| f).count() as u32
+    }
+}
+
+struct Quarter {
+    n: i64,
+    start: i64,
+    end: i64,
+    span: Range<usize>,
+}
+
+impl Quarter {
+    fn point(&self, a: &Analysis<'_>, chain: &Chain) -> TrendPoint {
+        let track = a.track();
+        let from = |t: i64| track.time.partition_point(|&x| x < t);
+        let makers = &track.who;
+        let until = self.span.end;
+        let active = from(self.end - ACTIVE_DAYS * DAY).min(until);
+        let was_active = from(self.start - 1 - ACTIVE_DAYS * DAY).min(active);
+        let year_ago = self.end - YEAR_DAYS * DAY;
+        let islands = a
+            .held_alone_in(&(from(year_ago).min(until)..until))
+            .iter()
+            .filter(|h| h.commits >= ISLAND_COMMITS)
+            .filter(|h| {
+                let theirs = a.by_author().within(h.person.idx(), &(active..until));
+                !theirs.is_empty()
             })
-        })
-        .count() as u32
+            .count() as u32;
+        TrendPoint {
+            quarter: format!("{} Q{}", self.n.div_euclid(4), self.n.rem_euclid(4) + 1),
+            start: self.start,
+            end: self.end,
+            commits: self.span.len() as u32,
+            people: chain.last_in(makers, self.span.clone(), until),
+            bus_factor: a.bus_factor_in(from(year_ago + 1).min(until)..until),
+            active: chain.last_in(makers, active..until, until),
+            joined: chain.first_in(self.span.clone()),
+            went_quiet: chain.last_in(makers, was_active..active, until),
+            islands,
+        }
+    }
 }
 
 impl RiskTrend {
     /// The Risk map over time, one point per calendar quarter from the Mainline's first commit to the anchor: its commits (Merge Commits aside) and the people who made them, the Bus Factor of the year up to the quarter's end, the people Active at its end, those whose first commit fell in it, those who stopped being Active in it, and the Knowledge Islands of the year up to its end.
     pub fn of(input: &Input<'_>) -> RiskTrend {
-        let index = input.index;
-        let on = Mainline::of(input.mainline);
-        let end_at = index.commits.partition_point(|c| c.time <= input.anchor);
-        let counted: Vec<usize> = (0..end_at)
-            .filter(|&n| on.holds(n))
-            .filter(|&n| index.commits.get(n).is_some_and(|c| !c.is_merge()))
-            .collect();
         let basis = TrendBasis {
             step: "quarter".to_string(),
             year_days: YEAR_DAYS as u32,
             active_days: ACTIVE_DAYS as u32,
             island_commits: ISLAND_COMMITS,
-            mainline: on.known(),
+            mainline: Mainline::of(input.mainline).known(),
         };
-        let Some(first) = counted.first().and_then(|&n| index.commits.get(n)) else {
+        let whole = Analysis::on(
+            input.index,
+            input.mainline,
+            Window::all(input.anchor),
+            input.options,
+        );
+        let track = whole.track();
+        let until = whole.span().end;
+        let Some(&first) = track.time.first().filter(|_| until > 0) else {
             return RiskTrend {
                 points: Vec::new(),
                 basis,
                 pairs: Vec::new(),
             };
         };
-        let (from, to) = (
-            quarter_of(first.time),
-            quarter_of(input.anchor.max(first.time)),
-        );
-        let person = |n: usize| {
-            let c = index.commits.get(n)?;
-            index.author_of(c).filter(|&p| !index.authors.is_bot(p))
-        };
-        let mut last: HashMap<AuthorId, i64> = HashMap::new();
-        let mut next = counted.iter().peekable();
-        let mut points = Vec::new();
-        for q in from..=to {
-            let start = quarter_start(q);
-            let end = (quarter_start(q + 1) - 1).min(input.anchor);
-            let mut commits = 0u32;
-            let mut people: HashSet<AuthorId> = HashSet::new();
-            let mut joined = 0u32;
-            while let Some(&&n) = next.peek() {
-                let Some(c) = index.commits.get(n) else {
-                    next.next();
-                    continue;
-                };
-                if c.time > end {
-                    break;
+        let mut from = 0;
+        let quarters: Vec<Quarter> = (quarter_of(first)..=quarter_of(input.anchor.max(first)))
+            .map(|n| {
+                let start = quarter_start(n);
+                let end = (quarter_start(n + 1) - 1).min(input.anchor);
+                let to = track.time.partition_point(|&t| t <= end).min(until);
+                let span = from..to;
+                from = to;
+                Quarter {
+                    n,
+                    start,
+                    end,
+                    span,
                 }
-                next.next();
-                commits += 1;
-                if let Some(p) = person(n) {
-                    people.insert(p);
-                    if last.insert(p, c.time).is_none() {
-                        joined += 1;
-                    }
-                }
-            }
-            let before = start - 1;
-            let went_quiet = last
-                .values()
-                .filter(|&&t| {
-                    Presence::at(Some(t), before) == Presence::Active
-                        && Presence::at(Some(t), end) != Presence::Active
-                })
-                .count() as u32;
-            let active = last
-                .values()
-                .filter(|&&t| Presence::at(Some(t), end) == Presence::Active)
-                .count() as u32;
-            let year = Analysis::on(
-                index,
-                input.mainline,
-                Window::last(YEAR_DAYS as u32, end),
-                input.options,
-            );
-            points.push(TrendPoint {
-                quarter: format!("{} Q{}", q.div_euclid(4), q.rem_euclid(4) + 1),
-                start,
-                end,
-                commits,
-                people: people.len() as u32,
-                bus_factor: year.health(&[], None).bus_factor,
-                active,
-                joined,
-                went_quiet,
-                islands: islands_at(&year, &last, end),
-            });
-        }
+            })
+            .collect();
+        let chain = Chain::of(&whole, until);
+        whole.by_node();
+        let points = quarters
+            .par_iter()
+            .map(|q| q.point(&whole, &chain))
+            .collect();
+        let spans: Vec<Range<usize>> = quarters.into_iter().map(|q| q.span).collect();
         RiskTrend {
             points,
             basis,
-            pairs: pair_trends(input, from, to),
+            pairs: pair_trends(&whole, &spans),
         }
     }
 }
