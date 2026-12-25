@@ -4,6 +4,7 @@ import {
   hearChanges,
   isHearing,
   Ledger,
+  sealed,
   sha256,
   takesIn,
   within,
@@ -81,17 +82,17 @@ function give({ value, made }: Held<Sent>, request: Request): Response {
   return new Response(body as BodyInit | null, { status: value.status, headers: value.headers });
 }
 
-/** The kept answer to a request, for the one who asks alone; null when there is none and it is to be made. */
+/** The kept answer to a request, for the one who asks alone; null when there is none. */
 export async function keptResponse(request: Request, fnBase: string): Promise<Response | null> {
   const key = isHearing() ? keyOfRequest(request, fnBase) : null;
-  const had = key ? await responses.coming(key) : null;
+  const had = key ? responses.find(key) : null;
   return had && give(had, request);
 }
 
 function passedOn(
   body: ReadableStream<Uint8Array>,
   own: Ledger,
-  whole: (chunks: Uint8Array[] | null) => void,
+  whole: (chunks: Uint8Array[] | null | undefined) => void,
 ): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   let gone = false;
@@ -110,29 +111,32 @@ function passedOn(
           whole(chunks);
           controller.close();
         } catch (e) {
+          if (gone) return;
           whole(null);
-          if (!gone) controller.error(e);
+          controller.error(e);
         }
       });
     },
     async cancel(reason) {
       gone = true;
-      whole(null);
+      whole(undefined);
       await reader.cancel(reason);
     },
   });
 }
 
-/** Answers a request and keeps the answer with all it was made from: a page is passed on as it is drawn, anything else once it is whole. A request that changed something is answered when the change is heard, so the one who made it never reads what was kept before it. */
+/** Answers a request and keeps the answer with all it was made from: a page is passed on as it is drawn, anything else once it is whole. One is made at a time for a key, and shared with those who waited for it even when it is not kept. A request that changed something is answered when the change is heard, so the one who made it never reads what was kept before it. */
 export async function keeping(
   request: Request,
   fnBase: string,
   answer: () => Promise<Response>,
 ): Promise<Response> {
-  const own = new Ledger();
   const key = isHearing() ? keyOfRequest(request, fnBase) : null;
-  const done = key ? responses.starts(key) : () => undefined;
+  const turn = key ? await responses.turn(key) : () => undefined;
+  if (typeof turn !== "function") return give(turn, request);
+  const own = new Ledger();
   const at = Date.now();
+  let made: Held<Sent> | null = null;
   let passed = false;
   try {
     const response = await within(own, answer);
@@ -141,41 +145,37 @@ export async function keeping(
     if (!key || !KEPT_STATUS.has(response.status) || response.headers.has("set-cookie"))
       return response;
     const headers = [...response.headers];
-    const keep = (body: Uint8Array | null, head = -1) =>
-      responses.put(
-        key,
-        {
-          status: response.status,
-          headers: headers.filter(([name]) => name !== OF_ITS_DRAWING),
-          body,
-          head,
-        },
-        (body?.byteLength ?? 0) + 2048,
-        at,
-        own,
-      );
+    const keep = (body: Uint8Array | null, head = -1): Held<Sent> => {
+      const value = {
+        status: response.status,
+        headers: headers.filter(([name]) => name !== OF_ITS_DRAWING),
+        body,
+        head,
+      };
+      const bytes = (body?.byteLength ?? 0) + 2048;
+      responses.put(key, value, bytes, at, own);
+      return { value, bytes, at, made: sealed(own) };
+    };
     if (!response.body) {
-      keep(null);
+      made = keep(null);
       return response;
     }
     if (!isPage(response.headers)) {
       const body = new Uint8Array(await response.arrayBuffer());
-      keep(body);
+      made = keep(body);
       return new Response(body, { status: response.status, headers });
     }
     passed = true;
     const body = passedOn(response.body, own, (chunks) => {
-      if (chunks) {
-        const all = Buffer.concat(chunks);
-        const head = all.indexOf(HEAD);
-        own.until = Math.min(own.until, at + PAGE_MS);
-        keep(all, head < 0 ? -1 : head + HEAD.length);
-      }
-      done();
+      if (!chunks) return turn(chunks);
+      const all = Buffer.concat(chunks);
+      const head = all.indexOf(HEAD);
+      own.until = Math.min(own.until, at + PAGE_MS);
+      turn(keep(all, head < 0 ? -1 : head + HEAD.length));
     });
     return new Response(body, { status: response.status, headers });
   } finally {
-    if (!passed) done();
+    if (!passed) turn(made);
   }
 }
 

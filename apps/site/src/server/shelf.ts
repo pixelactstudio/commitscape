@@ -15,7 +15,7 @@ export type Held<T> = { value: T; made: Ledger; at: number; bytes: number };
 export class Shelf<T> {
   private readonly held: Sized<Held<T>>;
   private readonly most: number;
-  private readonly making = new Map<string, Promise<unknown>>();
+  private readonly making = new Map<string, Promise<Held<T> | null>>();
   private readonly refused = new Map<string, number>();
   private readonly running = new Map<string, Promise<unknown>>();
   private readonly queued = new Map<string, Promise<unknown>>();
@@ -30,27 +30,28 @@ export class Shelf<T> {
     this.held.delete(key);
     return null;
   }
-  /** The answer under a key, waited for when it is just being made for somebody who asks the same; null when there is none to give. */
-  async coming(key: string): Promise<Held<T> | null> {
-    const had = this.find(key);
-    if (had) return had;
-    const making = this.making.get(key);
-    if (!making) return null;
-    await making;
-    return this.find(key);
+  /** The answer under a key, or the word that the asker is to make it: a function to call with what came of it. One is made at a time, whoever asks meanwhile waits, and who waited through a making begun after they asked is given that one even when it is not kept. */
+  async turn(key: string): Promise<Held<T> | ((made?: Held<T> | null) => void)> {
+    for (let waited = false; ; waited = true) {
+      const had = this.find(key);
+      if (had) return had;
+      const making = this.making.get(key);
+      if (!making) return this.starts(key);
+      const made = await making;
+      if (waited && made) return made;
+    }
   }
-  /** Says that an answer is being made, for those who ask the same meanwhile to wait for; the returned function says it is done, kept or not. */
-  starts(key: string): () => void {
-    if (this.making.has(key) || (this.refused.get(key) ?? 0) > Date.now()) return () => undefined;
-    let done = () => undefined as void;
-    this.making.set(key, new Promise<void>((go) => (done = go)));
-    return () => {
+  private starts(key: string): (made?: Held<T> | null) => void {
+    if ((this.refused.get(key) ?? 0) > Date.now()) return () => undefined;
+    let done: (made: Held<T> | null) => void = () => undefined;
+    this.making.set(key, new Promise((go) => (done = go)));
+    return (made) => {
       this.making.delete(key);
-      if (!this.held.peek(key)) {
+      if (made === null) {
         if (this.refused.size >= REFUSED_MOST) this.refused.clear();
         this.refused.set(key, Date.now() + REFUSED_MS);
       }
-      done();
+      done(made ?? null);
     };
   }
   /** Runs `make` for a key with no other run of it beside. Whoever asks while one runs waits for it, then takes what `found` gives or shares one more run, begun after they asked; `own` says the run was theirs. */

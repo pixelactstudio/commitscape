@@ -310,6 +310,24 @@ describe("what is kept", () => {
     expect(one.drawn()).toBe(1);
   });
 
+  test("a page that cannot be kept is still drawn one at a time, for all who asked meanwhile", async () => {
+    const one = page("<head></head>late");
+    let drawing = 0;
+    let most = 0;
+    const how = async () => {
+      most = Math.max(most, (drawing += 1));
+      notAgain();
+      await new Promise((go) => setTimeout(go, 5));
+      drawing -= 1;
+      return one.draw();
+    };
+    const wave = () =>
+      Promise.all(Array.from({ length: 21 }, () => send("/privacy?late", {}, how)));
+    const sent = [...(await wave()), ...(await wave())];
+    expect(new Set(sent.map((s) => s.text))).toEqual(new Set(["<head></head>late"]));
+    expect([one.drawn(), most]).toEqual([4, 1]);
+  });
+
   test("one with a cookie to set, a failure, a write and an address never kept are made each time", async () => {
     const cookie = page("a", { "set-cookie": "a=b" });
     await send("/me", {}, cookie.draw);
