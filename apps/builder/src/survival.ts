@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Ages } from "@commitscape/data";
-import { and, desc, eq, inArray, isNotNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import {
   installationToken,
   liveIndex,
@@ -17,7 +17,6 @@ import { accountsFor, writeAccounts } from "./accounts";
 import { peakMb } from "./admission";
 import { copyCache, givePacks, packsIn, returnCache, viewClone, type CacheCopy } from "./aside";
 import { cacheFor, holding, holdingRepo, privateDir, repoDir, scratchDir } from "./disk";
-import { fetchBlobs, historyBlobs } from "./lean";
 import type { JobContext } from "./job";
 import { NAME, type Ran } from "./run";
 import { hasCache } from "./state";
@@ -91,7 +90,7 @@ export function survivingOf(
   }
 }
 
-/** Counts everyone's Surviving Lines in one repository at its stored Report's head, from who owns each line, which the cache keeps from one head to the next so a new head works out only the files that changed, and records every person's answer, whoever asked. It reads a view of the kept clone and a copy of the cache, holding the repository only while it takes them and puts back what it made, so a Build never waits for it. A Build that publishes another Report meanwhile does not stop it: who owns each line at the older head is what the next count goes on from. Ownership not worked out within the budget is kept, and the count is queued again with twice the budget to go on from it. What was asked of a Report replaced since is forgotten, as the Build that replaced it asked for everyone's again, and so are the counts of earlier Reports once this one's are kept. */
+/** Counts everyone's Surviving Lines in one repository at its stored Report's head, from who owns each line, which the cache keeps from one head to the next so a new head works out only the files that changed, and records every person's answer, whoever asked. It reads a view of the kept clone and a copy of the cache, holding the repository only while it takes them and puts back what it made, so a Build never waits for it. In a blobless clone the engine fetches the file versions it lacks. A Build that publishes another Report meanwhile does not stop it: who owns each line at the older head is what the next count goes on from. Ownership not worked out within the budget is kept, and the count is queued again with twice the budget to go on from it. What was asked of a Report replaced since is forgotten, as the Build that replaced it asked for everyone's again, and so are the counts of earlier Reports once this one's are kept. */
 export async function runSurvival(
   job: SurvivalJob,
   ctx: JobContext & { budget: number },
@@ -191,7 +190,6 @@ export async function runSurvival(
       if (aside === "replaced") return aside;
       const { dir } = aside;
       const leaned = aside.kept === "lean";
-      if (leaned) await prefetch(ctx, repo.id, dir, env);
       if (!aside.kept) {
         const cloned = await ensureClone(ctx.run, {
           url: cloneUrl(cfg, repo.owner, repo.name),
@@ -250,37 +248,19 @@ export async function runSurvival(
         "--budget-seconds",
         String(budget),
         ...cache,
-        "--offline",
+        ...(leaned ? [] : ["--offline"]),
         "--max-changeset-size",
         String(cfg.bulkFiles),
       ];
       if (aside.head) args.push("--head", aside.head);
       if (accounts) args.push("--accounts", accounts);
       args.push("--", dir);
-      const count = () =>
-        ctx.run(cfg.bin, args, engineEnv, (budget + cfg.timeLimit) * 1000, {
-          nice: BEHIND_BUILDS,
-          maxStdout: EVERYONE_BYTES,
-          memoryMb: peakMb("surviving", sized),
-          lane: "last",
-        });
-      let ran = await count();
-      const missing =
-        leaned && ran.code !== 0 && !ran.timedOut
-          ? [...ran.stderr.matchAll(/could not fetch file contents ([0-9a-f]{40,64})/g)].map(
-              (m) => m[1] ?? "",
-            )
-          : [];
-      if (missing.length > 0) {
-        await fetchBlobs({ dir, env, deadline: Date.now() + cfg.cloneLimit * 1000 }, missing).catch(
-          (e: unknown) =>
-            ctx.log(`surviving ${job.repoId}: file versions not fetched: ${(e as Error).message}`),
-        );
-        ctx.log(
-          `surviving ${job.repoId}: the blobless clone lacked ${missing.length} file versions, so they are fetched and the count made once more`,
-        );
-        ran = await count();
-      }
+      const ran = await ctx.run(cfg.bin, args, engineEnv, (budget + cfg.timeLimit) * 1000, {
+        nice: BEHIND_BUILDS,
+        maxStdout: EVERYONE_BYTES,
+        memoryMb: peakMb("surviving", sized),
+        lane: "last",
+      });
       if (ran.code === HEAD_MOVED) {
         ctx.log(
           `surviving ${job.repoId}: the clone's head is not the Report's, so nothing is counted for it`,
@@ -406,31 +386,4 @@ export async function runSurvival(
         ),
       ),
     );
-}
-
-async function prefetch(
-  ctx: JobContext,
-  repoId: string,
-  dir: string,
-  env: NodeJS.ProcessEnv,
-): Promise<void> {
-  const [last] = await ctx.db
-    .select({ head: surviving.head })
-    .from(surviving)
-    .where(
-      and(eq(surviving.repoId, repoId), eq(surviving.status, "counted"), isNotNull(surviving.head)),
-    )
-    .orderBy(desc(surviving.countedAt))
-    .limit(1);
-  if (!last?.head) return;
-  const g = { dir, env, deadline: Date.now() + ctx.cfg.cloneLimit * 1000 };
-  try {
-    const wanted = await historyBlobs(g, last.head);
-    await fetchBlobs(g, wanted);
-    ctx.log(`surviving ${repoId}: ${wanted.length} file versions fetched into the blobless clone`);
-  } catch (e) {
-    ctx.log(
-      `surviving ${repoId}: file versions not fetched ahead, so a count that lacks one is made again from a full clone: ${(e as Error).message}`,
-    );
-  }
 }

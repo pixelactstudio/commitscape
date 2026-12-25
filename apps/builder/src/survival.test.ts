@@ -415,33 +415,22 @@ test("a count that waited while a Build published another Report counts nothing"
   expect(await rows(db)).toEqual([]);
 });
 
-test("a count that lacks one file version in the blobless clone fetches it and counts once more before reaching for a full clone", async () => {
-  const queued: SurvivalJob[] = [];
-  const dirs: string[] = [];
-  const missing = "f".repeat(40);
-  const { db, ctx } = await setup(
-    async (_cmd, args) => {
-      dirs.push(args.at(-1) ?? "");
-      return dirs.length === 1
-        ? {
-            code: 1,
-            stderr: `commitscape: could not fetch file contents ${missing} from the remote: missing\n`,
-            timedOut: false,
-          }
-        : { code: 0, stderr: "", timedOut: false, stdout: everyone([alice, bob]) };
-    },
-    {},
-    queued,
-  );
+test("a count in a blobless clone may fetch the file versions it lacks, and one in a full clone stays offline", async () => {
+  const asked: string[][] = [];
+  const { ctx } = await setup(async (_cmd, args) => {
+    asked.push(args);
+    return { code: 0, stderr: "", timedOut: false, stdout: everyone([alice, bob]) };
+  });
   const home = join(ctx.cfg.work, "repos", "acme", "rocket");
+  const job = { repoId: "acme/rocket", reportKey: "r/b1", personIds: [3, 4], everyone: true };
   await mkdir(join(home, "lean", ".git"), { recursive: true });
-  await runSurvival(
-    { repoId: "acme/rocket", reportKey: "r/b1", personIds: [3, 4], everyone: true },
-    ctx,
-  );
-  expect(dirs.map((d) => basename(d))).toEqual(["lean", "lean"]);
-  expect(queued).toEqual([]);
-  expect((await rows(db)).map((r) => r[1])).toEqual(["counted", "counted"]);
+  await runSurvival(job, ctx);
+  await mkdir(join(home, "full", ".git"), { recursive: true });
+  await runSurvival(job, ctx);
+  expect(asked.map((args) => [basename(args.at(-1) ?? ""), args.includes("--offline")])).toEqual([
+    ["lean", false],
+    ["full", true],
+  ]);
 });
 
 test("a blobless clone beside a full one is not counted from until a lean Build has let the full one go", async () => {
