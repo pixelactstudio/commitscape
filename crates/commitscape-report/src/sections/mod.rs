@@ -314,7 +314,10 @@ fn windowed<F: Form>(
     asked: &Asked,
 ) -> Option<F::Out> {
     match path {
-        risk::PATH => form.cut(risk::Risk::of(input, held, a, label, risk::Rank::of(asked))),
+        risk::PATH => {
+            let rank = risk::Rank::of(asked);
+            form.write(risk::Risk::page(input, held, a, label, rank, form.cutter()))
+        }
         codeowners::PATH => form.cut(codeowners::CodeOwners::of(input, held, a, label)),
         files::PATH => form.write(files::FileTable::page(input, a, label, form.cutter())),
         landscape::PATH => form.write(landscape::Landscape::of(input, a, label)),

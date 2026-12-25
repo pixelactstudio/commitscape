@@ -1,15 +1,17 @@
+use std::cmp::Reverse;
 use std::sync::Arc;
 
-use commitscape_core::{CommitKind, FileId, Index, Month};
+use commitscape_core::{CommitKind, FileId, Index, Month, Role};
 use commitscape_metrics::facts::{each_once, Seen, Tally, Track, Tree};
 use commitscape_metrics::quick::QuickMap;
-use commitscape_metrics::{Analysis, DirectoryOwnership, Owner, Window};
+use commitscape_metrics::{Analysis, CoupledPair, DirectoryOwnership, Owner, Window};
 use rayon::prelude::*;
 use serde::Serialize;
+use serde_json::Value;
 
 use super::{Asked, Held, Input};
-use crate::api::{self, role_word, wider_where, Context};
-use crate::lists::{cuts_lists, reads_rows, ListPage, Lists};
+use crate::api::{self, wider_where, Context};
+use crate::lists::{cuts_lists, reads_rows, shown, Cut, Cutter, ListPage, Lists, Row};
 use crate::presence::{Lasts, Presence, ACTIVE_DAYS, QUIET_DAYS};
 
 pub mod areas;
@@ -21,6 +23,7 @@ pub mod trend;
 
 pub use areas::HeldArea;
 pub use coupling::{CoupledFile, CoupledGroup, CouplingKind};
+use coupling::Linked;
 pub use person::{RiskPeople, RiskPerson, PEOPLE_PATH, PERSON_PATH};
 pub use summary::{Code, Concentration, Knowledge, MainOwners, RiskSummary};
 pub use trend::{RiskTrend, TREND_PATH};
@@ -277,28 +280,14 @@ pub struct FolderOwners {
 }
 
 reads_rows! {
-    Hotspot: [path], [role];
-    CoupledRow: [first, second], [first_role, second_role], strength;
     CoupledGroup: [folder], [role];
-    CoupledFile: [path], [role];
     DepartedFolder: [folder], [];
     Island: [folder], [];
     FolderOwners: [folder], [];
     components::FolderCoupledRow: [first, second], [];
 }
 
-cuts_lists!(
-    Risk: hotspots,
-    coupling,
-    coupling_same_folder,
-    groups,
-    coupled_files,
-    departed,
-    quiet,
-    islands,
-    folders,
-    folder_coupling
-);
+cuts_lists!(Risk: groups, departed, quiet, islands, folders, folder_coupling);
 
 fn rounded(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0
@@ -351,6 +340,7 @@ pub struct HotFile {
     pub score: u64,
     pub complexity: u32,
     pub complexity_mean: f32,
+    pub role: Role,
     pub path: String,
 }
 
@@ -406,6 +396,7 @@ impl Hot {
                 score: u64::from(churn) * u64::from(h.loc),
                 complexity: h.indent_levels,
                 complexity_mean: h.indent_mean,
+                role: files.role_of(h.file),
                 path: index.paths.path_lossy(h.file),
             })
             .collect();
@@ -426,8 +417,10 @@ pub fn hotspots(
     wanted: impl Fn(&HotFile) -> bool,
 ) -> Vec<Hotspot> {
     let found = hot(a);
-    let shown: Vec<HotFile> = found.found.iter().filter(|h| wanted(h)).cloned().collect();
-    rows_of(a, cx, &shown, &Lasts::at_end(a))
+    let listed: Vec<&HotFile> = found.found.iter().filter(|h| wanted(h)).collect();
+    let lasts = Lasts::at_end(a);
+    let from = HotRows::of(a, cx, &lasts);
+    from.rows(&listed)
 }
 
 enum Step {
@@ -562,56 +555,94 @@ impl Detail {
     }
 }
 
-fn rows_of(a: &Analysis<'_>, cx: &Context<'_>, hot: &[HotFile], lasts: &Lasts) -> Vec<Hotspot> {
-    let ends = Buckets::of(a).map_or_else(Vec::new, |b| b.ends(a));
-    hot.par_iter()
-        .with_min_len(16)
-        .map_init(
-            || Tally::new(a.index().authors.len()),
-            |people, h| row_of(a, cx, h, &ends, lasts, people),
-        )
-        .collect()
+/// What the rows of a Window's Hotspots are worked out from, `ends` being where each period of their sparklines ends.
+struct HotRows<'r> {
+    a: &'r Analysis<'r>,
+    cx: &'r Context<'r>,
+    lasts: &'r Lasts,
+    ends: Vec<usize>,
 }
 
-fn row_of(
-    a: &Analysis<'_>,
-    cx: &Context<'_>,
-    h: &HotFile,
-    ends: &[usize],
-    lasts: &Lasts,
-    people: &mut Tally,
-) -> Hotspot {
-    let index = a.index();
-    let d = Detail::of(a, h.file, ends, people);
-    let mine = people.owners();
-    let lines = (!d.uncounted && cx.lines_counted).then_some((d.added, d.removed));
-    Hotspot {
-        path: h.path.clone(),
-        role: role_word(h.path.as_bytes()),
-        lines: h.loc,
-        churn: h.churn,
-        score: h.score,
-        complexity: h.complexity,
-        complexity_mean: (f64::from(h.complexity_mean) * 100.0).round() / 100.0,
-        complexity_score: h.complexity_score(),
-        authors: mine.len() as u32,
-        fixes: d.fixes,
-        churn_by: d.churn_by,
-        lines_added: lines.map(|l| l.0),
-        lines_removed: lines.map(|l| l.1),
-        net_lines: lines.map(|(added, removed)| added as i64 - removed as i64),
-        last_touched: a.history_of(h.file).map_or(0, |x| x.last_touched),
-        owner: mine
-            .first()
-            .map(|o| owner_share(index, cx, o, people.total(), lasts)),
-        owners: mine
-            .iter()
-            .take(OWNERS_SHOWN)
-            .map(|o| api::PersonCommits {
-                person: cx.person(index, o.author),
-                commits: o.commits,
-            })
-            .collect(),
+impl<'r> HotRows<'r> {
+    fn of(a: &'r Analysis<'r>, cx: &'r Context<'r>, lasts: &'r Lasts) -> HotRows<'r> {
+        HotRows {
+            a,
+            cx,
+            lasts,
+            ends: Buckets::of(a).map_or_else(Vec::new, |b| b.ends(a)),
+        }
+    }
+
+    fn rows(&self, hot: &[&HotFile]) -> Vec<Hotspot> {
+        hot.par_iter()
+            .with_min_len(16)
+            .map_init(
+                || self.people(),
+                |people, h| self.row(h, people),
+            )
+            .collect()
+    }
+
+    fn people(&self) -> Tally {
+        Tally::new(self.a.index().authors.len())
+    }
+
+    fn row(&self, h: &HotFile, people: &mut Tally) -> Hotspot {
+        let (a, cx) = (self.a, self.cx);
+        let index = a.index();
+        let d = Detail::of(a, h.file, &self.ends, people);
+        let mine = people.owners();
+        let lines = (!d.uncounted && cx.lines_counted).then_some((d.added, d.removed));
+        Hotspot {
+            path: h.path.clone(),
+            role: h.role.word().to_string(),
+            lines: h.loc,
+            churn: h.churn,
+            score: h.score,
+            complexity: h.complexity,
+            complexity_mean: (f64::from(h.complexity_mean) * 100.0).round() / 100.0,
+            complexity_score: h.complexity_score(),
+            authors: mine.len() as u32,
+            fixes: d.fixes,
+            churn_by: d.churn_by,
+            lines_added: lines.map(|l| l.0),
+            lines_removed: lines.map(|l| l.1),
+            net_lines: lines.map(|(added, removed)| added as i64 - removed as i64),
+            last_touched: a.history_of(h.file).map_or(0, |x| x.last_touched),
+            owner: mine
+                .first()
+                .map(|o| owner_share(index, cx, o, people.total(), self.lasts)),
+            owners: mine
+                .iter()
+                .take(OWNERS_SHOWN)
+                .map(|o| api::PersonCommits {
+                    person: cx.person(index, o.author),
+                    commits: o.commits,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// A Hotspot as its list is cut: its row is worked out whole only when the page shows it or sorts by one of its fields.
+struct HotRow<'r> {
+    from: &'r HotRows<'r>,
+    hot: &'r HotFile,
+}
+
+impl Row for HotRow<'_> {
+    fn json(&self) -> Value {
+        let mut people = self.from.people();
+        let row = self.from.row(self.hot, &mut people);
+        serde_json::to_value(row).unwrap_or_default()
+    }
+
+    fn is_under(&self, prefix: &str) -> bool {
+        self.hot.path.starts_with(prefix)
+    }
+
+    fn roles(&self) -> [Option<Role>; 2] {
+        [Some(self.hot.role), None]
     }
 }
 
@@ -890,31 +921,67 @@ fn folder_tree(
     out
 }
 
-fn coupled_row(
-    a: &Analysis<'_>,
-    groups: &coupling::Groups,
-    p: &commitscape_metrics::CoupledPair,
-) -> CoupledRow {
-    let (paths, files) = (&a.index().paths, a.files());
-    CoupledRow {
-        first: paths.path_lossy(p.first),
-        second: paths.path_lossy(p.second),
-        first_role: files.role_of(p.first).word().to_string(),
-        second_role: files.role_of(p.second).word().to_string(),
-        cross_folder: p.cross_directory,
-        kind: coupling::kind_of(a, groups, p.first, p.second),
-        together: p.both,
-        first_commits: p.first_commits,
-        second_commits: p.second_commits,
-        degree: rounded(p.jaccard),
-        strength: Strength::of(p.jaccard).unwrap_or(Strength::Weak),
-        first_given_second: rounded(p.first_given_second),
-        second_given_first: rounded(p.second_given_first),
+/// A coupled pair as its lists are cut.
+struct PairRow<'r> {
+    a: &'r Analysis<'r>,
+    groups: &'r coupling::Groups,
+    pair: &'r CoupledPair,
+}
+
+impl PairRow<'_> {
+    fn strength(&self) -> Strength {
+        Strength::of(self.pair.jaccard).unwrap_or(Strength::Weak)
+    }
+
+    fn row(&self) -> CoupledRow {
+        let (a, p) = (self.a, self.pair);
+        let (paths, files) = (&a.index().paths, a.files());
+        CoupledRow {
+            first: paths.path_lossy(p.first),
+            second: paths.path_lossy(p.second),
+            first_role: files.role_of(p.first).word().to_string(),
+            second_role: files.role_of(p.second).word().to_string(),
+            cross_folder: p.cross_directory,
+            kind: coupling::kind_of(a, self.groups, p.first, p.second),
+            together: p.both,
+            first_commits: p.first_commits,
+            second_commits: p.second_commits,
+            degree: rounded(p.jaccard),
+            strength: self.strength(),
+            first_given_second: rounded(p.first_given_second),
+            second_given_first: rounded(p.second_given_first),
+        }
     }
 }
 
-fn shown_by_default(roles: &[&str], strength: Option<Strength>) -> bool {
-    roles.contains(&"code") && matches!(strength, Some(Strength::Strong | Strength::Moderate))
+impl Row for PairRow<'_> {
+    fn json(&self) -> Value {
+        serde_json::to_value(self.row()).unwrap_or_default()
+    }
+
+    fn is_under(&self, prefix: &str) -> bool {
+        let paths = &self.a.index().paths;
+        [self.pair.first, self.pair.second]
+            .into_iter()
+            .any(|f| paths.path_lossy(f).starts_with(prefix))
+    }
+
+    fn roles(&self) -> [Option<Role>; 2] {
+        let files = self.a.files();
+        [self.pair.first, self.pair.second].map(|f| Some(files.role_of(f)))
+    }
+
+    fn word(&self, field: &str) -> Option<&str> {
+        (field == "strength").then(|| self.strength().word())
+    }
+}
+
+/// Whether the list a pair is in shows it when nothing else is asked for: one of its files is code and its degree is at least moderate.
+fn shown_by_default(a: &Analysis<'_>, p: &CoupledPair) -> bool {
+    let is_code = |f: FileId| a.files().role_of(f) == Role::Code;
+    let strength = Strength::of(p.jaccard);
+    matches!(strength, Some(Strength::Strong | Strength::Moderate))
+        && (is_code(p.first) || is_code(p.second))
 }
 
 /// The lines of the Islands that are in no other one.
@@ -945,6 +1012,18 @@ impl Risk {
         label: &str,
         rank: Rank,
     ) -> Risk {
+        Risk::page(input, held, a, label, rank, None)
+    }
+
+    /// The same Risk map with each list cut to the page a cutter shows: no other row of its longest ones is worked out whole.
+    pub fn page(
+        input: &Input<'_>,
+        held: &impl Held,
+        a: &Analysis<'_>,
+        label: &str,
+        rank: Rank,
+        cutter: Option<&Cutter<'_>>,
+    ) -> Risk {
         let index = input.index;
         let cx = input.context(label);
         let whole = a.over(Window::all(input.anchor));
@@ -966,13 +1045,11 @@ impl Risk {
             );
         }
         let groups = coupling::groups_of(a, &coupling.pairs);
-        let (cross, near): (Vec<CoupledRow>, Vec<CoupledRow>) = coupling
+        let (cross, near): (Vec<&CoupledPair>, Vec<&CoupledPair>) = coupling
             .pairs
-            .par_iter()
-            .with_min_len(512)
+            .iter()
             .filter(|p| !groups.same(p.first, p.second))
-            .map(|p| coupled_row(a, &groups, p))
-            .partition(|row| row.cross_folder);
+            .partition(|p| p.cross_directory);
         let grouped_pairs = (coupling.pairs.len() - cross.len() - near.len()) as u32;
         if coupling.kept as usize > coupling.pairs.len() {
             let beyond = coupling.kept as usize - coupling.pairs.len();
@@ -1058,8 +1135,19 @@ impl Risk {
                 islands_wider,
             },
         };
-        let mut hotspots = rows_of(a, &cx, &found.found, &lasts);
-        ranked(&mut hotspots, rank);
+        let from = HotRows::of(a, &cx, &lasts);
+        let mut hotspots: Vec<HotRow<'_>> = found
+            .found
+            .iter()
+            .map(|hot| HotRow { from: &from, hot })
+            .collect();
+        if rank == Rank::Complexity {
+            hotspots.sort_by_key(|h| Reverse(h.hot.complexity_score()));
+        }
+        let hotspots: Vec<&HotFile> = shown(cutter, "hotspots", &hotspots, &mut lists)
+            .into_iter()
+            .filter_map(|n| Some(hotspots.get(n)?.hot))
+            .collect();
         let group_rows = coupling::group_rows(a, &coupling, &groups);
         let islands = islands(index, &cx, &held_alone, &lasts, lines);
         let code_hot: Vec<FileId> = found
@@ -1075,17 +1163,23 @@ impl Risk {
             .map(|&(f, loc)| (a.churn_of(f), loc))
             .filter(|&(c, _)| c > 0)
             .collect();
-        let default_pairs: Vec<&CoupledRow> = cross
+        let default_pairs: Vec<&CoupledPair> = cross
             .iter()
             .chain(&near)
-            .filter(|r| shown_by_default(&[&r.first_role, &r.second_role], Some(r.strength)))
+            .copied()
+            .filter(|p| shown_by_default(a, p))
             .collect();
+        let test_pairs = default_pairs.par_iter().with_min_len(256).filter(|p| {
+            let kind = coupling::kind_of(a, &groups, p.first, p.second);
+            kind == CouplingKind::TestWithSource
+        });
         let default_groups: Vec<&CoupledGroup> =
             group_rows.iter().filter(|g| g.role == "code").collect();
-        let hotspot_lines: u64 = hotspots
+        let hotspot_lines: u64 = found
+            .found
             .iter()
-            .filter(|h| h.role == "code")
-            .map(|h| u64::from(h.lines))
+            .filter(|h| h.role == Role::Code)
+            .map(|h| u64::from(h.loc))
             .sum();
         let code_lines = code.lines;
         let owners = summary::MainOwners::of(&whole);
@@ -1115,24 +1209,37 @@ impl Risk {
             islands: islands.len() as u32,
             island_lines: outermost_lines(&islands),
             coupled_pairs: default_pairs.len() as u32,
-            cross_folder_pairs: default_pairs.iter().filter(|r| r.cross_folder).count() as u32,
-            same_folder_pairs: default_pairs.iter().filter(|r| !r.cross_folder).count() as u32,
-            test_pairs: default_pairs
-                .iter()
-                .filter(|r| r.kind == CouplingKind::TestWithSource)
-                .count() as u32,
+            cross_folder_pairs: default_pairs.iter().filter(|p| p.cross_directory).count() as u32,
+            same_folder_pairs: default_pairs.iter().filter(|p| !p.cross_directory).count() as u32,
+            test_pairs: test_pairs.count() as u32,
             groups: default_groups.len() as u32,
             grouped_files: default_groups.iter().map(|g| g.file_count).sum(),
         };
-        Risk {
+        let mut pairs = |name: &str, of: Vec<&CoupledPair>| -> Vec<CoupledRow> {
+            let groups = &*groups;
+            let row = |pair| PairRow { a, groups, pair };
+            let rows: Vec<PairRow<'_>> = of.into_iter().map(row).collect();
+            shown(cutter, name, &rows, &mut lists)
+                .par_iter()
+                .with_min_len(512)
+                .filter_map(|&n| rows.get(n).map(PairRow::row))
+                .collect()
+        };
+        let (cross, near) = (pairs("coupling", cross), pairs("coupling_same_folder", near));
+        let linked = coupling::linked(a, &coupling, &groups);
+        let coupled_files = shown(cutter, "coupled_files", &linked, &mut lists)
+            .into_iter()
+            .filter_map(|n| linked.get(n).map(Linked::row))
+            .collect();
+        let mut out = Risk {
             window: label.to_string(),
             rank,
             summary,
             periods: periods_of(a),
-            hotspots,
+            hotspots: from.rows(&hotspots),
             coupling: cross,
             coupling_same_folder: near,
-            coupled_files: coupling::coupled_files(a, &coupling, &groups),
+            coupled_files,
             folder_coupling: components::folder_coupling(a),
             groups: group_rows,
             departed: departed(a, &cx, &all.directories, &lasts, lines),
@@ -1142,7 +1249,11 @@ impl Risk {
             areas,
             basis,
             lists,
+        };
+        if let Some(cutter) = cutter {
+            out.cut(cutter);
         }
+        out
     }
 
     /// The same Risk map with its Hotspots ranked by `rank`.

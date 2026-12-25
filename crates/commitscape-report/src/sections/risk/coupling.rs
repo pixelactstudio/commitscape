@@ -1,14 +1,17 @@
 use std::cmp::Reverse;
 use std::sync::Arc;
 
-use commitscape_core::FileId;
+use commitscape_core::{FileId, Index};
 use commitscape_metrics::facts::{each_once, folder_part, Track};
 use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::{role_of, Analysis, CoupledPair, Coupling, Role};
 use serde::Serialize;
+use serde_json::Value;
 
+use super::super::files::text_order;
 use super::{rounded, share, Strength, COUPLED_WEAK};
 use crate::api::{self, role_word};
+use crate::lists::Row;
 
 pub const GROUP_DEGREE: f64 = 0.8;
 
@@ -292,27 +295,72 @@ pub fn group_rows(a: &Analysis<'_>, coupling: &Coupling, groups: &Groups) -> Vec
     rows
 }
 
-/// The files coupled to the most other files, pairs of one group aside: how many partners each has, how many strongly and across folders, and its strongest partner; most partners first.
-pub fn coupled_files(a: &Analysis<'_>, coupling: &Coupling, groups: &Groups) -> Vec<CoupledFile> {
-    struct Tally {
-        partners: u32,
-        strong: u32,
-        cross: u32,
-        best: Option<(FileId, f64, u32)>,
+/// A file coupled to others, as its list is cut: `best` is its strongest partner, with their degree and how many commits changed both.
+pub struct Linked<'i> {
+    index: &'i Index,
+    file: FileId,
+    role: Role,
+    partners: u32,
+    strong: u32,
+    cross: u32,
+    best: (FileId, f64, u32),
+}
+
+impl Linked<'_> {
+    fn path(&self) -> &[u8] {
+        self.index.paths.path(self.file).unwrap_or_default()
     }
+
+    /// The whole row of the file.
+    pub fn row(&self) -> CoupledFile {
+        let (best, degree, together) = self.best;
+        let strongest = self.index.paths.path(best).unwrap_or_default();
+        CoupledFile {
+            path: String::from_utf8_lossy(self.path()).into_owned(),
+            role: self.role.word().to_string(),
+            partners: self.partners,
+            strong: self.strong,
+            cross_folder: self.cross,
+            strongest: String::from_utf8_lossy(strongest).into_owned(),
+            strongest_role: role_word(strongest),
+            strongest_degree: rounded(degree),
+            strongest_together: together,
+        }
+    }
+}
+
+impl Row for Linked<'_> {
+    fn json(&self) -> Value {
+        serde_json::to_value(self.row()).unwrap_or_default()
+    }
+
+    fn is_under(&self, prefix: &str) -> bool {
+        String::from_utf8_lossy(self.path()).starts_with(prefix)
+    }
+
+    fn roles(&self) -> [Option<Role>; 2] {
+        [Some(self.role), None]
+    }
+}
+
+/// The files coupled to the most other files, pairs of one group aside: how many partners each has, how many strongly and across folders, and its strongest partner; most partners first.
+pub fn linked<'i>(a: &Analysis<'i>, coupling: &Coupling, groups: &Groups) -> Vec<Linked<'i>> {
     let index = a.index();
-    let mut by: QuickMap<FileId, Tally> = QuickMap::default();
+    let mut by: QuickMap<FileId, Linked<'i>> = QuickMap::default();
     for p in coupling
         .pairs
         .iter()
         .filter(|p| !groups.same(p.first, p.second))
     {
         for (me, other) in [(p.first, p.second), (p.second, p.first)] {
-            let t = by.entry(me).or_insert(Tally {
+            let t = by.entry(me).or_insert_with(|| Linked {
+                index,
+                file: me,
+                role: a.files().role_of(me),
                 partners: 0,
                 strong: 0,
                 cross: 0,
-                best: None,
+                best: (other, p.jaccard, p.both),
             });
             t.partners += 1;
             if Strength::of(p.jaccard) == Some(Strength::Strong) {
@@ -321,39 +369,20 @@ pub fn coupled_files(a: &Analysis<'_>, coupling: &Coupling, groups: &Groups) -> 
             if p.cross_directory {
                 t.cross += 1;
             }
-            let better = t
-                .best
-                .is_none_or(|(_, d, n)| p.jaccard > d || (p.jaccard == d && p.both > n));
-            if better {
-                t.best = Some((other, p.jaccard, p.both));
+            let (_, degree, together) = t.best;
+            if p.jaccard > degree || (p.jaccard == degree && p.both > together) {
+                t.best = (other, p.jaccard, p.both);
             }
         }
     }
-    let mut rows: Vec<CoupledFile> = by
-        .into_iter()
-        .filter_map(|(file, t)| {
-            let (best, degree, together) = t.best?;
-            let path = index.paths.path(file).unwrap_or_default();
-            let other = index.paths.path(best).unwrap_or_default();
-            Some(CoupledFile {
-                path: String::from_utf8_lossy(path).into_owned(),
-                role: role_word(path),
-                partners: t.partners,
-                strong: t.strong,
-                cross_folder: t.cross,
-                strongest: String::from_utf8_lossy(other).into_owned(),
-                strongest_role: role_word(other),
-                strongest_degree: rounded(degree),
-                strongest_together: together,
-            })
-        })
-        .collect();
-    rows.sort_by(|x, y| {
+    let mut rows: Vec<Linked<'i>> = by.into_values().collect();
+    rows.sort_unstable_by(|x, y| {
         y.partners
             .cmp(&x.partners)
             .then(y.strong.cmp(&x.strong))
-            .then_with(|| y.strongest_degree.total_cmp(&x.strongest_degree))
-            .then_with(|| x.path.cmp(&y.path))
+            .then_with(|| rounded(y.best.1).total_cmp(&rounded(x.best.1)))
+            .then_with(|| text_order(x.path(), y.path()))
+            .then(x.file.cmp(&y.file))
     });
     rows
 }

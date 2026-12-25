@@ -1,4 +1,5 @@
 use commitscape_core::Index;
+use rayon::prelude::*;
 
 use super::track::start_of;
 
@@ -10,7 +11,8 @@ const DIGITS: usize = 8;
 
 impl Starts {
     pub(super) fn read(index: &Index) -> Starts {
-        Starts(index.commits.iter().map(|c| start_of(&c.id)).collect())
+        let ids = index.commits.par_iter().with_min_len(1 << 14);
+        Starts(ids.map(|c| start_of(&c.id)).collect())
     }
 
     /// The places of the commits whose sha starts with some lower-case hex digits, the oldest first.

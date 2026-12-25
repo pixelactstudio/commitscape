@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::risk::{hot, owner_share, MainOwners, OwnerShare};
 use super::Input;
 use crate::api::{class_word, Context};
-use crate::lists::{Cutter, Lists, Row};
+use crate::lists::{shown, Cutter, Lists, Row};
 use crate::presence::Lasts;
 
 pub const PATH: &str = "/api/files";
@@ -59,7 +59,8 @@ pub(super) struct ByPath {
     places: Vec<u32>,
 }
 
-fn text_order(a: &[u8], b: &[u8]) -> Ordering {
+/// Compares two paths as the text answers give them.
+pub(super) fn text_order(a: &[u8], b: &[u8]) -> Ordering {
     if a.is_ascii() && b.is_ascii() {
         return a.cmp(b);
     }
@@ -234,13 +235,9 @@ impl FileTable {
             commits: a.commit_count(),
         };
         let mut lists = Lists::new();
-        let shown: Vec<usize> = match cutter {
-            Some(cutter) => cutter.shown("files", &listed, &mut lists),
-            None => (0..listed.len()).collect(),
-        };
         FileTable {
             window: label.to_string(),
-            files: shown
+            files: shown(cutter, "files", &listed, &mut lists)
                 .par_iter()
                 .with_min_len(32)
                 .filter_map(|&n| listed.get(n))

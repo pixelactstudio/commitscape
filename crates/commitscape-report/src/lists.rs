@@ -617,14 +617,27 @@ impl<'c> Cutter<'c> {
     }
 }
 
+/// The places of the rows of a list its page shows, with what the page is of written in `lists`; every one of them when nothing cuts the list.
+pub fn shown<R: Row>(
+    cutter: Option<&Cutter<'_>>,
+    name: &str,
+    rows: &[R],
+    lists: &mut Lists,
+) -> Vec<usize> {
+    match cutter {
+        Some(cutter) => cutter.shown(name, rows, lists),
+        None => (0..rows.len()).collect(),
+    }
+}
+
 /// An answer whose lists can be cut to the page asked for before it is written out.
 pub trait Cut {
     fn cut(&mut self, cutter: &Cutter<'_>);
 }
 
-/// Reads a row's paths and Roles from the fields that hold them, and its strength when it has one.
+/// Reads a row's paths and Roles from the fields that hold them.
 macro_rules! reads_rows {
-    ($($of:ty: [$($path:ident),*], [$($role:ident),*] $(, $strength:ident)?;)+) => {
+    ($($of:ty: [$($path:ident),*], [$($role:ident),*];)+) => {
         $(impl $crate::lists::Row for $of {
             fn json(&self) -> serde_json::Value {
                 serde_json::to_value(self).unwrap_or_default()
@@ -640,10 +653,6 @@ macro_rules! reads_rows {
                 let role = |n: usize| commitscape_core::Role::of_word(roles.get(n)?);
                 [role(0), role(1)]
             }
-
-            $(fn word(&self, field: &str) -> Option<&str> {
-                (field == stringify!($strength)).then(|| self.$strength.word())
-            })?
         })+
     };
 }
