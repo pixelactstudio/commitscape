@@ -337,7 +337,6 @@ pub struct HotFile {
     pub complexity: u32,
     pub complexity_mean: f32,
     pub role: Role,
-    pub path: String,
 }
 
 impl HotFile {
@@ -393,10 +392,13 @@ impl Hot {
                 complexity: h.indent_levels,
                 complexity_mean: h.indent_mean,
                 role: files.role_of(h.file),
-                path: index.paths.path_lossy(h.file),
             })
             .collect();
-        found.sort_by(|x, y| y.score.cmp(&x.score).then_with(|| x.path.cmp(&y.path)));
+        let path = |h: &HotFile| {
+            let path = index.paths.path(h.file);
+            String::from_utf8_lossy(path.unwrap_or_default())
+        };
+        found.sort_by(|x, y| y.score.cmp(&x.score).then_with(|| path(x).cmp(&path(y))));
         Hot {
             found,
             least_churn,
@@ -584,7 +586,7 @@ impl<'r> HotRows<'r> {
         let mine = people.owners();
         let lines = (!d.uncounted && cx.lines_counted).then_some((d.added, d.removed));
         Hotspot {
-            path: h.path.clone(),
+            path: index.paths.path_lossy(h.file),
             role: h.role.word().to_string(),
             lines: h.loc,
             churn: h.churn,

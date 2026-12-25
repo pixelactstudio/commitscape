@@ -3,7 +3,6 @@ use std::sync::OnceLock;
 
 use commitscape_core::{AuthorId, FileClass, FileId, Index, PersonTraits, Role};
 use commitscape_metrics::facts::{clipped, Subjects};
-use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::spread::beside;
 use commitscape_metrics::{
     report_offset, Analysis, Contributor, Coupling, DirectoryOwnership, Mainline, Moment, Options,
@@ -1401,11 +1400,13 @@ impl MapLevel {
             .zip(&inside)
             .flat_map(|(&c, inside)| std::iter::once(c).chain(inside.iter().copied()))
             .collect();
-        let mut hot: QuickMap<u32, u32> = QuickMap::default();
+        let mut hot = vec![0u32; tree.len()];
         for f in crate::sections::folders::hot_files(a) {
             let leaf = tree.leaf.get(f.idx()).copied();
             for node in leaf.into_iter().flat_map(|leaf| tree.up(leaf)) {
-                *hot.entry(node).or_default() += 1;
+                if let Some(many) = hot.get_mut(node as usize) {
+                    *many += 1;
+                }
             }
         }
         let lossy = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
@@ -1421,7 +1422,7 @@ impl MapLevel {
                 lines: tree.lines.get(n).copied().unwrap_or(0),
                 files: tree.files.get(n).copied().unwrap_or(0),
                 complexity: tree.complexity.get(n).copied().unwrap_or(0),
-                hotspots: hot.get(&node).copied().unwrap_or(0),
+                hotspots: hot.get(n).copied().unwrap_or(0),
                 churn,
                 last_touched: tree.touched.get(n).copied().unwrap_or(0),
                 owner: owner.map(|o| cx.person(index, o.author)),

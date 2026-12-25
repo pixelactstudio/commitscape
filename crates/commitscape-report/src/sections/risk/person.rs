@@ -221,9 +221,10 @@ impl RiskPerson {
             .filter_map(|h| {
                 people_on(a, h.file, &mut tally);
                 let first = tally.most().filter(|o| o.author == id)?;
+                let path = index.paths.path_lossy(h.file);
                 Some(PersonHotspot {
-                    path: h.path.clone(),
-                    role: role_word(h.path.as_bytes()),
+                    role: role_word(path.as_bytes()),
+                    path,
                     lines: h.loc,
                     churn: h.churn,
                     complexity: h.complexity,
