@@ -179,6 +179,10 @@ _Avoid_: my view, personalised report.
 The complete set of facts extracted from a repository by walking its history once and reading its HEAD tree once. Everything the tool displays is derived from the Index alone.
 _Avoid_: database, cache, model, store.
 
+**Facts**:
+What answers read of an Index, worked out from it once and kept beside it for as long as it is held: who made each commit and on which day, which commits touched each file, folder and person, and what each path says. They hold nothing the Index does not say, each part is made the first time an answer needs it, and none is ever written to a file.
+_Avoid_: cache, derived index, precomputed answers.
+
 **Stored Index**:
 A repository's Index as the Site keeps it, in Postgres: every commit with its Changeset and its Mainline, its files and folders, its people, and its HEAD. A Build appends the commits it has not seen and fills in the Lines Changed counted since; a rebuilt engine cache starts a new one. The Site looks rows up in it (the Commit List, a person's commits on a day, branches, pull requests); every screen's answer comes from its Pack.
 _Avoid_: index tables, commit store.
@@ -449,7 +453,7 @@ What reads a repository's history for the Site: it clones the repository, runs t
 _Avoid_: worker, backend, crawler.
 
 **Build**:
-One run of the Builder for one repository, from clone to published Pack, in two phases at once: a clone without old file contents gives a Report without Lines Changed, shown at once, while a full clone counts them, the Mainline first, and replaces it. Quiet Builds that follow count the lines left. Once every line and its Surviving Lines are counted, a repository's Builds read a clone without file contents and fetch only the file versions they read. A repository's Report is rebuilt when someone asks for it and it is more than a day old, or after a push where commitscape's GitHub App is installed. A Build whose Report is whole (every line counted, built within a week) ends at once when the default branch's head has not moved since, and the Report counts as current from then. A seed repository is built again when its head moved and someone viewed it since its last Build, and at least weekly.
+One run of the Builder for one repository, from clone to published Pack, in two phases at once: a clone without old file contents gives a Report without Lines Changed, shown at once, while the file versions of the default branch and the tags are fetched into it to count them, and that Report replaces it. Quiet Builds that follow count the lines left, such as those of commits only other branches hold. Once every line and its Surviving Lines are counted, a repository's Builds read a clone without file contents and fetch only the file versions they read. A repository's Report is rebuilt when someone asks for it and it is more than a day old, or after a push where commitscape's GitHub App is installed. A Build whose Report is whole (every line counted, built within a week) ends at once when the default branch's head has not moved since, and the Report counts as current from then. A seed repository is built again when its head moved and someone viewed it since its last Build, and at least weekly.
 _Avoid_: job, scan, analysis, refresh.
 
 **Engine service**:

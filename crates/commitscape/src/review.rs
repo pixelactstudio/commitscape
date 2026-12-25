@@ -216,6 +216,7 @@ fn blamed_lines(
 fn without_own(index: &mut Index, own: &[bool]) -> Index {
     let kept = index.commits.iter().zip(own).filter(|(_, &own)| !own);
     let kept: Vec<_> = kept.map(|(c, _)| *c).collect();
+    index.aside = Default::default();
     Index {
         schema_version: index.schema_version,
         repo: index.repo.clone(),
@@ -231,6 +232,7 @@ fn without_own(index: &mut Index, own: &[bool]) -> Index {
         history_truncated: index.history_truncated,
         span: index.span,
         co_authors: Column::default(),
+        aside: Default::default(),
     }
 }
 

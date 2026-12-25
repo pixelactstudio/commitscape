@@ -457,6 +457,32 @@ test("a blobless clone beside a full one is not counted from until a lean Build 
   expect(dirs.map((d) => basename(d))).toEqual(["full"]);
 });
 
+test("a count waits while its clone lacks other branches' file versions, its rows still counting, and is made once they are there", async () => {
+  const queued: SurvivalJob[] = [];
+  const dirs: string[] = [];
+  const { db, ctx } = await setup(
+    async (_cmd, args) => {
+      dirs.push(args.at(-1) ?? "");
+      return { code: 0, stderr: "", timedOut: false, stdout: everyone([alice, bob]) };
+    },
+    {},
+    queued,
+  );
+  const git = join(ctx.cfg.work, "repos", "acme", "rocket", "lean", ".git");
+  await mkdir(git, { recursive: true });
+  const has = (all: boolean) =>
+    writeFile(join(git, "versions.json"), JSON.stringify({ all, packs: [] }));
+  const job = { repoId: "acme/rocket", reportKey: "r/b1", personIds: [], everyone: true };
+  await has(false);
+  await runSurvival(job, ctx);
+  expect([dirs, queued]).toEqual([[], []]);
+  expect((await rows(db)).map((r) => r[1])).toEqual(["queued", "queued"]);
+  await has(true);
+  await runSurvival(job, ctx);
+  expect(dirs.map((d) => basename(d))).toEqual(["lean"]);
+  expect((await rows(db)).map((r) => r[1])).toEqual(["counted", "counted"]);
+});
+
 test("a count that fails on a blobless clone is never recorded, and is made again from a full clone", async () => {
   const queued: SurvivalJob[] = [];
   const dirs: string[] = [];

@@ -1,9 +1,9 @@
-use std::collections::BTreeMap;
-
-use commitscape_core::{FileId, HeadFile, Month};
+use commitscape_core::FileId;
 use serde::Serialize;
 
 use crate::analysis::{top, Analysis};
+use crate::facts::{quarter_of, NONE};
+use crate::quick::QuickMap;
 
 const DAY: i64 = 86_400;
 
@@ -68,6 +68,8 @@ pub struct QuarterAge {
     pub files: u32,
 }
 
+struct CodeAge(Vec<QuarterAge>);
+
 impl Analysis<'_> {
     pub fn staleness(&self) -> Staleness {
         let mut files: Vec<StaleFile> = self.stale().collect();
@@ -80,8 +82,19 @@ impl Analysis<'_> {
                 b.files += 1;
             }
         }
-        top(&mut files, |a, b| self.stalest_first(a, b));
+        let order = self.order();
+        let rank = |f: FileId| order.rank.get(f.idx()).copied().unwrap_or(NONE);
+        top(&mut files, |a, b| {
+            b.days
+                .cmp(&a.days)
+                .then_with(|| rank(a.file).cmp(&rank(b.file)))
+        });
         Staleness { buckets, files }
+    }
+
+    /// The ranked file untouched for the most days, the first by path among equals.
+    pub fn stalest(&self) -> Option<StaleFile> {
+        self.stale().min_by(|a, b| self.stalest_first(a, b))
     }
 
     fn stale(&self) -> impl Iterator<Item = StaleFile> + '_ {
@@ -103,27 +116,31 @@ impl Analysis<'_> {
     }
 
     pub fn code_age(&self) -> Vec<QuarterAge> {
-        let mut quarters: BTreeMap<(i64, u32), (u64, u32)> = BTreeMap::new();
-        for (h, key) in self.created() {
-            let entry = quarters.entry(key).or_default();
-            entry.0 += h.loc as u64;
-            entry.1 += 1;
+        self.facts()
+            .keep(|| CodeAge(self.count_code_age()))
+            .0
+            .clone()
+    }
+
+    fn count_code_age(&self) -> Vec<QuarterAge> {
+        let mut quarters: QuickMap<i64, (u64, u32)> = QuickMap::default();
+        for h in self.code() {
+            if let Some(history) = self.history_of(h.file) {
+                let entry = quarters.entry(quarter_of(history.first_seen)).or_default();
+                entry.0 += u64::from(h.loc);
+                entry.1 += 1;
+            }
         }
+        let mut quarters: Vec<(i64, (u64, u32))> = quarters.into_iter().collect();
+        quarters.sort_unstable();
         quarters
             .into_iter()
-            .map(|((year, quarter), (lines, files))| QuarterAge {
-                year,
-                quarter,
+            .map(|(quarter, (lines, files))| QuarterAge {
+                year: quarter.div_euclid(4),
+                quarter: quarter.rem_euclid(4) as u32 + 1,
                 lines,
                 files,
             })
             .collect()
-    }
-
-    fn created(&self) -> impl Iterator<Item = (&HeadFile, (i64, u32))> + '_ {
-        self.code().filter_map(move |h| {
-            let month = Month::of(self.history_of(h.file)?.first_seen);
-            Some((h, (month.year(), (month.number() - 1) / 3 + 1)))
-        })
     }
 }

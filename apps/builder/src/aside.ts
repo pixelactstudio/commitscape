@@ -4,7 +4,7 @@ import { basename, dirname, join, relative } from "node:path";
 
 const PASSING = /^(?:tmp_.*|.*\.lock)$/;
 const BESIDE_OBJECTS = ["HEAD", "config", "packed-refs", "shallow", "refs", "info"];
-const PACK_PARTS = [".pack", ".rev", ".promisor", ".idx"];
+export const PACK_PARTS = [".pack", ".rev", ".promisor", ".idx"];
 const POINTER = "index.current";
 const LASTING = /^(ownership|renames|manifests|registries)$/;
 

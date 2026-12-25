@@ -1,10 +1,14 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, HashSet};
 
 use commitscape_core::{AuthorId, Month};
+use commitscape_metrics::facts::{Seen, Track};
+use commitscape_metrics::spread::beside;
 use commitscape_metrics::{Analysis, Window};
+use rayon::prelude::*;
 use serde::Serialize;
 
-use super::ground::{add, ratio, TopFolders, DAY};
+use super::ground::{add, first_few, ratio, TopFolders, DAY};
 use super::landscape::{folders_of, BANDS};
 use super::releases::RowArea;
 use super::Input;
@@ -114,6 +118,7 @@ pub struct Lives {
 
 #[derive(Debug, Clone, Copy)]
 struct Made {
+    person: AuthorId,
     first: i64,
     last: i64,
     commits: u32,
@@ -124,77 +129,60 @@ struct Made {
 struct Everyone<'i> {
     whole: Analysis<'i>,
     window_commits: u32,
-    made: HashMap<AuthorId, Made>,
+    ranked: Vec<Made>,
+    first: Option<i64>,
     lasts: Lasts,
     weeks_start: i64,
     weeks: u32,
 }
 
 impl<'i> Everyone<'i> {
-    fn of(input: &Input<'i>, a: &Analysis<'i>) -> Everyone<'i> {
-        let window = a.window();
-        let whole = Analysis::on(
-            input.index,
-            input.mainline,
-            Window::all(window.to),
-            input.options,
-        );
-        let mut made: HashMap<AuthorId, Made> = HashMap::new();
-        let mut window_commits = 0;
-        for (c, p) in whole
-            .window_commits()
-            .filter(|c| !c.is_merge())
-            .filter_map(|c| Some((c, whole.person_of(c)?)))
-        {
-            let inside = u32::from(window.contains(c.time));
-            window_commits += inside;
-            let e = made.entry(p).or_insert(Made {
-                first: c.time,
-                last: c.time,
-                commits: 0,
-                in_window: 0,
-            });
-            e.first = e.first.min(c.time);
-            e.last = e.last.max(c.time);
-            e.commits += 1;
-            e.in_window += inside;
-        }
-        let first = made.values().map(|m| m.first).min().unwrap_or(window.to);
-        let weeks_start = Step::Week.start(whole.clock(first));
-        let weeks = (whole.clock(window.to) - weeks_start)
-            .div_euclid(7 * DAY)
-            .max(0) as u32
-            + 1;
+    fn of(a: &Analysis<'i>) -> Everyone<'i> {
+        let to = a.window().to;
+        let whole = a.over(Window::all(to));
+        let authors = &a.index().authors;
+        let (until, here) = (a.until(), a.made());
+        let mut ranked: Vec<Made> = (0u32..)
+            .zip(&whole.made().by)
+            .filter(|&(id, m)| m.authored > 0 && !authors.is_bot(AuthorId(id)))
+            .filter_map(|(id, m)| {
+                let theirs = a.by_author().within(id as usize, &until);
+                let first = *a.track().time.get(*theirs.first()? as usize)?;
+                Some(Made {
+                    person: AuthorId(id),
+                    first,
+                    last: m.last_authored,
+                    commits: m.authored,
+                    in_window: here.get(AuthorId(id)).authored,
+                })
+            })
+            .collect();
+        ranked.sort_unstable_by_key(|m| (Reverse(m.commits), m.person));
+        let first = ranked.iter().map(|m| m.first).min();
+        let weeks_start = Step::Week.start(whole.clock(first.unwrap_or(to)));
+        let weeks = (whole.clock(to) - weeks_start).div_euclid(7 * DAY).max(0) as u32 + 1;
         Everyone {
-            lasts: Lasts::of(input.index, input.mainline, window.to),
+            lasts: Lasts::at_end(a),
+            window_commits: a.activity().0,
             whole,
-            window_commits,
-            made,
+            ranked,
+            first,
             weeks_start,
             weeks,
         }
     }
 
-    fn ranked(&self) -> Vec<(AuthorId, Made)> {
-        let mut out: Vec<(AuthorId, Made)> = self.made.iter().map(|(&p, &m)| (p, m)).collect();
-        out.sort_by(|x, y| y.1.commits.cmp(&x.1.commits).then(x.0.cmp(&y.0)));
-        out
-    }
-
-    /// The busiest of each Presence by the Window's commits, those with as many by their commits over all time.
-    fn busiest_by_state(&self, ranked: &[(AuthorId, Made)]) -> [Vec<AuthorId>; 3] {
-        let mut lately = ranked.to_vec();
-        lately.sort_by_key(|x| std::cmp::Reverse(x.1.in_window));
-        let mut out: [Vec<AuthorId>; 3] = Default::default();
-        for (p, _) in lately {
-            if let Some(ids) = out
-                .get_mut(place_of(self.lasts.presence(p)))
-                .filter(|ids| ids.len() < EACH_STATE)
-            {
-                ids.push(p);
+    fn busiest_by_state(&self) -> [Vec<usize>; 3] {
+        let mut lately: [Vec<(Reverse<u32>, usize)>; 3] = Default::default();
+        for (rank, m) in self.ranked.iter().enumerate() {
+            if let Some(ranks) = lately.get_mut(place_of(self.lasts.presence(m.person))) {
+                ranks.push((Reverse(m.in_window), rank));
             }
         }
-        out
+        lately.map(|mut ranks| {
+            first_few(&mut ranks, EACH_STATE, Ord::cmp);
+            ranks.into_iter().map(|(_, rank)| rank).collect()
+        })
     }
 
     fn week(&self, clock: i64) -> u32 {
@@ -202,42 +190,48 @@ impl<'i> Everyone<'i> {
         n.min(self.weeks - 1)
     }
 
-    fn lives(&self, input: &Input<'_>, label: &str, people: &[AuthorId]) -> Vec<Life> {
+    fn weekly(&self, person: AuthorId) -> (u32, Vec<u32>) {
+        let whole = &self.whole;
+        let theirs = whole.by_author().within(person.idx(), whole.span());
+        let mut weeks = theirs
+            .iter()
+            .filter_map(|&p| whole.track().time.get(p as usize))
+            .map(|&t| self.week(whole.clock(t)))
+            .peekable();
+        let from = weeks.peek().copied().unwrap_or(0);
+        let mut counts: Vec<u32> = Vec::new();
+        for week in weeks {
+            let at = (week - from) as usize;
+            if at >= counts.len() {
+                counts.resize(at + 1, 0);
+            }
+            add(&mut counts, at);
+        }
+        (from, counts)
+    }
+
+    fn lives(&self, input: &Input<'_>, label: &str, people: &[Made]) -> Vec<Life> {
         let index = input.index;
         let cx = input.context(label);
-        let set: HashSet<AuthorId> = people.iter().copied().collect();
-        let mut weekly: HashMap<AuthorId, BTreeMap<u32, u32>> = HashMap::new();
-        for c in self.whole.window_commits().filter(|c| !c.is_merge()) {
-            if let Some(p) = self.whole.person_of(c).filter(|p| set.contains(p)) {
-                *weekly
-                    .entry(p)
-                    .or_default()
-                    .entry(self.week(self.whole.clock(c.time)))
-                    .or_default() += 1;
-            }
-        }
+        let ids: Vec<AuthorId> = people.iter().map(|m| m.person).collect();
         let tops = TopFolders::of(&self.whole, &HashSet::new());
-        let mut folders = folders_of(&self.whole, &tops, &set, FOLDERS_OF_LIFE);
+        let folders = folders_of(&self.whole, &tops, &ids, FOLDERS_OF_LIFE);
         people
-            .iter()
-            .filter_map(|&p| {
-                let m = self.made.get(&p)?;
-                let weeks = weekly.get(&p)?;
-                let (&from, &to) = (weeks.keys().next()?, weeks.keys().next_back()?);
-                Some(Life {
-                    person: cx.person(index, p),
-                    state: self.lasts.presence(p),
+            .par_iter()
+            .map(|m| {
+                let (from, counts) = self.weekly(m.person);
+                Life {
+                    person: cx.person(index, m.person),
+                    state: self.lasts.presence(m.person),
                     first: m.first,
                     last: m.last,
                     commits: m.commits,
                     in_window: m.in_window,
                     share: ratio(u64::from(m.in_window), u64::from(self.window_commits)),
                     from,
-                    counts: (from..=to)
-                        .map(|w| weeks.get(&w).copied().unwrap_or(0))
-                        .collect(),
-                    folders: folders.remove(&p).unwrap_or_default(),
-                })
+                    counts,
+                    folders: folders.get(&m.person).cloned().unwrap_or_default(),
+                }
             })
             .collect()
     }
@@ -261,10 +255,69 @@ struct Layers {
     cohorts: Vec<Cohort>,
 }
 
+struct Present {
+    people: Vec<u32>,
+    by_year: BTreeMap<i32, Vec<u32>>,
+}
+
+fn present(everyone: &Everyone<'_>, from: i64, months: usize) -> Present {
+    let whole = &everyone.whole;
+    let (track, until) = (whole.track(), whole.span().end);
+    let year = |m: &Made| year_of(whole.clock(m.first));
+    let first = everyone.ranked.iter().map(year).min().unwrap_or(0);
+    let mut came = vec![0usize; whole.index().authors.len()];
+    let mut years = 0;
+    for m in &everyone.ranked {
+        let after = (year(m) - first) as usize;
+        years = years.max(after + 1);
+        if let Some(slot) = came.get_mut(m.person.idx()) {
+            *slot = after;
+        }
+    }
+    let times = track.time.get(..until).unwrap_or_default();
+    let start_of = |month: usize| match month {
+        0 => 0,
+        n if n == months => until,
+        n => {
+            let start = whole.day_start(Month(from + n as i64).start().div_euclid(DAY));
+            times.partition_point(|&t| t < start)
+        }
+    };
+    let rows: Vec<Vec<u32>> = (0..months)
+        .into_par_iter()
+        .with_min_len(4)
+        .map_init(
+            || Seen::new(came.len()),
+            |seen, month| {
+                let mut here = vec![0; years];
+                seen.clear();
+                let made = track.who.get(start_of(month)..start_of(month + 1));
+                for &who in made.unwrap_or_default() {
+                    if let Some(p) = Track::person(who).filter(|p| seen.add(p.0)) {
+                        add(&mut here, came.get(p.idx()).copied().unwrap_or(0));
+                    }
+                }
+                here
+            },
+        )
+        .collect();
+    let by_year = (0..years)
+        .map(|n| {
+            let counts = rows.iter().map(|row| row.get(n).copied().unwrap_or(0));
+            (first + n as i32, counts.collect::<Vec<u32>>())
+        })
+        .filter(|(_, counts)| counts.iter().any(|&n| n > 0))
+        .collect();
+    Present {
+        people: rows.iter().map(|row| row.iter().sum()).collect(),
+        by_year,
+    }
+}
+
 fn layers(everyone: &Everyone<'_>) -> Layers {
     let clock = |t: i64| everyone.whole.clock(t);
     let to = Month::of(clock(everyone.whole.window().to)).0;
-    let Some(first) = everyone.made.values().map(|m| m.first).min() else {
+    let Some(first) = everyone.first else {
         return Layers {
             month_starts: Vec::new(),
             month_people: Vec::new(),
@@ -272,37 +325,18 @@ fn layers(everyone: &Everyone<'_>) -> Layers {
         };
     };
     let from = Month::of(clock(first)).0;
-    let months = (to - from).max(0) as usize + 1;
-    let mut seen: HashSet<(u32, AuthorId)> = HashSet::new();
-    let mut month_people = vec![0u32; months];
-    let mut by_year: BTreeMap<i32, Vec<u32>> = BTreeMap::new();
-    for c in everyone.whole.window_commits().filter(|c| !c.is_merge()) {
-        let Some(p) = everyone.whole.person_of(c) else {
-            continue;
-        };
-        let m = ((Month::of(clock(c.time)).0 - from).max(0) as usize).min(months - 1);
-        if !seen.insert((m as u32, p)) {
-            continue;
-        }
-        add(&mut month_people, m);
-        let came = everyone.made.get(&p).map_or(c.time, |m| m.first);
-        let counts = by_year
-            .entry(year_of(clock(came)))
-            .or_insert_with(|| vec![0; months]);
-        add(counts, m);
+    let present = present(everyone, from, (to - from).max(0) as usize + 1);
+    let mut years: BTreeMap<i32, (u32, u32)> = BTreeMap::new();
+    for m in &everyone.ranked {
+        let (came, here) = years.entry(year_of(clock(m.first))).or_default();
+        *came += 1;
+        *here += u32::from(everyone.lasts.is_active(m.person));
     }
-    let cohorts = by_year
+    let cohorts = present
+        .by_year
         .into_iter()
         .map(|(year, counts)| {
-            let theirs = everyone
-                .made
-                .iter()
-                .filter(|(_, m)| year_of(clock(m.first)) == year);
-            let (mut came, mut here) = (0, 0);
-            for (&p, _) in theirs {
-                came += 1;
-                here += u32::from(everyone.lasts.presence(p) == Presence::Active);
-            }
+            let (came, here) = years.get(&year).copied().unwrap_or_default();
             let start = counts.iter().position(|&n| n > 0).unwrap_or(0);
             let end = counts.iter().rposition(|&n| n > 0).map_or(0, |n| n + 1);
             Cohort {
@@ -316,7 +350,7 @@ fn layers(everyone: &Everyone<'_>) -> Layers {
         .collect();
     Layers {
         month_starts: (from..=to.max(from)).map(|m| Month(m).start()).collect(),
-        month_people,
+        month_people: present.people,
         cohorts,
     }
 }
@@ -324,22 +358,25 @@ fn layers(everyone: &Everyone<'_>) -> Layers {
 impl Crowd {
     /// Everyone who made a repository, at the end of a Window: how many are Active, Quiet and Gone, the weekly commits over all the years of the 48 with the most and of the twelve of each Presence who made the most in the Window, who came and left each year, how many of each year's newcomers committed in every month since and are still Active, and the Window's people by how many commits they made.
     pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str) -> Crowd {
-        let everyone = Everyone::of(input, a);
-        let ranked = everyone.ranked();
+        let everyone = Everyone::of(a);
+        let ranked = &everyone.ranked;
         let mut states = [0u32; 3];
-        let named = everyone.busiest_by_state(&ranked);
-        let listed: HashSet<AuthorId> = named.iter().flatten().copied().collect();
-        let mut shown: Vec<AuthorId> = Vec::new();
-        for (rank, &(p, _)) in ranked.iter().enumerate() {
-            add(&mut states, place_of(everyone.lasts.presence(p)));
-            if rank < BUSIEST || listed.contains(&p) {
-                shown.push(p);
-            }
-        }
+        let named = everyone.busiest_by_state();
+        let mut shown: Vec<usize> = (0..BUSIEST)
+            .chain(named.iter().flatten().copied())
+            .collect();
+        shown.sort_unstable();
+        shown.dedup();
+        let shown: Vec<Made> = shown
+            .into_iter()
+            .filter_map(|rank| ranked.get(rank).copied())
+            .collect();
         let mut years: BTreeMap<i32, (u32, u32)> = BTreeMap::new();
-        for (&p, m) in &everyone.made {
+        for m in ranked {
+            let state = everyone.lasts.presence(m.person);
+            add(&mut states, place_of(state));
             years.entry(year_of(m.first)).or_default().0 += 1;
-            if everyone.lasts.presence(p) == Presence::Gone {
+            if state == Presence::Gone {
                 years.entry(year_of(m.last)).or_default().1 += 1;
             }
         }
@@ -361,29 +398,36 @@ impl Crowd {
                 commits: 0,
             })
             .collect();
-        for (_, m) in ranked.iter().filter(|(_, m)| m.in_window > 0) {
+        for m in ranked.iter().filter(|m| m.in_window > 0) {
             if let Some(b) = bands.iter_mut().find(|b| m.in_window >= b.from) {
                 b.people += 1;
                 b.commits += m.in_window;
             }
         }
-        let layers = layers(&everyone);
+        let commits = everyone.whole.span().len();
+        let lives = || everyone.lives(input, label, &shown);
+        let (layers, lives) = beside(commits, || layers(&everyone), lives);
         let rest = ranked.get(BUSIEST..).unwrap_or(&[]);
         let [active, quiet, gone] = states;
-        let [active_ids, quiet_ids, gone_ids] =
-            named.map(|ids| ids.into_iter().map(|p| p.0).collect());
+        let [active_ids, quiet_ids, gone_ids] = named.map(|ranks| {
+            ranks
+                .into_iter()
+                .filter_map(|rank| ranked.get(rank))
+                .map(|m| m.person.0)
+                .collect()
+        });
         Crowd {
             window: label.to_string(),
             people: ranked.len() as u32,
             active,
             quiet,
             gone,
-            window_people: ranked.iter().filter(|(_, m)| m.in_window > 0).count() as u32,
+            window_people: ranked.iter().filter(|m| m.in_window > 0).count() as u32,
             window_commits: everyone.window_commits,
             weeks_start: everyone.weeks_start,
             weeks: everyone.weeks,
-            lives: everyone.lives(input, label, &shown),
-            busiest: ranked.iter().take(BUSIEST).map(|(p, _)| p.0).collect(),
+            lives,
+            busiest: ranked.iter().take(BUSIEST).map(|m| m.person.0).collect(),
             by_state: ByState {
                 active: active_ids,
                 quiet: quiet_ids,
@@ -394,8 +438,8 @@ impl Crowd {
                 .zip(rest.last())
                 .map(|(most, least)| CrowdRest {
                     people: rest.len() as u32,
-                    least: least.1.commits,
-                    most: most.1.commits,
+                    least: least.commits,
+                    most: most.commits,
                 }),
             years,
             month_starts: layers.month_starts,
@@ -409,12 +453,16 @@ impl Crowd {
 impl Lives {
     /// The weekly commits over all the years of some people, as `Crowd` gives them for the busiest; ids that made no commit, and Bots, are left out.
     pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str, ids: &[AuthorId]) -> Lives {
-        let everyone = Everyone::of(input, a);
+        let everyone = Everyone::of(a);
+        let people: Vec<Made> = ids
+            .iter()
+            .filter_map(|id| everyone.ranked.iter().find(|m| m.person == *id).copied())
+            .collect();
         Lives {
             window: label.to_string(),
             weeks_start: everyone.weeks_start,
             weeks: everyone.weeks,
-            lives: everyone.lives(input, label, ids),
+            lives: everyone.lives(input, label, &people),
         }
     }
 }

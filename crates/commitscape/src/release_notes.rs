@@ -3,7 +3,7 @@ use commitscape_metrics::Span;
 use commitscape_report::sections::releases::{
     is_named, row_of, BaseChannel, ReleaseReport, Releases, HEAD,
 };
-use commitscape_report::sections::Input;
+use commitscape_report::sections::{Fresh, Input};
 
 use crate::format::{chosen, Format};
 use crate::{make_report, repo_source, Common};
@@ -89,7 +89,7 @@ fn known(input: &Input<'_>, name: &str) -> anyhow::Result<()> {
     if is_named(input, name) {
         return Ok(());
     }
-    let rows = Releases::of(input);
+    let rows = Releases::of(input, &Fresh);
     let newest: Vec<&str> = rows
         .tags
         .iter()
