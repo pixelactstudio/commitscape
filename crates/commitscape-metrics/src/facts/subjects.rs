@@ -101,7 +101,11 @@ impl<'i> Texts<'i> {
     fn of(index: &'i Index, track: &Track, span: &Range<usize>) -> Texts<'i> {
         let subject = |p: usize| Some(track.commit(index, p)?.subject());
         let first = subject(span.start).map_or(0, |s| s.start);
-        let last = span.end.checked_sub(1).and_then(subject).map_or(0, |s| s.end);
+        let last = span
+            .end
+            .checked_sub(1)
+            .and_then(subject)
+            .map_or(0, |s| s.end);
         let whole = index.subjects.get(first..last);
         let whole = whole.and_then(|bytes| std::str::from_utf8(bytes).ok());
         Texts {
@@ -113,7 +117,10 @@ impl<'i> Texts<'i> {
 
     fn subject_of(&self, c: &CommitMeta) -> &'i str {
         let own = c.subject();
-        let here = own.start.checked_sub(self.from).zip(own.end.checked_sub(self.from));
+        let here = own
+            .start
+            .checked_sub(self.from)
+            .zip(own.end.checked_sub(self.from));
         here.and_then(|(start, end)| self.whole.get(start..end))
             .unwrap_or_else(|| self.index.subject_of(c))
     }

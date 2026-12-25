@@ -27,9 +27,28 @@ mod tests {
 
     #[test]
     fn the_first_letters_of_a_text_order_it_as_the_whole_of_it_does() {
-        let starts = ["", "a", "ab", "a/", "abcdefghijklmno", "abcdefghijklmnop", "\u{e9}"];
-        let ends = ["", "\0", "/", "b", "\u{e9}", "\u{ff61}", "\u{1d49c}", "z\u{e9}a"];
-        let texts = starts.iter().flat_map(|a| ends.iter().map(move |b| format!("{a}{b}")));
+        let starts = [
+            "",
+            "a",
+            "ab",
+            "a/",
+            "abcdefghijklmno",
+            "abcdefghijklmnop",
+            "\u{e9}",
+        ];
+        let ends = [
+            "",
+            "\0",
+            "/",
+            "b",
+            "\u{e9}",
+            "\u{ff61}",
+            "\u{1d49c}",
+            "z\u{e9}a",
+        ];
+        let texts = starts
+            .iter()
+            .flat_map(|a| ends.iter().map(move |b| format!("{a}{b}")));
         let mut texts: Vec<Vec<u8>> = texts.map(String::into_bytes).collect();
         texts.extend([b"a\xff".to_vec(), b"a\xffb".to_vec(), b"\xfe/".to_vec()]);
         let mut told = 0;
@@ -37,7 +56,11 @@ mod tests {
             for b in &texts {
                 let found = first_letters(a).cmp(&first_letters(b));
                 told += usize::from(found.is_ne());
-                assert_eq!(found.then(compare_text(a, b)), compare_text(a, b), "{a:?} {b:?}");
+                assert_eq!(
+                    found.then(compare_text(a, b)),
+                    compare_text(a, b),
+                    "{a:?} {b:?}"
+                );
                 assert_eq!(found.then(a.cmp(b)), a.cmp(b), "{a:?} {b:?}");
             }
         }

@@ -51,7 +51,9 @@ impl Numbers {
         most: usize,
         mut places: impl Iterator<Item = usize> + Clone,
     ) -> serde_json::Result<()> {
-        let found = places.clone().map(|at| self.items.get(at).copied().flatten());
+        let found = places
+            .clone()
+            .map(|at| self.items.get(at).copied().flatten());
         if items(out, most, found) {
             return Ok(());
         }
@@ -110,7 +112,9 @@ fn met_first(held: &LoadedPack, places: &[u32]) -> Vec<FileId> {
         }
     });
     let mut marks = vec![0u64; index.commits.len().div_ceil(64)];
-    first.iter().for_each(|at| mark(&mut marks, at.load(Relaxed)));
+    first
+        .iter()
+        .for_each(|at| mark(&mut marks, at.load(Relaxed)));
     let mut firsts: Vec<u32> = Marked::of(marks).newest(0).collect();
     firsts.reverse();
     let met = |&at: &u32| {
@@ -200,7 +204,8 @@ impl Replay<'_> {
             changed += c.changes_len as usize;
         }
         let changes = commits.iter().flat_map(|c| index.changes_of(c));
-        self.files.write(files, changed, changes.map(|ch| ch.file.idx()))
+        self.files
+            .write(files, changed, changes.map(|ch| ch.file.idx()))
     }
 }
 
@@ -279,7 +284,10 @@ pub fn log(held: &LoadedPack) -> serde_json::Result<Vec<u8>> {
         number(out, index.head.get(at).map_or(0, |h| h.loc))
     })?;
     let gone = files.len() - index.head.len();
-    out.pieces("alive", vec![b",1".repeat(index.head.len()), b",0".repeat(gone)])?;
+    out.pieces(
+        "alive",
+        vec![b",1".repeat(index.head.len()), b",0".repeat(gone)],
+    )?;
     out.pieces("gaps", gaps)?;
     out.pieces("who", who)?;
     out.pieces("kept", kept)?;

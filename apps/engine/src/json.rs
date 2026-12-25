@@ -265,7 +265,9 @@ mod tests {
         for most in [many.len(), many.len() + 3] {
             let (mut found, mut expected) = (b"[1".to_vec(), b"[1".to_vec());
             assert!(items(&mut found, most, many.iter().copied()));
-            many.iter().flatten().for_each(|item| item.write(&mut expected));
+            many.iter()
+                .flatten()
+                .for_each(|item| item.write(&mut expected));
             assert_eq!(found, expected);
         }
         many.push(Item::of(ITEM_BELOW));
