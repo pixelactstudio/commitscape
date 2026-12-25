@@ -262,7 +262,7 @@ mod tests {
         let mut index = Index::empty(RepoIdentity { git_dir });
         let folders = |n: u32| -> String {
             let deep = 0..n * 7 % 5;
-            deep.map(|k| format!("f{}/", (n * 13 + k * k * 5) % 6))
+            deep.map(|k| format!("f{}/", (n * 13 + k * k * 5) % (6 + k)))
                 .collect()
         };
         let paths: Vec<String> = (0..400).map(|n| format!("{}{n}.rs", folders(n))).collect();
