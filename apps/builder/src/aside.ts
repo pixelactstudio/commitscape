@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { copyFile, cp, link, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { copyFile, cp, link, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 
 const PASSING = /^tmp_|\.lock$/;
@@ -67,6 +67,13 @@ export async function givePacks(
     given++;
   }
   return given;
+}
+
+/** Links the packs of a shallow clone into a blobless one of the same repository, which then has the files at HEAD. They are marked as promised, as the blobless clone's own are: they name objects neither clone holds. */
+export async function giveShallow(shallow: string, clone: string): Promise<number> {
+  for (const name of await packsIn(shallow))
+    await writeFile(join(packDir(shallow), `${name}.promisor`), "");
+  return givePacks(shallow, new Set(), clone);
 }
 
 type Stamps = Map<string, string>;

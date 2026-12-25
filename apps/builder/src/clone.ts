@@ -79,21 +79,23 @@ const lastLine = (text: string) => text.trim().split("\n").at(-1);
 
 const TAIL = 100;
 
-/** Reads what `git clone --progress` says as it comes and calls `received` once every object is in, while git still works out the deltas; never when the server said it ignores the filter. */
-export function untilReceived(received: () => void): (text: string) => void {
+export type Heard = "unfiltered" | "received";
+
+/** Reads what `git clone --progress` says as it comes and tells one thing of it: that the server ignores the filter, or else that every object is in, while git still works out the deltas. */
+export function hearing(told: (heard: Heard) => void): (text: string) => void {
   let tail = "";
-  let told = false;
+  let done = false;
   return (text) => {
-    if (told) return;
+    if (done) return;
     const said = tail + text;
     tail = said.slice(-TAIL);
-    const ignored = said.includes("filtering not recognized");
-    told = ignored || said.includes("Receiving objects: 100%");
-    if (told && !ignored) received();
+    const unfiltered = said.includes("filtering not recognized");
+    done = unfiltered || said.includes("Receiving objects: 100%");
+    if (done) told(unfiltered ? "unfiltered" : "received");
   };
 }
 
-/** Brings a kept clone up to date, or clones the repository afresh beside `dir` and moves it there once whole; `blobless` leaves file contents on GitHub, and `checkout: false` writes no files out, only moving the branch, so a blobless clone fetches none. `onReceived` is told when a new clone needs the network no more. */
+/** Brings a kept clone up to date, or clones the repository afresh beside `dir` and moves it there once whole; `blobless` leaves file contents on GitHub, and `checkout: false` writes no files out, only moving the branch, so a blobless clone fetches none. `onHeard` is told what a new clone says of itself on the way. */
 export async function ensureClone(
   run: typeof runCommand,
   how: {
@@ -105,7 +107,7 @@ export async function ensureClone(
     checkout?: boolean;
     sizeKb?: number;
     opts?: Pick<RunOptions, "nice" | "lane">;
-    onReceived?: () => void;
+    onHeard?: (heard: Heard) => void;
   },
 ): Promise<Cloned> {
   const checkout = how.checkout ?? true;
@@ -147,7 +149,7 @@ export async function ensureClone(
   await rm(temp, { recursive: true, force: true });
   const args = [
     "clone",
-    how.onReceived ? "--progress" : "--quiet",
+    how.onHeard ? "--progress" : "--quiet",
     ...(how.blobless ? ["--filter=blob:none"] : []),
     ...(checkout ? [] : ["--no-checkout"]),
     "--",
@@ -155,9 +157,9 @@ export async function ensureClone(
     temp,
   ];
   const env = { ...how.env, GIT_CEILING_DIRECTORIES: parent };
-  const ran = await run("git", args, how.onReceived ? { ...env, LC_ALL: "C" } : env, left(), {
+  const ran = await run("git", args, how.onHeard ? { ...env, LC_ALL: "C" } : env, left(), {
     ...how.opts,
-    ...(how.onReceived ? { onStderr: untilReceived(how.onReceived) } : {}),
+    ...(how.onHeard ? { onStderr: hearing(how.onHeard) } : {}),
     memoryMb: peakMb(how.blobless ? "blobless" : "clone", sized),
   });
   if (ran.timedOut || ran.code !== 0) {

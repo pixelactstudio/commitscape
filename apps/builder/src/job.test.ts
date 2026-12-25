@@ -350,7 +350,7 @@ test("a repository with no Report gets the quick Stored Index without lines whil
   const seen: unknown[] = [];
   const ctx = await context(db);
   ctx.run = tools({}, async (cmd, args) => {
-    if (cmd === "git" && args[0] === "clone" && !args.includes("--filter=blob:none")) {
+    if (args[0] === "clone" && !["--filter=blob:none", "--depth"].some((a) => args.includes(a))) {
       for (let i = 0; i < 100 && !(await repoRow(db))?.reportKey; i++)
         await new Promise((r) => setTimeout(r, 50));
     }

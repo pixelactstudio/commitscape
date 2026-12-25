@@ -2,7 +2,14 @@ import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vite-plus/test";
-import { copyCache, givePacks, packsIn, returnCache, viewClone } from "./aside";
+import {
+  copyCache,
+  givePacks,
+  giveShallow,
+  packsIn,
+  returnCache,
+  viewClone,
+} from "./aside";
 import { ensureClone } from "./clone";
 import { repo } from "./gitdata/fixture";
 import { fetchBlobs, missingBlobs } from "./lean";
@@ -32,6 +39,29 @@ test("a view of a clone tells the same history after the clone has moved on or g
   expect(r.sh(view, "show", "v1:a.rs")).toBe("1\n");
   expect(r.sh(view, "config", "remote.origin.url").trim()).toBe(how.url);
   r.sh(view, "fsck");
+});
+
+test("a blobless clone given a shallow one's packs holds the files at HEAD and only those, and stays a whole history", async () => {
+  const r = repo();
+  r.sh(r.origin, "config", "uploadpack.allowFilter", "true");
+  const first = r.commit({ "a.rs": "1\n" }, "first");
+  const old = r.sh(r.origin, "rev-parse", "HEAD:a.rs").trim();
+  const second = r.commit({ "a.rs": "2\n", "src/b.rs": "3\n" }, "second", "Ada", 1);
+  const files = ["HEAD:a.rs", "HEAD:src/b.rs"].map((f) => r.sh(r.origin, "rev-parse", f).trim());
+  const url = `file://${r.origin}`;
+  const how = { url, dir: r.clone, blobless: true, checkout: false, env, timeoutMs: 60_000 };
+  await ensureClone(run, how);
+  const at = { dir: r.clone, env, deadline: Date.now() + 60_000 };
+  expect(await missingBlobs(at, [old, ...files])).toEqual([old, ...files]);
+  const shallow = `${r.clone}-head`;
+  r.sh(r.origin, "clone", "-q", "--depth", "1", "--no-checkout", url, shallow);
+  expect(await giveShallow(shallow, r.clone)).toBe(1);
+  await rm(shallow, { recursive: true });
+  expect(await missingBlobs(at, [old, ...files])).toEqual([old]);
+  expect(r.sh(r.clone, "log", "--format=%H").trim().split("\n")).toEqual([second, first]);
+  r.sh(r.clone, "fsck", "--connectivity-only");
+  r.commit({ "a.rs": "4\n" }, "third", "Ada", 2);
+  expect(await ensureClone(run, how)).toMatchObject({ ok: true, fresh: false });
 });
 
 test("what a view of a blobless clone fetched is found in the clone after, once, and a clone deleted since takes nothing", async () => {

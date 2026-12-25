@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { clonedRefs, ensureClone, remoteRefs, untilReceived } from "./clone";
+import { clonedRefs, ensureClone, hearing, remoteRefs } from "./clone";
 import { repo } from "./gitdata/fixture";
 import { run } from "./run";
 
@@ -11,19 +11,23 @@ const env = {
   GIT_CONFIG_VALUE_0: "always",
 };
 
-test("a clone's bytes are said to be in once, however git's words are cut, and never when its server ignored the filter", () => {
+test("a clone is heard to be received, or its server to ignore the filter, once, however git's words are cut", () => {
   const told = (...parts: string[]) => {
-    let times = 0;
-    const read = untilReceived(() => void times++);
-    parts.forEach(read);
-    return times;
+    const heard: string[] = [];
+    const read = hearing((h) => void heard.push(h));
+    parts.forEach((part) => read(part));
+    return heard;
   };
   const done = "Receiving objects: 100% (9/9), 1.00 KiB | 1.00 MiB/s, done.\n";
-  expect(told("Receiving objects:  10% (1/9)\r", "Receiving objects:  99% (8/9)\r")).toBe(0);
-  expect(told(done, "Resolving deltas: 100% (2/2), done.\n", done)).toBe(1);
-  expect(told(done.slice(0, 20), done.slice(20, 23), done.slice(23))).toBe(1);
-  expect(told("warning: filtering not recognized by server, ignoring\n", done)).toBe(0);
-  expect(told(`warning: filtering not recognized by server, ignoring\n${done}`)).toBe(0);
+  expect(told("Receiving objects:  10% (1/9)\r", "Receiving objects:  99% (8/9)\r")).toEqual([]);
+  expect(told(done, "Resolving deltas: 100% (2/2), done.\n", done)).toEqual(["received"]);
+  expect(told(done.slice(0, 20), done.slice(20, 23), done.slice(23))).toEqual(["received"]);
+  expect(told("warning: filtering not recognized by server, ignoring\n", done)).toEqual([
+    "unfiltered",
+  ]);
+  expect(told(`warning: filtering not recognized by server, ignoring\n${done}`)).toEqual([
+    "unfiltered",
+  ]);
 });
 
 test("the remote's refs change with a new tag, a moved branch or a moved annotated tag, and not with a pull request's refs", async () => {

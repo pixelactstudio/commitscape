@@ -7,6 +7,7 @@ import type { BuildFailure, BuildStep } from "@commitscape/data";
 import { appendable, type LiveIndex, type Loaded } from "@commitscape/server";
 import { authorsIn, readSignatures, writeAccountsFile, type Signature } from "./accounts";
 import { peakMb, type Lane } from "./admission";
+import { giveShallow } from "./aside";
 import {
   clonedRefs,
   cloneUrl,
@@ -235,7 +236,7 @@ const lastLine = (text: string) => text.trim().split("\n").at(-1);
 const failed = (c: Cloned): Step =>
   c.ok ? { ok: true } : { ok: false, reason: c.reason, ...(c.detail ? { detail: c.detail } : {}) };
 
-/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one, gives a Stored Index without Lines Changed to publish at once, and only once that clone's bytes are in does the full clone that fills its lines in start, at a lower priority, so the first has the network to itself and the cores when it wants them; a server that leaves nothing out has sent the full clone already, and no second one is made. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the full clone beside it. A Build with no quick phase publishes in a few seconds, so its git data comes after its Report. The logins are asked from what git says of the authors of new commits while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
+/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one and given the files at HEAD from a shallow clone made beside it, gives a Stored Index without Lines Changed to publish at once, and only once that clone's bytes are in does the full clone that fills its lines in start, at a lower priority, so the first has the network to itself and the cores when it wants them; a server that leaves nothing out has sent the full clone already, and no second one is made. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the full clone beside it. A Build with no quick phase publishes in a few seconds, so its git data comes after its Report. The logins are asked from what git says of the authors of new commits while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
 export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<Outcome> {
   const phases = deps.phases ?? new Phases();
   if (!NAME.test(req.owner) || !NAME.test(req.name) || req.name === "." || req.name === "..") {
@@ -283,7 +284,6 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
   let quickMade: Made | null = null;
   let fullMade: Made | null = null;
   let fullCloned = false;
-  let fullBegun = false;
   let bytesIn = () => {};
   const received = new Promise<undefined>((resolve) => {
     bytesIn = () => resolve(undefined);
@@ -441,8 +441,21 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
     );
     return c;
   };
+  const headClone = async (): Promise<string | null> => {
+    const dir = join(scratch, "head");
+    const ran = await deps.run(
+      "git",
+      ["clone", "--quiet", "--depth", "1", "--no-tags", "--no-checkout", "--", url, dir],
+      { ...env, GIT_CEILING_DIRECTORIES: scratch },
+      cloneLimit,
+      { memoryMb: peakMb("blobless", { commits: 0, sizeKb: req.sizeKb }), lane: "first" },
+    );
+    return ran.code === 0 && !ran.timedOut ? dir : null;
+  };
   const quickClone = async (): Promise<Cloned> => {
-    const c = await ensureClone(deps.run, {
+    let unfiltered = false;
+    const kept = existsSync(join(blobless, ".git"));
+    const cloning = ensureClone(deps.run, {
       url,
       dir: blobless,
       blobless: true,
@@ -451,14 +464,21 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
       timeoutMs: cloneLimit,
       sizeKb: req.sizeKb,
       opts: { lane: "first" },
-      onReceived: () => {
-        fullBegun = true;
-        bytesIn();
+      onHeard: (heard) => {
+        if (heard === "unfiltered") unfiltered = true;
+        else bytesIn();
       },
     });
+    const head = kept ? null : headClone().catch(() => null);
+    if (head) beside.push(head);
+    const c = await cloning;
     if (!c.ok) return c;
-    const head = await fetchHead(deps.run, blobless, env, cloneLimit);
-    if (fullBegun || (!(c.fresh && head.whole) && !isUnfiltered(blobless))) return c;
+    if (!unfiltered && !isUnfiltered(blobless)) {
+      const shallow = await head;
+      if (shallow) await giveShallow(shallow, blobless);
+      await fetchHead(deps.run, blobless, env, cloneLimit);
+      return c;
+    }
     await makeOrdinary(deps.run, blobless, env, CHECK_MS);
     await rm(full, { recursive: true, force: true });
     await rename(blobless, full);

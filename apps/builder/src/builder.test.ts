@@ -138,10 +138,13 @@ function fake(
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const isShallow = (c: Call) => c.args.includes("--depth");
+const isClone = (c: Call) => c.args[0] === "clone" && !isShallow(c);
+
 const commands = (calls: Call[]) =>
   calls.map((c) =>
     c.cmd === "git"
-      ? `git ${c.args[0]}${c.args.includes("--filter=blob:none") ? " blobless" : ""}`
+      ? `git ${c.args[0]}${c.args.includes("--filter=blob:none") ? " blobless" : ""}${isShallow(c) ? " shallow" : ""}`
       : c.args[0],
   );
 const builds = (calls: Call[]) => calls.filter((c) => c.args[0] === "build");
@@ -309,21 +312,24 @@ test("git's failures in the Site's words", () => {
 test("a cold Build clones quickly without file contents and only then in full, publishes the quick Stored Index first, then fills its lines in from the full clone", async () => {
   const work = await mkdtemp(join(tmpdir(), "builder-"));
   const f = fake(async (c) => {
-    if (c.cmd === "git" && c.args[0] === "clone")
-      await pause(c.args.includes("--filter=blob:none") ? 50 : 300);
+    if (isClone(c)) await pause(c.args.includes("--filter=blob:none") ? 50 : 300);
     return ok;
   });
   const outcome = await build(req(), cfg(work, { threads: 2 }), f.deps);
   expect(outcome).toMatchObject({ published: "full", resumable: false, kind: "cold" });
   expect(outcome.failure).toBeUndefined();
-  const clones = f.calls.filter((c) => c.cmd === "git" && c.args[0] === "clone");
+  const clones = f.calls.filter(isClone);
   expect(clones.map((c) => c.args.at(-2))).toEqual([
     "https://github.com/acme/rocket.git",
     "https://github.com/acme/rocket.git",
   ]);
   expect(clones.map((c) => c.args.includes("--filter=blob:none"))).toEqual([true, false]);
   expect(clones.every((c) => c.args.includes("--no-checkout"))).toBe(true);
-  expect(commands(f.calls).slice(0, 2)).toEqual(["git clone blobless", "git ls-tree"]);
+  expect(commands(f.calls).slice(0, 3)).toEqual([
+    "git clone shallow",
+    "git clone blobless",
+    "git ls-tree",
+  ]);
   const quick = join(work, "repos", "acme", "rocket", "lean");
   const full = join(work, "repos", "acme", "rocket", "full");
   const graphs = f.calls.filter((c) => c.args[0] === "commit-graph");
@@ -493,7 +499,7 @@ async function served(filters: boolean) {
     f.deps.prefetch = async () => 0;
     const clones = () =>
       f.calls
-        .filter((c) => c.cmd === "real git" && c.args[0] === "clone")
+        .filter((c) => c.cmd === "real git" && isClone(c))
         .map((c) => c.args.includes("--filter=blob:none"));
     const done = build(req(over), cfg(work, { gitBase: `file://${base}` }), f.deps);
     return { f, clones, done };
@@ -614,7 +620,7 @@ test("the full clone starts once the quick one's bytes are in, while git still w
   const work = await mkdtemp(join(tmpdir(), "builder-"));
   const order: string[] = [];
   const f = fake(async (c) => {
-    if (c.args[0] !== "clone") return ok;
+    if (!isClone(c)) return ok;
     const name = c.args.includes("--filter=blob:none") ? "quick" : "full";
     order.push(`${name} starts`);
     c.opts.onStderr?.("Receiving objects:  99% (99/100)\rReceiving obj");
@@ -625,7 +631,7 @@ test("the full clone starts once the quick one's bytes are in, while git still w
   });
   expect(await build(req(), cfg(work), f.deps)).toMatchObject({ published: "full" });
   expect(order).toEqual(["quick starts", "full starts", "quick ends", "full ends"]);
-  const clones = f.calls.filter((c) => c.args[0] === "clone");
+  const clones = f.calls.filter(isClone);
   expect(clones.map((c) => c.opts.nice)).toEqual([undefined, 15]);
   expect(clones.map((c) => c.args.includes("--progress"))).toEqual([true, false]);
   expect(f.published).toEqual(["quick", "full"]);
@@ -676,7 +682,7 @@ test("the full phase's clone is brought up to date again when it lacks a tip the
   const full = join(work, "repos", "acme", "rocket", "full");
   const asked: string[] = [];
   const f = fake(async (c) => {
-    if (c.cmd === "git" && c.args[0] === "clone" && !c.args.includes("--filter=blob:none"))
+    if (isClone(c) && !c.args.includes("--filter=blob:none"))
       await pause(200);
     if (c.cmd === "git" && c.args[0] === "for-each-ref")
       return { ...ok, stdout: `${"a".repeat(40)}\n${newer}\n` };
@@ -703,7 +709,7 @@ test("the full phase's clone is brought up to date again when it lacks a tip the
   );
 
   const level = fake(async (c) => {
-    if (c.cmd === "git" && c.args[0] === "clone" && !c.args.includes("--filter=blob:none"))
+    if (isClone(c) && !c.args.includes("--filter=blob:none"))
       await pause(200);
     if (c.args[0] === "for-each-ref") return { ...ok, stdout: `${"a".repeat(40)}\n` };
     if (c.args[0] === "cat-file") return { ...ok, stdout: `${"a".repeat(40)} commit\n` };

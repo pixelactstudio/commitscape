@@ -160,13 +160,13 @@ export async function fetchBlobs(g: Git, oids: string[]): Promise<void> {
   }
 }
 
-/** Fetches into a new blobless clone the files at HEAD, all the quick phase reads of them, and says whether the clone lacked any: one that has files and lacks none came whole, from a server that does not leave file contents out. */
+/** Fetches into a blobless clone the files at HEAD it lacks, all the quick phase reads of them. */
 export async function fetchHead(
   run: Runner,
   dir: string,
   env: NodeJS.ProcessEnv,
   timeoutMs: number,
-): Promise<{ files: number; whole: boolean }> {
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   const tree = await run(
     "git",
@@ -185,7 +185,6 @@ export async function fetchHead(
   const missing = await missingIn(run, dir, [...wanted], env, timeoutMs);
   if (!missing) throw new Error("which files the clone lacks could not be told");
   await fetchBlobs({ dir, env, deadline }, missing);
-  return { files: wanted.size, whole: wanted.size > 0 && missing.length === 0 };
 }
 
 /** Fetches into a blobless clone the file versions its Build reads that it lacks, and says how many. */
