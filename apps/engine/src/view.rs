@@ -366,7 +366,7 @@ impl Under {
     /// Those commits with the ones only other branches reach.
     pub fn anywhere(&self, index: &Index, facts: &Facts) -> &Marked {
         let off = &facts.track(index).off;
-        if off.is_empty() {
+        if off.is_empty() || self.files.is_empty() {
             return &self.on_mainline;
         }
         self.anywhere.get_or_init(|| {
