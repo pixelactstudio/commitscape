@@ -75,11 +75,12 @@ impl Columns for Beside {
             Some(at) => self.people.column(at),
             None => self.report.column(section),
         }
+        .map(Column::for_good)
         .map_err(|e| PackError::Decode(e.to_string()))
     }
 }
 
-/// The pack `keep` kept in `dir` and its note, its columns read in place and its commits, changes and subjects empty. None when nothing was kept for `id`, or when anything wrote to the files since.
+/// The pack `keep` kept in `dir` and its note, its columns read in place until the program ends and its commits, changes and subjects empty. None when nothing was kept for `id`, or when anything wrote to the files since.
 pub fn kept<N: DeserializeOwned>(dir: &Path, id: u64) -> Option<(Pack, N)> {
     let open = |name: &str, magic| {
         Laid::open(&dir.join(name), magic)

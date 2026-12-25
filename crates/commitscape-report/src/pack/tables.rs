@@ -351,12 +351,17 @@ pub(super) fn valid(section: usize, bytes: &[u8]) -> bool {
     }
 }
 
-/// A short column copied onto the heap: one a loop over every commit looks a record up in each time, which costs less there than through a mapping.
-fn short<T: Record>(from: &impl Columns, section: Section) -> Result<Column<T>, PackError> {
-    Ok(from.column::<T>(section)?.into_vec().into())
+/// A column that loops over every commit look a record up in each time, copied onto the heap unless its mapping is there for good, because that costs less than going through one that is not.
+fn near<T: Record>(from: &impl Columns, section: Section) -> Result<Column<T>, PackError> {
+    let column = from.column::<T>(section)?;
+    Ok(if column.is_held() {
+        column.into_vec().into()
+    } else {
+        column
+    })
 }
 
-/// A pack from its first section and its columns. Those as long as the history, and the text, stay where they are read from.
+/// A pack from its first section and its columns. The long ones, and the text, stay where they are read from.
 pub(super) fn pack_of(rest: &[u8], from: &impl Columns) -> Result<Pack, PackError> {
     let format: u32 = super::decoded(rest)?;
     if !super::FORMATS_READ.contains(&format) {
@@ -366,7 +371,7 @@ pub(super) fn pack_of(rest: &[u8], from: &impl Columns) -> Result<Pack, PackErro
     let packed = |bytes: Section, ends: Section| -> Result<Packed, PackError> {
         Ok(Packed {
             bytes: from.column(bytes)?,
-            ends: short(from, ends)?,
+            ends: near(from, ends)?,
         })
     };
     let index = Index {
@@ -379,24 +384,24 @@ pub(super) fn pack_of(rest: &[u8], from: &impl Columns) -> Result<Pack, PackErro
         paths: PathTable {
             names: packed(Section::PathNames, Section::PathEnds)?,
             live: from.column(Section::PathLive)?,
-            current: short(from, Section::PathCurrent)?,
+            current: near(from, Section::PathCurrent)?,
             departures: from.column(Section::PathDepartures)?,
         },
         authors: AuthorTable {
             signature_names: packed(Section::SignatureNames, Section::SignatureNameEnds)?,
             signature_emails: packed(Section::SignatureEmails, Section::SignatureEmailEnds)?,
-            used: short(from, Section::SignatureUsed)?,
-            person_of: short(from, Section::SignaturePerson)?,
+            used: near(from, Section::SignatureUsed)?,
+            person_of: near(from, Section::SignaturePerson)?,
             author_names: packed(Section::AuthorNames, Section::AuthorNameEnds)?,
             author_emails: packed(Section::AuthorEmails, Section::AuthorEmailEnds)?,
-            members: short(from, Section::AuthorMembers)?,
-            member_ends: short(from, Section::AuthorMemberEnds)?,
-            traits: short(from, Section::AuthorTraits)?,
+            members: near(from, Section::AuthorMembers)?,
+            member_ends: near(from, Section::AuthorMemberEnds)?,
+            traits: near(from, Section::AuthorTraits)?,
             suspected_duplicates: rest.suspected_duplicates,
         },
-        head: short(from, Section::Head)?,
+        head: near(from, Section::Head)?,
         head_commit: rest.head_commit,
-        file_history: short(from, Section::FileHistory)?,
+        file_history: near(from, Section::FileHistory)?,
         history_truncated: rest.history_truncated,
         span: rest.span,
         co_authors: from.column(Section::CoAuthors)?,
@@ -419,8 +424,8 @@ pub(super) fn pack_of(rest: &[u8], from: &impl Columns) -> Result<Pack, PackErro
         mainline: from.column(Section::Mainline)?,
         arrival: from.column::<i64>(Section::Arrival)?.into(),
         parents: ParentTable {
-            ends: from.column(Section::ParentEnds)?,
-            parents: from.column(Section::Parents)?,
+            ends: near(from, Section::ParentEnds)?,
+            parents: near(from, Section::Parents)?,
         },
     })
 }

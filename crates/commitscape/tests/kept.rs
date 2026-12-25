@@ -230,6 +230,24 @@ fn whatever_a_kept_report_depends_on_makes_it_unused_when_it_changes() {
 }
 
 #[test]
+fn the_ref_head_names_is_seen_to_move_wherever_it_lies() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let repo = repository(dir.path());
+    let cache = dir.path().join("cache");
+    let tell = |args: &[&str]| git(&repo, 0, "ada", args);
+    tell(&["update-ref", "refs/odd/main", "HEAD"]);
+    tell(&["symbolic-ref", "refs/odd/head", "refs/odd/main"]);
+    tell(&["symbolic-ref", "HEAD", "refs/odd/head"]);
+    get("stats", &repo, &cache);
+    let before = file_of(&report(&cache));
+    get("stats", &repo, &cache);
+    assert_eq!(file_of(&report(&cache)), before);
+    tell(&["update-ref", "refs/odd/main", "HEAD~1"]);
+    get("stats", &repo, &cache);
+    assert_ne!(file_of(&report(&cache)).0, before.0);
+}
+
+#[test]
 fn another_bulk_commit_size_counts_the_lines_again() {
     let dir = tempfile::tempdir().expect("a temporary directory");
     let repo = repository(dir.path());

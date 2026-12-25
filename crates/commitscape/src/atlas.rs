@@ -82,12 +82,15 @@ pub fn run(args: AtlasArgs) -> anyhow::Result<()> {
         write_rows(&pack, &mut rows)?;
         rows.flush()?;
     }
-    std::fs::write(args.out.join("map.bin.br"), packed(made.map, args.quality)?)?;
-    std::fs::write(
-        args.out.join("names.bin.br"),
-        packed(made.names, args.quality)?,
-    )?;
-    Ok(())
+    let write = |name: &str, bytes| -> anyhow::Result<()> {
+        std::fs::write(args.out.join(name), packed(bytes, args.quality)?)?;
+        Ok(())
+    };
+    let (map, names) = rayon::join(
+        || write("map.bin.br", made.map),
+        || write("names.bin.br", made.names),
+    );
+    map.and(names)
 }
 
 #[cfg(test)]

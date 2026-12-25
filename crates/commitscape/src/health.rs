@@ -35,11 +35,10 @@ pub struct HealthArgs {
 pub fn run(args: HealthArgs) -> anyhow::Result<()> {
     let options = args.common.cache();
     let local = Path::new(&args.repo);
-    let (dir, remote) = if local.exists() {
-        let found = GixRepo::open(local)?
-            .remote_url()
-            .and_then(|u| Remote::parse(&u));
-        (local.to_path_buf(), found)
+    let (repo, remote) = if local.exists() {
+        let repo = GixRepo::open(local)?;
+        let found = repo.remote_url().and_then(|u| Remote::parse(&u));
+        (repo, found)
     } else {
         let remote = remote(&args.repo).ok_or_else(|| {
             anyhow::anyhow!(
@@ -59,9 +58,9 @@ pub fn run(args: HealthArgs) -> anyhow::Result<()> {
             .ok_or_else(|| {
                 anyhow::anyhow!("there is no cache directory to clone into; pass --cache-dir")
             })?;
-        (clone(&remote, &root, Clone::Partial)?, Some(remote))
+        let dir = clone(&remote, &root, Clone::Partial)?;
+        (GixRepo::open(&dir)?, Some(remote))
     };
-    let repo = GixRepo::open(&dir)?;
     let report = report_of(&repo, &args.common, Span::All, false)?;
 
     let github = match &remote {

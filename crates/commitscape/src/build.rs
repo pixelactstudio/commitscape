@@ -396,15 +396,21 @@ fn meta_again(report: &Report, last: &Last, dir: &Path, out: &Path) -> anyhow::R
     let _entered = span.enter();
     let before = last.meta(dir)?;
     let before: LastMeta<'_> = serde_json::from_slice(&before)?;
+    let (meta, stats) = rayon::join(
+        || report.meta(),
+        || {
+            api::Stats::of(
+                &report.index,
+                &report.mainline,
+                report.anchor,
+                report.options,
+                &report.releases,
+            )
+        },
+    );
     let meta = Meta {
-        meta: report.meta(),
-        stats: api::Stats::of(
-            &report.index,
-            &report.mainline,
-            report.anchor,
-            report.options,
-            &report.releases,
-        ),
+        meta,
+        stats,
         people: before.people,
         head: report.index.head_commit.map(|h| h.to_hex()),
         lines_counted: report.lines_counted,
