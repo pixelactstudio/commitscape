@@ -222,7 +222,7 @@ mod tests {
     #[test]
     fn a_column_mapped_for_good_reads_and_changes_as_every_other_does() {
         let held = || Column::mapped(Box::new(Block(vec![3, 1, 2])));
-        let owned = || Column::from(vec![3, 1, 2]);
+        let owned = || Column::from(vec![3u32, 1, 2]);
         for (make, is_held) in [
             (&held as &dyn Fn() -> Column<u32>, true),
             (&owned as &dyn Fn() -> Column<u32>, false),
