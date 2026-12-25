@@ -13,7 +13,7 @@ const DAY: i64 = 86_400;
 
 const BOT: u32 = 1 << 31;
 
-/// Every non-Merge commit a Report counts, oldest first, as columns: a commit's place in them is its position. `at` is where it is in `index.commits`, `who` its author as `person` and `author` read it, `maker` the person who made it when it is no Bulk Commit (`NONE` for one, and for a Bot's), `start` and `size` where its changes are and how many, `slot` the hour of the week it was written in (Monday's first is 0), `zone` its author's offset from UTC as a place in `zones`, and `landed` how long it waited to land (0 the same day, 1 the next, 2 up to 3 days, 3 up to 7, 4 longer). `merges` are the counted Merge Commits and `off` the non-Merge commits only other branches reach, each as its place in `index.commits` and its author; `off_mergers` made the Merge Commits there. `co` is who co-authored a commit by position, `offset` the Report clock's, and `days` each day of that clock with a commit and the first position on it.
+/// Every non-Merge commit a Report counts, oldest first, as columns: a commit's place in them is its position. `at` is where it is in `index.commits`, `who` its author as `person` and `author` read it, `maker` the person who made it when it is no Bulk Commit (`NONE` for one, and for a Bot's), `start` and `size` where its changes are and how many, `slot` the hour of the week it was written in (Monday's first is 0), `zone` its author's offset from UTC as a place in `zones`, and `landed` how long it waited to land (0 the same day, 1 the next, 2 up to 3 days, 3 up to 7, 4 longer). `merges` are the counted Merge Commits, `off` the non-Merge commits only other branches reach and `off_merges` the Merge Commits there, each as its place in `index.commits` and its author. `co` is who co-authored a commit by position, `offset` the Report clock's, and `days` each day of that clock with a commit and the first position on it.
 #[derive(Debug, Default)]
 pub struct Track {
     pub at: Vec<u32>,
@@ -30,7 +30,7 @@ pub struct Track {
     pub zones: Vec<i16>,
     pub merges: Vec<(u32, u32)>,
     pub off: Vec<(u32, u32)>,
-    pub off_mergers: Vec<u32>,
+    pub off_merges: Vec<(u32, u32)>,
     pub co: Vec<(u32, u32)>,
     pub offset: Option<i32>,
     pub days: Vec<(i64, u32)>,
@@ -138,7 +138,7 @@ impl Reader<'_> {
                 (true, false) => self.commit(&mut out, at as u32, who, c),
                 (true, true) => out.track.merges.push((at as u32, who)),
                 (false, false) => out.track.off.push((at as u32, who)),
-                (false, true) => out.track.off_mergers.push(who),
+                (false, true) => out.track.off_merges.push((at as u32, who)),
             }
         }
         out
@@ -237,7 +237,7 @@ impl Track {
             zones.push(track.zones.iter().map(|&z| out.zoned(z)).collect());
             out.merges.extend_from_slice(&track.merges);
             out.off.extend_from_slice(&track.off);
-            out.off_mergers.extend_from_slice(&track.off_mergers);
+            out.off_merges.extend_from_slice(&track.off_merges);
             let helped = track.co.iter().map(|&(p, who)| (p + before, who));
             out.co.extend(helped);
             before += track.len() as u32;
@@ -424,8 +424,10 @@ impl Track {
             + self.zone.capacity() * size_of::<u16>()
             + self.landed.capacity()
             + self.zones.capacity() * size_of::<i16>()
-            + self.off_mergers.capacity() * size_of::<u32>()
-            + (self.merges.capacity() + self.off.capacity() + self.co.capacity())
+            + [&self.merges, &self.off, &self.off_merges, &self.co]
+                .into_iter()
+                .map(Vec::capacity)
+                .sum::<usize>()
                 * size_of::<(u32, u32)>()
             + self.days.capacity() * size_of::<(i64, u32)>()
     }

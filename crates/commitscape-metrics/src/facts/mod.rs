@@ -368,7 +368,7 @@ impl Facts {
 
     fn file_history(&self, index: &Index) -> Option<History> {
         let track = self.track(index);
-        if track.off.is_empty() && track.off_mergers.is_empty() {
+        if track.off.is_empty() && track.off_merges.is_empty() {
             return None;
         }
         let by_file = self.by_file(index);

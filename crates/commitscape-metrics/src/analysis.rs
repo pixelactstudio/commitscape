@@ -475,11 +475,7 @@ impl<'i> Analysis<'i> {
             for &who in track.who.iter().chain(track.merges.iter().map(|(_, w)| w)) {
                 mark(&mut on, who);
             }
-            for &who in track
-                .off_mergers
-                .iter()
-                .chain(track.off.iter().map(|(_, w)| w))
-            {
+            for &(_, who) in track.off.iter().chain(&track.off_merges) {
                 mark(&mut off, who);
             }
             let ends = |a: Option<u32>, b: Option<u32>, pick: fn(u32, u32) -> u32| {
