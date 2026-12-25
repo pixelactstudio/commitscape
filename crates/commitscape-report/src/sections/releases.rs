@@ -2115,6 +2115,15 @@ impl Releases {
     }
 }
 
+/// The newest release the Releases list shows, with the base it counts from by default: the one a reader opens first.
+pub fn newest_listed(input: &Input<'_>, held: &impl Held) -> Option<(String, Option<String>)> {
+    let r = Releasing::of(input, held.store());
+    let tag = r.newest().into_iter().find(|t| r.listed(t))?;
+    let plan = r.plans(&[tag]).pop().and_then(Result::ok);
+    let base = plan.and_then(|p| p.base).map(|t| t.name.clone());
+    Some((tag.name.clone(), base))
+}
+
 /// The row a tag (or `HEAD`) has in the Releases list; None for a name the history does not know.
 pub fn row_of(input: &Input<'_>, name: &str) -> Option<ReleaseRow> {
     let r = Releasing::of(input, None);
@@ -2907,6 +2916,20 @@ mod tests {
         assert_eq!(family("release/v2.1.0"), named("release", "/"));
         assert_eq!(family("v1"), named(OTHER_TAGS, ""));
         assert_eq!(family(""), named(OTHER_TAGS, ""));
+    }
+
+    #[test]
+    fn the_newest_listed_release_is_the_lists_first_stable_row_of_the_main_family() {
+        let r = repo();
+        let input = input(&r, false, None);
+        let list = Releases::of(&input, &Fresh);
+        let first = list
+            .tags
+            .iter()
+            .find(|t| t.channel == Some(Channel::Stable) && t.family == list.main_family);
+        let newest = newest_listed(&input, &Fresh);
+        assert!(first.is_some());
+        assert_eq!(newest, first.map(|t| (t.name.clone(), t.base.clone())));
     }
 
     #[test]

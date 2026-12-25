@@ -2,10 +2,10 @@ use commitscape_core::AuthorId;
 use commitscape_metrics::Analysis;
 use commitscape_report::api;
 use commitscape_report::lists::{Ask, Cutter};
-use commitscape_report::sections::{self, Form, Held, ToBytes};
+use commitscape_report::sections::{self, releases, Form, Held, ToBytes};
 
 use crate::loaded::LoadedPack;
-use crate::params::{self, Asked};
+use crate::params::{self, Asked, Param};
 
 const SCREENS: [&str; 6] = [
     "/api/overview",
@@ -93,6 +93,37 @@ pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Vec<u8>> {
 /// The JSON of the same answer with its lists cut to the page `ask` names, of which only the rows shown are written.
 pub fn page(held: &LoadedPack, path: &str, asked: &Asked, ask: &Ask) -> Option<Vec<u8>> {
     told(&ToBytes(Some(Cutter::new(path, ask))), held, path, asked)
+}
+
+const RELEASES: &str = "/api/releases";
+
+const RELEASE: &str = "/api/release";
+
+/// What the Releases screen asks of a pack first, under the keys the answers are kept by: the whole list, and its newest release, asked by its tag alone and with its base.
+pub fn releases_ahead(held: &LoadedPack) -> Vec<(String, Vec<u8>)> {
+    let mut out = Vec::new();
+    let none = Asked::new();
+    let list = params::key(RELEASES, &none);
+    if !held.screens.holds(&list) {
+        if let Some(bytes) = whole(held, RELEASES, &none) {
+            out.push((format!("{list}\nwhole"), bytes));
+        }
+    }
+    let Some((tag, base)) = releases::newest_listed(&held.section_input(), held) else {
+        return out;
+    };
+    let mut asked = Asked::from([("tag".to_string(), Param::Text(tag))]);
+    let by_tag = Some(asked.clone());
+    let by_base = base.map(|base| {
+        asked.insert("base".to_string(), Param::Text(base));
+        asked
+    });
+    for asked in [by_tag, by_base].into_iter().flatten() {
+        if let Some(bytes) = page(held, RELEASE, &asked, &params::ask_of(&asked)) {
+            out.push((params::key(RELEASE, &asked), bytes));
+        }
+    }
+    out
 }
 
 #[cfg(test)]

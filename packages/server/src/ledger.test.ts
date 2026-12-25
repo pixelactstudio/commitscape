@@ -26,6 +26,7 @@ import {
   sealed,
   stillAs,
   takesIn,
+  watchRows,
   within,
 } from "./ledger";
 import { ROWS_CHANGED } from "./changes";
@@ -68,6 +69,17 @@ const reads = (query: Asking) => {
   const { sql: text, params } = query.toSQL();
   return planOf(text).reads.map((r) => [r.table, r.params?.map((i) => params[i]) ?? null]);
 };
+
+test("whoever watches a table is told the key of each of its rows heard to change", () => {
+  const seen: string[] = [];
+  const stop = watchRows("repo_git", (id) => seen.push(id));
+  heardChange("repo_git\nacme/rocket");
+  heardChange("repo_git");
+  heardChange("repositories\nacme/rocket");
+  stop();
+  heardChange("repo_git\nacme/old");
+  expect(seen).toEqual(["acme/rocket"]);
+});
 
 describe("what a query rests on, from its words", () => {
   test("one that names its rows rests on those alone", () => {

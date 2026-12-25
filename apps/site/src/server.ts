@@ -9,6 +9,7 @@ import { auth } from "./server/auth";
 import { db, engine, reports, siteTokenOf } from "./server/context";
 import { env } from "./server/env";
 import { gate, unkept } from "./server/gate";
+import { makeGitFiles } from "./server/git";
 import { workDigestHooks } from "./server/hook-worker";
 import { isCall, keeping, keptCall, keptResponse, listenForChanges } from "./server/kept";
 import { keepReportsPlain, nameRequest } from "./server/telemetry";
@@ -60,14 +61,16 @@ const ahead = {
     made.later("pdf writing", async () => (await import("./server/work-pdf")).warmPdf());
     EVERY_VISITORS.forEach(draw);
   },
-  repository: (owner: string, name: string) => {
-    for (const kind of CARDS_AHEAD)
-      made.later(`card ${kind} ${owner}/${name}`, async () => {
-        const { drawAhead } = await import("./server/cards");
-        const site = new URL(env.BETTER_AUTH_URL).host;
-        await drawAhead({ ...deps(), site }, owner, name, kind);
-      });
-  },
+  repository: (owner: string, name: string) =>
+    made.later(`cards ${owner}/${name}`, async () => {
+      const { drawAhead } = await import("./server/cards");
+      const site = new URL(env.BETTER_AUTH_URL).host;
+      for (const kind of CARDS_AHEAD)
+        await drawAhead({ ...deps(), site }, owner, name, kind).catch((e: unknown) =>
+          console.warn(`not made ahead: card ${kind} ${owner}/${name}`, e),
+        );
+    }),
+  files: (repoId: string) => made.later(`files ${repoId}`, () => makeGitFiles(deps(), repoId)),
 };
 
 const site = wrapFetchWithSentry({
