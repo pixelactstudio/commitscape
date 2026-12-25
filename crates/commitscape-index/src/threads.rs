@@ -40,6 +40,24 @@ pub(crate) fn on_each_beside<T: Send>(
     })
 }
 
+/// Runs both, the first beside this thread where more than one may run, and returns what each made.
+pub(crate) fn both<A: Send, B>(
+    beside: impl FnOnce() -> A + Send,
+    own: impl FnOnce() -> B,
+) -> (A, B) {
+    if threads(2) == 1 {
+        return (beside(), own());
+    }
+    std::thread::scope(|scope| {
+        let beside = scope.spawn(beside);
+        let own = own();
+        match beside.join() {
+            Ok(one) => (one, own),
+            Err(panicked) => std::panic::resume_unwind(panicked),
+        }
+    })
+}
+
 /// Runs `work` on each of the parts, as many at once as there are threads, and returns what each made in their order.
 pub(crate) fn of_each<P: Send, T: Send>(parts: Vec<P>, work: impl Fn(P) -> T + Sync) -> Vec<T> {
     let threads = threads(parts.len());
@@ -82,6 +100,7 @@ mod tests {
     fn work_done_on_several_threads_comes_back_in_order() {
         assert_eq!(on_each(5, |n| n * n), vec![0, 1, 4, 9, 16]);
         assert_eq!(on_each_beside(3, || 7, |n| n), vec![7, 1, 2]);
+        assert_eq!(both(|| 1, || "own"), (1, "own"));
         let parts: Vec<usize> = (0..1000).collect();
         let doubled: Vec<usize> = parts.iter().map(|n| n * 2).collect();
         assert_eq!(of_each(parts, |n| n * 2), doubled);

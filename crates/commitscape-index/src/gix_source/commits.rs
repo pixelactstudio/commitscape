@@ -22,16 +22,16 @@ const LONGEST_RUN: usize = 1024;
 
 const MANY_STRETCHES: usize = 64;
 
+const COMMITS_A_STRETCH: usize = 128;
+
 const READ_BYTES: usize = 4 * 1024 * 1024;
 
 const UNSEEN: u32 = u32::MAX - 1;
 
 const NOT_READ: u32 = u32::MAX;
 
-/// The place in the walk of a commit it does not hand over.
 const NOT_WALKED: u32 = NO_PARENT;
 
-/// What a commit's text says, read as gix reads it.
 #[derive(Debug, PartialEq, Eq)]
 struct Written<'t> {
     tree: Oid,
@@ -51,7 +51,6 @@ impl<'t> Written<'t> {
         }
     }
 
-    /// Reads a commit written the way git writes one, None for any other: a name without a stray bracket and a whole time in both signatures, and no header without a value.
     fn plain(text: &'t [u8], parents: &mut Vec<Oid>) -> Option<Written<'t>> {
         parents.clear();
         let mut left = text;
@@ -126,7 +125,6 @@ fn id_of(hex: &[u8]) -> Option<Oid> {
     Some(Oid(id))
 }
 
-/// Reads `Name <address> 1704067200 +0530`: the name, the address, the seconds and the offset in seconds.
 fn person(line: &[u8]) -> Option<(&[u8], &[u8], i64, i32)> {
     let open = line.find_byte(b'<')?;
     let close = line.find_byte(b'>')?;
@@ -227,20 +225,17 @@ pub(super) struct Commit {
     co_authors: Part,
 }
 
-/// Where a commit that was read is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Place {
     piece: u32,
     n: u32,
 }
 
-/// The place of a commit that is indexed already, and so not read.
 const PASSED_OVER: Place = Place {
     piece: u32::MAX,
     n: u32::MAX,
 };
 
-/// What is known of where a commit is when another names it.
 #[derive(Debug, Clone, Copy)]
 enum Named {
     Read(Place),
@@ -255,7 +250,6 @@ pub(super) struct Parent {
     named: Named,
 }
 
-/// The commits of one stretch of a pack, or those read one by one, and what they say.
 #[derive(Default)]
 struct Piece {
     reader: u32,
@@ -273,7 +267,7 @@ struct Reader {
 }
 
 impl Reader {
-    fn keep(&mut self, text: &[u8], packs: &Packs, piece: &mut Piece) -> Result<(), gix::Error> {
+    fn keep(&mut self, text: &[u8], piece: &mut Piece) -> Result<(), gix::Error> {
         let written = Written::of(text, &mut self.parents)?;
         let (parents, subject, co_authors) = (
             piece.parents.len(),
@@ -282,7 +276,7 @@ impl Reader {
         );
         piece.parents.extend(self.parents.iter().map(|id| Parent {
             id: *id,
-            named: packs.find(id).map_or(Named::NotPacked, Named::Packed),
+            named: Named::NotPacked,
         }));
         message::on_subject(written.message, |s| {
             piece.subjects.extend_from_slice(s.as_bytes());
@@ -307,7 +301,6 @@ impl Reader {
     }
 }
 
-/// Which commits each stretch of the packs was found to start with, once it was read.
 struct Entries {
     before: Vec<usize>,
     firsts: Vec<Option<At>>,
@@ -316,19 +309,21 @@ struct Entries {
 }
 
 impl Entries {
-    fn of(packs: &Packs) -> Entries {
-        let mut entries = Entries {
+    fn new() -> Entries {
+        Entries {
             before: Vec::new(),
             firsts: Vec::new(),
             piece_of: Vec::new(),
             of_piece: vec![Vec::new()],
-        };
-        for firsts in packs.stretches(STRETCH) {
-            entries.before.push(entries.firsts.len());
-            entries.firsts.extend(firsts);
         }
-        entries.piece_of = vec![NOT_READ; entries.firsts.len()];
-        entries
+    }
+
+    fn learn(&mut self, packs: &Packs) {
+        for firsts in packs.stretches(STRETCH) {
+            self.before.push(self.firsts.len());
+            self.firsts.extend(firsts);
+        }
+        self.piece_of = vec![NOT_READ; self.firsts.len()];
     }
 
     fn stretch(&self, at: At) -> Option<usize> {
@@ -355,11 +350,12 @@ pub(super) struct History {
 }
 
 impl History {
-    /// Reads every commit the tips reach that is not indexed yet, in the order gix walks them: breadth first, the tips in the order given and each commit's parents in the order it names them, with nothing before a shallow commit. Git puts the commits of a pack one after the other, the newest first: so where the walk comes to one that was not read, the stretches of the pack from there on are read on several threads, more of them each time. A commit that is not found so is read on its own.
+    /// Reads every commit the tips reach that is not indexed yet, in the order gix walks them: breadth first, each commit's parents in the order it names them, and nothing before a shallow commit. The first `few` are read one by one, and from there on the stretches of a pack that come next, on several threads.
     pub fn read(
         source: &GixRepo,
         tips: &[Oid],
         indexed: &dyn Indexed,
+        few: usize,
     ) -> Result<History, GixError> {
         let packs = source.packs();
         let shallow: HashSet<Oid> =
@@ -374,13 +370,15 @@ impl History {
             source,
             packs,
             indexed,
+            few,
             buf: Vec::new(),
             run: 1,
+            alone: Vec::new(),
             readers: (0..threads(usize::MAX))
                 .map(|_| Mutex::new((Objects::new(packs, READ_BYTES), Reader::default())))
                 .collect(),
             history: History {
-                entries: Entries::of(packs),
+                entries: Entries::new(),
                 pieces: vec![Piece::default()],
                 people: Vec::new(),
                 apart: HashMap::default(),
@@ -536,8 +534,10 @@ struct Walk<'s> {
     source: &'s GixRepo,
     packs: &'s Packs,
     indexed: &'s dyn Indexed,
+    few: usize,
     buf: Vec<u8>,
     run: usize,
+    alone: Vec<(At, Place)>,
     readers: Vec<Mutex<(Objects<'s>, Reader)>>,
     history: History,
 }
@@ -571,7 +571,6 @@ impl Walk<'_> {
         Ok(())
     }
 
-    /// Puts a commit in the walk when it is met for the first time and is not indexed, and says which place it has there.
     fn visit(&mut self, id: Oid, named: Named) -> Result<u32, GixError> {
         let read = self.history.place(id, named);
         if read == Some(PASSED_OVER) {
@@ -617,6 +616,9 @@ impl Walk<'_> {
     }
 
     fn read(&mut self, id: Oid, named: Named) -> Result<Place, GixError> {
+        if self.history.order.len() >= self.few && self.history.entries.before.is_empty() {
+            self.history.entries.learn(self.packs);
+        }
         if let Named::Packed(at) = named {
             let entries = &self.history.entries;
             let stretch = entries.stretch(at);
@@ -632,7 +634,6 @@ impl Walk<'_> {
         Ok(place)
     }
 
-    /// Reads the commits a run of stretches starts with, from one stretch on up to the first that starts with something else.
     fn read_ahead(&mut self, from: usize) {
         if self.run >= MANY_STRETCHES {
             self.packs.ready_for_many();
@@ -691,17 +692,27 @@ impl Walk<'_> {
             self.history.pieces.push(piece);
             self.history.entries.of_piece.push(entries);
         }
+        for (at, place) in std::mem::take(&mut self.alone) {
+            let Some(again) = self.history.entries.place(at) else {
+                self.alone.push((at, place));
+                continue;
+            };
+            let number = self.walked(place).copied();
+            if let (Some(walked), Some(number)) = (self.walked(again), number) {
+                *walked = number;
+            }
+        }
         let found = self
             .history
             .pieces
             .iter()
             .skip(first_new)
             .any(|p| !p.commits.is_empty());
-        self.run = if found {
-            (self.run * 2).min(LONGEST_RUN)
-        } else {
-            1
+        let most = match self.few {
+            0 => LONGEST_RUN,
+            _ => (self.history.order.len() / COMMITS_A_STRETCH).clamp(1, LONGEST_RUN),
         };
+        self.run = if found { (self.run * 2).min(most) } else { 1 };
 
         let entries = &self.history.entries;
         let new: Vec<&mut Piece> = self.history.pieces.iter_mut().skip(first_new).collect();
@@ -716,7 +727,6 @@ impl Walk<'_> {
         });
     }
 
-    /// Reads a commit the walk passes over, as what a child of it changed is told by its tree.
     fn learn(&mut self, parent: Parent) {
         if self.history.parent(&parent).is_none() {
             if let Ok(place) = self.read_one(parent.id, parent.named) {
@@ -746,16 +756,21 @@ impl Walk<'_> {
                 .data
             }
         };
-        git_ctx!(reader.keep(text, self.packs, piece), "reading a commit")?;
-        Ok(Place {
+        let first = piece.parents.len();
+        git_ctx!(reader.keep(text, piece), "reading a commit")?;
+        piece.find_parents(self.packs, first);
+        let place = Place {
             piece: 0,
             n: piece.commits.len() as u32 - 1,
-        })
+        };
+        if let Named::Packed(at) = named {
+            self.alone.push((at, place));
+        }
+        Ok(place)
     }
 }
 
 impl Piece {
-    /// Reads the commits from one entry of a pack up to another, false when it came to something that is none.
     fn fill(
         &mut self,
         packs: &Packs,
@@ -766,16 +781,30 @@ impl Piece {
         to: Option<At>,
     ) -> bool {
         let mut next = Some(from);
-        while let Some(at) = next.filter(|at| to.is_none_or(|to| *at < to)) {
-            let Some((Kind::Commit, text, after)) = objects.read_on(at) else {
-                return false;
-            };
-            if reader.keep(text, packs, self).is_ok() {
-                entries.push(at);
+        let mut goes_on = true;
+        while let Some(at) = next.filter(|at| goes_on && to.is_none_or(|to| *at < to)) {
+            match objects.read_on(at) {
+                Some((Kind::Commit, text, after)) => {
+                    if reader.keep(text, self).is_ok() {
+                        entries.push(at);
+                    }
+                    next = after;
+                }
+                _ => goes_on = false,
             }
-            next = after;
         }
-        true
+        self.find_parents(packs, 0);
+        goes_on
+    }
+
+    fn find_parents(&mut self, packs: &Packs, from: usize) {
+        let parents = self.parents.get_mut(from..).unwrap_or_default();
+        let ids: Vec<Oid> = parents.iter().map(|parent| parent.id).collect();
+        let mut found = Vec::with_capacity(ids.len());
+        packs.find_all(&ids, &mut found);
+        for (parent, at) in parents.iter_mut().zip(found) {
+            parent.named = at.map_or(Named::NotPacked, Named::Packed);
+        }
     }
 }
 

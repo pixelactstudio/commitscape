@@ -4,12 +4,12 @@ use std::sync::Mutex;
 use commitscape_core::Oid;
 use gix::objs::FindExt;
 
-use super::objects::{At, Kind, Objects, Packs};
+use super::objects::{At, Kind, Objects};
 use super::{with_delta_cache, GixError, GixRepo};
 use crate::source::BlobSink;
 use crate::threads::{of_each, on_each, threads};
 
-const BATCH: usize = 256;
+const BATCH: usize = 32;
 
 const FINDS: usize = 4096;
 
@@ -17,18 +17,20 @@ const THREAD_BYTES: usize = 8 * 1024 * 1024;
 
 const MANY: usize = 64;
 
+/// Hands the blobs over as they lie in the packs, on several threads unless the source is one thread's own.
 pub(super) fn read(source: &GixRepo, blobs: &[Oid], sink: BlobSink<'_>) -> Result<(), GixError> {
     let packs = source.packs();
     if blobs.len() * MANY > packs.objects() {
         packs.ready_for_many();
     }
-    let order = in_pack_order(packs, blobs);
+    let order = in_pack_order(source, blobs);
     let next = AtomicUsize::new(0);
     let failed = AtomicBool::new(false);
     let first_error: Mutex<Option<GixError>> = Mutex::new(None);
     let sync = &source.sync;
 
-    on_each(threads(order.len().div_ceil(BATCH)), |_| {
+    let work = if source.is_local { 1 } else { order.len() };
+    on_each(threads(work.div_ceil(BATCH)), |_| {
         let mut objects = Objects::new(packs, THREAD_BYTES);
         let mut others = None;
         let mut buf = Vec::new();
@@ -80,17 +82,17 @@ pub(super) fn read(source: &GixRepo, blobs: &[Oid], sink: BlobSink<'_>) -> Resul
     }
 }
 
-pub(super) fn in_pack_order(packs: &Packs, blobs: &[Oid]) -> Vec<(Option<At>, usize)> {
-    let parts: Vec<(usize, &[Oid])> = blobs
-        .chunks(FINDS)
-        .enumerate()
-        .map(|(n, ids)| (n * FINDS, ids))
+pub(super) fn in_pack_order(source: &GixRepo, blobs: &[Oid]) -> Vec<(Option<At>, usize)> {
+    let packs = source.packs();
+    let part = if source.is_local { blobs.len() } else { FINDS };
+    let parts: Vec<(usize, &[Oid])> = (0..)
+        .step_by(part.max(1))
+        .zip(blobs.chunks(part.max(1)))
         .collect();
     let mut order: Vec<(Option<At>, usize)> = of_each(parts, |(first, ids)| {
-        (first..)
-            .zip(ids)
-            .map(|(place, id)| (packs.find(id), place))
-            .collect::<Vec<_>>()
+        let mut found = Vec::with_capacity(ids.len());
+        packs.find_all(ids, &mut found);
+        found.into_iter().zip(first..).collect::<Vec<_>>()
     })
     .into_iter()
     .flatten()

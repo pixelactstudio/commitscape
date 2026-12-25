@@ -13,11 +13,23 @@ const MOST_EXPANSION: usize = 1032;
 
 const LONGEST_CHAIN: usize = 1 << 16;
 
-const IDS_A_BUCKET: usize = 8;
+const IDS_A_BUCKET: usize = 64;
 
-const BUCKETS_A_PART: usize = 1 << 16;
+const FEWEST_BUCKETS: usize = 1 << 16;
+
+const BUCKETS_A_PART: usize = 1 << 13;
+
+const IDS_A_PART: usize = 1 << 16;
 
 const OFFSETS_A_PART: u32 = 1 << 20;
+
+const LOOKED_UP_TOGETHER: usize = 64;
+
+const BYTES_ASKED_FOR: u64 = 64;
+
+const OFFSET_MASK: u128 = (1 << 40) - 1;
+
+const SPARE_BYTES: usize = 320;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -28,7 +40,7 @@ pub(super) enum Kind {
 }
 
 /// Where an object lies: its pack, and the offset of its entry there. The entries of one pack order as they lie in it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct At(u64);
 
 impl At {
@@ -70,17 +82,105 @@ pub(super) struct Entry<'p> {
 struct Pack {
     index: pack::index::File,
     data: pack::data::File,
-    fan: OnceLock<Fan>,
+    table: OnceLock<Table>,
 }
 
-/// Where the ids starting with the same bits begin in a pack's index, with enough bits that each bucket holds a few ids.
-struct Fan {
+struct Table {
     shift: u32,
     starts: Vec<u32>,
+    places: Vec<u128>,
+}
+
+impl Table {
+    fn of<'i>(
+        count: u32,
+        id: impl Fn(u32) -> &'i [u8] + Sync,
+        offset: impl Fn(u32) -> u64 + Sync,
+    ) -> Table {
+        let buckets = (count as usize / IDS_A_BUCKET)
+            .next_power_of_two()
+            .clamp(FEWEST_BUCKETS, 1 << 24);
+        let shift = 32 - buckets.trailing_zeros();
+        let first_from = |bucket: usize| {
+            let (mut low, mut high) = (0, count);
+            while low < high {
+                let middle = low + (high - low) / 2;
+                if ((head(id(middle)) >> shift) as usize) < bucket {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            low
+        };
+        let mut starts = vec![count; buckets + 1];
+        let parts: Vec<(usize, &mut [u32])> = (0..)
+            .step_by(BUCKETS_A_PART)
+            .zip(starts.chunks_mut(BUCKETS_A_PART))
+            .collect();
+        of_each(parts, |(first, part)| {
+            let mut position = first_from(first);
+            for (bucket, start) in (first..).zip(part) {
+                while position < count && ((head(id(position)) >> shift) as usize) < bucket {
+                    position += 1;
+                }
+                *start = position;
+            }
+        });
+        let mut places = vec![0u128; count as usize];
+        commitscape_map::in_large_pages(&mut places);
+        let parts: Vec<(u32, &mut [u128])> = (0..count)
+            .step_by(IDS_A_PART)
+            .zip(places.chunks_mut(IDS_A_PART))
+            .collect();
+        of_each(parts, |(first, part)| {
+            for (position, place) in (first..).zip(part) {
+                *place = middle(id(position)) | u128::from(offset(position));
+            }
+        });
+        Table {
+            shift,
+            starts,
+            places,
+        }
+    }
+
+    fn likely(&self, id: &Oid) -> Option<(&[u128], usize)> {
+        let head = head(&id.0);
+        let bucket = (head >> self.shift) as usize;
+        let (from, to) = (*self.starts.get(bucket)?, *self.starts.get(bucket + 1)?);
+        let places = self.places.get(from as usize..to as usize)?;
+        let share = u64::from(head << (32 - self.shift));
+        Some((places, ((share * places.len() as u64) >> 32) as usize))
+    }
+
+    fn near(&self, id: &Oid) -> u64 {
+        let place = self.likely(id).and_then(|(places, n)| places.get(n));
+        place.map_or(0, |place| *place as u64)
+    }
+
+    fn offset(&self, id: &Oid) -> Option<u64> {
+        let (places, likely) = self.likely(id)?;
+        let (before, after) = places.split_at_checked(likely)?;
+        let (wanted, id_of) = (middle(&id.0), |place: u128| place & !OFFSET_MASK);
+        let found = match after.first() {
+            Some(&place) if id_of(place) <= wanted => {
+                after.iter().find(|&&place| id_of(place) >= wanted)
+            }
+            _ => before.iter().rev().find(|&&place| id_of(place) <= wanted),
+        };
+        let place = *found?;
+        (id_of(place) == wanted).then_some((place & OFFSET_MASK) as u64)
+    }
 }
 
 fn head(id: &[u8]) -> u32 {
     id.first_chunk::<4>().map_or(0, |b| u32::from_be_bytes(*b))
+}
+
+fn middle(id: &[u8]) -> u128 {
+    let bytes = id.get(2..).and_then(|rest| rest.first_chunk::<16>());
+    bytes.map_or(0, |b| u128::from_be_bytes(*b) & !OFFSET_MASK)
 }
 
 impl Pack {
@@ -88,31 +188,14 @@ impl Pack {
         self.index.oid_at_index(position).as_bytes()
     }
 
-    fn position(&self, id: &Oid) -> Option<u32> {
-        let Some(fan) = self.fan.get() else {
-            return self
-                .index
-                .lookup(gix::hash::oid::try_from_bytes(&id.0).ok()?);
-        };
-        let bucket = (head(&id.0) >> fan.shift) as usize;
-        let (from, to) = (*fan.starts.get(bucket)?, *fan.starts.get(bucket + 1)?);
-        (from..to).find(|&i| self.id(i) == id.0)
-    }
-
-    fn first_from(&self, head_from: u32) -> u32 {
-        let (mut low, mut high) = (0, self.index.num_objects());
-        while low < high {
-            let middle = low + (high - low) / 2;
-            if head(self.id(middle)) < head_from {
-                low = middle + 1;
-            } else {
-                high = middle;
-            }
+    fn offset(&self, id: &Oid) -> Option<u64> {
+        if let Some(table) = self.table.get() {
+            return table.offset(id);
         }
-        low
+        let id = gix::hash::oid::try_from_bytes(&id.0).ok()?;
+        Some(self.index.pack_offset_at_index(self.index.lookup(id)?))
     }
 
-    /// The offset of the first entry in each stretch of `every` bytes, where there is one.
     fn stretches(&self, every: u64) -> Vec<Option<u64>> {
         let count = self.index.num_objects();
         let stretches = (self.data.pack_end() as u64 / every + 1) as usize;
@@ -141,31 +224,16 @@ impl Pack {
             .collect()
     }
 
-    fn spread(&self) -> Fan {
-        let count = self.index.num_objects();
-        let buckets = (count as usize / IDS_A_BUCKET)
-            .next_power_of_two()
-            .clamp(256, 1 << 24);
-        let shift = 32 - buckets.trailing_zeros();
-        let mut starts = vec![count; buckets + 1];
-        let parts: Vec<(usize, &mut [u32])> = starts
-            .chunks_mut(BUCKETS_A_PART)
-            .enumerate()
-            .map(|(n, part)| (n * BUCKETS_A_PART, part))
-            .collect();
-        of_each(parts, |(first, part)| {
-            let mut position = match u32::try_from(first) {
-                Ok(first) if (first as usize) < buckets => self.first_from(first << shift),
-                _ => count,
-            };
-            for (bucket, start) in (first..).zip(part) {
-                while position < count && ((head(self.id(position)) >> shift) as usize) < bucket {
-                    position += 1;
-                }
-                *start = position;
-            }
-        });
-        Fan { shift, starts }
+    fn fits_a_table(&self) -> bool {
+        self.data.pack_end() as u128 <= OFFSET_MASK
+    }
+
+    fn spread(&self) -> Table {
+        Table::of(
+            self.index.num_objects(),
+            |position| self.id(position),
+            |position| self.index.pack_offset_at_index(position),
+        )
     }
 }
 
@@ -190,7 +258,7 @@ impl Packs {
                 Some(Pack {
                     data: pack::data::File::at(path.with_extension("pack"), hash).ok()?,
                     index: pack::index::File::at(path, hash).ok()?,
-                    fan: OnceLock::new(),
+                    table: OnceLock::new(),
                 })
             })
             .collect();
@@ -201,8 +269,8 @@ impl Packs {
 
     /// Readies the packs for finding many ids: each then takes a look at one bucket of a few ids, where it otherwise bisects.
     pub fn ready_for_many(&self) {
-        for pack in &self.packs {
-            pack.fan.get_or_init(|| pack.spread());
+        for pack in self.packs.iter().filter(|p| p.fits_a_table()) {
+            pack.table.get_or_init(|| pack.spread());
         }
     }
 
@@ -214,10 +282,37 @@ impl Packs {
     }
 
     pub fn find(&self, id: &Oid) -> Option<At> {
-        self.packs.iter().enumerate().find_map(|(n, pack)| {
-            let position = pack.position(id)?;
-            At::new(n, pack.index.pack_offset_at_index(position))
-        })
+        let mut packs = self.packs.iter().enumerate();
+        packs.find_map(|(n, pack)| At::new(n, pack.offset(id)?))
+    }
+
+    /// Finds many ids. Where they likely lie is read for a few of them at once first: waiting for memory is most of what finding one takes, and it answers many reads in about the time of one.
+    pub fn find_all(&self, ids: &[Oid], found: &mut Vec<Option<At>>) {
+        let table = self.packs.first().and_then(|pack| pack.table.get());
+        let mut last: Option<(&Oid, Option<At>)> = None;
+        for ids in ids.chunks(LOOKED_UP_TOGETHER) {
+            if let Some(table) = table {
+                std::hint::black_box(ids.iter().fold(0, |all, id| all ^ table.near(id)));
+            }
+            for id in ids {
+                let at = match last {
+                    Some((before, at)) if before == id => at,
+                    _ => self.find(id),
+                };
+                last = Some((id, at));
+                found.push(at);
+            }
+        }
+    }
+
+    /// Reads where many entries start, all at once, for them to be at hand when they are read one by one.
+    pub fn ask_for(&self, places: impl Iterator<Item = At>) {
+        let first = |at: At| {
+            let data = &self.packs.get(at.pack())?.data;
+            let entry = data.entry_slice(at.offset()..at.offset() + BYTES_ASKED_FOR)?;
+            Some(entry.first()? ^ entry.last()?)
+        };
+        std::hint::black_box(places.fold(0, |all, at| all ^ first(at).unwrap_or(0)));
     }
 
     /// The first entry in each stretch of `every` bytes of each pack, where there is one.
@@ -272,11 +367,7 @@ impl Packs {
             7 => {
                 let (id, after) = rest.split_first_chunk::<20>()?;
                 rest = after;
-                let position = pack.position(&Oid(*id))?;
-                Stored::Delta(At::new(
-                    at.pack(),
-                    pack.index.pack_offset_at_index(position),
-                )?)
+                Stored::Delta(At::new(at.pack(), pack.offset(&Oid(*id))?)?)
             }
             _ => return None,
         };
@@ -315,12 +406,14 @@ pub(super) struct Scratch {
 }
 
 impl Scratch {
+    /// Room for so many bytes, and some to spare.
     pub fn room(&mut self, len: usize) -> &mut [u8] {
-        if self.bytes.len() < len {
-            self.bytes.resize(len.next_power_of_two(), 0);
+        let wide = len + SPARE_BYTES;
+        if self.bytes.len() < wide {
+            self.bytes.resize(wide.next_power_of_two(), 0);
         }
         self.len = len;
-        self.bytes.get_mut(..len).unwrap_or_default()
+        self.bytes.get_mut(..wide).unwrap_or_default()
     }
 
     pub fn held(&self) -> &[u8] {
@@ -328,18 +421,35 @@ impl Scratch {
     }
 }
 
-/// Inflates the entries of packs, each in one step into room of its known size.
+/// Inflates the entries of packs, each in one step into room of its known size. Those that start with the fixed codes, as most short ones do, have a decoder of their own, which then keeps the tables of these codes.
 #[derive(Default)]
-pub(super) struct Inflater(Inflate);
+pub(super) struct Inflater {
+    fixed: Inflate,
+    other: Inflate,
+}
 
 impl Inflater {
-    /// Fills `out`, which has the size of the entry, and says how many packed bytes that took: none for an empty entry, which is not read.
+    /// Adds what an entry holds to the bytes, and says how many packed bytes that took.
+    pub fn inflate_onto(&mut self, entry: &Entry<'_>, bytes: &mut Vec<u8>) -> Option<usize> {
+        let from = bytes.len();
+        bytes.resize(from + entry.size + SPARE_BYTES, 0);
+        let taken = self.inflate(entry, bytes.get_mut(from..)?);
+        bytes.truncate(from + entry.size);
+        taken
+    }
+
+    /// Writes what an entry holds to the start of `out`, which is at least that long, and says how many packed bytes that took: none for an empty entry, which is not read.
     pub fn inflate(&mut self, entry: &Entry<'_>, out: &mut [u8]) -> Option<usize> {
         if entry.size == 0 {
             return Some(0);
         }
-        self.0.reset();
-        let (status, taken, written) = self.0.once(entry.packed, out).ok()?;
+        let is_fixed = entry.packed.get(2).is_some_and(|b| (b >> 1) & 3 == 1);
+        let decoder = match is_fixed {
+            true => &mut self.fixed,
+            false => &mut self.other,
+        };
+        decoder.reset();
+        let (status, taken, written) = decoder.once(entry.packed, out).ok()?;
         (status == Status::StreamEnd && written == entry.size).then_some(taken)
     }
 }
@@ -348,6 +458,16 @@ impl Inflater {
 pub(super) enum Step<'d> {
     Copy(Range<usize>),
     Insert(&'d [u8]),
+}
+
+impl Step<'_> {
+    /// How many bytes it makes.
+    pub fn len(&self) -> usize {
+        match self {
+            Step::Copy(range) => range.len(),
+            Step::Insert(text) => text.len(),
+        }
+    }
 }
 
 /// A delta: how long the object it is made from and the object it makes are, and the steps that make one from the other.
@@ -471,8 +591,15 @@ impl<'p> Objects<'p> {
         self.kept.get(slot).map(|k| (k.kind, k.bytes.as_slice()))
     }
 
-    /// The object at a place in the packs, and the place of the one after it.
+    /// The object at a place in the packs, and the place of the one after it. One that is stored whole is not held: few of those that are read on after another are deltas.
     pub fn read_on(&mut self, at: At) -> Option<(Kind, &[u8], Option<At>)> {
+        let entry = self.packs.entry(at)?;
+        if let Stored::Whole(kind) = entry.stored {
+            let room = self.inflated.room(entry.size);
+            let taken = self.inflater.inflate(&entry, room)?;
+            let after = self.packs.after(at, &entry, taken);
+            return Some((kind, self.inflated.held(), after));
+        }
         let slot = self.resolve(at)?;
         self.kept
             .get(slot)
@@ -492,8 +619,8 @@ impl<'p> Objects<'p> {
             let entry = self.packs.entry(next)?;
             match entry.stored {
                 Stored::Whole(kind) => {
-                    let mut bytes = vec![0u8; entry.size];
-                    let taken = self.inflater.inflate(&entry, &mut bytes)?;
+                    let mut bytes = Vec::new();
+                    let taken = self.inflater.inflate_onto(&entry, &mut bytes)?;
                     let after = self.packs.after(next, &entry, taken);
                     break self.keep(next, after, kind, bytes);
                 }
@@ -621,6 +748,11 @@ mod tests {
                 let mut objects = Objects::new(&packs, 0);
                 assert_eq!(objects.read(at), Some((*kind, bytes.as_slice())));
             }
+            let twice = listed.iter().flat_map(|(_, id)| [*id, *id, Oid::ZERO]);
+            let ids: Vec<Oid> = twice.collect();
+            let mut found = Vec::new();
+            packs.find_all(&ids, &mut found);
+            assert!(found.into_iter().eq(ids.iter().map(|id| packs.find(id))));
             for n in 0..500u32 {
                 let mut missing = [0u8; 20];
                 missing[..4].copy_from_slice(&n.wrapping_mul(0x0101_0100).to_be_bytes());
@@ -750,6 +882,35 @@ mod tests {
         let packs = Packs::open(&gix::open(&at).expect("open").into_sync().objects);
         assert!(packs.find(&packed).is_some());
         assert_eq!(packs.find(&loose), None);
+    }
+
+    #[test]
+    fn a_table_has_the_offset_of_each_id_however_the_ids_lie() {
+        let mut random = Random::new(5);
+        for (count, heads, spread) in [(0, 1, 1), (1, 1, 1), (3000, 3, 1), (3000, 40, 200)] {
+            let mut ids: Vec<[u8; 20]> = (0..count)
+                .map(|_| {
+                    let mut id = [0u8; 20].map(|_| random.roll() as u8);
+                    id[0] = 255;
+                    id[1] = 255 - random.below(heads) as u8;
+                    id[2] /= spread;
+                    id
+                })
+                .collect();
+            ids.sort_unstable();
+            let offset = |position: u32| (1 << 40) - 1 - u64::from(position);
+            let table = Table::of(count, |n| ids[n as usize].as_slice(), offset);
+            for (position, id) in (0..).zip(&ids) {
+                let (places, likely) = table.likely(&Oid(*id)).expect("its bucket");
+                assert!(likely < places.len());
+                assert_eq!(table.offset(&Oid(*id)), Some(offset(position)));
+                for byte in [0, 1, 2, 3, 12] {
+                    let mut other = *id;
+                    other[byte] = other[byte].wrapping_add(1);
+                    assert_eq!(table.offset(&Oid(other)), None);
+                }
+            }
+        }
     }
 
     #[test]

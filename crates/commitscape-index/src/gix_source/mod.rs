@@ -31,7 +31,7 @@ mod review;
 mod tree_diff;
 mod walk;
 
-use objects::Packs;
+use objects::{Kind, Packs, Stored};
 pub use review::TreeChange;
 
 const OBJECT_CACHE_BYTES: usize = 4 * 1024 * 1024;
@@ -73,6 +73,7 @@ pub struct GixRepo {
     sync: gix::ThreadSafeRepository,
     path: PathBuf,
     packs: Arc<OnceLock<Packs>>,
+    is_local: bool,
 }
 
 impl GixRepo {
@@ -89,10 +90,10 @@ impl GixRepo {
             sync,
             path: path.to_path_buf(),
             packs: Arc::default(),
+            is_local: false,
         })
     }
 
-    /// The repository's packs, opened when first asked for. An object that is not in them may still be in the repository: gix finds it.
     fn packs(&self) -> &Packs {
         self.packs.get_or_init(|| Packs::open(&self.sync.objects))
     }
@@ -208,18 +209,22 @@ impl GixRepo {
             if !HISTORY_REFS.iter().any(|p| name.starts_with(p)) {
                 continue;
             }
-            let Ok(id) = reference.peel_to_id() else {
-                continue;
+            let target = reference.target().try_id().map(ToOwned::to_owned);
+            let id = match target.filter(|id| self.is_packed_commit(id)) {
+                Some(id) => id,
+                None => {
+                    let Ok(id) = reference.peel_to_id() else {
+                        continue;
+                    };
+                    let id = id.detach();
+                    let header = self.repo.find_header(id);
+                    if !header.is_ok_and(|h| h.kind().is_commit()) {
+                        continue;
+                    }
+                    id
+                }
             };
-            let id = id.detach();
-            let is_commit = self
-                .repo
-                .find_header(id)
-                .map(|h| h.kind().is_commit())
-                .unwrap_or(false);
-            if is_commit {
-                tips.push((String::from_utf8_lossy(&name).into_owned(), id));
-            }
+            tips.push((String::from_utf8_lossy(&name).into_owned(), id));
         }
         if tips.is_empty() {
             return Err(GixError::NoCommits {
@@ -227,6 +232,13 @@ impl GixRepo {
             });
         }
         Ok(tips)
+    }
+
+    fn is_packed_commit(&self, id: &gix::hash::oid) -> bool {
+        let packs = self.packs();
+        let at = Self::to_oid(id).ok().and_then(|id| packs.find(&id));
+        at.and_then(|at| packs.entry(at))
+            .is_some_and(|entry| entry.stored == Stored::Whole(Kind::Commit))
     }
 
     fn files_through_gix(&self, tree: gix::ObjectId) -> Result<Vec<HeadEntry>, GixError> {
@@ -464,6 +476,11 @@ impl RepoSource for GixRepo {
         let old_tree = git_ctx!(old.tree_id(), "reading an earlier HEAD tree")?.detach();
         let head = git_ctx!(self.repo.head_commit(), "resolving HEAD")?;
         let tree = git_ctx!(head.tree_id(), "reading the HEAD tree")?.detach();
+        let from = Self::to_oid(old_tree.as_ref())?;
+        let to = Self::to_oid(tree.as_ref())?;
+        if let Some(changes) = folders::changes_between(self.packs(), from, to) {
+            return Ok(Some(changes));
+        }
 
         let mut differ = tree_diff::TreeDiffer::new(self.repo.object_hash());
         let mut changed = Vec::new();
@@ -494,7 +511,7 @@ impl RepoSource for GixRepo {
     }
 
     fn reading_order(&self, blobs: &[Oid]) -> Vec<usize> {
-        blobs::in_pack_order(self.packs(), blobs)
+        blobs::in_pack_order(self, blobs)
             .into_iter()
             .map(|(_, place)| place)
             .collect()
@@ -657,6 +674,7 @@ impl BlameThreads for GixThreads {
             sync: self.sync.clone(),
             path: self.path.clone(),
             packs: self.packs.clone(),
+            is_local: true,
         }
     }
 }

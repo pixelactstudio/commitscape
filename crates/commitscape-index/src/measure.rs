@@ -76,7 +76,6 @@ enum Unit {
     Spaces(u32),
 }
 
-/// How the line that starts here is indented, None for a blank one, and where in it that was seen.
 fn indent(line: &[u8]) -> (Option<Indent>, usize) {
     let mut tabs = 0;
     let mut spaces = 0;

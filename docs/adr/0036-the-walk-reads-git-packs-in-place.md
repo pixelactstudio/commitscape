@@ -4,7 +4,7 @@ The history walk reads commits and trees from the pack files itself, and what a 
 
 ## Status
 
-accepted. Refines ADR-0001: `gix` remains the only git implementation, and its types stay in the one crate. Keeps the walk's rules in ADR-0004, ADR-0007 and ADR-0008.
+accepted. Refines ADR-0001: `gix` remains the only git implementation, and its types stay in the one crate. Keeps the walk's rules in ADR-0004, ADR-0007 and ADR-0008. Amends ADR-0031: a cold Build no longer goes through files, it holds the history it reads in memory.
 
 ## Context
 
@@ -15,13 +15,24 @@ A pack already says that. Git keeps most versions of a folder as a delta of anot
 ## Decision
 
 - **Commits are read in the order they lie.** Git writes a pack's commits first and in one run. When the walk meets one that was not read, it reads on from there on every core, more each time.
-- **One folder is held for each delta family, and moved.** The deltas between two versions say which bytes changed, and so which names. A folder is neither made whole nor read through for each commit.
-- **Commits are taken line by line, not by date**, so neighbours need the same few folders. The commits are handed over in the walk's order all the same.
+- **A version of a folder is a list of blocks of lines.** A delta changes a line or two: the block they are in is copied and changed there, and the version shares all others with the one it was made from. So every version a thread made stays at hand for little, in one store that only grows until it is full, and two versions are compared only in the blocks they do not share.
+- **One folder is told for many commits before the next.** Neighbouring commits hold nearly the same versions of a folder. Taken one after the other, they find what they need in the processor's caches.
+- **Commits are taken line by line, not by date**, so neighbours are near in what they hold. They are handed over in the walk's order all the same.
+- **Ids are looked up in a table that holds each beside its offset**, once a walk needs many, and many at a time. The pack's own index takes a search for each, and most of the time of finding a small object went to waiting for memory.
 - **What the reader does not cover goes to `gix`**: loose objects, repositories with replaced objects, and trees that are not as git writes them.
 - **The walk passes on what it saw**: the parents of each commit, which are the commit graph, and the commits it stopped at, which are the cached tips that still lead there.
+- **The files at HEAD are measured while the commits are put together**, which one thread does in the walk's order.
+
+### How a version of a folder is made
+
+A thread keeps its versions in a store: one run of bytes that only grows, the blocks in it, and for each version which blocks it has. A block is whole lines, about two kilobytes of them, and starts at a multiple of 64 bytes, so that one word of a bit map beside it says where the lines of 64 bytes begin.
+
+Going through a delta, a block that is copied whole is shared. A block in which only ids change is copied and gets the new ids in their places. Everything else is gathered and laid out into blocks anew, which also checks that its lines are whole, in order, and not there twice. A folder that fails any of this goes to `gix`.
+
+A thread has two stores. When one is full it goes on in the other, emptied, and what it asks for again from the full one is taken over. The two hold 64 MB, less with more than four threads, so that all of them together stay within 256 MB. For a long history the stores, the table of ids and the columns are in large pages, where the system has them: a thread reads here and there in many megabytes, and the first touch of each small page is a fault.
 
 ## Consequences
 
 - The reader has to know the pack format. It is tested against `gix` on made-up histories packed in every way git packs them, and `cargo xtask verify-walk` still compares the walk with git.
-- The commits of a history are held in memory while it is read for the first time, about 500 bytes for each. A first reading of Linux takes about a gigabyte.
+- The commits of a history are held in memory while it is read for the first time, about 500 bytes for each. On four threads a first reading of Linux takes 1.1 GB, where it took 260 MB, and one of `rust-lang/rust` 550 MB.
 - `sirocco` inflates the objects, through `gix`'s own feature for it, as every object's size is known before it is read.

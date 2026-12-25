@@ -11,11 +11,17 @@ pub type Parents = Vec<(Oid, i64)>;
 
 pub trait Indexed: Sync {
     fn contains(&self, id: &Oid) -> bool;
+
+    fn is_empty(&self) -> bool;
 }
 
 impl Indexed for HashSet<Oid> {
     fn contains(&self, id: &Oid) -> bool {
         HashSet::contains(self, id)
+    }
+
+    fn is_empty(&self) -> bool {
+        HashSet::is_empty(self)
     }
 }
 
@@ -62,6 +68,9 @@ pub struct RawChange<'a> {
 }
 
 pub trait CommitSink {
+    /// So many commits and changes are about to come, and maybe more after them.
+    fn on_start(&mut self, _commits: usize, _changes: usize) {}
+
     fn on_commit(&mut self, commit: &RawCommit<'_>, changes: &[RawChange<'_>]) -> ControlFlow<()>;
 
     fn on_progress(&mut self, _done: u64, _total: u64) {}

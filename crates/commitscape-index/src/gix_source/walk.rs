@@ -4,11 +4,10 @@ use std::sync::{Mutex, MutexGuard};
 
 use commitscape_core::{kind_of_roles, role_of, CommitKind, Oid, Role, NO_PARENT};
 use gix::ObjectId;
-use xxhash_rust::xxh3::xxh3_64;
+use xxhash_rust::xxh3::{xxh3_64, xxh3_64_with_seed};
 
-use super::commits::History;
-use super::folders::Folders;
-use super::objects::Packs;
+use super::commits::{History, Walked};
+use super::folders::{Finds, Folder, Folders};
 use super::tree_diff::{Changed, TreeDiffer};
 use super::{with_delta_cache, GixError, GixRepo, OBJECT_CACHE_BYTES};
 use crate::hash_index::HashIndex;
@@ -19,11 +18,19 @@ use crate::threads::{on_each_beside, threads};
 
 const WINDOW: usize = 1 << 22;
 
-const BATCH: usize = 32;
+const READ_ONE_BY_ONE: usize = 256;
 
-const FOLDER_BYTES: usize = 32 * 1024 * 1024;
+const MOST_TOGETHER: usize = 1 << 16;
 
-const MANY: usize = 64;
+const FEWEST_TOGETHER: usize = 64;
+
+const FOLDER_BYTES: usize = 64 << 20;
+
+const FOLDER_BYTES_OF_ALL: usize = 256 << 20;
+
+const FILLS_THE_ROOM: usize = 1 << 13;
+
+const OBJECTS_A_NEW_COMMIT: usize = 1024;
 
 const PROGRESS_EVERY: usize = 4096;
 
@@ -32,15 +39,16 @@ pub(super) fn walk(
     indexed: &dyn Indexed,
     sink: &mut dyn CommitSink,
 ) -> Result<WalkStats, GixError> {
-    walk_in(source, indexed, sink, WINDOW)
+    let few = if indexed.is_empty() { 0 } else { READ_ONE_BY_ONE };
+    walk_in(source, indexed, sink, WINDOW, few)
 }
 
-/// Hands every commit the refs reach that is not indexed to the sink, in the order gix walks them. The commits are read first. What so many of them changed is then told on several threads at once, each going along lines of history, and handed over in the walk's order before the next so many.
 fn walk_in(
     source: &GixRepo,
     indexed: &dyn Indexed,
     sink: &mut dyn CommitSink,
     window: usize,
+    few: usize,
 ) -> Result<WalkStats, GixError> {
     let mut stats = WalkStats {
         history_truncated: git_ctx!(source.repo.is_shallow(), "reading the shallow file")?,
@@ -53,24 +61,39 @@ fn walk_in(
         .collect::<Result<Vec<Oid>, _>>()?;
     let history = {
         let _span = tracing::info_span!("walk_commits").entered();
-        History::read(source, &tips, indexed)?
+        History::read(source, &tips, indexed, few)?
     };
     let packs = source.packs();
-    if history.len() * MANY > packs.objects() {
+    if history.len() * OBJECTS_A_NEW_COMMIT > packs.objects() {
         packs.ready_for_many();
     }
-    let tellers: Vec<Mutex<Teller<'_>>> = (0..threads(history.len().div_ceil(BATCH)))
-        .map(|_| Mutex::new(Teller::new(packs)))
+    let folders = match history.len() < FILLS_THE_ROOM {
+        true => Folders::new,
+        false => Folders::roomy,
+    };
+    let count = threads(history.len().div_ceil(FEWEST_TOGETHER));
+    let room = FOLDER_BYTES.min(FOLDER_BYTES_OF_ALL / count);
+    let tellers: Vec<Mutex<Teller<'_>>> = (0..count)
+        .map(|_| Mutex::new(Teller::new(folders(packs, room))))
         .collect();
     let mut from = 0;
     while from < history.len() {
         let upto = (from + window).min(history.len());
         {
-            let span = tracing::info_span!("walk_trees", apart = tracing::field::Empty);
+            let span = tracing::info_span!(
+                "walk_trees",
+                made = tracing::field::Empty,
+                apart = tracing::field::Empty
+            );
             let _entered = span.enter();
             tell(source, &history, &tellers, from..upto, sink)?;
-            let apart = tellers.iter().filter_map(|t| t.lock().ok()).map(|t| t.apart);
-            span.record("apart", apart.sum::<u64>());
+            let (mut made, mut apart) = (0, 0);
+            for teller in tellers.iter().filter_map(|t| t.lock().ok()) {
+                made += teller.folders.made();
+                apart += teller.apart;
+            }
+            span.record("made", made);
+            span.record("apart", apart);
         }
         if !hand_over(&history, &tellers, from..upto, sink, &mut stats) {
             break;
@@ -80,7 +103,6 @@ fn walk_in(
     Ok(stats)
 }
 
-/// Tells what each commit of a window changed, and the sink how far that is.
 fn tell(
     source: &GixRepo,
     history: &History,
@@ -89,6 +111,7 @@ fn tell(
     sink: &mut dyn CommitSink,
 ) -> Result<(), GixError> {
     let done = AtomicUsize::new(window.start);
+    let is_last = window.end == history.len();
     let order = history.line_by_line(window);
     let shares = Shares::of(order.len(), tellers.len());
     let failed: Mutex<Option<GixError>> = Mutex::new(None);
@@ -101,17 +124,18 @@ fn tell(
         teller.told.clear();
         let mut gix = ThroughGix { sync, open: None };
         while let Some(batch) = shares.next(number) {
-            let count = batch.len();
-            for &walked in order.get(batch).unwrap_or_default() {
-                if let Err(e) = teller.tell(history, walked, &mut gix) {
-                    shares.end();
-                    if let Ok(mut failed) = failed.lock() {
-                        failed.get_or_insert(e);
-                    }
-                    return;
+            let batch = order.get(batch).unwrap_or_default();
+            if let Err(e) = teller.tell(history, batch, &mut gix) {
+                shares.end();
+                if let Ok(mut failed) = failed.lock() {
+                    failed.get_or_insert(e);
                 }
+                return;
             }
-            so_far(done.fetch_add(count, Ordering::Relaxed) + count);
+            so_far(done.fetch_add(batch.len(), Ordering::Relaxed) + batch.len());
+        }
+        if is_last {
+            teller.folders.let_go();
         }
     };
     let mut shown = 0;
@@ -132,7 +156,6 @@ fn tell(
     }
 }
 
-/// What is left to do for each thread: one run of the work, a few from its front at a time, and half of the longest run left once its own is done.
 struct Shares {
     left: Mutex<Vec<Range<usize>>>,
 }
@@ -154,7 +177,8 @@ impl Shares {
             *left.get_mut(thread)? = taken;
         }
         let own = left.get_mut(thread)?;
-        let batch = own.start..(own.start + BATCH).min(own.end);
+        let count = (own.len() / 4).clamp(FEWEST_TOGETHER, MOST_TOGETHER);
+        let batch = own.start..(own.start + count).min(own.end);
         own.start = batch.end;
         (!batch.is_empty()).then_some(batch)
     }
@@ -166,22 +190,45 @@ impl Shares {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Change {
     path: u32,
     kind: RawChangeKind,
     blob: Oid,
 }
 
-/// A commit whose changes were told: its place in the walk, where its changes end, and its Commit Kind with its files read.
 struct Told {
     walked: u32,
+    from: u32,
     upto: u32,
     kind: CommitKind,
 }
 
+#[derive(Default)]
+struct Found {
+    paths: Paths,
+    changes: Vec<(u32, Change)>,
+    lost: Vec<u32>,
+}
+
+impl Finds for Found {
+    fn enter(&mut self, folder: &[u8]) {
+        self.paths.enter(folder);
+    }
+
+    fn changed(&mut self, commit: u32, name: &[u8], kind: RawChangeKind, blob: Oid, _: bool) {
+        let path = self.paths.number(name);
+        self.changes.push((commit, Change { path, kind, blob }));
+    }
+
+    fn lost(&mut self, commit: u32) {
+        self.lost.push(commit);
+    }
+}
+
 struct Teller<'p> {
     folders: Folders<'p>,
-    paths: Paths,
+    found: Found,
     trees: Vec<Option<Oid>>,
     changes: Vec<Change>,
     told: Vec<Told>,
@@ -189,10 +236,10 @@ struct Teller<'p> {
 }
 
 impl<'p> Teller<'p> {
-    fn new(packs: &'p Packs) -> Teller<'p> {
+    fn new(folders: Folders<'p>) -> Teller<'p> {
         Teller {
-            folders: Folders::new(packs, FOLDER_BYTES),
-            paths: Paths::default(),
+            folders,
+            found: Found::default(),
             trees: Vec::new(),
             changes: Vec::new(),
             told: Vec::new(),
@@ -203,64 +250,104 @@ impl<'p> Teller<'p> {
     fn tell(
         &mut self,
         history: &History,
-        walked: u32,
+        batch: &[u32],
         gix: &mut ThroughGix<'_>,
     ) -> Result<(), GixError> {
-        let Some(commit) = history.commit(walked as usize) else {
-            return Ok(());
-        };
         let Teller {
             folders,
-            paths,
+            found,
             trees,
             changes,
             told,
             apart,
         } = self;
-        trees.clear();
-        for parent in commit.parents() {
-            trees.push(match history.parent(parent) {
-                Some(commit) => Some(commit.tree),
-                None => gix.tree_of(parent.id)?,
-            });
-        }
-        let from = changes.len();
-        let mut found = |path: &[u8], kind: RawChangeKind, blob: Oid| {
-            changes.push(Change {
-                path: paths.number(path),
-                kind,
-                blob,
-            });
-        };
-        let tree = commit.commit.tree;
-        if folders.changed(tree, trees, &mut found).is_none() {
-            changes.truncate(from);
-            *apart += 1;
-            for change in gix.changed(tree, trees)? {
-                changes.push(Change {
-                    path: paths.number(&change.path),
-                    kind: change.kind,
-                    blob: GixRepo::to_oid(change.blob.as_ref())?,
-                });
+        let mut root = Folder::default();
+        for (n, &walked) in (0..).zip(batch) {
+            let Some(commit) = history.commit(walked as usize) else {
+                continue;
+            };
+            gix.trees_of_parents(history, &commit, trees)?;
+            let tree = Some(commit.commit.tree);
+            if !trees.contains(&tree) {
+                root.add(n, tree, trees.iter().copied());
             }
         }
-        let mut kind = commit.commit.kind;
-        if kind == CommitKind::Other && trees.len() <= 1 {
-            let own = changes.get(from..).unwrap_or_default();
-            kind = kind_of_roles(own.iter().map(|c| paths.role(c.path))).unwrap_or(kind);
+        folders.tell(root, found);
+        found.lost.sort_unstable();
+        let starts = by_commit(&mut found.changes, batch.len(), changes);
+        let own = starts.iter().zip(starts.iter().skip(1));
+        for ((n, &walked), (&from, &upto)) in (0..).zip(batch).zip(own) {
+            let Some(commit) = history.commit(walked as usize) else {
+                continue;
+            };
+            let (mut from, mut upto) = (from, upto);
+            if found.lost.binary_search(&n).is_ok() {
+                from = changes.len() as u32;
+                *apart += 1;
+                gix.trees_of_parents(history, &commit, trees)?;
+                for change in gix.changed(commit.commit.tree, trees)? {
+                    changes.push(Change {
+                        path: found.paths.number_of(&change.path),
+                        kind: change.kind,
+                        blob: GixRepo::to_oid(change.blob.as_ref())?,
+                    });
+                }
+                upto = changes.len() as u32;
+            }
+            let mut kind = commit.commit.kind;
+            if kind == CommitKind::Other && commit.parents().len() <= 1 {
+                let own = changes.get(from as usize..upto as usize);
+                let own = own.unwrap_or_default();
+                let roles = own.iter().map(|c| found.paths.role(c.path));
+                kind = kind_of_roles(roles).unwrap_or(kind);
+            }
+            told.push(Told {
+                walked,
+                from,
+                upto,
+                kind,
+            });
         }
-        told.push(Told {
-            walked,
-            upto: changes.len() as u32,
-            kind,
-        });
+        found.lost.clear();
         Ok(())
     }
 }
 
-/// The paths one thread met, each numbered when it was met first.
+fn by_commit(
+    found: &mut Vec<(u32, Change)>,
+    commits: usize,
+    changes: &mut Vec<Change>,
+) -> Vec<u32> {
+    let mut starts = vec![0u32; commits + 1];
+    for (n, _) in found.iter() {
+        if let Some(after) = starts.get_mut(*n as usize + 1) {
+            *after += 1;
+        }
+    }
+    let mut at = changes.len() as u32;
+    for start in &mut starts {
+        at += *start;
+        *start = at;
+    }
+    if let Some((_, any)) = found.first() {
+        changes.resize(changes.len() + found.len(), *any);
+    }
+    let mut next = starts.clone();
+    for (n, change) in found.drain(..) {
+        if let Some(at) = next.get_mut(n as usize) {
+            if let Some(slot) = changes.get_mut(*at as usize) {
+                *slot = change;
+            }
+            *at += 1;
+        }
+    }
+    starts
+}
+
 #[derive(Default)]
 struct Paths {
+    folder: Vec<u8>,
+    folder_hash: u64,
     bytes: Vec<u8>,
     ends: Vec<u32>,
     roles: Vec<Option<Role>>,
@@ -268,17 +355,32 @@ struct Paths {
 }
 
 impl Paths {
-    fn number(&mut self, path: &[u8]) -> u32 {
-        let hash = xxh3_64(path);
-        if let Some(n) = self.numbers.get(hash, |n| self.get(n) == path) {
+    fn enter(&mut self, folder: &[u8]) {
+        self.folder.clear();
+        self.folder.extend_from_slice(folder);
+        self.folder_hash = xxh3_64(folder);
+    }
+
+    fn number(&mut self, name: &[u8]) -> u32 {
+        let hash = xxh3_64_with_seed(name, self.folder_hash);
+        let is_it = |n| self.get(n).strip_prefix(self.folder.as_slice()) == Some(name);
+        if let Some(n) = self.numbers.get(hash, is_it) {
             return n;
         }
         let n = self.ends.len() as u32;
-        self.bytes.extend_from_slice(path);
+        self.bytes.extend_from_slice(&self.folder);
+        self.bytes.extend_from_slice(name);
         self.ends.push(self.bytes.len() as u32);
         self.roles.push(None);
         self.numbers.insert(hash, n);
         n
+    }
+
+    fn number_of(&mut self, path: &[u8]) -> u32 {
+        let slash = path.iter().rposition(|&byte| byte == b'/');
+        let (folder, name) = path.split_at(slash.map_or(0, |at| at + 1));
+        self.enter(folder);
+        self.number(name)
     }
 
     fn get(&self, n: u32) -> &[u8] {
@@ -304,7 +406,6 @@ impl Paths {
     }
 }
 
-/// What the packs do not answer, asked of gix: objects that are loose or replaced, and trees that are not as git writes them.
 struct ThroughGix<'s> {
     sync: &'s gix::ThreadSafeRepository,
     open: Option<(gix::Repository, TreeDiffer)>,
@@ -319,6 +420,22 @@ impl ThroughGix<'_> {
             let differ = TreeDiffer::new(repo.object_hash());
             (repo, differ)
         })
+    }
+
+    fn trees_of_parents(
+        &mut self,
+        history: &History,
+        commit: &Walked<'_>,
+        trees: &mut Vec<Option<Oid>>,
+    ) -> Result<(), GixError> {
+        trees.clear();
+        for parent in commit.parents() {
+            trees.push(match history.parent(parent) {
+                Some(commit) => Some(commit.tree),
+                None => self.tree_of(parent.id)?,
+            });
+        }
+        Ok(())
     }
 
     fn tree_of(&mut self, commit: Oid) -> Result<Option<Oid>, GixError> {
@@ -349,7 +466,6 @@ impl ThroughGix<'_> {
     }
 }
 
-/// Hands the commits of a window to the sink in the walk's order; false when the sink asked to stop.
 fn hand_over(
     history: &History,
     tellers: &[Mutex<Teller<'_>>],
@@ -368,6 +484,7 @@ fn hand_over(
         }
     }
     let total = history.len();
+    sink.on_start(window.len(), tellers.iter().map(|t| t.changes.len()).sum());
     let mut changes: Vec<RawChange<'_>> = Vec::new();
     let mut paths: Vec<u32> = Vec::new();
     let mut co_authors: Vec<(&[u8], &[u8])> = Vec::new();
@@ -380,17 +497,13 @@ fn hand_over(
         let Some(told) = teller.told.get(n) else {
             continue;
         };
-        let from = match n.checked_sub(1) {
-            Some(before) => teller.told.get(before).map_or(0, |t| t.upto),
-            None => 0,
-        };
         let own = teller
             .changes
-            .get(from as usize..told.upto as usize)
+            .get(told.from as usize..told.upto as usize)
             .unwrap_or_default();
         changes.clear();
         changes.extend(own.iter().map(|c| RawChange {
-            path: teller.paths.get(c.path),
+            path: teller.found.paths.get(c.path),
             kind: c.kind,
             blob: c.blob,
         }));
@@ -532,6 +645,85 @@ mod tests {
         }
     }
 
+    fn behind_each_ref(source: &GixRepo) -> Vec<(String, ObjectId)> {
+        let repo = &source.repo;
+        let refs = repo.references().expect("refs");
+        let mut tips = vec![("HEAD".to_string(), repo.head_id().expect("HEAD").detach())];
+        for mut one in refs.all().expect("refs").flatten() {
+            let name = one.name().as_bstr().to_string();
+            let Ok(id) = one.peel_to_id().map(gix::Id::detach) else {
+                continue;
+            };
+            let kind = repo.find_header(id).expect("an object").kind();
+            if kind.is_commit() && !name.starts_with("refs/made/") {
+                tips.push((name, id));
+            }
+        }
+        tips
+    }
+
+    #[test]
+    fn changes_are_put_by_commit_as_a_stable_sort_puts_them() {
+        const COMMITS: u32 = 40;
+        let mut random = Random::new(8);
+        let change = |path| Change {
+            path,
+            kind: RawChangeKind::Modified,
+            blob: Oid::ZERO,
+        };
+        for count in [0, 1, 700] {
+            let mut found: Vec<(u32, Change)> = (0..count)
+                .map(|path| (random.below(COMMITS as usize) as u32, change(path)))
+                .collect();
+            let mut sorted: Vec<(u32, u32)> = found.iter().map(|(n, c)| (*n, c.path)).collect();
+            sorted.sort_by_key(|(n, _)| *n);
+            let mut changes = vec![change(9999); 3];
+            let starts = by_commit(&mut found, COMMITS as usize, &mut changes);
+            let put: Vec<(u32, u32)> = (0..COMMITS)
+                .zip(starts.windows(2))
+                .flat_map(|(n, run)| {
+                    let own = &changes[run[0] as usize..run[1] as usize];
+                    own.iter().map(move |c| (n, c.path))
+                })
+                .collect();
+            assert_eq!(put, sorted);
+            assert!(changes[..3].iter().all(|c| c.path == 9999));
+            assert!(found.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_tips_are_the_commits_gix_finds_behind_the_refs() {
+        let made = history(31, 40);
+        let dir = made.path();
+        for (name, of) in [
+            ("marked", "HEAD"),
+            ("twice", "marked"),
+            ("tree-marked", "HEAD^{tree}"),
+        ] {
+            let person = ["-c", "user.name=Ada", "-c", "user.email=ada@example.com"];
+            git(dir, &[&person[..], &["tag", "-a", "-m", "a tag", name, of]].concat());
+        }
+        git(dir, &["tag", "tree", "HEAD^{tree}"]);
+        for (name, to) in [
+            ("refs/remotes/origin/HEAD", "refs/remotes/origin/1"),
+            ("refs/heads/nowhere", "refs/heads/missing"),
+        ] {
+            git(dir, &["symbolic-ref", name, to]);
+        }
+        for then in [&["repack", "-q", "-a", "-d"][..], &["pack-refs", "--all"], &[]] {
+            let source = GixRepo::open(dir).expect("a repository");
+            let tips = source.tips_gix().expect("tips");
+            assert_eq!(tips, behind_each_ref(&source));
+            let has = |name: &str| tips.iter().any(|(n, _)| n == name);
+            assert!(has("refs/tags/twice") && has("refs/remotes/origin/HEAD"));
+            assert!(!has("refs/tags/tree") && !has("refs/tags/tree-marked"));
+            if !then.is_empty() {
+                git(dir, then);
+            }
+        }
+    }
+
     fn as_gix_walks_it(source: &GixRepo, indexed: &HashSet<Oid>) -> Vec<Seen> {
         let repo = &source.repo;
         let oid = |id: ObjectId| Oid::from_bytes(id.as_bytes()).expect("an id");
@@ -593,22 +785,22 @@ mod tests {
         let source = GixRepo::open(dir).expect("a repository");
         let nothing = HashSet::new();
         let expected = as_gix_walks_it(&source, &nothing);
-        for window in [WINDOW, 40, 1] {
+        for (window, few) in [(WINDOW, 0), (40, 9), (1, READ_ONE_BY_ONE)] {
             let mut kept = Kept::default();
-            let stats = walk_in(&source, &nothing, &mut kept, window).expect("walked");
+            let stats = walk_in(&source, &nothing, &mut kept, window, few).expect("walked");
             assert_eq!(stats.commits_visited as usize, expected.len());
             assert_same(&kept.seen, &expected);
             assert_parents_placed(&source, &kept);
         }
         let mut random = Random::new(31);
-        for share in [2, 5, 50] {
+        for (share, few) in [(2, 0), (5, 3), (50, 30)] {
             let indexed: HashSet<Oid> = expected
                 .iter()
                 .filter(|_| random.below(share) == 0)
                 .map(|c| c.id)
                 .collect();
             let mut kept = Kept::default();
-            walk_in(&source, &indexed, &mut kept, 30).expect("walked");
+            walk_in(&source, &indexed, &mut kept, 30, few).expect("walked");
             assert_same(&kept.seen, &as_gix_walks_it(&source, &indexed));
             assert_parents_placed(&source, &kept);
         }
@@ -617,7 +809,7 @@ mod tests {
             most: Some(half),
             ..Kept::default()
         };
-        walk_in(&source, &nothing, &mut some, 7).expect("walked");
+        walk_in(&source, &nothing, &mut some, 7, 1).expect("walked");
         assert_same(&some.seen, &expected[..half]);
         expected.len()
     }
@@ -870,7 +1062,7 @@ mod tests {
             } else {
                 &mut unnumbered
             };
-            walk_in(&source, &HashSet::new(), sink, 50).expect("walked");
+            walk_in(&source, &HashSet::new(), sink, 50, 0).expect("walked");
             builder.finish(source.identity().expect("an identity"), Vec::new(), false)
         };
         let index = built(true);
