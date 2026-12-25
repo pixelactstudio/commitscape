@@ -278,8 +278,7 @@ impl IndexBuilder {
             });
             (authors, parents)
         };
-        let laid_out =
-            || self.finished(&commits, &order, repo, frontier, history_truncated, merge);
+        let laid_out = || self.finished(&commits, &order, repo, frontier, history_truncated, merge);
         let ((authors, parents), mut index) = both(beside, laid_out);
         index.authors = authors;
         (index, parents)

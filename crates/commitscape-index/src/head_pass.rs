@@ -110,9 +110,9 @@ fn full_pass<S: RepoSource>(
     let found = found_among(&entries, |entry| {
         let (path, file) = paths.live(&entry.path)?;
         let at = known.binary_search_by_key(&file, |h| h.file).ok();
-        let carried = at.and_then(|at| known.get(at)).filter(|h| {
-            h.blob == entry.blob && h.path == path && !is_classed_anew(&entry.path)
-        });
+        let carried = at
+            .and_then(|at| known.get(at))
+            .filter(|h| h.blob == entry.blob && h.path == path && !is_classed_anew(&entry.path));
         Some((path, file, carried))
     });
 
@@ -202,7 +202,9 @@ impl<S: RepoSource> Ahead<S> {
     fn next<'p>(&self, order: &'p [usize]) -> Option<&'p [usize]> {
         let mut taken = self.taken.lock().ok()?;
         let left = order.get(*taken..)?;
-        let count = (left.len() / SHARES_OF_THE_REST).max(FEWEST_AT_ONCE).min(left.len());
+        let count = (left.len() / SHARES_OF_THE_REST)
+            .max(FEWEST_AT_ONCE)
+            .min(left.len());
         *taken += count;
         left.get(..count).filter(|batch| !batch.is_empty())
     }
@@ -248,10 +250,7 @@ fn apply_changes<S: RepoSource>(
     previous: &Previous<'_>,
     changes: Vec<crate::source::HeadChange>,
 ) -> Result<HeadTable, S::Error> {
-    let path_ids: Vec<Option<PathId>> = changes
-        .iter()
-        .map(|c| paths.find(&c.entry.path))
-        .collect();
+    let path_ids: Vec<Option<PathId>> = changes.iter().map(|c| paths.find(&c.entry.path)).collect();
     let touched: HashSet<PathId> = path_ids.iter().flatten().copied().collect();
     let mut files: Vec<HeadFile> = previous
         .files

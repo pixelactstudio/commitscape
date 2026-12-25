@@ -159,11 +159,15 @@ impl Begins {
             word -= 1;
             bits = self.word(word);
         }
-        (word * BYTES_A_WORD + BYTES_A_WORD - 1) as u32 - bits.leading_zeros().min(BYTES_A_WORD as u32 - 1)
+        (word * BYTES_A_WORD + BYTES_A_WORD - 1) as u32
+            - bits.leading_zeros().min(BYTES_A_WORD as u32 - 1)
     }
 
     fn after(&self, byte: u32, end: u32) -> u32 {
-        let (mut word, bit) = ((byte as usize + 1) / BYTES_A_WORD, (byte as usize + 1) % BYTES_A_WORD);
+        let (mut word, bit) = (
+            (byte as usize + 1) / BYTES_A_WORD,
+            (byte as usize + 1) % BYTES_A_WORD,
+        );
         let mut bits = self.word(word) & (u64::MAX << bit);
         while bits == 0 {
             word += 1;
@@ -677,7 +681,11 @@ impl<'s> Lines<'s> {
 
 fn shared(a: &[u8], b: &[u8]) -> usize {
     const CHUNK: usize = 32;
-    let chunks = a.as_chunks::<CHUNK>().0.iter().zip(b.as_chunks::<CHUNK>().0);
+    let chunks = a
+        .as_chunks::<CHUNK>()
+        .0
+        .iter()
+        .zip(b.as_chunks::<CHUNK>().0);
     let whole = chunks.take_while(|(a, b)| a == b).count() * CHUNK;
     let rest = a.iter().skip(whole).zip(b.iter().skip(whole));
     whole + rest.take_while(|(a, b)| a == b).count()
@@ -769,14 +777,7 @@ pub(super) trait Finds {
     /// What comes next is in this folder, given by its path with a slash at the end.
     fn enter(&mut self, folder: &[u8]);
 
-    fn changed(
-        &mut self,
-        commit: u32,
-        name: &[u8],
-        kind: RawChangeKind,
-        blob: Oid,
-        symlink: bool,
-    );
+    fn changed(&mut self, commit: u32, name: &[u8], kind: RawChangeKind, blob: Oid, symlink: bool);
 
     /// A tree of the commit is not in the packs or not as git writes them: what was found of it is not all.
     fn lost(&mut self, commit: u32);
@@ -1313,8 +1314,22 @@ mod tests {
 
     fn made_up(random: &mut Random) -> Vec<Named> {
         const NAMES: &[&str] = &[
-            "a", "a-", "a.", "a0", "a00", "ab", "abc", "b", "b 100644 c", "b.c", "ba", "c", "ca",
-            "caa", "caaa", "d",
+            "a",
+            "a-",
+            "a.",
+            "a0",
+            "a00",
+            "ab",
+            "abc",
+            "b",
+            "b 100644 c",
+            "b.c",
+            "ba",
+            "c",
+            "ca",
+            "caa",
+            "caaa",
+            "d",
         ];
         let mut lines = Vec::new();
         for name in NAMES {

@@ -164,7 +164,9 @@ mod tests {
         let total: u32 = levels.iter().sum();
         let n = levels.len() as f32;
         let mean = if n > 0.0 { total as f32 / n } else { 0.0 };
-        let squares = levels.iter().map(|&l| (l as f32 - mean) * (l as f32 - mean));
+        let squares = levels
+            .iter()
+            .map(|&l| (l as f32 - mean) * (l as f32 - mean));
         let variance = if n > 0.0 {
             squares.sum::<f32>() / n
         } else {
@@ -199,7 +201,9 @@ mod tests {
         for count in 0..3000 {
             let mut text = Vec::new();
             for _ in 0..count % 60 {
-                roll = roll.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                roll = roll
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 text.extend_from_slice(PARTS[(roll >> 33) as usize % PARTS.len()]);
             }
             assert_eq!(measure(&text), measured_line_by_line(&text), "{text:?}");

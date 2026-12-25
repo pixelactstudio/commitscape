@@ -111,7 +111,11 @@ impl CommitGraph {
     ) -> Result<CommitGraph, S::Error> {
         let told = loaded.parents.take();
         let index = &loaded.index;
-        let generation = loaded.columns.at.as_ref().map(|(_, generation)| *generation);
+        let generation = loaded
+            .columns
+            .at
+            .as_ref()
+            .map(|(_, generation)| *generation);
         match (told, loaded.freshness) {
             (Some(told), Freshness::Built { .. }) if told.outside.is_empty() => {
                 let _span = tracing::info_span!("graph", kept = "made").entered();
@@ -338,12 +342,17 @@ impl CommitGraph {
     fn mainline_of(index: &Index, bits: &[u8], by: &[u32]) -> Mainline {
         let commits: &[CommitMeta] = &index.commits;
         let mut arrival = vec![None; by.len()];
-        let parts = arrival.chunks_mut(TIMED_AT_ONCE).zip(by.chunks(TIMED_AT_ONCE));
-        of_each(parts.collect(), |(arrival, by): (&mut [Option<i64>], &[u32])| {
-            for (slot, &at) in arrival.iter_mut().zip(by) {
-                *slot = commits.get(at as usize).map(|c| c.time);
-            }
-        });
+        let parts = arrival
+            .chunks_mut(TIMED_AT_ONCE)
+            .zip(by.chunks(TIMED_AT_ONCE));
+        of_each(
+            parts.collect(),
+            |(arrival, by): (&mut [Option<i64>], &[u32])| {
+                for (slot, &at) in arrival.iter_mut().zip(by) {
+                    *slot = commits.get(at as usize).map(|c| c.time);
+                }
+            },
+        );
         Mainline {
             bits: bits.to_vec(),
             arrival,
@@ -531,7 +540,12 @@ fn told_places(index: &Index, added: &[u32], told: &WalkedParents) -> Option<Par
     };
     Some(ParentTable {
         ends: told.table.ends.clone(),
-        parents: told.table.parents.iter().map(place).collect::<Option<_>>()?,
+        parents: told
+            .table
+            .parents
+            .iter()
+            .map(place)
+            .collect::<Option<_>>()?,
     })
 }
 
@@ -853,9 +867,8 @@ mod tests {
             let mut parents_at: Vec<Vec<u32>> = vec![Vec::new(); count];
             for (n, &place) in places.iter().enumerate().skip(1) {
                 let many = [0, 1, 1, 1, 1, 1, 2, 2, 3][below(9)];
-                parents_at[place as usize] = (0..many)
-                    .map(|_| places[n - 1 - below(n.min(7))])
-                    .collect();
+                parents_at[place as usize] =
+                    (0..many).map(|_| places[n - 1 - below(n.min(7))]).collect();
                 if below(40) == 0 {
                     parents_at[place as usize] = vec![NONE];
                 }

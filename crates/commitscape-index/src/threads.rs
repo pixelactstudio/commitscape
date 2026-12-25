@@ -86,9 +86,12 @@ pub(crate) fn of_each<P: Send, T: Send>(parts: Vec<P>, work: impl Fn(P) -> T + S
 /// Sorts parts of the items on several threads, and then the sorted parts into one.
 pub(crate) fn sort_on_threads<T: Ord + Send>(items: &mut [T]) {
     let part = items.len().div_ceil(threads(items.len() / SORTED_ALONE));
-    of_each(items.chunks_mut(part.max(1)).collect(), |part: &mut [T]| {
-        part.sort_unstable();
-    });
+    of_each(
+        items.chunks_mut(part.max(1)).collect(),
+        |part: &mut [T]| {
+            part.sort_unstable();
+        },
+    );
     items.sort();
 }
 

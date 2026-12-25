@@ -175,7 +175,10 @@ fn a_graph_kept_for_an_index_is_taken_as_it_is_and_a_damaged_one_made_again() {
         bytes[at] ^= 1;
         bytes
     });
-    let damaged = cut.map(|len| whole[..len].to_vec()).into_iter().chain(turned);
+    let damaged = cut
+        .map(|len| whole[..len].to_vec())
+        .into_iter()
+        .chain(turned);
     for (n, bytes) in damaged.enumerate() {
         std::fs::write(&file, bytes).expect("a damaged graph");
         let (_, g, again) = found();

@@ -11,9 +11,7 @@ use super::folders::{Finds, Folder, Folders};
 use super::tree_diff::{Changed, TreeDiffer};
 use super::{with_delta_cache, GixError, GixRepo, OBJECT_CACHE_BYTES};
 use crate::hash_index::HashIndex;
-use crate::source::{
-    CommitSink, Indexed, Numbers, RawChange, RawChangeKind, RawCommit, WalkStats,
-};
+use crate::source::{CommitSink, Indexed, Numbers, RawChange, RawChangeKind, RawCommit, WalkStats};
 use crate::threads::{on_each_beside, threads};
 
 const WINDOW: usize = 1 << 22;
@@ -41,7 +39,11 @@ pub(super) fn walk(
     indexed: &dyn Indexed,
     sink: &mut dyn CommitSink,
 ) -> Result<WalkStats, GixError> {
-    let few = if indexed.is_empty() { 0 } else { READ_ONE_BY_ONE };
+    let few = if indexed.is_empty() {
+        0
+    } else {
+        READ_ONE_BY_ONE
+    };
     walk_in(source, indexed, sink, WINDOW, few)
 }
 
@@ -707,7 +709,10 @@ mod tests {
             ("tree-marked", "HEAD^{tree}"),
         ] {
             let person = ["-c", "user.name=Ada", "-c", "user.email=ada@example.com"];
-            git(dir, &[&person[..], &["tag", "-a", "-m", "a tag", name, of]].concat());
+            git(
+                dir,
+                &[&person[..], &["tag", "-a", "-m", "a tag", name, of]].concat(),
+            );
         }
         git(dir, &["tag", "tree", "HEAD^{tree}"]);
         for (name, to) in [
@@ -716,7 +721,11 @@ mod tests {
         ] {
             git(dir, &["symbolic-ref", name, to]);
         }
-        for then in [&["repack", "-q", "-a", "-d"][..], &["pack-refs", "--all"], &[]] {
+        for then in [
+            &["repack", "-q", "-a", "-d"][..],
+            &["pack-refs", "--all"],
+            &[],
+        ] {
             let source = GixRepo::open(dir).expect("a repository");
             let tips = source.tips_gix().expect("tips");
             assert_eq!(tips, behind_each_ref(&source));
@@ -898,13 +907,23 @@ mod tests {
         let shared = whole.path().join("shared");
         git(
             &clone,
-            &["clone", "-q", "--bare", "--shared", ".", shared.to_str().expect("a path")],
+            &[
+                "clone",
+                "-q",
+                "--bare",
+                "--shared",
+                ".",
+                shared.to_str().expect("a path"),
+            ],
         );
         assert_eq!(walked_the_same(&shared), count);
 
         let pack = clone.join("objects/pack");
         let loose = whole.path().join("loose");
-        git(&clone, &["init", "-q", "--bare", loose.to_str().expect("a path")]);
+        git(
+            &clone,
+            &["init", "-q", "--bare", loose.to_str().expect("a path")],
+        );
         for entry in std::fs::read_dir(pack).expect("the packs").flatten() {
             if entry.path().extension().is_some_and(|e| e == "pack") {
                 let pack = std::fs::File::open(entry.path()).expect("a pack");
@@ -917,7 +936,10 @@ mod tests {
                 assert!(done.status.success());
             }
         }
-        let refs = git(&clone, &["for-each-ref", "--format=%(objectname) %(refname)"]);
+        let refs = git(
+            &clone,
+            &["for-each-ref", "--format=%(objectname) %(refname)"],
+        );
         for line in refs.lines() {
             let (id, name) = line.split_once(' ').expect("a ref");
             git(&loose, &["update-ref", name, id]);
@@ -1093,7 +1115,10 @@ mod tests {
         let made = history(801, 250);
         let line = |n: usize| {
             let tip = format!("refs/made/{n}");
-            let line = git(made.path(), &["rev-list", "--first-parent", "--reverse", &tip]);
+            let line = git(
+                made.path(),
+                &["rev-list", "--first-parent", "--reverse", &tip],
+            );
             line.lines().map(str::to_string).collect::<Vec<_>>()
         };
         let line = (200..250).map(line).max_by_key(Vec::len).expect("a line");
