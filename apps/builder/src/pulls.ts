@@ -151,6 +151,11 @@ const chunksOf = <T>(items: T[], size: number): T[][] =>
     items.slice(i * size, (i + 1) * size),
   );
 
+const halfOf = (size: { recent: number; old: number }) => ({
+  recent: Math.ceil(size.recent / 2),
+  old: Math.ceil(size.old / 2),
+});
+
 const batchesOf = <T>(
   items: T[],
   recent: (item: T) => boolean,
@@ -570,10 +575,11 @@ export async function readPulls(
     listed: Listed[],
     recent: Kept["recent"],
     withLate: boolean,
+    few: boolean,
   ): Promise<Node[] | null> => {
     const parts = async <T>(size: typeof LATE, fields: typeof lateOf) => {
       const got = await Promise.all(
-        batchesOf(listed, recent, size).map((b) =>
+        batchesOf(listed, recent, few ? halfOf(size) : size).map((b) =>
           askEach<T>(
             b.part.map((n) => n.number),
             fields(b.recent),
@@ -644,8 +650,9 @@ export async function readPulls(
       if (part) cursors[part] = more ? after : DONE;
       const stands = whole ? { pullsCursor: cursorText(cursors), pullsMark: mark } : null;
       const before = kept;
-      const withLate = phase !== "rest" || (list.totalCount ?? Infinity) <= SMALL;
-      const full = filled(fresh, recent, withLate);
+      const small = (list.totalCount ?? Infinity) <= SMALL;
+      const withLate = phase !== "rest" || small;
+      const full = filled(fresh, recent, withLate, small || phase === "all");
       kept = Promise.all([full, before]).then(async ([nodes, contiguous]) => {
         if (!nodes || !contiguous) return false;
         await keep(db, repoId, { nodes, owner, name, recent, late: withLate, after: stands });
