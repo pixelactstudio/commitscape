@@ -381,6 +381,7 @@ jobs:
     needs: [changes, binaries]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
