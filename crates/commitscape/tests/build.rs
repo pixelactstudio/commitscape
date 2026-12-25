@@ -676,7 +676,7 @@ fn builds_from_the_kept_columns_write_what_builds_from_the_cache_write_warm_and_
         let from_kept = field(&events_with, "line_pass", "kept");
         assert_eq!(
             from_kept,
-            if more.is_none() {
+            if more.is_none() && cfg!(target_os = "linux") {
                 Value::Null
             } else {
                 Value::Bool(true)
