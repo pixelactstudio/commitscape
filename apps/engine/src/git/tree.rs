@@ -93,9 +93,9 @@ impl People<'_> {
     }
 
     fn told<'o>(&'o self, owners: &'o Owners) -> impl Iterator<Item = u32> + 'o {
-        let owners = owners.iter();
+        let (at, owners) = (&self.at, owners.iter());
         owners
-            .filter_map(move |&(who, commits)| Some([*self.at.get(who as usize)?, commits]))
+            .filter_map(move |&(who, commits)| Some([*at.get(who as usize)?, commits]))
             .flatten()
     }
 

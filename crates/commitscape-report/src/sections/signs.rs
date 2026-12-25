@@ -330,7 +330,7 @@ mod tests {
             let (track, owners) = (a.track(), MainOwners::of(&a));
             let recent = point.at - ACTIVE_DAYS * DAY..=point.at;
             let now = track.time.iter().zip(&track.who);
-            let now = now.filter(|(time, _)| recent.contains(time));
+            let now = now.filter(|(time, _)| recent.contains(*time));
             let now: Vec<AuthorId> = now.filter_map(|(_, &who)| Track::person(who)).collect();
             let (mut lines, mut without) = (0, 0);
             for &(file, loc) in &Code::of(&a).files {
