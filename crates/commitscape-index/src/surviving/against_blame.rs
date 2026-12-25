@@ -6,6 +6,7 @@ use super::*;
 use crate::blame::{blame_lines, line_count};
 use crate::cache::LineStore;
 use crate::gix_source::made::{git, history, Random};
+use crate::scripted::blob_of;
 use crate::source::RawChangeKind::{Added, Deleted, Modified};
 use crate::source::{RawChangeKind, RepoSource};
 use crate::{index_from_scratch, line_pass, parent_table, GixRepo, LinePlan, ScriptedRepo};
@@ -118,9 +119,7 @@ impl Writing {
         if let Some((_, id)) = self.texts.iter().find(|t| t.0 == text) {
             return (*id, text);
         }
-        let mut id = [0xb0; 20];
-        id[..4].copy_from_slice(&(self.texts.len() as u32).to_be_bytes());
-        let id = Oid(id);
+        let id = blob_of(text.concat().as_bytes());
         self.repo = std::mem::take(&mut self.repo).blob(id, &text.concat());
         self.texts.push((text.clone(), id));
         (id, text)

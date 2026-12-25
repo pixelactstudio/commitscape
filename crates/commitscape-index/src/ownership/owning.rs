@@ -750,7 +750,10 @@ mod tests {
             let mut changes = Vec::new();
             changed(hunks.iter().copied(), &mut changes);
             let (passed, stay) = split(&lines, &changes);
-            assert!(passed.is_sorted() && stay.is_sorted(), "{passed:?}, {stay:?}");
+            assert!(
+                passed.is_sorted() && stay.is_sorted(),
+                "{passed:?}, {stay:?}"
+            );
             let mut ours = vec![None; asked];
             for (passed, lines) in [(true, passed), (false, stay)] {
                 for (start, len, first) in lines {

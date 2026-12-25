@@ -250,7 +250,7 @@ impl Versions<Infallible> for Scripted<'_> {
     }
 }
 
-fn blob_of(contents: &[u8]) -> Oid {
+pub(crate) fn blob_of(contents: &[u8]) -> Oid {
     let mut b = [0u8; 20];
     b[..8].copy_from_slice(&xxhash_rust::xxh3::xxh3_64(contents).to_le_bytes());
     b[8..16].copy_from_slice(&xxhash_rust::xxh3::xxh3_64_with_seed(contents, 1).to_le_bytes());

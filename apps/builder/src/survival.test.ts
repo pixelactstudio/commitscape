@@ -429,7 +429,11 @@ test("a count in a blobless clone may fetch so many of the file versions it lack
   await runSurvival(job, ctx);
   const how = (args: string[]) => {
     const most = args.indexOf("--fetch-at-most");
-    return [basename(args.at(-1) ?? ""), args.includes("--offline"), most < 0 ? null : args[most + 1]];
+    return [
+      basename(args.at(-1) ?? ""),
+      args.includes("--offline"),
+      most < 0 ? null : args[most + 1],
+    ];
   };
   expect(asked.map(how)).toEqual([
     ["lean", false, "50000"],
