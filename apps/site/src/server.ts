@@ -42,8 +42,11 @@ const answered = async (request: Request) => {
   return stopped ?? unkept(request, await handler.fetch(request), fnBase);
 };
 
+const QUIET_FOR = 2000;
+
 let active = 0;
-const made = makingAhead(() => active > 0);
+let answeredAt = 0;
+const made = makingAhead(() => active > 0 || Date.now() - answeredAt < QUIET_FOR);
 const draw = (path: string) =>
   made.later(path, async () => {
     const request = new Request(new URL(path, env.BETTER_AUTH_URL), {
@@ -78,6 +81,7 @@ export default createServerEntry({
       return (await keptResponse(request, fnBase)) ?? (await site.fetch(request));
     } finally {
       active -= 1;
+      answeredAt = Date.now();
     }
   },
 });

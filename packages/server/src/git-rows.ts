@@ -481,7 +481,11 @@ export async function readBranchInsights(
         and(eq(repoBranchDetails.repoId, repoId), inArray(repoBranchDetails.position, wanted)),
       ),
     db
-      .select({ position: repoBranches.position, name: repoBranches.name, baseAt: repoBranches.baseAt })
+      .select({
+        position: repoBranches.position,
+        name: repoBranches.name,
+        baseAt: repoBranches.baseAt,
+      })
       .from(repoBranches)
       .where(and(eq(repoBranches.repoId, repoId), inArray(repoBranches.position, wanted))),
     db.select({ builtAt: repoGit.builtAt }).from(repoGit).where(eq(repoGit.repoId, repoId)),
@@ -492,7 +496,16 @@ export async function readBranchInsights(
   const branchAt = new Map(branches.map((b) => [b.position, b]));
   const kept = details.flatMap((d) => {
     const b = branchAt.get(d.position);
-    return b ? [{ position: d.position, name: b.name, baseAt: b.baseAt, paths: d.files.map((f) => f.path) }] : [];
+    return b
+      ? [
+          {
+            position: d.position,
+            name: b.name,
+            baseAt: b.baseAt,
+            paths: d.files.map((f) => f.path),
+          },
+        ]
+      : [];
   });
   if (kept.length === 0) return found;
   const everyPath = [...new Set(kept.flatMap((k) => k.paths))];
@@ -530,7 +543,9 @@ export async function readBranchInsights(
   const recent = git.builtAt - MAINTAINER_DAYS * DAY;
   const based = changed.filter((k) => k.baseAt > 0);
   const oldest = Math.min(...based.map((k) => k.baseAt));
-  const pairs = based.flatMap((k) => k.files.map((file) => ({ position: k.position, baseAt: k.baseAt, file })));
+  const pairs = based.flatMap((k) =>
+    k.files.map((file) => ({ position: k.position, baseAt: k.baseAt, file })),
+  );
   const [touching, active, landedRows, meetingRows] = await Promise.all([
     own.execute(sql`
       WITH hit AS (
@@ -577,7 +592,10 @@ export async function readBranchInsights(
   const conflicting = changed.map((k) =>
     meetings
       .filter((r) => r.position === k.position && r.file !== null)
-      .sort((x, y) => y.commits - x.commits || Number(y.last) - Number(x.last) || (x.file ?? 0) - (y.file ?? 0))
+      .sort(
+        (x, y) =>
+          y.commits - x.commits || Number(y.last) - Number(x.last) || (x.file ?? 0) - (y.file ?? 0),
+      )
       .slice(0, CONFLICTS_KEPT),
   );
   const signatures = [...new Set(conflicting.flat().map((r) => r.signature))];
@@ -648,10 +666,14 @@ export async function readBranchInsights(
     });
     found.set(k.position, {
       ...k.base,
-      landed: k.baseAt > 0 ? arrivals.reduce((n, a) => (Number(a.arrival) > k.baseAt ? n + a.n : n), 0) : 0,
+      landed:
+        k.baseAt > 0
+          ? arrivals.reduce((n, a) => (Number(a.arrival) > k.baseAt ? n + a.n : n), 0)
+          : 0,
       holders,
       conflicts,
-      conflictCommits: meetings.find((r) => r.position === k.position && r.file === null)?.meeting ?? 0,
+      conflictCommits:
+        meetings.find((r) => r.position === k.position && r.file === null)?.meeting ?? 0,
     });
   }
   return found;

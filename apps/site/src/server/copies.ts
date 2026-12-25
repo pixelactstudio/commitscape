@@ -208,7 +208,9 @@ async function askedOf(
   const insights = async () => {
     const at = branches?.branches.slice(0, BRANCHES_KEPT).map((_, i) => i) ?? [];
     if (at.length === 0) return;
-    for (const [position, insight] of (await quiet(branchInsights(deps, viewer, owner, name, at))) ?? [])
+    for (const [position, insight] of (await quiet(
+      branchInsights(deps, viewer, owner, name, at),
+    )) ?? [])
       kept[askedName("branchInsight", position)] = insight;
   };
   await Promise.all([

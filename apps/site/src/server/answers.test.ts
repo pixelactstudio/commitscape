@@ -464,7 +464,10 @@ describe("warming", () => {
     made.length = 0;
     await warmLoaded(w, si);
     expect(made).toEqual([]);
-    await deps.db.update(repositories).set({ isPrivate: false }).where(eq(repositories.indexId, si));
+    await deps.db
+      .update(repositories)
+      .set({ isPrivate: false })
+      .where(eq(repositories.indexId, si));
     await deps.db
       .update(repositories)
       .set({ viewedAt: now() })

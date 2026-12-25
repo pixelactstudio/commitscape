@@ -296,7 +296,8 @@ export async function branchInsight(
   const { row, git } = await gitOf(deps, viewer, owner, name);
   const key = insightKey(row.id, git.builtAt, row.indexId, position);
   let made = insights.get(key);
-  if (made === undefined) made = keepInsight(key, await readBranchInsight(deps.db, row.id, position));
+  if (made === undefined)
+    made = keepInsight(key, await readBranchInsight(deps.db, row.id, position));
   if (!made) throw new SiteError(404, "This branch's files were not kept.");
   return made;
 }

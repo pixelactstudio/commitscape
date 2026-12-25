@@ -4,7 +4,12 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { expect, test } from "vite-plus/test";
-import { GIT_FORMAT, type GitBranch, type GitBranches } from "@commitscape/data";
+import {
+  GIT_FORMAT,
+  type GitBranch,
+  type GitBranchDetail,
+  type GitBranches,
+} from "@commitscape/data";
 import type { Db } from "./db/client";
 import * as schema from "./db/schema";
 import {
@@ -595,7 +600,7 @@ test("many branches read together are what reading each one says", async () => {
     tags: [],
     tagsTotal: 0,
   };
-  const detail = (name: string, paths: string[]) => ({
+  const detail = (name: string, paths: string[]): GitBranchDetail => ({
     v: GIT_FORMAT,
     name,
     against: "main",
