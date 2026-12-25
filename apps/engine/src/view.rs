@@ -1,40 +1,116 @@
+use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::ops::Range;
+use std::sync::OnceLock;
 
 use commitscape_core::{AuthorId, CommitKind, CommitMeta, FileId, HeadFile, Index};
+use commitscape_metrics::facts::{Facts, Track, NONE};
+use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::Options;
-use commitscape_report::pack::Pack;
+use rayon::prelude::*;
 
 pub const DAY: i64 = 86_400;
 
 pub const OTHER: u8 = 10;
 
-const REACHABLE: u8 = 8;
-
 const MAINTAINER_DAYS: i64 = 90;
 
 const MAINTAINER_COMMITS: u32 = 3;
 
+const MARKED_PIECE: usize = 512;
+
+/// What the Site's in-memory view of a Stored Index held beside its columns: the rows of HEAD in the order of their paths, the row of each file, the files at HEAD whose path a newer file had too, and who the Maintainers are.
 pub struct View {
-    paths: Vec<String>,
-    pub order: Vec<usize>,
-    pub sorted: Vec<String>,
-    head_of: HashMap<FileId, usize>,
-    by_path: HashMap<String, FileId>,
-    pub mainline: bool,
+    order: Vec<u32>,
+    rows: Vec<u32>,
+    overtaken: Vec<u32>,
     pub maintainers: HashSet<AuthorId>,
+}
+
+/// Some commits by their places in `index.commits`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Marked {
+    words: Vec<u64>,
+    many: usize,
+}
+
+impl Marked {
+    /// The commits whose bits are set, 64 to a word, the first commit's the lowest of the first.
+    pub fn of(words: Vec<u64>) -> Marked {
+        let many = words.iter().map(|w| w.count_ones() as usize).sum();
+        Marked { words, many }
+    }
+
+    /// The first `many` commits.
+    pub fn all(many: usize) -> Marked {
+        let mut words = vec![u64::MAX; many.div_ceil(64)];
+        if let Some(last) = words.last_mut().filter(|_| many % 64 != 0) {
+            *last = (1 << (many % 64)) - 1;
+        }
+        Marked { words, many }
+    }
+
+    pub fn into_words(self) -> Vec<u64> {
+        self.words
+    }
+
+    pub fn len(&self) -> usize {
+        self.many
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.many == 0
+    }
+
+    /// The commits, newest first, leaving out the first `skipped` of them.
+    pub fn newest(&self, skipped: usize) -> impl Iterator<Item = u32> + '_ {
+        let mut left = skipped;
+        let mut from = self.words.len();
+        while let Some(word) = from.checked_sub(1).and_then(|n| self.words.get(n)) {
+            let here = word.count_ones() as usize;
+            if here > left {
+                break;
+            }
+            left -= here;
+            from -= 1;
+        }
+        (0..from)
+            .rev()
+            .flat_map(move |n| {
+                let mut word = self.words.get(n).copied().unwrap_or(0);
+                std::iter::from_fn(move || {
+                    let bit = 63u32.checked_sub(word.leading_zeros())?;
+                    word &= !(1 << bit);
+                    Some(n as u32 * 64 + bit)
+                })
+            })
+            .skip(left)
+    }
+
+    pub fn heap_bytes(&self) -> usize {
+        self.words.capacity() * size_of::<u64>()
+    }
+}
+
+fn mark(words: &mut [u64], at: u32) {
+    if let Some(word) = words.get_mut(at as usize / 64) {
+        *word |= 1 << (at % 64);
+    }
+}
+
+/// A file's path now, or the path it had when it was deleted.
+pub fn path_of(index: &Index, file: FileId) -> Cow<'_, str> {
+    index
+        .paths
+        .path(file)
+        .map(String::from_utf8_lossy)
+        .unwrap_or_default()
 }
 
 /// Compares two strings as JavaScript does, by UTF-16 code unit.
 pub fn compare_text(a: &str, b: &str) -> Ordering {
     commitscape_metrics::compare_text(a.as_bytes(), b.as_bytes())
-}
-
-/// The first position at or after `prefix`, and one past the last under it, in paths sorted by `compare_text`.
-pub fn range_of(paths: &[String], prefix: &str) -> (usize, usize) {
-    let first = |key: &str| paths.partition_point(|p| compare_text(p, key) == Ordering::Less);
-    let upper = format!("{prefix}\u{ffff}");
-    (first(prefix), first(&upper))
 }
 
 /// Whether a commit counts: not a Merge Commit and not a Bulk Commit.
@@ -81,128 +157,232 @@ pub fn lines_of(index: &Index, c: &CommitMeta, wanted: impl Fn(FileId) -> bool) 
 }
 
 impl View {
-    /// What the Site's in-memory view of a Stored Index held beside its columns: paths by file, HEAD sorted by path, files by path, whether the Mainline is known and who the Maintainers are.
-    pub fn of(pack: &Pack) -> View {
-        let index = &pack.index;
-        let paths: Vec<String> = (0..index.paths.len())
-            .map(|i| index.paths.path_lossy(FileId(i as u32)))
-            .collect();
-        let named = |f: FileId| paths.get(f.idx()).map_or("", String::as_str);
-        let mut order: Vec<usize> = (0..index.head.len()).collect();
-        order.sort_by(|&a, &b| {
-            let path = |h: usize| index.head.get(h).map_or("", |f| named(f.file));
-            compare_text(path(a), path(b))
-        });
-        let sorted = order
-            .iter()
-            .map(|&h| {
-                index
-                    .head
-                    .get(h)
-                    .map_or(String::new(), |f| named(f.file).to_string())
-            })
-            .collect();
-        let head_of = index
-            .head
-            .iter()
-            .enumerate()
-            .map(|(at, h)| (h.file, at))
-            .collect();
-        let by_path = paths
-            .iter()
-            .enumerate()
-            .map(|(i, p)| (p.clone(), FileId(i as u32)))
-            .collect();
-        let mainline = pack.mainline.iter().any(|b| b & REACHABLE != 0);
+    /// The view of an Index whose Mainline has these Facts, on a Report clock that stands at `anchor`.
+    pub fn of(index: &Index, facts: &Facts, anchor: i64) -> View {
+        let path = |row: u32| {
+            let head = index.head.get(row as usize);
+            head.and_then(|h| index.paths.path(h.file))
+                .unwrap_or_default()
+        };
+        let by_path =
+            |a: &u32, b: &u32| commitscape_metrics::compare_text(path(*a), path(*b));
+        let mut order: Vec<u32> = (0..index.head.len() as u32).collect();
+        if !order.is_sorted_by(|a, b| by_path(a, b).is_le()) {
+            order.par_sort_by(by_path);
+        }
+        let files = index.paths.len();
+        let mut rows = vec![NONE; files];
+        for (row, h) in (0u32..).zip(&index.head) {
+            if let Some(slot) = rows.get_mut(h.file.idx()) {
+                *slot = row;
+            }
+        }
+        let mut newest: Vec<u32> = Vec::new();
+        for f in 0..files as u32 {
+            let Some(path) = index.paths.path_id(FileId(f)) else {
+                continue;
+            };
+            if path.idx() >= newest.len() {
+                newest.resize(path.idx() + 1, NONE);
+            }
+            if let Some(slot) = newest.get_mut(path.idx()) {
+                *slot = f;
+            }
+        }
+        let is_overtaken = |f: &u32| {
+            let path = index.paths.path_id(FileId(*f));
+            path.is_some_and(|p| newest.get(p.idx()) != Some(f))
+        };
+        let mut overtaken: Vec<u32> = index.head.iter().map(|h| h.file.0).collect();
+        overtaken.retain(is_overtaken);
+        overtaken.sort_unstable();
         View {
-            maintainers: maintainers(index, &pack.mainline, pack.anchor),
-            paths,
+            maintainers: maintainers(index, facts.track(index), anchor),
             order,
-            sorted,
-            head_of,
-            by_path,
-            mainline,
+            rows,
+            overtaken,
         }
     }
 
-    /// A file's path now, or the path it had when it was deleted.
-    pub fn path(&self, file: FileId) -> &str {
-        self.paths.get(file.idx()).map_or("", String::as_str)
+    /// The rows of HEAD in the order of their paths.
+    pub fn order(&self) -> &[u32] {
+        &self.order
     }
 
-    /// The file whose path is `path`, the newest when more than one had it.
-    pub fn file_named(&self, path: &str) -> Option<FileId> {
-        self.by_path.get(path).copied()
+    /// The file whose path is `path` when it is at HEAD; None when a newer file had that path too and is not there.
+    pub fn live_file(&self, index: &Index, path: &str) -> Option<FileId> {
+        let one = std::slice::from_ref(&path);
+        let file = if path.contains(char::REPLACEMENT_CHARACTER) {
+            files_named(index, one).first().copied().flatten()?
+        } else {
+            let row = self.row_named(index, path)?;
+            index.head.get(row as usize)?.file
+        };
+        let live = self.head(index, file).is_some();
+        (live && self.overtaken.binary_search(&file.0).is_err()).then_some(file)
+    }
+
+    fn row_named(&self, index: &Index, path: &str) -> Option<u32> {
+        let row = *self.order.get(self.first(index, path))?;
+        let file = index.head.get(row as usize)?.file;
+        (path_of(index, file) == path).then_some(row)
+    }
+
+    fn first(&self, index: &Index, key: &str) -> usize {
+        self.order.partition_point(|&row| {
+            let head = index.head.get(row as usize);
+            let path = head.and_then(|h| index.paths.path(h.file));
+            let path = path.unwrap_or_default();
+            commitscape_metrics::compare_text(path, key.as_bytes()) == Ordering::Less
+        })
+    }
+
+    /// Where the files at HEAD under a path that is empty or ends with a slash are in `order`.
+    pub fn range(&self, index: &Index, folder: &str) -> Range<usize> {
+        self.first(index, folder)..self.first(index, &format!("{folder}\u{ffff}"))
     }
 
     /// A file as HEAD has it, if HEAD has it.
     pub fn head<'a>(&self, index: &'a Index, file: FileId) -> Option<&'a HeadFile> {
-        self.head_of.get(&file).and_then(|&at| index.head.get(at))
+        let row = self.rows.get(file.idx()).copied()?;
+        index.head.get(row as usize)
     }
 
     /// The files at HEAD that are a path, or are in a folder and everything in it, by path.
     pub fn files_under(&self, index: &Index, path: &str) -> Vec<FileId> {
-        let (lo, hi) = if path.is_empty() || path.ends_with('/') {
-            range_of(&self.sorted, path)
+        let rows = if path.is_empty() || path.ends_with('/') {
+            let range = self.range(index, path);
+            self.order.get(range).unwrap_or_default().to_vec()
         } else {
-            match self.sorted.iter().position(|p| p == path) {
-                Some(at) => (at, at + 1),
-                None => return Vec::new(),
-            }
+            self.row_named(index, path).into_iter().collect()
         };
-        (lo..hi)
-            .filter_map(|i| self.order.get(i).and_then(|&h| index.head.get(h)))
+        rows.into_iter()
+            .filter_map(|row| index.head.get(row as usize))
             .map(|h| h.file)
             .collect()
     }
 
-    /// The commits that touched a file at HEAD, or a folder and everything in it, newest first, Merge Commits left out.
-    pub fn commits_under(&self, index: &Index, path: &str) -> Vec<u32> {
-        let files = self.files_under(index, path);
-        if files.is_empty() {
-            return Vec::new();
-        }
-        let mut wanted = vec![false; index.paths.len()];
-        for f in files {
-            if let Some(w) = wanted.get_mut(f.idx()) {
-                *w = true;
-            }
-        }
-        index
-            .commits
-            .iter()
-            .enumerate()
-            .rev()
-            .filter(|(_, c)| !c.is_merge())
-            .filter(|(_, c)| {
-                index
-                    .changes_of(c)
-                    .iter()
-                    .any(|ch| wanted.get(ch.file.idx()).copied().unwrap_or(false))
-            })
-            .map(|(at, _)| at as u32)
-            .collect()
+    pub fn heap_bytes(&self) -> usize {
+        (self.order.capacity() + self.rows.capacity() + self.overtaken.capacity())
+            * size_of::<u32>()
+            + self.maintainers.capacity() * size_of::<AuthorId>()
     }
 }
 
-fn maintainers(index: &Index, mainline: &[u8], anchor: i64) -> HashSet<AuthorId> {
-    let since = anchor - MAINTAINER_DAYS * DAY;
-    let on = commitscape_metrics::Mainline::of(mainline);
-    let mut made: HashMap<AuthorId, u32> = HashMap::new();
-    for (at, c) in index.commits.iter().enumerate().rev() {
-        if c.time <= since {
-            break;
-        }
-        if c.is_merge() || c.time > anchor || !on.holds(at) {
+/// The newest file that has or had each of some paths.
+pub fn files_named(index: &Index, paths: &[&str]) -> Vec<Option<FileId>> {
+    let mut out = vec![None; paths.len()];
+    let mut wanted: QuickMap<&[u8], Vec<usize>> = QuickMap::default();
+    for (n, path) in paths.iter().enumerate() {
+        wanted.entry(path.as_bytes()).or_default().push(n);
+    }
+    let odd = paths
+        .iter()
+        .any(|p| p.contains(char::REPLACEMENT_CHARACTER));
+    let one = match paths {
+        [one] if !odd => Some(one.as_bytes()),
+        _ => None,
+    };
+    for f in (0..index.paths.len() as u32).map(FileId) {
+        let Some(path) = index.paths.path(f) else {
+            continue;
+        };
+        if one.is_some_and(|one| one != path) {
             continue;
         }
-        if let Some(p) = person_of(index, c) {
-            *made.entry(p).or_insert(0) += 1;
+        let found = if odd {
+            wanted.get(String::from_utf8_lossy(path).as_bytes())
+        } else {
+            wanted.get(path)
+        };
+        for &n in found.into_iter().flatten() {
+            if let Some(slot) = out.get_mut(n) {
+                *slot = Some(f);
+            }
         }
     }
-    made.into_iter()
+    out
+}
+
+/// The commits that touched a path at HEAD, or a folder and everything in it, Merge Commits left out, with the files there.
+pub struct Under {
+    pub files: Vec<FileId>,
+    pub on_mainline: Marked,
+    anywhere: OnceLock<Marked>,
+}
+
+impl Under {
+    pub fn of(index: &Index, facts: &Facts, files: Vec<FileId>) -> Under {
+        let (track, by_file) = (facts.track(index), facts.by_file(index));
+        let marked = |files: &[FileId]| {
+            let mut words = vec![0u64; index.commits.len().div_ceil(64)];
+            for f in files {
+                for &p in by_file.of(f.idx()) {
+                    if let Some(&at) = track.at.get(p as usize) {
+                        mark(&mut words, at);
+                    }
+                }
+            }
+            words
+        };
+        let words = if files.len() <= MARKED_PIECE {
+            marked(&files)
+        } else {
+            let pieces: Vec<Vec<u64>> = files.par_chunks(MARKED_PIECE).map(marked).collect();
+            let mut pieces = pieces.into_iter();
+            let mut all = pieces.next().unwrap_or_default();
+            for piece in pieces {
+                for (word, own) in all.iter_mut().zip(piece) {
+                    *word |= own;
+                }
+            }
+            all
+        };
+        Under {
+            files,
+            on_mainline: Marked::of(words),
+            anywhere: OnceLock::new(),
+        }
+    }
+
+    /// Those commits with the ones only other branches reach.
+    pub fn anywhere(&self, index: &Index, facts: &Facts) -> &Marked {
+        let off = &facts.track(index).off;
+        if off.is_empty() {
+            return &self.on_mainline;
+        }
+        self.anywhere.get_or_init(|| {
+            let mut wanted = vec![false; index.paths.len()];
+            for f in &self.files {
+                if let Some(slot) = wanted.get_mut(f.idx()) {
+                    *slot = true;
+                }
+            }
+            let is_wanted = |file: FileId| wanted.get(file.idx()).copied().unwrap_or(false);
+            let mut words = self.on_mainline.words.clone();
+            for &(at, _) in off {
+                let changes = index.commits.get(at as usize).map(|c| index.changes_of(c));
+                if changes.is_some_and(|all| all.iter().any(|ch| is_wanted(ch.file))) {
+                    mark(&mut words, at);
+                }
+            }
+            Marked::of(words)
+        })
+    }
+}
+
+fn maintainers(index: &Index, track: &Track, anchor: i64) -> HashSet<AuthorId> {
+    let recent = track.span(Some(anchor - MAINTAINER_DAYS * DAY + 1), anchor);
+    let mut made = vec![0u32; index.authors.len()];
+    for &who in track.who.get(recent).unwrap_or_default() {
+        if let Some(n) = Track::person(who).and_then(|p| made.get_mut(p.idx())) {
+            *n += 1;
+        }
+    }
+    (0u32..)
+        .zip(made)
         .filter(|&(_, n)| n >= MAINTAINER_COMMITS)
-        .map(|(p, _)| p)
+        .map(|(p, _)| AuthorId(p))
         .collect()
 }
 
@@ -219,14 +399,25 @@ mod tests {
     }
 
     #[test]
-    fn a_range_holds_everything_under_a_prefix() {
-        let paths: Vec<String> = ["a.txt", "src/a.rs", "src/b/c.rs", "srcs/x", "z"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        assert_eq!(range_of(&paths, "src/"), (1, 3));
-        assert_eq!(range_of(&paths, ""), (0, 5));
-        assert_eq!(range_of(&paths, "nowhere/"), (1, 1));
-        assert_eq!(range_of(&paths, "zz/"), (5, 5));
+    fn marked_commits_come_newest_first_from_any_place() {
+        let places = [0u32, 1, 63, 64, 130, 131, 190, 321];
+        let mut words = vec![0u64; 6];
+        for &at in &places {
+            mark(&mut words, at);
+        }
+        let marked = Marked::of(words);
+        assert_eq!(marked.len(), places.len());
+        let mut newest = places.to_vec();
+        newest.reverse();
+        for skipped in 0..=places.len() + 1 {
+            let found: Vec<u32> = marked.newest(skipped).collect();
+            assert_eq!(found, newest.get(skipped..).unwrap_or_default());
+        }
+        assert_eq!(Marked::default().newest(0).count(), 0);
+        for many in [0, 1, 63, 64, 65, 200] {
+            let all = Marked::all(many);
+            assert_eq!(all, Marked::of(all.clone().into_words()));
+            assert_eq!(all.newest(0).count(), many);
+        }
     }
 }

@@ -618,8 +618,12 @@ impl PathTable {
     }
 
     pub fn path(&self, id: FileId) -> Option<&[u8]> {
-        let path = self.current.get(id.idx())?;
-        self.names.get(path.idx())
+        self.names.get(self.path_id(id)?.idx())
+    }
+
+    /// The path a file has now, or had when it was deleted: another file may have had it too.
+    pub fn path_id(&self, id: FileId) -> Option<PathId> {
+        self.current.get(id.idx()).copied()
     }
 
     pub fn path_lossy(&self, id: FileId) -> String {

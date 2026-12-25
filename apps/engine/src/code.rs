@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 use commitscape_core::{civil_from_unix, AuthorId, CommitMeta, FileClass, FileId};
 use commitscape_report::api::PersonRef;
@@ -8,7 +9,9 @@ use crate::git::{FILE_BIG, FILE_BINARY, FILE_BYTES_MAX, FILE_LINK, FILE_STORED};
 use crate::languages::{is_binary_path, language_of};
 use crate::loaded::LoadedPack;
 use crate::pulls::pull_of;
-use crate::view::{compare_text, counts, joined, kind_code, lines_of, person_of, Lines, OTHER};
+use crate::view::{
+    compare_text, counts, joined, kind_code, lines_of, person_of, Lines, Under, OTHER,
+};
 
 pub const CODE_LOG_PAGE: usize = 50;
 
@@ -113,7 +116,7 @@ pub struct CodeLog {
 
 struct Wanted {
     kind: &'static str,
-    files: Vec<FileId>,
+    under: Option<Arc<Under>>,
     mask: Vec<bool>,
 }
 
@@ -121,34 +124,44 @@ impl Wanted {
     fn has(&self, file: FileId) -> bool {
         self.mask.get(file.idx()).copied().unwrap_or(false)
     }
+
+    fn files(&self) -> &[FileId] {
+        self.under.as_ref().map_or(&[], |u| u.files.as_slice())
+    }
+
+    /// How many commits touched it.
+    fn commits(&self) -> usize {
+        self.under.as_ref().map_or(0, |u| u.on_mainline.len())
+    }
+
+    /// Those commits, newest first, leaving out the first `skipped`.
+    fn newest(&self, skipped: usize) -> impl Iterator<Item = u32> + '_ {
+        let under = self.under.iter();
+        under.flat_map(move |u| u.on_mainline.newest(skipped))
+    }
 }
 
 fn wanted(held: &LoadedPack, path: &str) -> Wanted {
     let index = &held.pack.index;
-    let view = held.view();
-    let (kind, files) = if path.is_empty() || path.ends_with('/') {
-        let files = view.files_under(index, path);
-        (
-            if files.is_empty() {
-                "missing"
-            } else {
-                "folder"
-            },
-            files,
-        )
-    } else {
-        match view.file_named(path) {
-            Some(f) if view.head(index, f).is_some() => ("file", vec![f]),
-            _ => ("missing", Vec::new()),
-        }
-    };
+    let folder = path.is_empty() || path.ends_with('/');
+    let there = folder || held.view().live_file(index, path).is_some();
+    let under = there.then(|| held.under(path));
+    let under = under.filter(|u| !u.files.is_empty());
     let mut mask = vec![false; index.paths.len()];
-    for f in &files {
+    for f in under.iter().flat_map(|u| &u.files) {
         if let Some(m) = mask.get_mut(f.idx()) {
             *m = true;
         }
     }
-    Wanted { kind, files, mask }
+    Wanted {
+        kind: match (&under, folder) {
+            (None, _) => "missing",
+            (Some(_), true) => "folder",
+            (Some(_), false) => "file",
+        },
+        under,
+        mask,
+    }
 }
 
 fn class_label(class: FileClass) -> &'static str {
@@ -207,14 +220,9 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
     let index = &pack.index;
     let view = held.view();
     let want = wanted(held, path);
-    let commits: Vec<u32> = if want.kind == "missing" {
-        Vec::new()
-    } else {
-        held.under_mainline(path)
-    };
     let mut bytes = 0u64;
     let mut lines = 0u64;
-    for &f in &want.files {
+    for &f in want.files() {
         let h = view.head(index, f);
         bytes += h.map_or(0, |h| h.bytes);
         lines += h
@@ -222,7 +230,7 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
             .map_or(0, |h| u64::from(h.loc));
     }
     let head = if want.kind == "file" {
-        want.files.first().and_then(|&f| view.head(index, f))
+        want.files().first().and_then(|&f| view.head(index, f))
     } else {
         None
     };
@@ -253,10 +261,13 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
     let mut owners: HashMap<AuthorId, u32> = HashMap::new();
     let mut years: BTreeMap<i64, Year> = BTreeMap::new();
     let (mut counted, mut fixes, mut classified) = (0u32, 0u32, 0u32);
-    for c in commits
-        .iter()
-        .filter_map(|&c| index.commits.get(c as usize))
+    let (mut born, mut last) = (None, None);
+    for c in want
+        .newest(0)
+        .filter_map(|c| index.commits.get(c as usize))
     {
+        last = last.or(Some(c));
+        born = Some(c);
         let p = person_of(index, c);
         if let Some(p) = p {
             people.insert(p);
@@ -321,9 +332,8 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
             }
         })
         .collect();
-    let at = |c: Option<&u32>| c.and_then(|&c| index.commits.get(c as usize));
     let paths = if want.kind == "file" {
-        other_paths(held, want.files.first().copied(), path)
+        other_paths(held, want.files().first().copied(), path)
     } else {
         Vec::new()
     };
@@ -332,14 +342,14 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
         kind: want.kind,
         anchor: pack.anchor,
         file,
-        files: want.files.len(),
+        files: want.files().len(),
         bytes,
         lines,
-        commits: commits.len(),
+        commits: want.commits(),
         counted,
         people: people.len(),
-        born: at(commits.last()).map(|c| moment(held, c)),
-        last: at(commits.first()).map(|c| moment(held, c)),
+        born: born.map(|c| moment(held, c)),
+        last: last.map(|c| moment(held, c)),
         holders,
         bus_factor: if want.kind == "folder" {
             bus_factor(
@@ -380,18 +390,13 @@ pub fn code_log(held: &LoadedPack, path: &str, page: u32) -> CodeLog {
     let pack = &held.pack;
     let index = &pack.index;
     let want = wanted(held, path);
-    let all: Vec<u32> = if want.kind == "missing" {
-        Vec::new()
-    } else {
-        held.under_mainline(path)
-    };
-    let pages = all.len().div_ceil(CODE_LOG_PAGE).max(1);
+    let total = want.commits();
+    let pages = total.div_ceil(CODE_LOG_PAGE).max(1);
     let from = (page as usize).saturating_sub(1) * CODE_LOG_PAGE;
-    let commits = all
-        .iter()
-        .skip(from)
+    let commits = want
+        .newest(from)
         .take(CODE_LOG_PAGE)
-        .filter_map(|&c| index.commits.get(c as usize))
+        .filter_map(|c| index.commits.get(c as usize))
         .map(|c| {
             let lines = lines_of(index, c, |f| want.has(f)).filter(|_| pack.lines_mainline);
             let subject = index.subject_of(c);
@@ -415,7 +420,7 @@ pub fn code_log(held: &LoadedPack, path: &str, page: u32) -> CodeLog {
         .collect();
     CodeLog {
         path: path.to_string(),
-        total: all.len(),
+        total,
         page,
         pages,
         commits,
