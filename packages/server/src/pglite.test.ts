@@ -20,3 +20,17 @@ test("a new test database already has every migration, its own rows, and migrate
   await first.query("create table only_here (n int)");
   await expect(second.query("select * from only_here")).rejects.toThrow("only_here");
 });
+
+let kept: PGlite;
+
+test("a database a test opens is left open for the test after it", () => {
+  kept = new PGlite();
+});
+
+test("as here", async () => {
+  expect((await kept.query("select 1")).rows).toHaveLength(1);
+});
+
+test("and is closed once that one is done, so memory does not grow with every test", () => {
+  expect(kept.closed).toBe(true);
+});

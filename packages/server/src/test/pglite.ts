@@ -5,7 +5,28 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PGlite, PGliteOptions } from "@electric-sql/pglite";
-import { vi } from "vite-plus/test";
+import { afterAll, afterEach, beforeEach, vi } from "vite-plus/test";
+
+let testing = false;
+let opened: PGlite[] = [];
+let earlier: PGlite[] = [];
+
+const closing = (databases: PGlite[]) =>
+  Promise.all(databases.filter((pg) => !pg.closed).map((pg) => pg.close()));
+
+beforeEach(() => {
+  testing = true;
+});
+
+afterEach(async () => {
+  testing = false;
+  const done = earlier;
+  earlier = opened;
+  opened = [];
+  await closing(done);
+});
+
+afterAll(() => closing([...earlier, ...opened]));
 
 async function migrated(Real: typeof PGlite): Promise<Blob> {
   const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
@@ -38,6 +59,7 @@ vi.mock("@electric-sql/pglite", async (original) => {
   class Migrated extends real.PGlite {
     constructor(options?: PGliteOptions) {
       super(options ?? { loadDataDir: snapshot });
+      if (testing) opened.push(this);
     }
   }
   return { ...real, PGlite: Migrated };
