@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use commitscape_core::{
     kind_by, role_of, scope_of, AuthorId, CommitFlags, CommitMeta, FileId, Role,
 };
-use commitscape_metrics::facts::{quarter_of, Facts, Subjects, NONE};
+use commitscape_metrics::facts::{quarter_of, Facts, Made, Subjects, NONE};
 use commitscape_metrics::{compare_text, Work};
 
 use plain::{around, each, owners, pairs_of, ratio, DAY};
@@ -107,6 +107,8 @@ fn people_are_counted_as_a_plain_pass_counts_them() {
             let theirs = last.get(&AuthorId(id)).copied();
             assert_eq!((m.authored > 0).then_some(m.last_authored), theirs, "{at}");
         }
+        let in_days = Made::of(a.index(), a.track(), a.span(), 1);
+        assert_eq!(&in_days, a.made(), "{at}");
     });
 }
 

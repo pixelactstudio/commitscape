@@ -7,7 +7,7 @@ use commitscape_core::{
 use super::postings::pieces;
 use super::NONE;
 use crate::mainline::Mainline;
-use crate::spread::spread;
+use crate::spread::{spans_of, spread};
 
 const DAY: i64 = 86_400;
 
@@ -370,6 +370,22 @@ impl Track {
             .take_while(move |((_, p), _)| (*p as usize) < end)
             .map(move |(&(day, p), until)| (day, (p as usize).max(start)..until.min(end)))
             .filter(|(_, r)| !r.is_empty())
+    }
+
+    /// A span in pieces for the threads there are, each of whole days, none much shorter than `least` commits.
+    pub fn whole_days(&self, span: &Range<usize>, least: usize) -> Vec<Range<usize>> {
+        let mut from = span.start;
+        let mut out = Vec::new();
+        for piece in spans_of(span, least) {
+            let next = self.days.partition_point(|&(_, p)| (p as usize) < piece.end);
+            let next = self.days.get(next).map_or(span.end, |&(_, p)| p as usize);
+            let to = next.min(span.end);
+            if to > from {
+                out.push(from..to);
+                from = to;
+            }
+        }
+        out
     }
 
     /// Who co-authored the commits of a span, by position.

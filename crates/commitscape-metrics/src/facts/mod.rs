@@ -401,7 +401,9 @@ impl Facts {
 
     /// What each author did in the commits of a span.
     pub fn made(&self, index: &Index, span: &Range<usize>) -> Arc<Made> {
-        self.for_span(span, || Made::of(index, self.track(index), span))
+        self.for_span(span, || {
+            Made::of(index, self.track(index), span, span::PIECE)
+        })
     }
 
     /// Something worked out from the commits of a span, kept for the last few spans asked for.
