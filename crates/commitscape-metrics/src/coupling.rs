@@ -5,7 +5,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::analysis::{top_of, Analysis, RANKING_LIMIT};
-use crate::facts::{each_once, NONE};
+use crate::facts::{each_once, Met, NONE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct CoupledPair {
@@ -112,37 +112,6 @@ impl Best {
     }
 }
 
-struct Together {
-    by: Vec<u32>,
-    seen: Vec<u32>,
-}
-
-impl Together {
-    fn new(files: usize) -> Together {
-        Together {
-            by: vec![0; files],
-            seen: Vec::new(),
-        }
-    }
-
-    fn add(&mut self, rank: u32) {
-        if let Some(n) = self.by.get_mut(rank as usize) {
-            if *n == 0 {
-                self.seen.push(rank);
-            }
-            *n += 1;
-        }
-    }
-
-    fn drain(&mut self) -> impl Iterator<Item = (u32, u32)> + '_ {
-        let by = &mut self.by;
-        self.seen.drain(..).map(move |rank| {
-            let n = by.get_mut(rank as usize).map(std::mem::take);
-            (rank, n.unwrap_or(0))
-        })
-    }
-}
-
 impl Analysis<'_> {
     pub fn coupling(&self) -> Coupling {
         self.coupled(false, &|_| true, RANKING_LIMIT)
@@ -181,28 +150,27 @@ impl Analysis<'_> {
             self.facts().touched(self.index()),
         );
         let own = order.rank.get(file.idx()).copied().unwrap_or(NONE);
-        let mut together = Together::new(order.files.len());
+        let mut together = Met::new(order.files.len());
         for p in each_once(self.by_file().within(file.idx(), self.span())) {
             if track.maker_of(p as usize).is_some() {
-                for &rank in touched.of(p as usize).iter().filter(|&&r| r != own) {
-                    together.add(rank);
-                }
+                together.meet(touched.of(p as usize));
             }
         }
-        let mut found: Vec<(u32, Partner)> = together
-            .drain()
-            .filter(|&(_, n)| n >= support)
-            .filter_map(|(rank, n)| Some((rank, FileId(*order.files.get(rank as usize)?), n)))
-            .map(|(rank, file, together)| {
+        let mut found: Vec<(u32, Partner)> = Vec::new();
+        together.drain(|rank, together| {
+            if together < support || rank == own {
+                return;
+            }
+            if let Some(file) = order.files.get(rank as usize).map(|&f| FileId(f)) {
                 let commits = self.commits_by_people_on(file);
                 let partner = Partner {
                     file,
                     together,
                     commits,
                 };
-                (rank, partner)
-            })
-            .collect();
+                found.push((rank, partner));
+            }
+        });
         found.sort_unstable_by(|(a, x), (b, y)| {
             y.together
                 .cmp(&x.together)
@@ -253,28 +221,26 @@ impl Analysis<'_> {
         let parts: Vec<(u64, u64, Best)> = supported
             .par_chunks(128)
             .map_init(
-                || Together::new(commits.len()),
+                || Met::new(commits.len()),
                 |together, firsts| {
                     let (mut pair_count, mut kept) = (0u64, 0u64);
                     let mut best = Best::new(limit);
                     for &a in firsts {
                         for p in each_once(by_file.within(file_of(a).idx(), span)) {
                             let theirs = track.maker_of(p as usize).is_some();
-                            if !theirs && (people || !track.is_counted(p as usize)) {
-                                continue;
-                            }
-                            let here = touched.of(p as usize);
-                            let after = here.partition_point(|&r| r <= a);
-                            for &b in here.get(after..).unwrap_or_default() {
-                                if commits_of(b) > 0 {
-                                    together.add(b);
-                                }
+                            if theirs || (!people && track.is_counted(p as usize)) {
+                                let here = touched.of(p as usize);
+                                let after = here.iter().filter(|&&r| r <= a).count();
+                                together.meet(here.get(after..).unwrap_or_default());
                             }
                         }
                         let first_commits = commits_of(a);
-                        for (b, both) in together.drain() {
-                            pair_count += 1;
+                        together.drain(|b, both| {
                             let second_commits = commits_of(b);
+                            if second_commits == 0 {
+                                return;
+                            }
+                            pair_count += 1;
                             let either = first_commits + second_commits - both;
                             let pair = CoupledPair {
                                 first: file_of(a),
@@ -294,7 +260,7 @@ impl Analysis<'_> {
                                     ranks: (a, b),
                                 });
                             }
-                        }
+                        });
                     }
                     best.cut();
                     (pair_count, kept, best)

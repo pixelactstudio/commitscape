@@ -1,8 +1,8 @@
 use std::cmp::{Ordering, Reverse};
 use std::ops::Range;
-use std::sync::atomic::{self, AtomicU32};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-use commitscape_metrics::facts::{Postings, NONE};
+use commitscape_metrics::facts::{each_once, Met, Postings, NONE};
 use commitscape_metrics::spread::spans;
 use rayon::prelude::*;
 
@@ -15,7 +15,7 @@ const COUPLED_MIN: u32 = 3;
 const COUPLED_FILES: usize = 30;
 const PAIRS_MAX: usize = 1_500_000;
 
-const PIECE: usize = 2_000;
+const COMMITS: usize = 3_000;
 const FILES: usize = 256;
 
 fn js_round(x: f64) -> f64 {
@@ -27,323 +27,184 @@ fn js_round(x: f64) -> f64 {
     }
 }
 
-fn add(counts: &mut [u32], at: u32) {
-    if let Some(n) = counts.get_mut(at as usize) {
-        *n += 1;
+struct Lists<'a> {
+    held: &'a LoadedPack,
+    files: Vec<u32>,
+    by_commit: Postings,
+}
+
+impl Lists<'_> {
+    fn of(held: &LoadedPack) -> Lists<'_> {
+        let index = &held.pack.index;
+        let track = held.facts().track(index);
+        let rows = held.facts().listing(index).rows.iter();
+        let head = rows.filter_map(|&row| index.head.get(row as usize));
+        let files: Vec<u32> = head.map(|h| h.file.0).collect();
+        let mut places = vec![NONE; index.paths.len()];
+        for (place, &file) in (0u32..).zip(&files) {
+            if let Some(slot) = places.get_mut(file as usize) {
+                *slot = place;
+            }
+        }
+        let place = |file: usize| places.get(file).copied().filter(|&p| p != NONE);
+        let by_commit = Postings::listed(
+            spans(track.len(), COMMITS),
+            Vec::new,
+            |here: &mut Vec<u32>, at, out| {
+                if !track.is_counted(at) {
+                    return;
+                }
+                here.clear();
+                let changes = track.changes(index, at).iter();
+                here.extend(changes.filter_map(|c| place(c.file.idx())));
+                here.sort_unstable();
+                here.dedup();
+                if (2..=COUPLED_FILES).contains(&here.len()) {
+                    out.extend_from_slice(here);
+                }
+            },
+        );
+        Lists {
+            held,
+            files,
+            by_commit,
+        }
+    }
+
+    fn commits_of(&self, place: u32) -> impl Iterator<Item = u32> + '_ {
+        let (index, facts) = (&self.held.pack.index, self.held.facts());
+        let (track, by_file) = (facts.track(index), facts.by_file(index));
+        let file = self.files.get(place as usize);
+        let commits = file.map(|&file| by_file.of(file as usize));
+        each_once(commits.unwrap_or_default()).filter(move |&at| track.is_counted(at as usize))
+    }
+
+    fn listed(&self, commit: u32) -> &[u32] {
+        self.by_commit.of(commit as usize)
     }
 }
 
-struct Read {
-    lists: Vec<u32>,
-    pairs: usize,
-    churn: Vec<u32>,
-    listed: Vec<u32>,
+struct Often {
+    other: u32,
+    times: u32,
+    first: u32,
 }
 
-impl Read {
-    fn of(held: &LoadedPack, place: &[u32], seen: &mut [u32], span: Range<usize>) -> Read {
-        let index = &held.pack.index;
-        let track = held.facts().track(index);
-        let mut out = Read {
-            lists: Vec::with_capacity(span.len() * 4),
-            pairs: 0,
-            churn: vec![0; seen.len()],
-            listed: vec![0; seen.len()],
-        };
-        let mut here: Vec<u32> = Vec::new();
-        for at in span.filter(|&at| track.is_counted(at)) {
-            here.clear();
-            for change in track.changes(index, at) {
-                let own = place.get(change.file.idx()).copied().unwrap_or(NONE);
-                match seen.get_mut(own as usize) {
-                    Some(last) if *last != at as u32 => *last = at as u32,
-                    _ => continue,
+#[derive(Default)]
+struct Counted {
+    churn: Vec<u32>,
+    ends: Vec<usize>,
+    often: Vec<Often>,
+}
+
+struct Cut {
+    commit: u32,
+    kept: Vec<(u32, u32)>,
+}
+
+impl Cut {
+    fn keeps(&self, file: u32, often: &Often) -> bool {
+        match often.first.cmp(&self.commit) {
+            Ordering::Less => true,
+            Ordering::Equal => {
+                let pair = (file.min(often.other), file.max(often.other));
+                self.kept.contains(&pair)
+            }
+            Ordering::Greater => false,
+        }
+    }
+}
+
+struct Counting<'a> {
+    lists: Lists<'a>,
+    new: Vec<AtomicU32>,
+}
+
+impl Counting<'_> {
+    fn of(held: &LoadedPack, room: usize) -> Counting<'_> {
+        let lists = Lists::of(held);
+        let commits = held.facts().track(&held.pack.index).len();
+        let listed = lists.by_commit.of_all(0..commits).len();
+        let may_be_cut = listed * (COUPLED_FILES - 1) / 2 > room;
+        let new = vec![0; if may_be_cut { commits } else { 0 }];
+        Counting {
+            lists,
+            new: new.into_iter().map(AtomicU32::new).collect(),
+        }
+    }
+
+    fn count(&self, met: &mut Met, files: Range<usize>) -> Counted {
+        let mut out = Counted::default();
+        let mut steps: Vec<(usize, u32)> = Vec::new();
+        for file in files.start as u32..files.end as u32 {
+            let mut churn = 0;
+            for commit in self.lists.commits_of(file) {
+                churn += 1;
+                let before = met.len();
+                met.meet(self.lists.listed(commit));
+                let new = met.len() - before;
+                if new == 0 {
+                    continue;
                 }
-                add(&mut out.churn, own);
-                here.push(own);
+                steps.push((met.len(), commit));
+                if let Some(all) = self.new.get(commit as usize) {
+                    let others = new - usize::from(before == 0);
+                    all.fetch_add(others as u32, Relaxed);
+                }
             }
-            if (2..=COUPLED_FILES).contains(&here.len()) {
-                here.sort_unstable();
-                here.iter().for_each(|&own| add(&mut out.listed, own));
-                out.pairs += here.len() * (here.len() - 1) / 2;
-                out.lists.extend_from_slice(&here);
-                out.lists.push(NONE);
-            }
+            let mut steps = steps.drain(..);
+            let (mut at, mut until, mut first) = (0, 0, NONE);
+            met.drain(|other, times| {
+                if at == until {
+                    (until, first) = steps.next().unwrap_or((usize::MAX, NONE));
+                }
+                at += 1;
+                if times >= COUPLED_MIN && other != file {
+                    out.often.push(Often {
+                        other,
+                        times,
+                        first,
+                    });
+                }
+            });
+            out.churn.push(churn);
+            out.ends.push(out.often.len());
         }
         out
     }
 
-    fn all(held: &LoadedPack) -> Vec<Read> {
-        let index = &held.pack.index;
-        let mut place = vec![NONE; index.paths.len()];
-        for (at, &row) in (0u32..).zip(&held.facts().listing(index).rows) {
-            let file = index.head.get(row as usize).map(|h| h.file.idx());
-            if let Some(slot) = file.and_then(|f| place.get_mut(f)) {
-                *slot = at;
-            }
-        }
-        let commits = held.facts().track(index).len();
-        let piece = commits.div_ceil(4 * rayon::current_num_threads());
-        let piece = piece.max(PIECE);
-        (0..commits.div_ceil(piece))
-            .into_par_iter()
-            .map_init(
-                || vec![NONE; index.head.len()],
-                |seen, n| {
-                    Read::of(
-                        held,
-                        &place,
-                        seen,
-                        n * piece..((n + 1) * piece).min(commits),
-                    )
-                },
-            )
-            .collect()
-    }
-}
-
-fn summed<'r>(files: usize, parts: impl Iterator<Item = &'r Vec<u32>>) -> Vec<u32> {
-    let mut out = vec![0; files];
-    for part in parts {
-        for (n, own) in out.iter_mut().zip(part) {
-            *n += own;
-        }
-    }
-    out
-}
-
-struct Lists {
-    files: Vec<u32>,
-    places: Postings,
-}
-
-impl Lists {
-    fn of(reads: &[Read], files: usize, is_kept: impl Fn(u32) -> bool + Sync) -> Lists {
-        let only = |read: &Read| {
-            let mut out: Vec<u32> = Vec::with_capacity(read.lists.len());
-            let mut start = 0;
-            for &file in &read.lists {
-                if file != NONE {
-                    out.extend(is_kept(file).then_some(file));
-                    continue;
-                }
-                if out.len() < start + 2 {
-                    out.truncate(start);
-                } else {
-                    out.push(NONE);
-                }
-                start = out.len();
-            }
-            out
-        };
-        let kept: Vec<Vec<u32>> = reads.par_iter().map(only).collect();
-        let kept = kept.concat();
-        let places = Postings::gather(
-            files,
-            spans(kept.len(), 20_000),
-            || (),
-            |(), at, out| out.extend(kept.get(at).filter(|&&file| file != NONE)),
-        );
-        Lists {
-            files: kept,
-            places,
-        }
-    }
-
-    fn after(&self, place: u32) -> &[u32] {
-        let rest = self.files.get(place as usize + 1..).unwrap_or_default();
-        let end = rest.iter().position(|&file| file == NONE);
-        rest.get(..end.unwrap_or(rest.len())).unwrap_or_default()
-    }
-}
-
-struct Beside {
-    times: Vec<u32>,
-    met: Vec<u32>,
-    many: usize,
-}
-
-impl Beside {
-    fn new(files: usize) -> Beside {
-        Beside {
-            times: vec![0; files],
-            met: vec![0; files + 1],
-            many: 0,
-        }
-    }
-
-    fn meet(&mut self, files: &[u32]) {
-        for &file in files {
-            let times = self.times.get_mut(file as usize);
-            if let (Some(times), Some(next)) = (times, self.met.get_mut(self.many)) {
-                *next = file;
-                self.many += usize::from(*times == 0);
-                *times += 1;
-            }
-        }
-    }
-
-    fn meet_again(&mut self, files: &[u32]) {
-        for &file in files {
-            if let Some(times) = self.times.get_mut(file as usize) {
-                *times += u32::from(*times != 0);
-            }
-        }
-    }
-
-    fn is_met(&self, file: u32) -> bool {
-        self.times.get(file as usize).is_some_and(|&n| n != 0)
-    }
-
-    fn drain(&mut self) -> impl Iterator<Item = (u32, u32)> + '_ {
-        let many = std::mem::take(&mut self.many);
-        let times = &mut self.times;
-        self.met.iter().take(many).map(move |&file| {
-            let own = times.get_mut(file as usize).map(std::mem::take);
-            (file, own.unwrap_or(0))
-        })
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Cut {
-    place: u32,
-    kept: usize,
-}
-
-impl Cut {
-    const NEVER: Cut = Cut {
-        place: NONE,
-        kept: 0,
-    };
-
-    fn of(lists: &Lists, files: usize, room: usize) -> Option<Cut> {
-        let new: Vec<AtomicU32> = lists.files.iter().map(|_| AtomicU32::new(0)).collect();
-        (0..files)
-            .into_par_iter()
-            .with_min_len(FILES)
-            .for_each_init(
-                || Beside::new(files),
-                |beside, file| {
-                    for &place in lists.places.of(file) {
-                        let before = beside.many;
-                        beside.meet(lists.after(place));
-                        if let Some(new) = new.get(place as usize) {
-                            let own = (beside.many - before) as u32;
-                            new.store(own, atomic::Ordering::Relaxed);
-                        }
-                    }
-                    beside.drain().for_each(|_| ());
-                },
-            );
+    fn cut(&self, room: usize) -> Cut {
         let mut left = room;
-        let place = new.iter().position(|new| {
-            let own = new.load(atomic::Ordering::Relaxed) as usize;
-            let is_past = own > left;
-            left -= if is_past { 0 } else { own };
-            is_past
-        })? as u32;
-        let file = lists.files.get(place as usize).copied().unwrap_or(0);
-        let mut beside = Beside::new(files);
-        let earlier = lists.places.of(file as usize).iter();
-        for &before in earlier.take_while(|&&p| p < place) {
-            beside.meet(lists.after(before));
-        }
-        let own = lists.after(place).iter().enumerate();
-        let mut new = own.filter(|&(_, &file)| !beside.is_met(file));
-        let last = left.checked_sub(1).and_then(|before| new.nth(before));
-        Some(Cut {
-            place,
-            kept: last.map_or(0, |(at, _)| at + 1),
-        })
-    }
-}
-
-struct Together {
-    lists: Lists,
-    cut: Cut,
-    later: Lists,
-}
-
-impl Together {
-    fn of(reads: &[Read], files: usize, room: usize) -> Together {
-        let listed = summed(files, reads.iter().map(|r| &r.listed));
-        let is_enough = |file: u32| {
-            let times = listed.get(file as usize);
-            times.is_some_and(|&n| n >= COUPLED_MIN)
-        };
-        let mut many = 0;
-        while many < reads.len() {
-            let mut pairs = 0;
-            let is_little = |read: &&Read| {
-                pairs += read.pairs;
-                pairs < 2 * room
-            };
-            let enough = reads.iter().take_while(is_little).count() + 1;
-            many = enough.max(many * 2).min(reads.len());
-            let (early, later) = reads.split_at(many);
-            if early.iter().map(|r| r.pairs).sum::<usize>() <= room {
-                continue;
+        for (commit, new) in (0u32..).zip(&self.new) {
+            let pairs = new.load(Relaxed) as usize / 2;
+            if pairs > left {
+                let mut kept = self.first_met(commit);
+                kept.truncate(left);
+                return Cut { commit, kept };
             }
-            let lists = Lists::of(early, files, |_| true);
-            let Some(cut) = Cut::of(&lists, files, room) else {
-                continue;
-            };
-            let mut is_old = vec![false; files];
-            let end = cut.place as usize + 1 + lists.after(cut.place).len();
-            for &file in lists.files.iter().take(end) {
-                if let Some(is_old) = is_old.get_mut(file as usize) {
-                    *is_old = true;
-                }
-            }
-            let later = Lists::of(later, files, |file| {
-                is_enough(file) && is_old.get(file as usize) == Some(&true)
-            });
-            return Together { lists, cut, later };
+            left -= pairs;
         }
-        Together {
-            lists: Lists::of(reads, files, is_enough),
-            cut: Cut::NEVER,
-            later: Lists::of(&[], files, |_| true),
+        Cut {
+            commit: NONE,
+            kept: Vec::new(),
         }
     }
 
-    fn pairs(&self, files: usize) -> Vec<[u32; 3]> {
-        let found: Vec<Vec<[u32; 3]>> = (0..files.div_ceil(FILES))
-            .into_par_iter()
-            .map_init(
-                || Beside::new(files),
-                |beside, n| {
-                    let mut out = Vec::new();
-                    for file in n * FILES..((n + 1) * FILES).min(files) {
-                        self.meet(beside, file);
-                        let often = beside.drain().filter(|&(_, n)| n >= COUPLED_MIN);
-                        out.extend(often.map(|(other, times)| [file as u32, other, times]));
-                    }
-                    out
-                },
-            )
-            .collect();
-        found.concat()
-    }
-
-    fn meet(&self, beside: &mut Beside, file: usize) {
-        for &place in self.lists.places.of(file) {
-            let own = self.lists.after(place);
-            let kept = match place.cmp(&self.cut.place) {
-                Ordering::Less => own.len(),
-                Ordering::Equal => self.cut.kept.min(own.len()),
-                Ordering::Greater => 0,
-            };
-            let (new, again) = own.split_at(kept);
-            beside.meet(new);
-            beside.meet_again(again);
-        }
-        if beside.many > 0 {
-            for &place in self.later.places.of(file) {
-                beside.meet_again(self.later.after(place));
+    fn first_met(&self, commit: u32) -> Vec<(u32, u32)> {
+        let files = self.lists.listed(commit);
+        let mut met = Met::new(self.lists.files.len());
+        let mut out = Vec::new();
+        for (n, &file) in files.iter().enumerate() {
+            let earlier = self.lists.commits_of(file).take_while(|&c| c < commit);
+            for before in earlier {
+                met.meet(self.lists.listed(before));
             }
+            let after = files.get(n + 1..).unwrap_or_default().iter();
+            let new = after.filter(|&&other| !met.has(other));
+            out.extend(new.map(|&other| (file, other)));
+            met.drain(|_, _| ());
         }
+        out
     }
 }
 
@@ -354,32 +215,32 @@ pub fn coupling(held: &LoadedPack) -> serde_json::Result<Vec<u8>> {
 
 /// The same from the first `room` pairs only, pairs being met commit by commit and in the order of their files in each.
 pub fn coupling_within(held: &LoadedPack, room: usize) -> serde_json::Result<Vec<u8>> {
-    let files = held.pack.index.head.len();
-    let reads = Read::all(held);
-    let pairs = Together::of(&reads, files, room).pairs(files);
-    let churn = summed(files, reads.iter().map(|r| &r.churn));
+    let counting = Counting::of(held, room);
+    let files = counting.lists.files.len();
+    let counted: Vec<Counted> = (0..files.div_ceil(FILES))
+        .into_par_iter()
+        .map_init(
+            || Met::new(files),
+            |met, n| counting.count(met, n * FILES..((n + 1) * FILES).min(files)),
+        )
+        .collect();
+    let cut = counting.cut(room);
+    let churn: Vec<&[u32]> = counted.iter().map(|c| c.churn.as_slice()).collect();
+    let churn = churn.concat();
     let churn = |file: u32| churn.get(file as usize).copied().unwrap_or(0);
-    let near = Postings::gather(
-        files,
-        spans(pairs.len(), 8_000),
-        || (),
-        |(), at, out| out.extend(pairs.get(at).iter().flat_map(|&&[a, b, _]| [a, b])),
-    );
-    let told = |n: usize| -> serde_json::Result<Vec<u8>> {
+    let told = |(n, counted): (usize, &Counted)| -> serde_json::Result<Vec<u8>> {
         let mut out: Vec<u8> = Vec::new();
         let mut rows: Vec<(Reverse<(u32, u32)>, u32)> = Vec::new();
-        for file in n * FILES..((n + 1) * FILES).min(files) {
-            let own = near.of(file).iter();
+        let mut from = 0;
+        for (file, &end) in (n as u32 * FILES as u32..).zip(&counted.ends) {
+            let often = counted.often.get(from..end).unwrap_or_default().iter();
+            from = end;
             rows.clear();
-            rows.extend(
-                own.filter_map(|&at| pairs.get(at as usize))
-                    .map(|&[a, b, times]| {
-                        let either = f64::from(churn(a) + churn(b) - times);
-                        let degree = js_round(f64::from(times) * 1000.0 / either);
-                        let other = if a as usize == file { b } else { a };
-                        (Reverse((degree as u32, times)), other)
-                    }),
-            );
+            rows.extend(often.filter(|often| cut.keeps(file, often)).map(|often| {
+                let either = f64::from(churn(file) + churn(often.other) - often.times);
+                let degree = js_round(f64::from(often.times) * 1000.0 / either);
+                (Reverse((degree as u32, often.times)), often.other)
+            }));
             if rows.is_empty() {
                 continue;
             }
@@ -404,8 +265,9 @@ pub fn coupling_within(held: &LoadedPack, room: usize) -> serde_json::Result<Vec
         }
         Ok(out)
     };
-    let near = (0..files.div_ceil(FILES))
-        .into_par_iter()
+    let near = counted
+        .par_iter()
+        .enumerate()
         .map(told)
         .collect::<serde_json::Result<Vec<Vec<u8>>>>()?;
     let mut out = Object::default();
