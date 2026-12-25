@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::sync::Arc;
 
@@ -340,6 +341,10 @@ pub struct HotFile {
 }
 
 impl HotFile {
+    pub fn path<'i>(&self, index: &'i Index) -> Cow<'i, str> {
+        String::from_utf8_lossy(index.paths.path(self.file).unwrap_or_default())
+    }
+
     pub fn complexity_score(&self) -> u64 {
         u64::from(self.churn) * u64::from(self.complexity)
     }
@@ -394,11 +399,10 @@ impl Hot {
                 role: files.role_of(h.file),
             })
             .collect();
-        let path = |h: &HotFile| {
-            let path = index.paths.path(h.file);
-            String::from_utf8_lossy(path.unwrap_or_default())
-        };
-        found.sort_by(|x, y| y.score.cmp(&x.score).then_with(|| path(x).cmp(&path(y))));
+        found.sort_by(|x, y| {
+            let by_score = y.score.cmp(&x.score);
+            by_score.then_with(|| x.path(index).cmp(&y.path(index)))
+        });
         Hot {
             found,
             least_churn,
@@ -586,7 +590,7 @@ impl<'r> HotRows<'r> {
         let mine = people.owners();
         let lines = (!d.uncounted && cx.lines_counted).then_some((d.added, d.removed));
         Hotspot {
-            path: index.paths.path_lossy(h.file),
+            path: h.path(index).into_owned(),
             role: h.role.word().to_string(),
             lines: h.loc,
             churn: h.churn,
@@ -629,7 +633,8 @@ impl Row for HotRow<'_> {
     }
 
     fn is_under(&self, prefix: &str) -> bool {
-        self.hot.path.starts_with(prefix)
+        let path = self.hot.path(self.from.a.index());
+        path.starts_with(prefix)
     }
 
     fn roles(&self) -> [Option<Role>; 2] {

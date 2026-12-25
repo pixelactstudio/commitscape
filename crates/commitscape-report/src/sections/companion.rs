@@ -232,7 +232,7 @@ impl Companion {
             .collect();
         let lasts = Lasts::at_end(a);
         let hotspots = risk::hotspots(a, cx, |h| {
-            bytes.has(h.path.as_bytes()) && a.files().role_of(h.file) == Role::Code
+            bytes.has(h.path(index).as_bytes()) && a.files().role_of(h.file) == Role::Code
         });
         let owners = MainOwners::of(a);
         let mut gone: Vec<GoneTouched> = ids
