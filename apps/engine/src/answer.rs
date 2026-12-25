@@ -1,6 +1,7 @@
 use commitscape_core::AuthorId;
 use commitscape_metrics::Analysis;
 use commitscape_report::api;
+use commitscape_report::lists::Ask;
 use commitscape_report::sections::{self, Held};
 use serde::Serialize;
 use serde_json::Value;
@@ -83,6 +84,12 @@ pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Value> {
         }
         _ => None,
     }
+}
+
+/// One Data Source answer from a pack with its lists already cut to the page `ask` names, as JSON, for the answers whose rows cost much more than a page of them; None for every other one.
+pub fn page(held: &LoadedPack, path: &str, asked: &Asked, ask: &Ask) -> Option<Vec<u8>> {
+    let page = sections::page(&held.section_input(), path, &params::texts(asked), ask)?;
+    serde_json::to_vec(&page).ok()
 }
 
 #[cfg(test)]
