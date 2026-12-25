@@ -696,8 +696,16 @@ fn reported(plain: &Plain<'_, '_, '_>, tag: &Tag<'_>, round: usize) {
         "{said}"
     );
     let new = report.people.iter().filter(|p| p.first_time).count() as u32;
-    assert_eq!((report.people.len() as u32, new), (row.people, row.first_time), "{said}");
-    assert_eq!((&report.kinds, &report.why_empty), (&row.kinds, &row.why_empty), "{said}");
+    assert_eq!(
+        (report.people.len() as u32, new),
+        (row.people, row.first_time),
+        "{said}"
+    );
+    assert_eq!(
+        (&report.kinds, &report.why_empty),
+        (&row.kinds, &row.why_empty),
+        "{said}"
+    );
     assert_eq!(
         (report.lines_added, report.lines_removed, &report.lines_note),
         (row.lines_added, row.lines_removed, &row.lines_note),
@@ -754,7 +762,11 @@ fn reported(plain: &Plain<'_, '_, '_>, tag: &Tag<'_>, round: usize) {
     }
     let made = report.people.iter().map(|p| (p.person.id, p.commits));
     let bots = report.bots.iter().map(|b| (b.person.id, b.commits));
-    assert_eq!(made.chain(bots).collect::<BTreeMap<_, _>>(), people, "{said}");
+    assert_eq!(
+        made.chain(bots).collect::<BTreeMap<_, _>>(),
+        people,
+        "{said}"
+    );
     let built: u32 = report
         .build_up
         .iter()

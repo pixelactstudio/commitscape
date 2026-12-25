@@ -199,7 +199,7 @@ impl Engine {
             Some(hit) => Some(hit),
             None => {
                 let held = self.pack(pack).await?;
-                let stored = held.screens.get(&params::key(&path, &uncut)).is_some();
+                let stored = held.screens.contains_key(&params::key(&path, &uncut));
                 if !stored && sections::pages(&path, &ask) {
                     let page = move |held: &LoadedPack| answer::page(held, &path, &uncut, &ask);
                     return Ok(self.made(key, held, page).await?);

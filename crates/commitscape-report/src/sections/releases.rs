@@ -1762,11 +1762,7 @@ fn thanked(mut notes: String, thanks: &str) -> String {
     notes
 }
 
-fn notes_said(
-    index: &Index,
-    commits: &[Said<'_>],
-    link: Option<&str>,
-) -> (String, u32, u32) {
+fn notes_said(index: &Index, commits: &[Said<'_>], link: Option<&str>) -> (String, u32, u32) {
     let pulls = link.and_then(pull_link_of);
     let pulls = pulls.as_deref();
     let reverts = reverts_of(index, commits);
@@ -2170,7 +2166,8 @@ impl<'c> Part<'c> {
             }
             part.lines.add(lines);
             let who = index.author_of(c).map(|id| id.0);
-            if let Some((id, place)) = who.and_then(|id| Some((id, s.people.get_mut(id as usize)?))) {
+            if let Some((id, place)) = who.and_then(|id| Some((id, s.people.get_mut(id as usize)?)))
+            {
                 if *place == NOBODY {
                     *place = part.people.len() as u32;
                     part.people.push((id, 0, Lines::default()));
@@ -2279,9 +2276,7 @@ impl<'c> Part<'c> {
             }
             for (file, area) in part.files {
                 let new = met.get_mut(file as usize).filter(|met| !**met);
-                let area = of
-                    .get(area as usize)
-                    .and_then(|&at| all.areas.get_mut(at));
+                let area = of.get(area as usize).and_then(|&at| all.areas.get_mut(at));
                 if let (Some(met), Some((_, area))) = (new, area) {
                     *met = true;
                     area.files += 1;
