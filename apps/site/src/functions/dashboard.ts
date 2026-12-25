@@ -84,7 +84,7 @@ export const getDashboard = createServerFn({ method: "GET" }).handler(async () =
   };
 });
 
-/** The signed-in person's GitHub allowance, read from GitHub each time; asking costs nothing. Null when GitHub no longer accepts their sign-in. */
+/** The signed-in person's GitHub allowance, as GitHub said it in the last minute; asking costs nothing. Null when GitHub no longer accepts their sign-in. */
 export const getAllowance = createServerFn({ method: "GET" }).handler(async () => {
   const request = getRequest();
   const s = await auth.api.getSession({ headers: request.headers });

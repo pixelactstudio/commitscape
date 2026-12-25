@@ -1,8 +1,9 @@
 import "@tanstack/react-start/server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { PERSON_DAYS, type PersonDays, type PersonDaysRead } from "@commitscape/data";
 import { closedAmong, schema, type Db } from "@commitscape/server";
 import { graphql, unanswered, type GraphQL } from "./graphql";
+import { heldRows } from "./held-rows";
 import { SiteError } from "./http";
 
 const { personDays } = schema;
@@ -11,6 +12,7 @@ const DAY = 86_400;
 const RANGES = 4;
 const MOST_LISTED = 100;
 const SPLITS = 2;
+const MOST_KEPT = 24_000_000;
 
 const BY_REPOSITORY = ["commit", "pullRequest", "pullRequestReview", "issue"] as const;
 export const [COMMITS, PULLS, REVIEWS, ISSUES, MADE] = [0, 1, 2, 3, 4] as const;
@@ -207,6 +209,10 @@ type Year = { read: PersonDaysRead; listed: Contribution[] };
 
 const reading = new Map<string, Promise<Year>>();
 
+/** Whether a year of a person's days is being read, whoever asked for it. */
+export const readingYear = (login: string, scope: PersonDays["scope"]): boolean =>
+  [...reading.keys()].some((key) => key.startsWith(`${scope}:${login.toLowerCase()}:`));
+
 /** Reads a year of a person's days from GitHub: every contribution as GitHub lists it, and the same by repository, without the private ones unless they are the reader's own. Asked twice at once with one token, it is read once. */
 export function readYear(
   gh: GraphQL,
@@ -272,13 +278,31 @@ async function readOnce(
   return { read: { firstDay, before, repositories: [...repos.values()] }, listed };
 }
 
-/** The stored year of a person's days. */
-export async function keptDays(db: Db, login: string, scope: PersonDays["scope"]) {
-  const [row] = await db
-    .select()
+type KeptDays = { data: PersonDaysRead; fetchedAt: number };
+
+const sizeOf = (data: PersonDaysRead) => data.repositories.length * PERSON_DAYS * 8;
+
+const held = heldRows<KeptDays>(MOST_KEPT);
+const VERSION = sql<string>`${personDays}.xmin::text`;
+
+/** The stored year of a person's days, given again until the row changes, so nobody may change it. */
+export async function keptDays(
+  db: Db,
+  login: string,
+  scope: PersonDays["scope"],
+): Promise<KeptDays | null> {
+  const theirs = and(eq(personDays.login, login.toLowerCase()), eq(personDays.scope, scope));
+  const [row] = await db.select({ version: VERSION }).from(personDays).where(theirs);
+  if (!row) return null;
+  const key = `${login.toLowerCase()}:${scope}`;
+  const before = held.get(db, key, row.version);
+  if (before) return before;
+  const [read] = await db
+    .select({ data: personDays.data, fetchedAt: personDays.fetchedAt })
     .from(personDays)
-    .where(and(eq(personDays.login, login.toLowerCase()), eq(personDays.scope, scope)));
-  return row ?? null;
+    .where(theirs);
+  if (read) held.set(db, key, row.version, sizeOf(read.data), read);
+  return read ?? null;
 }
 
 /** Stores a year of a person's days as read at a moment. */
@@ -289,13 +313,16 @@ export async function keepDays(
   data: PersonDaysRead,
   fetchedAt: number,
 ): Promise<void> {
-  await db
+  const [row] = await db
     .insert(personDays)
     .values({ login: login.toLowerCase(), scope, data, fetchedAt })
     .onConflictDoUpdate({
       target: [personDays.login, personDays.scope],
       set: { data, fetchedAt },
-    });
+    })
+    .returning({ version: VERSION });
+  if (row)
+    held.set(db, `${login.toLowerCase()}:${scope}`, row.version, sizeOf(data), { data, fetchedAt });
 }
 
 /** Whether a stored year holds commits apart, and issues and repositories created among what was made: one stored before they were counted does not. */
