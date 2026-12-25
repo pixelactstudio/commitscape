@@ -294,10 +294,7 @@ pub fn files_named(index: &Index, paths: &[&str]) -> Vec<Option<FileId>> {
     let odd = paths
         .iter()
         .any(|p| p.contains(char::REPLACEMENT_CHARACTER));
-    for f in (0..index.paths.len() as u32).map(FileId) {
-        let Some(path) = index.paths.path(f) else {
-            continue;
-        };
+    for (f, path) in index.paths.iter() {
         let found = if odd {
             wanted.get(String::from_utf8_lossy(path).as_bytes())
         } else {
