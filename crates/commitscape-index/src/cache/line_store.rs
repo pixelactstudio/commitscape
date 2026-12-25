@@ -59,33 +59,29 @@ impl LineStore {
                 })
         };
         let temp = self.dir.join(format!("{FILE}.seeding"));
-        let mut taken = 0usize;
-        let written = (|| -> io::Result<bool> {
-            std::fs::create_dir_all(&self.dir)?;
-            let mut out = io::BufWriter::new(std::fs::File::create(&temp)?);
-            out.write_all(MAGIC)?;
-            let mut failed = None;
-            let read = each_record(from, &mut |id, deltas, raw| {
-                if failed.is_none() && fits(&id, &deltas) {
-                    taken += 1;
-                    if let Err(e) = out.write_all(raw) {
-                        failed = Some(e);
-                    }
-                }
-            });
-            if let Some(e) = failed {
-                return Err(e);
-            }
-            out.flush()?;
-            Ok(read.is_some() && taken > 0)
-        })();
-        match written {
-            Ok(true) => std::fs::rename(&temp, &path).is_ok(),
+        let taken = std::fs::create_dir_all(&self.dir)
+            .and_then(|()| copy_records(from, &temp, &mut |id, deltas| fits(id, deltas)));
+        match taken {
+            Ok(taken) if taken > 0 => std::fs::rename(&temp, &path).is_ok(),
             _ => {
                 let _ = std::fs::remove_file(&temp);
                 false
             }
         }
+    }
+
+    /// Rewrites the store without what it holds for the commits in `gone`. A store that cannot be rewritten is removed, so that none of it is read again.
+    pub fn forget(&self, gone: &std::collections::HashSet<Oid>) -> io::Result<()> {
+        if gone.is_empty() {
+            return Ok(());
+        }
+        let temp = self.dir.join(format!("{FILE}.forgetting"));
+        copy_records(&self.path(), &temp, &mut |id, _| !gone.contains(id))
+            .and_then(|_| std::fs::rename(&temp, self.path()))
+            .inspect_err(|_| {
+                let _ = std::fs::remove_file(&temp);
+                let _ = std::fs::remove_file(self.path());
+            })
     }
 
     /// The paths the store's lines were last counted without (lockfiles, Generated Files), each file's earlier paths with its current one, when it was told: a change it holds as uncounted of a file that had one of them was never counted, so it is counted again once the file is kept.
@@ -287,6 +283,26 @@ pub(crate) fn read_leb128(bytes: &[u8]) -> Option<(u64, &[u8])> {
         }
     }
     None
+}
+
+fn copy_records(
+    from: &Path,
+    to: &Path,
+    keep: &mut dyn FnMut(&Oid, &[Option<LineDelta>]) -> bool,
+) -> io::Result<usize> {
+    let mut out = io::BufWriter::new(std::fs::File::create(to)?);
+    out.write_all(MAGIC)?;
+    let (mut kept, mut failed) = (0, Ok(()));
+    each_record(from, &mut |id, deltas, raw| {
+        if failed.is_ok() && keep(&id, &deltas) {
+            kept += 1;
+            failed = out.write_all(raw);
+        }
+    })
+    .ok_or_else(|| io::Error::other("the line store could not be read"))?;
+    failed?;
+    out.flush()?;
+    Ok(kept)
 }
 
 type Visit<'a> = dyn FnMut(Oid, Vec<Option<LineDelta>>, &[u8]) + 'a;
