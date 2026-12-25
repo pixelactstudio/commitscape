@@ -43,10 +43,12 @@ impl Postings {
         let held = |key: usize| starts.get(key).copied().unwrap_or(0) as usize;
         let mut pieces: Vec<(Range<usize>, &mut [u32])> = Vec::new();
         let mut rest = self.items.as_mut_slice();
-        for keys in spans(starts.len().saturating_sub(1), 4_000) {
-            let (own, other) = rest.split_at_mut(held(keys.end) - held(keys.start));
-            pieces.push((keys, own));
-            rest = other;
+        let mut from = 0;
+        for span in spans(rest.len(), 4_000) {
+            let to = starts.partition_point(|&start| (start as usize) < span.end);
+            let (own, other) = rest.split_at_mut(held(to) - held(from));
+            pieces.push((from..to, own));
+            (from, rest) = (to, other);
         }
         spread(pieces, |(keys, mut own)| {
             let mut said: Vec<(B, u32)> = Vec::new();
@@ -337,6 +339,21 @@ mod tests {
             let mut own = own.clone();
             own.sort_by_key(|&n| (n % 3, std::cmp::Reverse(n)));
             assert_eq!(turned.of(k), own.as_slice());
+        }
+    }
+
+    #[test]
+    fn a_keys_numbers_are_put_in_order_however_uneven_the_keys_are() {
+        let key = |n: u32| Some(if n % 3 == 0 { 40 } else { n % 37 });
+        let by = |n: u32| n.wrapping_mul(2_654_435_761) >> 28;
+        for many in [0, 3, 30_000] {
+            let given = Postings::by_key(50, (0..many).map(key));
+            let found = Postings::by_key(50, (0..many).map(key)).ordered(by, |a, b| b.cmp(&a));
+            for k in 0..50 {
+                let mut own = given.of(k).to_vec();
+                own.sort_by_key(|&n| (by(n), std::cmp::Reverse(n)));
+                assert_eq!(found.of(k), own.as_slice());
+            }
         }
     }
 
