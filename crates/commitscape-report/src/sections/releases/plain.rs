@@ -207,6 +207,10 @@ fn input(m: &Made) -> Input<'_> {
     }
 }
 
+fn quantile(sorted: &[i64], q: f64) -> Option<i64> {
+    sorted.get(rank_of(sorted.len(), q)? - 1).copied()
+}
+
 struct Plain<'t, 'i, 'a> {
     r: &'t Releasing<'i, 'a>,
     parents: Option<&'i ParentTable>,

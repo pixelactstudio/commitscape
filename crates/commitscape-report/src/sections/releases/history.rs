@@ -5,8 +5,6 @@ use rayon::prelude::*;
 
 const WORD: usize = u64::BITS as usize;
 
-const FEW: usize = if cfg!(test) { 3 } else { 4 * WORD };
-
 /// A history's parents, by which what reaches what is read in one pass for 64 commits at a time.
 pub(super) struct History<'i> {
     parents: &'i ParentTable,
@@ -82,6 +80,14 @@ impl Reach<'_> {
         }
         at < self.marks.len()
     }
+
+    /// Whether the commit reaches each of the history's.
+    pub(super) fn whole(mut self) -> Vec<bool> {
+        for at in (0..self.left).rev() {
+            self.parents.pass_down(at, &mut self.marks);
+        }
+        self.marks
+    }
 }
 
 impl<'i> History<'i> {
@@ -107,7 +113,7 @@ impl<'i> History<'i> {
 
     /// Which of the commits at `from` reach which of those at `to`, themselves included; a commit whose place is not known neither reaches nor is reached.
     pub(super) fn reaches(&self, from: &[Option<usize>], to: &[Option<usize>]) -> Reaches {
-        let down = from.len() <= to.len().max(FEW);
+        let down = from.len() <= to.len();
         let (many, few) = if down { (from, to) } else { (to, from) };
         let words = many
             .par_chunks(WORD)

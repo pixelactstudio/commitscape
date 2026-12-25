@@ -379,12 +379,17 @@ impl Reading<'_> {
 /// Whether a subject announces a breaking change: a conventional prefix marked with `!` (`feat!:`, `fix(api)!:`), or the word `BREAKING` in capitals.
 pub fn is_breaking(subject: &str) -> bool {
     let subject = subject.trim();
-    if subject.contains("BREAKING") {
-        return true;
-    }
-    subject
-        .split_once(": ")
-        .is_some_and(|(head, _)| head.ends_with('!') && conventional(subject).is_some())
+    shouts(subject)
+        || subject.as_bytes().contains(&b'!')
+            && subject
+                .split_once(": ")
+                .is_some_and(|(head, _)| head.ends_with('!') && conventional(subject).is_some())
+}
+
+fn shouts(text: &str) -> bool {
+    const WORD: &str = "BREAKING";
+    let mut one_in_each = text.bytes().skip(WORD.len() - 1).step_by(WORD.len());
+    one_in_each.any(|b| WORD.as_bytes().contains(&b)) && text.contains(WORD)
 }
 
 /// The subject a revert's subject names (`Revert "Add a cache"` reverts `Add a cache`); None for a subject that is not git's revert subject.
@@ -429,6 +434,11 @@ mod tests {
         assert!(!is_breaking("feat: a thing!"));
         assert!(!is_breaking("Wow!: not a prefix"));
         assert!(!is_breaking("Breaking news"));
+        for at in 0..20 {
+            let (before, after) = ("é ".repeat(at), "x".repeat(20 - at));
+            assert!(is_breaking(&format!("{before}BREAKING{after}")), "{at}");
+            assert!(!is_breaking(&format!("{before}BREAK{after}")), "{at}");
+        }
         assert_eq!(
             reverted_subject("Revert \"Add a cache\""),
             Some("Add a cache")

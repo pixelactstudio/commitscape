@@ -839,18 +839,20 @@ impl<'i, 'a> Releasing<'i, 'a> {
                 (self.arrived(from, tag.arrival), seen)
             }
             RangeBy::Ancestry => {
-                let from = plan.base.and_then(|b| b.at);
-                let given = [(tag.at, 1u8), (from, 2)];
-                let marks = self.history.as_ref()?.carried(given.into_iter());
-                let seen =
-                    from.map(|_| self.people_of(|i| marks.get(i).is_some_and(|m| m & 2 != 0)));
-                let commits = marks
+                let from = plan.base.and_then(|b| b.at).zip(self.history.as_ref());
+                let reach = reach?.into_inner();
+                let (all, before) = rayon::join(
+                    || reach.whole(),
+                    || from.map(|(at, h)| h.reach(at).whole()),
+                );
+                let had = |i: usize| before.as_ref().and_then(|b| b.get(i)) == Some(&true);
+                let commits = all
                     .iter()
                     .enumerate()
-                    .filter(|(_, m)| **m == 1)
+                    .filter(|&(i, all)| *all && !had(i))
                     .map(|(i, _)| i)
                     .collect();
-                (commits, seen)
+                (commits, before.as_ref().map(|_| self.people_of(had)))
             }
         };
         Some(Ranged {
@@ -1234,10 +1236,6 @@ fn rank_of(all: usize, q: f64) -> Option<usize> {
     (all > 0).then(|| ((q * all as f64).ceil() as usize).clamp(1, all))
 }
 
-fn quantile(sorted: &[i64], q: f64) -> Option<i64> {
-    sorted.get(rank_of(sorted.len(), q)? - 1).copied()
-}
-
 fn in_days(seconds: i64) -> f64 {
     (seconds as f64 / DAY as f64 * 10.0).round() / 10.0
 }
@@ -1448,6 +1446,7 @@ struct Said<'c> {
     subject: &'c str,
     read: Reading<'c>,
     breaking: bool,
+    reverts: Option<&'c str>,
 }
 
 impl<'c> Said<'c> {
@@ -1471,6 +1470,7 @@ fn said<'c>(index: &'c Index, commits: &[&'c CommitMeta]) -> Vec<Said<'c>> {
                 subject,
                 read: commitscape_core::read_subject(subject),
                 breaking: commitscape_core::is_breaking(subject),
+                reverts: commitscape_core::reverted_subject(subject).map(str::trim),
             }
         })
         .collect()
@@ -1515,31 +1515,55 @@ fn main_area<'c>(index: &'c Index, c: &CommitMeta) -> Option<Cow<'c, str>> {
 
 type Line<'c> = (&'c CommitMeta, &'c str);
 
-type Group<'c> = (String, Vec<Line<'c>>);
+struct Group<'c> {
+    title: String,
+    lines: Vec<Line<'c>>,
+    total: usize,
+}
 
-fn grouped<'c>(index: &'c Index, commits: &[&Said<'c>], by: NotesBy) -> Vec<Group<'c>> {
+impl<'c> Group<'c> {
+    fn new(title: &str) -> Group<'c> {
+        Group {
+            title: title.to_string(),
+            lines: Vec::new(),
+            total: 0,
+        }
+    }
+
+    fn add(&mut self, c: &'c CommitMeta, text: &'c str) {
+        self.total += 1;
+        if self.lines.len() < NOTE_LINES {
+            self.lines.push((c, text));
+        }
+    }
+}
+
+fn grouped<'s, 'c: 's>(
+    index: &'c Index,
+    commits: impl Iterator<Item = &'s Said<'c>>,
+    by: NotesBy,
+) -> Vec<Group<'c>> {
     if by == NotesBy::Kind {
-        return GROUPS
-            .iter()
-            .map(|(title, kinds)| {
-                let items = commits
-                    .iter()
-                    .filter(|s| kinds.contains(&s.c.kind))
-                    .map(|s| (s.c, s.plain()))
-                    .collect();
-                ((*title).to_string(), items)
-            })
-            .collect();
+        let mut groups: Vec<Group<'c>> = GROUPS.iter().map(|(t, _)| Group::new(t)).collect();
+        for s in commits {
+            let at = GROUPS
+                .iter()
+                .position(|(_, kinds)| kinds.contains(&s.c.kind));
+            if let Some(group) = at.and_then(|at| groups.get_mut(at)) {
+                group.add(s.c, s.plain());
+            }
+        }
+        return groups;
     }
     let mut named: HashMap<Cow<'c, str>, Group<'c>> = HashMap::new();
-    let mut rest: Vec<Line<'c>> = Vec::new();
+    let mut rest = Group::new("Other changes");
     for s in commits {
         let (key, title, line) = match by {
             NotesBy::Scope => (s.read.scope.map(lowered), s.read.scope, s.read.rest),
             _ => (main_area(index, s.c), None, s.plain()),
         };
         let Some(key) = key else {
-            rest.push((s.c, s.plain()));
+            rest.add(s.c, s.plain());
             continue;
         };
         named
@@ -1550,14 +1574,17 @@ fn grouped<'c>(index: &'c Index, commits: &[&Said<'c>], by: NotesBy) -> Vec<Grou
                     None if key.is_empty() => "Top level",
                     None => key,
                 };
-                (title.to_string(), Vec::new())
+                Group::new(title)
             })
-            .1
-            .push((s.c, line));
+            .add(s.c, line);
     }
     let mut groups: Vec<Group<'c>> = named.into_values().collect();
-    groups.sort_by(|x, y| y.1.len().cmp(&x.1.len()).then_with(|| x.0.cmp(&y.0)));
-    groups.push(("Other changes".to_string(), rest));
+    groups.sort_by(|x, y| {
+        y.total
+            .cmp(&x.total)
+            .then_with(|| x.title.cmp(&y.title))
+    });
+    groups.push(rest);
     groups
 }
 
@@ -1581,6 +1608,9 @@ pub fn pull_link_of(commit_link: &str) -> Option<String> {
 /// The pull request numbers a commit subject names the way GitHub's squash merges write them: `(#123)`, in order, each once.
 pub fn pulls_of(subject: &str) -> Vec<u32> {
     let mut out = Vec::new();
+    if !subject.as_bytes().contains(&b'#') {
+        return out;
+    }
     let mut rest = subject;
     while let Some(at) = rest.find("(#") {
         let after = rest.get(at + 2..).unwrap_or_default();
@@ -1658,20 +1688,22 @@ fn reverts_of<'c>(index: &'c Index, commits: &[Said<'c>]) -> Reverts<'c> {
     let targets: Vec<(usize, &'c str)> = commits
         .iter()
         .enumerate()
-        .filter_map(|(k, s)| {
-            commitscape_core::reverted_subject(s.subject).map(|target| (k, target.trim()))
-        })
+        .filter_map(|(k, s)| Some((k, s.reverts?)))
         .collect();
     if targets.is_empty() {
         return Reverts::default();
     }
     let sieve = Sieve::of(targets.iter().map(|(_, t)| *t));
+    let named: Vec<(&str, usize)> = commits
+        .par_iter()
+        .enumerate()
+        .with_min_len(SPLIT)
+        .map(|(k, s)| (s.subject.trim(), k))
+        .filter(|(subject, _)| sieve.passes(subject))
+        .collect();
     let mut first: HashMap<&str, usize> = HashMap::new();
-    for (k, s) in commits.iter().enumerate() {
-        let subject = s.subject.trim();
-        if sieve.passes(subject) {
-            first.entry(subject).or_insert(k);
-        }
+    for (subject, k) in named {
+        first.entry(subject).or_insert(k);
     }
     let mut pairs = Vec::new();
     let mut paired = vec![false; commits.len()];
@@ -1760,43 +1792,44 @@ fn notes_said(index: &Index, commits: &[Said<'_>], link: Option<&str>) -> (Strin
     let pulls = link.and_then(pull_link_of);
     let pulls = pulls.as_deref();
     let reverts = reverts_of(index, commits);
-    let (breaking, rest): (Vec<&Said<'_>>, Vec<&Said<'_>>) = commits
-        .iter()
-        .enumerate()
-        .filter(|(k, _)| reverts.paired.get(*k) != Some(&true))
-        .map(|(_, s)| s)
-        .partition(|s| s.breaking);
-    let mut sections: Vec<(String, Vec<Line<'_>>, Ending)> = vec![(
-        "Breaking changes".to_string(),
-        breaking.iter().map(|s| (s.c, s.plain())).collect(),
-        Ending::Plain,
-    )];
-    for (title, items) in grouped(index, &rest, grouped_by(commits)) {
-        sections.push((title, items, Ending::Earlier));
+    let paired = &reverts.paired;
+    let kept = |breaking: bool| {
+        let all = commits.iter().enumerate();
+        all.filter(move |(k, s)| s.breaking == breaking && paired.get(*k) != Some(&true))
+            .map(|(_, s)| s)
+    };
+    let mut breaking = Group::new("Breaking changes");
+    for s in kept(true) {
+        breaking.add(s.c, s.plain());
     }
-    sections.push((
-        "Reverted in this release".to_string(),
-        reverts
-            .pairs
-            .iter()
-            .filter_map(|&(d, _)| commits.get(d).map(|s| (s.c, s.plain())))
-            .collect(),
-        Ending::Reverted,
-    ));
+    let mut reverted = Group::new("Reverted in this release");
+    for s in reverts.pairs.iter().filter_map(|&(d, _)| commits.get(d)) {
+        reverted.add(s.c, s.plain());
+    }
+    let mut sections = vec![(breaking, Ending::Plain)];
+    for group in grouped(index, kept(false), grouped_by(commits)) {
+        sections.push((group, Ending::Earlier));
+    }
+    sections.push((reverted, Ending::Reverted));
     let mut out = String::new();
     let mut written = 0;
     let mut left = 0;
-    for (title, items, ending) in sections {
-        if items.is_empty() {
+    for (group, ending) in sections {
+        let Group {
+            title,
+            lines,
+            total,
+        } = group;
+        if total == 0 {
             continue;
         }
         if written >= NOTE_LINES {
-            left += items.len();
+            left += total;
             continue;
         }
         out.push_str(&format!("### {title}\n\n"));
         let room = NOTE_LINES - written;
-        for (k, (c, text)) in items.iter().take(room).enumerate() {
+        for (k, (c, text)) in lines.iter().take(room).enumerate() {
             let by = match ending {
                 Ending::Plain => None,
                 Ending::Earlier => reverts
@@ -1816,8 +1849,8 @@ fn notes_said(index: &Index, commits: &[Said<'_>], link: Option<&str>) -> (Strin
                 by.unwrap_or_default()
             ));
         }
-        written += items.len().min(room);
-        left += items.len().saturating_sub(room);
+        written += total.min(room);
+        left += total.saturating_sub(room);
         out.push('\n');
     }
     if left > 0 {
@@ -2085,7 +2118,7 @@ struct AreaCount {
 struct Part<'c> {
     kinds: Kinds,
     classified: Classified,
-    days: BTreeMap<i64, Kinds>,
+    days: Vec<(i64, Kinds)>,
     scopes: HashMap<Cow<'c, str>, u32>,
     people: Vec<(u32, u32, Lines)>,
     areas: Vec<(Cow<'c, str>, AreaCount)>,
@@ -2181,7 +2214,11 @@ impl<'c> Part<'c> {
                 }
             }
             let day = (arrival.unwrap_or(c.time) + clock).div_euclid(DAY) * DAY;
-            for kinds in [&mut part.kinds, part.days.entry(day).or_default()] {
+            if part.days.last().is_none_or(|(last, _)| *last != day) {
+                part.days.push((day, Kinds::default()));
+            }
+            let today = part.days.last_mut().map(|(_, kinds)| kinds);
+            for kinds in today.into_iter().chain([&mut part.kinds]) {
                 if let Some(n) = kinds.get_mut(c.kind as usize) {
                     *n += 1;
                 }
@@ -2242,10 +2279,7 @@ impl<'c> Part<'c> {
             n.word += more.word;
             n.files += more.files;
             n.unclassified += more.unclassified;
-            for (day, kinds) in part.days {
-                let of = all.days.entry(day).or_default();
-                of.iter_mut().zip(kinds).for_each(|(n, more)| *n += more);
-            }
+            all.days.extend(part.days);
             for (scope, n) in part.scopes {
                 *all.scopes.entry(scope).or_default() += n;
             }
@@ -2427,10 +2461,17 @@ impl ReleaseReport {
         let thanks = thanks_of(&people);
         let notes = thanked(notes, &thanks);
         let (lines_added, lines_removed) = part.lines.known(counted);
-        let mut waits: Vec<i64> = made.iter().map(|s| (tag.time - s.c.time).max(0)).collect();
-        waits.sort_unstable();
-        let build_up: Vec<BuildDay> = part
-            .days
+        let mut times: Vec<i64> = made.iter().map(|s| s.c.time).collect();
+        if !times.is_sorted() {
+            times.sort_unstable();
+        }
+        let waits = [(tag.time, times.as_slice())];
+        let mut days: BTreeMap<i64, Kinds> = BTreeMap::new();
+        for (day, kinds) in &part.days {
+            let of = days.entry(*day).or_default();
+            of.iter_mut().zip(kinds).for_each(|(n, more)| *n += more);
+        }
+        let build_up: Vec<BuildDay> = days
             .iter()
             .map(|(&day, kinds)| BuildDay {
                 day,
@@ -2471,8 +2512,8 @@ impl ReleaseReport {
             notes_lines,
             notes_left,
             days_since_base: base.and_then(|b| u32::try_from((tag.time - b.time) / DAY).ok()),
-            wait_median_days: quantile(&waits, 0.5).map(in_days),
-            wait_p90_days: quantile(&waits, 0.9).map(in_days),
+            wait_median_days: wait_at(&waits, 0.5).map(in_days),
+            wait_p90_days: wait_at(&waits, 0.9).map(in_days),
             breaking: part.breaking,
             pulls: part.pulls,
             build_up,
