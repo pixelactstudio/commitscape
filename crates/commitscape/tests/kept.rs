@@ -223,11 +223,7 @@ fn whatever_a_kept_report_depends_on_makes_it_unused_when_it_changes() {
         assert_eq!(file_of(&report(&cache)), written, "read after {what}");
         for (answer, opened) in asked.into_iter().zip(opened) {
             std::fs::remove_file(report(&cache)).expect("removed");
-            assert_eq!(
-                opened,
-                get(answer, &repo, &cache),
-                "after {what}: {answer}"
-            );
+            assert_eq!(opened, get(answer, &repo, &cache), "after {what}: {answer}");
         }
     }
     assert!(get("people?window=all", &repo, &cache).contains("\"login\": \"ada\""));

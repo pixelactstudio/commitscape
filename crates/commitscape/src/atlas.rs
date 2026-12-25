@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn what_is_packed_in_pieces_reads_back_as_one_stream() {
         for len in [0usize, 1, 70_000, EACH_THREAD, 5 * EACH_THREAD + 3] {
-            let bytes: Vec<u8> = (0..len).map(|i| (i % 251 ^ i / 977 % 7) as u8).collect();
+            let bytes: Vec<u8> = (0..len).map(|i| ((i % 251) ^ (i / 977 % 7)) as u8).collect();
             for quality in [1, 5] {
                 let small = packed(bytes.clone(), quality).expect("packed");
                 let mut read = Vec::new();
