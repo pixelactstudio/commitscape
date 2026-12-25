@@ -9,6 +9,7 @@ import { auth } from "./server/auth";
 import { db, engine, reports, siteTokenOf } from "./server/context";
 import { env } from "./server/env";
 import { gate, unkept } from "./server/gate";
+import { makeGitFiles } from "./server/git";
 import { workDigestHooks } from "./server/hook-worker";
 import { isCall, keeping, keptCall, keptResponse, listenForChanges } from "./server/kept";
 import { keepReportsPlain, nameRequest } from "./server/telemetry";
@@ -65,6 +66,7 @@ const ahead = {
       const { drawPreview } = await import("./server/cards");
       await drawPreview({ ...deps(), site: new URL(env.BETTER_AUTH_URL).host }, owner, name);
     }),
+  files: (repoId: string) => made.later(`files ${repoId}`, () => makeGitFiles(deps(), repoId)),
 };
 
 const site = wrapFetchWithSentry({

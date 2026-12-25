@@ -7,6 +7,7 @@ import {
   now,
   reportIndexOf,
   schema,
+  watchRows,
   type Db,
   type Storage,
 } from "@commitscape/server";
@@ -23,7 +24,11 @@ export type Warming = {
   db: Db;
   storage: Storage;
   engine: EngineService;
-  ahead?: { site: () => void; repository: (owner: string, name: string) => void };
+  ahead?: {
+    site: () => void;
+    repository: (owner: string, name: string) => void;
+    files: (repoId: string) => void;
+  };
 };
 
 /** The answers a repository's first screen asks for, in one Window. */
@@ -42,10 +47,21 @@ export function firstAnswers(window: string): string[] {
 
 type Warmable = Pick<
   typeof repositories.$inferSelect,
-  "indexId" | "reportKey" | "reportMeta" | "reportStats" | "owner" | "name" | "isPrivate" | "status"
+  | "id"
+  | "indexId"
+  | "reportKey"
+  | "reportMeta"
+  | "reportStats"
+  | "owner"
+  | "name"
+  | "isPrivate"
+  | "status"
+  | "viewedAt"
 >;
 
 const warmable = {
+  id: repositories.id,
+  viewedAt: repositories.viewedAt,
   indexId: repositories.indexId,
   reportKey: repositories.reportKey,
   reportMeta: repositories.reportMeta,
@@ -55,6 +71,12 @@ const warmable = {
   isPrivate: repositories.isPrivate,
   status: repositories.status,
 };
+
+const viewedLately = (repo: Warmable) => (repo.viewedAt ?? 0) >= now() - RECENT_FOR;
+
+function makeFilesAhead(w: Warming, repo: Warmable): void {
+  if (repo.status === "ok" && (!repo.isPrivate || viewedLately(repo))) w.ahead?.files(repo.id);
+}
 
 async function makeAhead(w: Warming, repo: Warmable): Promise<void> {
   if (repo.isPrivate || repo.status !== "ok") return;
@@ -83,20 +105,24 @@ export async function warmRecent(w: Warming, count = RECENT): Promise<number> {
   return warmed;
 }
 
-/** Draws the preview of a public repository ahead once a Build has loaded or published its full Stored Index, and warms its pack when the repository was viewed lately, so its next visitor does not wait for it; nothing until it has a pack. */
+/** Draws the preview of a public repository ahead once a Build has loaded or published its full Stored Index, makes its git files, and warms its pack when the repository was viewed lately, so its next visitor does not wait for them; nothing until it has a pack. */
 export async function warmLoaded(w: Warming, si: number): Promise<boolean> {
   forgetPack(w.db, si);
-  const [repo] = await w.db
-    .select({ ...warmable, viewedAt: repositories.viewedAt })
-    .from(repositories)
-    .where(eq(repositories.indexId, si));
+  const [repo] = await w.db.select(warmable).from(repositories).where(eq(repositories.indexId, si));
   if (!repo) return false;
   await makeAhead(w, repo);
-  if ((repo.viewedAt ?? 0) < now() - RECENT_FOR) return false;
+  makeFilesAhead(w, repo);
+  if (!viewedLately(repo)) return false;
   return (await warmRepo(w, repo)) > 0;
 }
 
-/** Listens for Stored Indexes the Builder loads and publishes and warms them, and warms the recently viewed ones a few seconds after the Site starts; the returned function stops it. */
+/** Has a repository's git files made again once a Build has read its git data. */
+export async function warmGit(w: Warming, repoId: string): Promise<void> {
+  const [repo] = await w.db.select(warmable).from(repositories).where(eq(repositories.id, repoId));
+  if (repo) makeFilesAhead(w, repo);
+}
+
+/** Listens for Stored Indexes the Builder loads and publishes and for the git data it reads and warms them, and warms the recently viewed ones a few seconds after the Site starts; the returned function stops it. */
 export function startWarming(url: string, warming: () => Warming): () => Promise<void> {
   let queue = Promise.resolve();
   const later = (work: () => Promise<unknown>) => {
@@ -108,6 +134,7 @@ export function startWarming(url: string, warming: () => Warming): () => Promise
     );
   };
   const stop = listenForLoads(url, (si) => later(() => warmLoaded(warming(), si)));
+  const unwatch = watchRows("repo_git", (id) => later(() => warmGit(warming(), id)));
   const start = setTimeout(() => {
     warming().ahead?.site();
     later(() => warmRecent(warming()));
@@ -115,6 +142,7 @@ export function startWarming(url: string, warming: () => Warming): () => Promise
   start.unref?.();
   return async () => {
     clearTimeout(start);
+    unwatch();
     await stop();
   };
 }
