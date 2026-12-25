@@ -17,13 +17,7 @@ import {
   personCardData,
   storedProfile,
 } from "./card-data";
-import {
-  CARD_FOR,
-  cardImage as answered,
-  cardsKept,
-  drawAhead,
-  type CardDeps,
-} from "./cards";
+import { CARD_FOR, cardImage as answered, cardsKept, drawAhead, type CardDeps } from "./cards";
 import { saveChoices } from "./people";
 
 const { profiles } = schema;

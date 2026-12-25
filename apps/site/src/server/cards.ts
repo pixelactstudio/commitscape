@@ -381,9 +381,9 @@ export async function cardImage(
         narrow: asked.narrow && asked.shape === "card" && CARDS[kind].narrow,
       };
   const type = format === "svg" ? "image/svg+xml" : "image/png";
-  const svg = keyOf(kind, subject, theme, "svg", options);
+  const svgKey = keyOf(kind, subject, theme, "svg", options);
   const stored = keyOf(kind, subject, theme, format, options);
-  const { body, drawnAt } = await keptCard(deps, svg, format);
+  const { body, drawnAt } = await keptCard(deps, svgKey, format);
   if (body && !(await closedSince(deps, subject, drawnAt))) {
     const age = now() - drawnAt;
     if (age > CARD_FOR && !refreshing.has(stored)) {
@@ -392,9 +392,9 @@ export async function cardImage(
         .catch((e: unknown) =>
           e instanceof SiteError && e.status === 404
             ? deps.storage.delete([
-                svg,
+                svgKey,
                 keyOf(kind, subject, theme, "png", options),
-                `${svg}.at`,
+                `${svgKey}.at`,
               ])
             : null,
         )
