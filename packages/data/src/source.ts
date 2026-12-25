@@ -15,6 +15,8 @@ export interface DataSource {
   readonly ranges?: boolean;
   readonly atlas?: string;
   readonly folders?: boolean;
+  /** Where a browser reads one answer as JSON, when it can be read by an address of its own. */
+  href?(path: string, params?: Params): string;
   get<T>(path: string, params?: Params): Promise<T>;
   commits(query: CommitQuery, cursor?: string): Promise<CommitPage>;
 }

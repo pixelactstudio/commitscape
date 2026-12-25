@@ -17,7 +17,7 @@ import {
   getNeeds,
 } from "#/functions/dashboard";
 import { getGitStatus } from "#/functions/git";
-import { getPullBoard, getPullConversation } from "#/functions/pulls";
+import { getPullConversation } from "#/functions/pulls";
 import { searchContents, searchNames } from "#/functions/search";
 import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
 import { getMyChoices } from "#/functions/standings";
@@ -236,8 +236,6 @@ export const youWindowQuery = (
     gcTime: KEPT,
   });
 
-const named = (owner: string, repo: string) => [owner.toLowerCase(), repo.toLowerCase()] as const;
-
 export const latelyQuery = () =>
   queryOptions({ queryKey: ["lately"], queryFn: () => getLately(), staleTime: 60_000 });
 
@@ -254,13 +252,6 @@ export const myRepositoriesQuery = () =>
 
 export const mondayQuery = () =>
   queryOptions({ queryKey: ["monday"], queryFn: () => getMonday(), staleTime: 60_000 });
-
-export const pullBoardQuery = (owner: string, repo: string) =>
-  queryOptions({
-    queryKey: ["pull-board", ...named(owner, repo)],
-    queryFn: () => getPullBoard({ data: { owner, repo } }),
-    staleTime: 60_000,
-  });
 
 export const personDaysQuery = (login: string, asPublic = false) =>
   queryOptions({

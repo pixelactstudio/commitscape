@@ -1,5 +1,6 @@
 import { num } from "./format";
-import { band, clamp, hill, land, mono, peak, samples, sum, type Point } from "./math";
+import { band, land, mono } from "./curve";
+import { clamp, hill, peak, samples, sum, type Point } from "./math";
 
 export type YearRepository = {
   id: string;

@@ -1,4 +1,5 @@
-import { f1, hill, mono, peak, samples, type Point } from "./math";
+import { land, mono } from "./curve";
+import { f1, hill, peak, samples, type Point } from "./math";
 
 export const SPINE_WIDTH = 112;
 const BASE = 40;
@@ -16,15 +17,11 @@ export function layoutSpine(days: readonly number[], height: number) {
   const values = hill(days, at, SWELL);
   const reach = (SPINE_WIDTH - BASE - 8) / peak(values, 0.01);
   const points: Point[] = at.map((day, i): Point => [y(day), BASE + values[i]! * reach]).reverse();
-  const curve = mono(points).replace(
-    /(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g,
-    (_, a: string, b: string) => `${b} ${a}`,
-  );
   const bottom = f1(y(0));
   return {
     y,
-    line: curve,
-    area: n ? `${curve}L${BASE} ${bottom}L${BASE} ${TOP}Z` : "",
+    line: mono(points, true),
+    area: land(points, BASE, true),
     base: BASE,
     top: TOP,
     bottom,

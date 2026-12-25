@@ -1,13 +1,18 @@
-import { BufferAttribute, BufferGeometry } from "three";
-
 export const BEVEL = 0.085;
 
 const TOP = 0;
 const RIM = 1;
 const WALL = 2;
 
+export type Prism = {
+  count: number;
+  position: Float32Array;
+  corner: Float32Array;
+  side: Float32Array;
+};
+
 /** One column as six wedges, so every wedge knows the side it belongs to. `corner` is where a vertex sits around the hexagon and how far out, `part` whether it is on the flat top, the bevelled rim or the wall, and which end of it. */
-export function prism(bevelled: boolean): BufferGeometry {
+export function prism(bevelled: boolean): Prism {
   const position: number[] = [];
   const corner: number[] = [];
   const side: number[] = [];
@@ -33,9 +38,10 @@ export function prism(bevelled: boolean): BufferGeometry {
     if (bevelled) band(RIM, inner, 1);
     band(WALL, 1, 1);
   }
-  const g = new BufferGeometry();
-  g.setAttribute("position", new BufferAttribute(new Float32Array(position), 3));
-  g.setAttribute("aCorner", new BufferAttribute(new Float32Array(corner), 4));
-  g.setAttribute("aSide", new BufferAttribute(new Float32Array(side), 1));
-  return g;
+  return {
+    count: side.length,
+    position: new Float32Array(position),
+    corner: new Float32Array(corner),
+    side: new Float32Array(side),
+  };
 }

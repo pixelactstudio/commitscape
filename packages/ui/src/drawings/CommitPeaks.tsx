@@ -2,7 +2,7 @@ import { useId, useMemo } from "react";
 import { layoutCommitPeaks, type PeakCommit } from "./commitPeaksLayout";
 import { count, dayName, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
-import { clamp, f1, paint } from "./math";
+import { clamp, f1, paint, uprights } from "./math";
 import { DataTable, Label, Ramp, Surface, type TipSpec, Words } from "./surface";
 
 export type CommitPeaksProps = {
@@ -102,9 +102,7 @@ export function CommitPeaks({
         <Ramp id={`${uid}y`} ramp="you" from={height} to={0} />
         <Ramp id={`${uid}a`} ramp="amount" from={height} to={0} />
       </defs>
-      {layout.marks.map((m) => (
-        <path key={m} d={`M${f1(layout.x(m))} 0V${height}`} stroke={paint("line-subtle")} />
-      ))}
+      <path d={uprights(layout.marks.map(layout.x), 0, height)} stroke={paint("line-subtle")} />
       <path d={`M${f1(nowX)} 0V${height}`} stroke={paint("line-strong")} strokeDasharray="2 3" />
       <g data-rise={height}>
         {layout.peaks.map((p, i) => (

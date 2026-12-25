@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PRODUCT } from "@commitscape/data";
 import { Waiting } from "@commitscape/ui/person";
 import { Avatar, Button } from "@commitscape/ui/ds";
-import { PersonSearch, type Suggestion } from "#/components/PersonPicker";
+import { PersonSearch, type Suggestion } from "#/components/PersonSearch";
 import { YouSpace } from "#/components/YouSpace";
 import { profileQuery } from "#/lib/queries";
 

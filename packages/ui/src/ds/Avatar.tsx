@@ -37,15 +37,12 @@ export function Avatar({ login, name, size = 24, className }: AvatarProps) {
       aria-hidden
       style={{ width: size, height: size }}
       className={cx(
-        "grid shrink-0 place-items-center overflow-hidden rounded-full bg-data-track text-primary select-none",
+        "avatar",
         size >= 32 ? "type-label-14-medium" : "type-label-12-medium",
         className,
       )}
     >
-      <span
-        data-letters={letters(name)}
-        className="col-start-1 row-start-1 before:content-[attr(data-letters)]"
-      />
+      <span data-letters={letters(name)} className="avatar-letters" />
       {login && broken !== login && (
         <img
           ref={image}
@@ -57,10 +54,7 @@ export function Avatar({ login, name, size = 24, className }: AvatarProps) {
           decoding="async"
           onLoad={() => setLoaded(login)}
           onError={() => setBroken(login)}
-          className={cx(
-            "col-start-1 row-start-1 size-full object-cover",
-            loaded === login ? "bg-data-track" : "opacity-0",
-          )}
+          className={cx("avatar-image", loaded === login ? "bg-data-track" : "opacity-0")}
         />
       )}
     </span>

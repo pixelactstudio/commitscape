@@ -62,5 +62,5 @@ test("what waits falls at each release", () => {
     max: 4,
   });
   expect(pile.releases).toEqual([expect.objectContaining({ name: "v1", day: 2, x: 20, y: 6 })]);
-  expect(pile.line).toBe("M0 81L10 56L20 6L20 106L20 106L30 31");
+  expect(pile.line).toBe("M0 81l10-25 10-50v100l10-75");
 });

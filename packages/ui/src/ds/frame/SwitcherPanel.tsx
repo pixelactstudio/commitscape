@@ -12,16 +12,14 @@ const VISITED_SHOWN = 6;
 const stops = (panel: HTMLElement | null) =>
   panel ? [...panel.querySelectorAll<HTMLElement>("[data-switch]")] : [];
 
-/** The list the switcher opens: a field to find a repository, the pinned ones and the last visited, the person's organisations, and the way to add one. The arrow keys move through it and Enter opens the first match. */
-export function SwitcherPanel({
-  model,
-  phone = false,
-  onPick,
-}: {
+export type SwitcherPanelProps = {
   model: SwitcherModel;
   phone?: boolean;
   onPick?: () => void;
-}) {
+};
+
+/** The list the switcher opens: a field to find a repository, the pinned ones and the last visited, the person's organisations, and the way to add one. The arrow keys move through it and Enter opens the first match. */
+export function SwitcherPanel({ model, phone = false, onPick }: SwitcherPanelProps) {
   const [find, setFind] = useState("");
   const panel = useRef<HTMLDivElement>(null);
   const wanted = find.trim().toLowerCase();

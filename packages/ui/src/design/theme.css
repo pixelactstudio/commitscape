@@ -19,6 +19,31 @@
 
 @custom-variant opened (&:is([data-open], [data-popup-open], [aria-expanded="true"], [data-preview~="open"]));
 
+@utility edge-focus {
+  @apply focused:outline-2 focused:outline-solid focused:outline-primary;
+}
+@utility edge-focus-in {
+  @apply focused:outline-2 focused:-outline-offset-2 focused:outline-solid focused:outline-primary;
+}
+@utility edge-focus-out {
+  @apply focused:outline-2 focused:outline-offset-2 focused:outline-solid focused:outline-primary;
+}
+@utility edge-row {
+  @apply has-[[data-stretch]:focus-visible]:outline-2 has-[[data-stretch]:focus-visible]:-outline-offset-2 has-[[data-stretch]:focus-visible]:outline-solid has-[[data-stretch]:focus-visible]:outline-primary data-[preview~=focus]:outline-2 data-[preview~=focus]:-outline-offset-2 data-[preview~=focus]:outline-solid data-[preview~=focus]:outline-primary;
+}
+@utility stretched {
+  @apply cursor-pointer text-left no-underline outline-none after:absolute after:inset-0;
+}
+@utility avatar {
+  @apply grid shrink-0 place-items-center overflow-hidden rounded-full bg-data-track text-primary select-none;
+}
+@utility avatar-letters {
+  @apply col-start-1 row-start-1 before:content-[attr(data-letters)];
+}
+@utility avatar-image {
+  @apply col-start-1 row-start-1 size-full object-cover;
+}
+
 @theme reference inline {
   --radius-xs: var(--radius-xs);
   --radius-sm: var(--radius-sm);

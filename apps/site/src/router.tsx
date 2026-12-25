@@ -1,8 +1,10 @@
-import * as Sentry from "@sentry/tanstackstart-react";
 import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
-import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
+import { loadRoute, toRoute } from "@commitscape/ui";
 import { NotFound, PageError, PageSkeleton } from "./components/States";
+import { countFromStart } from "./lib/analytics";
+import { sendFirstView } from "./lib/first-view";
+import { monitorRouter } from "./lib/monitoring";
 import { parseSearch } from "./lib/search-params";
 import { isTokenLost, TOKEN_LOST_KEY } from "./lib/token-lost";
 import { routeTree } from "./routeTree.gen";
@@ -31,9 +33,13 @@ export function getRouter() {
     defaultErrorComponent: PageError,
     defaultNotFoundComponent: NotFound,
   });
-  setupRouterSsrQueryIntegration({ router, queryClient });
-  if (!router.isServer && Sentry.getClient())
-    Sentry.addIntegration(Sentry.tanstackRouterBrowserTracingIntegration(router));
+  sendFirstView(router, queryClient);
+  countFromStart(router);
+  if (!router.isServer) {
+    const { pathname, search } = window.location;
+    if (pathname.startsWith("/gh/")) loadRoute(toRoute(parseSearch(search))).catch(() => undefined);
+    monitorRouter(router);
+  }
   return router;
 }
 

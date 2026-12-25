@@ -1,4 +1,5 @@
-import { f1, land, mono, peak, smooth, spot, type Point } from "./math";
+import { land, mono } from "./curve";
+import { f1, peak, smooth, spot, type Point } from "./math";
 
 /** One person's counts and everybody's along the same periods, on the one scale of everybody's busiest. */
 export function layoutAmongAll(

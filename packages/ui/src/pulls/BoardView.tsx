@@ -18,6 +18,7 @@ import {
   type BoardFilter,
 } from "./board";
 import { FilterBar, PhoneFilters, SortMenu, type FilterOptions } from "./FilterBar";
+import { sorted } from "./chosen";
 import { choosesRow, type PullLinks } from "./links";
 import { waited } from "./time";
 
@@ -44,25 +45,6 @@ const who = (login: string) => ({ name: login, login });
 /** Everyone a review of a pull request is with: those asked for one, then those who gave one. */
 export const reviewersOf = (row: { reviewers: string[]; asked?: { login: string }[] }) =>
   [...new Set([...(row.asked ?? []).map((a) => a.login), ...row.reviewers])].map(who);
-
-const sorted = (rows: BoardPull[], sort: string): BoardPull[] => {
-  const by: Record<string, (a: BoardPull, b: BoardPull) => number> = {
-    created: (a, b) => b.createdAt - a.createdAt,
-    oldest: (a, b) => a.createdAt - b.createdAt,
-    updated: (a, b) => b.updatedAt - a.updatedAt,
-    size: (a, b) => b.additions + b.deletions - (a.additions + a.deletions),
-    comments: (a, b) => (b.comments ?? -1) - (a.comments ?? -1),
-  };
-  const order = by[sort];
-  return order ? [...rows].sort(order) : rows;
-};
-
-/** The pull request the side panel shows when the address names none: the first row on the page. */
-export function firstShown(board: PullBoard, filter: BoardFilter, sort: string): number | null {
-  const rows = board.rows.filter((r) => matches(r, filter, board.at));
-  if (sort !== "acts") return sorted(rows, sort)[0]?.number ?? null;
-  return groupsOf(rows).find((g) => FIRST_SHOWN[g.group] > 0)?.rows[0]?.number ?? null;
-}
 
 export function waitingOf(board: PullBoard, now: number): Waiting[] {
   return board.rows.map((r) => ({

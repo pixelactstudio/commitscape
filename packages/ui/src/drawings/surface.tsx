@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode, Ref } from "react";
+import { useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { useKeepInside, type usePointer } from "./hooks";
 import { paint } from "./math";
 
@@ -230,7 +230,9 @@ export function Surface({
   );
 }
 
-/** The numbers of a drawing for those who cannot see it, where the page does not have them. */
+const ROWS_FIRST = 12;
+
+/** The numbers of a drawing for those who cannot see it, where the page does not have them: how many rows there are, the first of them, and the rest when they are asked for. */
 export function DataTable({
   caption,
   columns,
@@ -240,10 +242,12 @@ export function DataTable({
   columns: string[];
   rows: (string | number)[][];
 }) {
+  const [all, setAll] = useState(false);
   const read = (cell: string | number) =>
     typeof cell === "number" ? Math.round(cell * 100) / 100 : cell;
+  const shown = all ? rows : rows.slice(0, ROWS_FIRST);
   return (
-    <table className="sr-only">
+    <table className="sr-only" aria-rowcount={rows.length + 1}>
       <caption>{caption}</caption>
       <thead>
         <tr>
@@ -255,7 +259,7 @@ export function DataTable({
         </tr>
       </thead>
       <tbody>
-        {rows.map((row, i) => (
+        {shown.map((row, i) => (
           <tr key={`${row[0]}-${i}`}>
             {row.map((cell, j) =>
               j === 0 ? (
@@ -268,6 +272,15 @@ export function DataTable({
             )}
           </tr>
         ))}
+        {shown.length < rows.length && (
+          <tr>
+            <td colSpan={columns.length}>
+              <button type="button" tabIndex={-1} onClick={() => setAll(true)}>
+                Read all {rows.length} rows
+              </button>
+            </td>
+          </tr>
+        )}
       </tbody>
     </table>
   );

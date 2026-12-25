@@ -12,7 +12,8 @@ import {
   CROWD_TINY,
 } from "../../../gallery/atlas/crowd";
 import { END } from "../../../gallery/atlas/random";
-import { PeopleEmpty, PeopleSkeleton } from "../People";
+import { PeopleSkeleton } from "../People";
+import { PeopleEmpty } from "./Everyone";
 import { rowOfLife, type RowContext } from "./lines";
 import { PeopleView, type ReadLives } from "./PeopleView";
 import type { Reviewing } from "./ReviewsPane";

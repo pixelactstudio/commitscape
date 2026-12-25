@@ -112,3 +112,17 @@ export function splitPath(path: string): [folder: string, name: string] {
   const i = path.lastIndexOf("/");
   return i < 0 ? ["", path] : [path.slice(0, i + 1), path.slice(i + 1)];
 }
+
+/** Where one step back after the other leads from a view of the Terrain: out of the chosen file, then folder by folder up. */
+export function waysBack(
+  trail: readonly { path: string }[],
+  folder: string,
+  path: string | null,
+): { path?: null; folder: string | null }[] {
+  const here = trail.findIndex((s) => s.path === folder);
+  const up = trail
+    .slice(0, here < 0 ? -1 : here)
+    .reverse()
+    .map((s) => ({ folder: s.path || null }));
+  return path ? [{ path: null, folder: folder || null }, ...up] : up;
+}

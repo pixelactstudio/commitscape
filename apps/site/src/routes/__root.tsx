@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { preload } from "react-dom";
 import type { QueryClient } from "@tanstack/react-query";
 import { TanStackDevtools } from "@tanstack/react-devtools";
 import { ReactQueryDevtoolsPanel } from "@tanstack/react-query-devtools";
@@ -10,27 +11,26 @@ import {
   redirect,
   Scripts,
   useRouteContext,
+  useRouter,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
-import { Theme } from "@astryxdesign/core/theme";
-import { LinkProvider } from "@astryxdesign/core/Link";
 import { PRODUCT } from "@commitscape/data";
-import { commitscapeTheme, MODE_COOKIE, ModeContext, themeCss, type Mode } from "@commitscape/ui";
-import { MotionProvider } from "@commitscape/ui/motion";
+import { MODE_COOKIE, ModeContext, SiteTheme, THEME_NAME, type Mode } from "@commitscape/ui";
 import { ServerClockContext, ToastHost } from "@commitscape/ui/ds";
 import styles from "@commitscape/ui/styles.css?url";
 import type { getViewer } from "#/functions/account";
 import { isOpenPage, isRouted, returnTo } from "#/lib/access";
 import { rememberViewer, viewer } from "#/lib/viewer";
 import { Analytics } from "#/integrations/posthog";
-import type { Person } from "#/lib/analytics";
+import { analyticsFiles, personOf } from "#/lib/analytics";
 import { ConsentBanner } from "#/components/Consent";
 import { PUBLIC_GLOBAL } from "#/lib/env";
+import { leftOut } from "#/lib/first-view";
+import { followLinks } from "#/lib/follow-links";
 import { allowanceQuery, dashboardQuery, myOrgsQuery, myRepositoriesQuery } from "#/lib/queries";
 import { alongside, soon } from "#/lib/soon";
 import { AccountProvider } from "#/components/Account";
 import { Frame } from "#/components/Frame";
-import { RouterLink } from "#/components/RouterLink";
 import "#/share-key";
 import app from "#/styles/app.css?url";
 import look from "#/styles/look.css?url";
@@ -40,8 +40,6 @@ import plexSemibold from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-60
 import plexMono from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2?url";
 
 type Viewer = Awaited<ReturnType<typeof getViewer>>;
-
-const THEME_CSS = themeCss();
 
 const PLACES_WAIT = 1200;
 
@@ -111,23 +109,27 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
       })),
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
     ],
-    styles: [{ children: THEME_CSS }],
   }),
   shellComponent: Document,
   component: Root,
 });
 
 function Document({ children }: { children: ReactNode }) {
-  const { mode } = useRouteContext({ from: "__root__" });
+  const { mode, queryClient, public: settings } = useRouteContext({ from: "__root__" });
+  const { pathname } = useRouter().state.location;
+  for (const href of leftOut(queryClient)) preload(href, { as: "fetch", crossOrigin: "anonymous" });
   return (
     <html
       lang="en"
       data-theme={mode && mode !== "system" ? mode : undefined}
-      data-astryx-theme={commitscapeTheme.name}
+      data-astryx-theme={THEME_NAME}
       suppressHydrationWarning
     >
       <head>
         <HeadContent />
+        {analyticsFiles(settings?.PUBLIC_POSTHOG_KEY, pathname).map((href) => (
+          <link key={href} rel="modulepreload" href={href} fetchPriority="low" />
+        ))}
       </head>
       <body>
         {children}
@@ -141,6 +143,8 @@ function Document({ children }: { children: ReactNode }) {
 function Root() {
   const context = useRouteContext({ from: "__root__" });
   const { now } = Route.useLoaderData();
+  const router = useRouter();
+  useEffect(() => followLinks(router), [router]);
   const first = context.mode;
   useState(() => {
     if (
@@ -173,36 +177,29 @@ function Root() {
   const value = useMemo(() => [mode, choose] as [Mode, (m: Mode) => void], [mode, choose]);
   const id = context.analytics?.id ?? null;
   const { login = null, name = null, image = null } = context.user ?? {};
-  const person = useMemo<Person | null>(
-    () => (id ? { id, login, name, image } : null),
-    [id, login, name, image],
-  );
+  const person = useMemo(() => personOf(id, { login, name, image }), [id, login, name, image]);
   return (
     <ModeContext value={value}>
-      <Theme theme={commitscapeTheme} mode={mode}>
-        <LinkProvider component={RouterLink}>
-          <ToastHost>
-            <ServerClockContext value={now}>
-              <Analytics
-                on={!!context.public?.PUBLIC_POSTHOG_KEY}
-                region={context.analytics?.region}
-                choice={context.analytics?.choice}
-                level={context.analytics?.level}
-                person={person}
-              >
-                <MotionProvider>
-                  <AccountProvider>
-                    <Frame>
-                      <Outlet />
-                    </Frame>
-                  </AccountProvider>
-                  <ConsentBanner />
-                </MotionProvider>
-              </Analytics>
-            </ServerClockContext>
-          </ToastHost>
-        </LinkProvider>
-      </Theme>
+      <SiteTheme mode={mode}>
+        <ToastHost>
+          <ServerClockContext value={now}>
+            <Analytics
+              on={!!context.public?.PUBLIC_POSTHOG_KEY}
+              region={context.analytics?.region}
+              choice={context.analytics?.choice}
+              level={context.analytics?.level}
+              person={person}
+            >
+              <AccountProvider>
+                <Frame>
+                  <Outlet />
+                </Frame>
+              </AccountProvider>
+              <ConsentBanner />
+            </Analytics>
+          </ServerClockContext>
+        </ToastHost>
+      </SiteTheme>
     </ModeContext>
   );
 }

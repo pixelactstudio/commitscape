@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import {
+  createContext,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMatches, useRouteContext, useRouterState, useSearch } from "@tanstack/react-router";
 import {
@@ -30,20 +38,30 @@ import {
   type SiteParts,
   type SwitcherChoice,
 } from "@commitscape/ui/ds";
-import { queryOf, screensOf, toRoute, Workspace, type WorkspaceSlots } from "@commitscape/ui";
+import {
+  later,
+  queryOf,
+  screensOf,
+  toRoute,
+  Workspace,
+  type WorkspaceSlots,
+} from "@commitscape/ui";
 import { weeksOfDays } from "@commitscape/ui/places";
 import { SearchSourceContext, type SearchSource } from "@commitscape/ui/search";
 import { Footer } from "#/components/Footer";
 import { PinSeventh } from "#/components/PinSeventh";
-import { Search } from "#/components/Search";
+import type { SearchProps } from "#/components/Search";
 import { signIn, signOut } from "#/lib/auth-client";
 import { usePlaced } from "#/lib/hydrated";
+import { afterIdle } from "#/lib/idle";
 import { usePin } from "#/lib/pins";
 import { wayBack } from "#/lib/way-back";
 import { dashboardQuery, myOrgsQuery, myRepositoriesQuery } from "#/lib/queries";
 import { useWaiting } from "#/lib/waiting";
 
 const REPOSITORIES_SHOWN = 6;
+
+const Search = later<SearchProps>(() => import("#/components/Search").then((m) => m.Search));
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
@@ -74,6 +92,12 @@ export function Frame({ children }: { children: ReactNode }) {
   const openSearch = useCallback(() => setSearching(true), []);
   const closeSearch = useCallback(() => setSearching(false), []);
   const [source, setSource] = useState<SearchSource | null>(null);
+  useEffect(() => {
+    const here = () => afterIdle(() => void Search.load().catch(() => undefined));
+    const once = { once: true, passive: true } as const;
+    window.addEventListener("pointermove", here, once);
+    return () => window.removeEventListener("pointermove", here);
+  }, []);
   const kind = useFrameKind();
   const { user } = useRouteContext({ from: "__root__" });
   const searchable = !!user || source !== null;
@@ -101,7 +125,11 @@ export function Frame({ children }: { children: ReactNode }) {
                 ) : (
                   children
                 )}
-                {searching && searchable && <Search onClose={closeSearch} source={source} />}
+                {searching && searchable && (
+                  <Suspense fallback={null}>
+                    <Search onClose={closeSearch} source={source} />
+                  </Suspense>
+                )}
                 <PinSeventh />
               </div>
             </ArrivingContext>
