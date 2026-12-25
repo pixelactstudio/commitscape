@@ -184,7 +184,9 @@ function keyOf(
 type Drawn = { svg: string; png: Uint8Array; ms: number };
 
 const pngOf = (svg: string) =>
-  new Resvg(svg, { fitTo: { mode: "zoom", value: 2 } }).render().asPng();
+  new Resvg(svg, { fitTo: { mode: "zoom", value: 2 }, font: { loadSystemFonts: false } })
+    .render()
+    .asPng();
 
 /** Loads the fonts and the code that draw a Card and its PNG, so the first Card asked for does not pay for it. */
 export async function warmDrawing(): Promise<void> {

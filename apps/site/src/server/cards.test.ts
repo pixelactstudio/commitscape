@@ -451,7 +451,12 @@ describe("every Card as a PNG", () => {
         for (let i = 0; i < 3; i++) {
           const started = performance.now();
           const drawn = await draw();
-          png = new Resvg(drawn.still, { fitTo: { mode: "zoom", value: 2 } }).render().asPng();
+          png = new Resvg(drawn.still, {
+            fitTo: { mode: "zoom", value: 2 },
+            font: { loadSystemFonts: false },
+          })
+            .render()
+            .asPng();
           ms = Math.min(ms, performance.now() - started);
         }
         writeFileSync(join(out, `${kind}-${theme}.png`), png);

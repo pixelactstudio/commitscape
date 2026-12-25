@@ -35,14 +35,16 @@ export function makingAhead(
   let working = false;
   const work = async () => {
     working = true;
-    for (const [key, next] of waiting) {
+    for (const key of waiting.keys()) {
       while (busy()) await sleep(pause);
       if (free() < LEAST_FREE) {
         waiting.clear();
         break;
       }
+      const next = waiting.get(key);
       waiting.delete(key);
-      await quietly(next).catch(() => undefined);
+      if (next)
+        await quietly(next).catch((e: unknown) => console.warn(`not made ahead: ${key}`, e));
     }
     working = false;
   };

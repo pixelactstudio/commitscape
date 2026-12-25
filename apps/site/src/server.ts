@@ -6,7 +6,6 @@ import { getSharedWork } from "./functions/work";
 import { EVERY_VISITORS, firstPathsOf, makingAhead } from "./server/ahead";
 import { bearerOf, holderOf } from "./server/api-tokens";
 import { auth } from "./server/auth";
-import { warmDrawing } from "./server/cards";
 import { db, engine, reports, siteTokenOf } from "./server/context";
 import { env } from "./server/env";
 import { gate, unkept } from "./server/gate";
@@ -56,7 +55,8 @@ const draw = (path: string) =>
   });
 const ahead = {
   site: () => {
-    made.later("card drawing", warmDrawing);
+    made.later("card drawing", async () => (await import("./server/cards")).warmDrawing());
+    made.later("pdf writing", async () => (await import("./server/work-pdf")).warmPdf());
     EVERY_VISITORS.forEach(draw);
   },
   repository: (owner: string, name: string) => firstPathsOf(owner, name).forEach(draw),
