@@ -548,7 +548,6 @@ impl Ranged<'_> {
     }
 }
 
-/// A pack's tags as their names and commits say what they are, with its head as one more.
 struct Tags {
     list: Vec<Tag>,
     head: Option<Tag>,
