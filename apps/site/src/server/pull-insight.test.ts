@@ -255,7 +255,9 @@ describe("a pull request against the Stored Index", () => {
       alone.push([number, await pullInsight(one, viewer(), "acme", "rocket", number)]);
     expect([...(await pullInsights(many, viewer(), "acme", "rocket", numbers))]).toEqual(alone);
     const bodies = (asked: Asked[]) =>
-      asked.map((a) => ({ ...a.body, pack: 0 })).sort((a, b) => a.number - b.number);
+      asked
+        .map((a) => ({ ...a.body, number: a.body.number as number, pack: 0 }))
+        .sort((a, b) => a.number - b.number);
     expect(bodies(many.engine.asked)).toEqual(bodies(one.engine.asked));
   });
 });

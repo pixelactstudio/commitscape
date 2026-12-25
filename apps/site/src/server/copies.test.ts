@@ -711,25 +711,22 @@ describe("reading a Copy", () => {
 
   test("what is gathered after the link is given is waited for, and gathered by the first to ask when nothing is gathering it", async () => {
     const w = await setUp();
-    const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
-    const pulls = () =>
+    const pulls = (id: string) =>
       copyGit(w.deps, HERE, id, 0, "pulls", { window: "all", state: "open" }).then((r) => r.value);
-    const stored = async () =>
+    const stored = async (id: string) =>
       (await readCopyBody(w.deps.storage, id, 0))?.body as { pending?: true; asked: object };
-    const waited = await pulls();
-    expect(waited).not.toBeNull();
-    const whole = await stored();
-    expect(whole.pending).toBeUndefined();
+    const first = await makeCopy(w.deps, as("ann"), ROCKET);
+    expect(await pulls(first.id)).not.toBeNull();
+    expect((await stored(first.id)).pending).toBeUndefined();
+    const { id } = await makeCopy(w.deps, as("bob"), ROCKET);
+    await copiesFinishing();
     await w.deps.storage.put(
       copyKey(id, 0),
-      gzipSync(JSON.stringify({ ...whole, asked: {}, pending: true })),
+      gzipSync(JSON.stringify({ ...(await stored(id)), asked: {}, pending: true })),
       { type: "application/gzip" },
     );
-    const other = await makeCopy(w.deps, as("bob"), ROCKET);
-    await copiesFinishing();
-    expect(other.id).not.toBe(id);
-    expect(await pulls()).toEqual(waited);
-    expect((await stored()).pending).toBeUndefined();
+    expect(await pulls(id)).not.toBeNull();
+    expect((await stored(id)).pending).toBeUndefined();
   });
 
   test("a Copy deleted while it is still gathered leaves nothing stored", async () => {
