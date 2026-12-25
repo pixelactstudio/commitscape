@@ -35,6 +35,23 @@ export function packCircles(
   const root = Math.sqrt(squeeze);
   const reach = Math.min(400, o.width / 2 / root + 8);
   const placed: { x: number; y: number; r: number; index: number }[] = [];
+  let blocking = 0;
+  const free = (x: number, y: number, r: number, gap: number): boolean => {
+    for (let k = 0; k < placed.length; k++) {
+      const i = (blocking + k) % placed.length;
+      const p = placed[i]!;
+      const clear = p.r + r + gap;
+      const dx = p.x - x;
+      const dy = p.y - y;
+      const square = dx * dx + dy * dy;
+      if (square > clear * clear * 1.000001) continue;
+      if (square < clear * clear * 0.999999 || !(Math.hypot(dx, dy) >= clear)) {
+        blocking = i;
+        return false;
+      }
+    }
+    return true;
+  };
   for (const [index, value] of values.entries()) {
     const r = Math.max(SMALLEST, Math.sqrt((value * o.unit) / Math.PI));
     const gap = r > 12 ? 2 : 1.2;
@@ -48,8 +65,7 @@ export function packCircles(
         const x = Math.cos(t) * d * root;
         const y = (Math.sin(t) * d) / root;
         if (Math.abs(y) + r > o.height / 2 - 1 || Math.abs(x) + r > o.width / 2) continue;
-        if (placed.every((p) => Math.hypot(p.x - x, p.y - y) >= p.r + r + gap))
-          found = { x, y, r, index };
+        if (free(x, y, r, gap)) found = { x, y, r, index };
       }
     }
     if (found) placed.push(found);
@@ -63,9 +79,22 @@ export function packCircles(
 }
 
 const COMMIT_AREA = 6.4;
+const units = new WeakMap<readonly number[], Map<string, number>>();
 
 /** The area a commit stands for so that every value of one side fits: never more than `COMMIT_AREA` pixels. */
 export function circleUnit(
+  values: readonly number[],
+  o: { width: number; height: number; seed?: number },
+): number {
+  const known = units.get(values) ?? new Map<string, number>();
+  units.set(values, known);
+  const box = `${o.width} ${o.height} ${o.seed}`;
+  const unit = known.get(box) ?? fitted(values, o);
+  known.set(box, unit);
+  return unit;
+}
+
+function fitted(
   values: readonly number[],
   o: { width: number; height: number; seed?: number },
 ): number {
