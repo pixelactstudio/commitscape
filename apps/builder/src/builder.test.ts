@@ -600,6 +600,7 @@ test("a large repository's other branches wait for the quiet Build that counts t
   const cold = s.building({ sizeKb: LARGE_KB });
   expect(await cold.done).toMatchObject({ published: "full", kind: "cold" });
   expect([cold.clones(), cold.fetches(), cold.read()]).toEqual([[true], 1, [s.lean, s.lean]]);
+  expect((await readdir(s.home)).sort()).toEqual(["lean", "versions"]);
   expect([s.old, other].map((blob) => s.holds(s.lean, blob))).toEqual([true, false]);
   expect((await given(s.lean)).all).toBe(false);
 
@@ -608,17 +609,31 @@ test("a large repository's other branches wait for the quiet Build that counts t
   expect(await soon.done).toMatchObject({ published: "full", kind: "warm" });
   expect([soon.clones(), soon.fetches(), soon.read()]).toEqual([[], 0, [s.lean]]);
 
-  const quiet = s.building({ id: "build-0003", sizeKb: LARGE_KB, hasLines: true, more: true });
-  quiet.f.index.live = counted(1);
-  expect(await quiet.done).toMatchObject({ published: "full" });
-  const full = join(s.home, "full");
-  expect([quiet.clones(), quiet.read()]).toEqual([[false], [full]]);
-  expect(s.holds(full, other)).toBe(true);
-
-  const half = s.building({ id: "build-0004", sizeKb: LARGE_KB, hasLines: true, more: true });
+  const half = s.building({ id: "build-0003", sizeKb: LARGE_KB, hasLines: true, more: true });
   half.f.index.live = { ...counted(9), lines: false };
   expect(await half.done).toMatchObject({ published: "full" });
-  expect([half.clones(), half.read()]).toEqual([[], [s.lean]]);
+  expect([half.clones(), half.fetches(), half.read()]).toEqual([[], 0, [s.lean]]);
+  expect(s.holds(s.lean, other)).toBe(false);
+
+  const newer = await s.commit("three");
+  const quiet = s.building({ id: "build-0004", sizeKb: LARGE_KB, hasLines: true, more: true });
+  quiet.f.index.live = counted(1);
+  expect(await quiet.done).toMatchObject({ published: "full" });
+  expect([quiet.clones(), quiet.fetches(), quiet.read()]).toEqual([[], 1, [s.lean]]);
+  expect([s.old, newer, other].map((blob) => s.holds(s.lean, blob))).toEqual([true, true, true]);
+  expect(await readdir(s.home)).toEqual(["lean"]);
+  const { all, packs } = await given(s.lean);
+  expect([all, packs.length]).toEqual([true, 2]);
+
+  const ready = s.building({
+    id: "build-0005",
+    sizeKb: LARGE_KB,
+    hasLines: true,
+    lean: true,
+  });
+  expect(await ready.done).toMatchObject({ published: "full" });
+  expect([s.old, other].map((blob) => s.holds(s.lean, blob))).toEqual([false, false]);
+  expect(await readdir(s.home)).toEqual(["lean"]);
 });
 
 test("a large repository with few commits on its other branches only is given those at once", async () => {
@@ -654,17 +669,24 @@ test("a push before HEAD's files were cloned leaves no commit in the blobless cl
 
 test("a push between the clone and its file versions leaves the Build at the head it began with, and the packs that hold the push stay", async () => {
   const s = await served(true);
+  const other = await s.commit("other", "next");
   let newer = "";
-  const cold = s.building({}, async (c) => {
+  const cold = s.building({ sizeKb: LARGE_KB }, async (c) => {
     if (isVersions(c) && !newer) newer = await s.commit("three");
     return ok;
   });
   expect(await cold.done).toMatchObject({ published: "full", kind: "cold" });
   expect(s.git(s.lean, "log", "-1", "--format=%s").trim()).toBe("two");
   expect([s.old, newer].map((blob) => s.holds(s.lean, blob))).toEqual([true, true]);
+  expect(await given(s.lean)).toEqual({ all: false, packs: [] });
+
+  const quiet = s.building({ id: "build-0002", sizeKb: LARGE_KB, hasLines: true, more: true });
+  quiet.f.index.live = counted(1);
+  expect(await quiet.done).toMatchObject({ published: "full" });
+  expect(s.holds(s.lean, other)).toBe(true);
   expect(await given(s.lean)).toEqual({ all: true, packs: [] });
 
-  const ready = s.building({ id: "build-0002", lean: true, hasLines: true });
+  const ready = s.building({ id: "build-0003", lean: true, hasLines: true });
   expect(await ready.done).toMatchObject({ published: "full", kind: "warm" });
   expect(s.git(s.lean, "log", "-1", "--format=%s").trim()).toBe("three");
   expect(s.holds(s.lean, s.old)).toBe(true);

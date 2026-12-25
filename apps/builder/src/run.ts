@@ -24,6 +24,7 @@ import { readBuilt, readEvents, type Built } from "./engine";
 import {
   dropVersions,
   fetchHead,
+  fetchOtherVersions,
   fetchVersions,
   holdsTips,
   prefetch,
@@ -241,7 +242,7 @@ const lastLine = (text: string) => text.trim().split("\n").at(-1);
 const failed = (c: Cloned): Step =>
   c.ok ? { ok: true } : { ok: false, reason: c.reason, ...(c.detail ? { detail: c.detail } : {}) };
 
-/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one and given the files at HEAD from a shallow clone made beside it, gives a Stored Index without Lines Changed to publish at once, and only once that clone's bytes are in are the file versions its lines are counted from fetched into it, at a lower priority, so the first has the network to itself and the cores when it wants them: those of the default branch and the tags, and of the other branches when the repository is small or they hold little of it, else a quiet Build counts them later from a full clone. A server that leaves nothing out has sent the full clone already, and nothing more is fetched. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the same clone beside it. A Build with no quick phase publishes in a few seconds, so its git data comes after its Report. The logins are asked from what git says of the authors of new commits while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
+/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one and given the files at HEAD from a shallow clone made beside it, gives a Stored Index without Lines Changed to publish at once, and only once that clone's bytes are in are the file versions its lines are counted from fetched into it, at a lower priority, so the first has the network to itself and the cores when it wants them: those of the default branch and the tags, and of the other branches when the repository is small or they hold little of it, else a quiet Build fetches and counts them later. A server that leaves nothing out has sent the full clone already, and nothing more is fetched. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the same clone beside it. A Build with no quick phase publishes in a few seconds, so its git data comes after its Report. The logins are asked from what git says of the authors of new commits while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
 export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<Outcome> {
   const phases = deps.phases ?? new Phases();
   if (!NAME.test(req.owner) || !NAME.test(req.name) || req.name === "." || req.name === "..") {
@@ -271,6 +272,7 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
   const home = req.private ? privateDir(cfg, req.id) : repoDir(cfg, req.owner, req.name);
   const blobless = join(home, "lean");
   let lean = false;
+  let others = false;
   let full = join(home, "full");
   const scratch = scratchDir(cfg, req.id);
   const env = gitEnv(req.token);
@@ -422,6 +424,14 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
     }
   };
 
+  const fetchingVersions = {
+    url,
+    into: join(home, "versions"),
+    sizeKb: req.sizeKb,
+    env,
+    timeoutMs: cloneLimit,
+    opts: { nice: BEHIND_READING },
+  };
   const leanClone = async (): Promise<Cloned> => {
     const c = await ensureClone(deps.run, {
       url,
@@ -433,6 +443,10 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
       sizeKb: req.sizeKb,
     });
     if (!c.ok) return c;
+    if (others) {
+      const got = await fetchOtherVersions(deps.run, { ...fetchingVersions, lean: full });
+      return got.ok ? { ...got, fresh: false } : got;
+    }
     const live = await deps.index.live();
     const fetched = await (deps.prefetch ?? prefetch)(
       full,
@@ -507,13 +521,8 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         });
   const versions = async (quickDone: Promise<Cloned | null>): Promise<Cloned> => {
     const got = await fetchVersions(deps.run, {
-      url,
-      into: join(scratch, "versions"),
+      ...fetchingVersions,
       lean: quickDone.then((c) => (c?.ok ? blobless : null)),
-      sizeKb: req.sizeKb,
-      env,
-      timeoutMs: cloneLimit,
-      opts: { nice: BEHIND_READING },
     });
     const quick = await quickDone;
     if (!quick?.ok) return fullClone();
@@ -539,10 +548,13 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
       const live = await deps.index.live();
       const given = versionsIn(blobless);
       const ready = !req.private && !!req.lean && attempt === 1;
-      const holds = !!given && (given.all || !req.more || !live?.lines);
-      lean = !isUnfiltered(full) && (ready || holds);
+      others = !!given && !given.all && !!req.more && !!live?.lines;
+      lean = !isUnfiltered(full) && (ready || !!given);
       if (lean) full = blobless;
-      if (lean && ready) await dropVersions(blobless);
+      if (lean && ready) {
+        await dropVersions(blobless);
+        await rm(fetchingVersions.into, { recursive: true, force: true });
+      }
       warm = existsSync(join(full, ".git"));
       phases.kind = warm ? "warm" : "cold";
       await rm(scratch, { recursive: true, force: true });

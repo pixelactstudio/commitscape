@@ -237,20 +237,15 @@ export function versionsIn(dir: string): Versions | null {
 type Fetching = {
   url: string;
   into: string;
-  lean: Promise<string | null>;
   sizeKb: number;
   env: NodeJS.ProcessEnv;
   timeoutMs: number;
   opts?: Pick<RunOptions, "nice" | "lane">;
 };
 
-/** Gives the blobless clone `lean` tells of, once it is made, every file version of its default branch and its tags, fetched beside it into `into`, and those of its other branches too when the repository is small or few of its commits are on them only. */
-export async function fetchVersions(run: Runner, how: Fetching): Promise<Cloned> {
+function fetching(run: Runner, how: Fetching): (refs: string[]) => Promise<Cloned> {
   const started = Date.now();
-  const deadline = started + how.timeoutMs;
-  const env = inClone(how.into, how.env);
-  const small = how.sizeKb < SMALL_KB;
-  const fetch = async (refs: string[]): Promise<Cloned> => {
+  return async (refs) => {
     const ran = await run(
       "git",
       [
@@ -265,8 +260,8 @@ export async function fetchVersions(run: Runner, how: Fetching): Promise<Cloned>
         "origin",
         ...refs,
       ],
-      env,
-      Math.max(1000, deadline - Date.now()),
+      inClone(how.into, how.env),
+      Math.max(1000, started + how.timeoutMs - Date.now()),
       { ...how.opts, memoryMb: peakMb("clone", { commits: 0, sizeKb: how.sizeKb }) },
     );
     if (ran.timedOut)
@@ -276,20 +271,47 @@ export async function fetchVersions(run: Runner, how: Fetching): Promise<Cloned>
       ? { ok: true, fresh: true, seconds: Math.round((Date.now() - started) / 100) / 10 }
       : { ok: false, reason: failure(ran.stderr), ...(detail ? { detail } : {}) };
   };
+}
+
+async function give(run: Runner, how: Fetching, lean: string, all: boolean): Promise<void> {
+  const known =
+    versionsIn(lean)?.packs.length !== 0 &&
+    (await holdsTips(run, lean, how.into, how.env, how.timeoutMs));
+  const packs = known ? [...(await packsIn(how.into))] : [];
+  await givePacks(how.into, new Set(), lean);
+  await writeFile(join(lean, ".git", VERSIONS), JSON.stringify({ all, packs } satisfies Versions));
+  if (all) await rm(how.into, { recursive: true, force: true });
+}
+
+/** Gives the blobless clone `lean` tells of, once it is made, every file version of its default branch and its tags, fetched beside it into the repository `into`, and those of its other branches too when the repository is small or few of its commits are on them only. Otherwise `into` stays, for `fetchOtherVersions` to ask only for what it lacks. */
+export async function fetchVersions(
+  run: Runner,
+  how: Fetching & { lean: Promise<string | null> },
+): Promise<Cloned> {
+  const small = how.sizeKb < SMALL_KB;
+  await rm(how.into, { recursive: true, force: true });
   await run("git", ["init", "--quiet", "--", how.into], how.env, how.timeoutMs);
   const elsewhere = how.lean.then((dir) => (dir && !small ? partElsewhere(run, dir, how) : 0));
   void elsewhere.catch(() => undefined);
+  const fetch = fetching(run, how);
   let got = await fetch(small ? [...DEFAULT, ...BRANCHES] : DEFAULT);
   const lean = await how.lean;
   if (!got.ok || !lean) return got;
   const part = await elsewhere;
   const all = part <= FEW;
   if (all && part > 0) got = await fetch(BRANCHES);
-  if (!got.ok) return got;
-  const known = await holdsTips(run, lean, how.into, how.env, how.timeoutMs);
-  const packs = known ? [...(await packsIn(how.into))] : [];
-  await givePacks(how.into, new Set(), lean);
-  await writeFile(join(lean, ".git", VERSIONS), JSON.stringify({ all, packs } satisfies Versions));
+  if (got.ok) await give(run, how, lean, all);
+  return got;
+}
+
+/** Gives a blobless clone the file versions its other branches hold that `fetchVersions` left out. */
+export async function fetchOtherVersions(
+  run: Runner,
+  how: Fetching & { lean: string },
+): Promise<Cloned> {
+  await run("git", ["init", "--quiet", "--", how.into], how.env, how.timeoutMs);
+  const got = await fetching(run, how)([...DEFAULT, ...BRANCHES]);
+  if (got.ok) await give(run, how, how.lean, true);
   return got;
 }
 
