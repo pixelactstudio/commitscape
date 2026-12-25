@@ -1,6 +1,9 @@
 use std::mem::{offset_of, size_of};
 
-use crate::{CommitKind, CommitMeta, FileChange};
+use crate::{
+    AuthorId, CoAuthor, CommitKind, CommitMeta, FileChange, FileClass, FileHistory, HeadFile, Oid,
+    PathId, PersonTraits, SignatureId,
+};
 
 /// A record kept in a column file exactly as it lies in memory: written field by field with no stray padding bytes, and checked before it is read in place.
 pub trait Record: Copy + Send + Sync + 'static {
@@ -19,6 +22,7 @@ fn put(out: &mut [u8], at: usize, bytes: &[u8]) {
 
 const COMMIT_KINDS: u8 = CommitKind::EVERY.len() as u8;
 const CHANGE_KINDS: u8 = 4;
+const FILE_CLASSES: u8 = FileClass::EVERY.len() as u8;
 
 impl Record for u8 {
     const SIZE: usize = 1;
@@ -41,6 +45,148 @@ impl Record for u32 {
 
     fn valid(_: &[u8]) -> bool {
         true
+    }
+}
+
+impl Record for i64 {
+    const SIZE: usize = 8;
+
+    fn write_to(&self, out: &mut [u8]) {
+        put(out, 0, &self.to_ne_bytes());
+    }
+
+    fn valid(_: &[u8]) -> bool {
+        true
+    }
+}
+
+impl Record for [u32; 2] {
+    const SIZE: usize = 8;
+
+    fn write_to(&self, out: &mut [u8]) {
+        let [a, b] = self;
+        put(out, 0, &a.to_ne_bytes());
+        put(out, 4, &b.to_ne_bytes());
+    }
+
+    fn valid(_: &[u8]) -> bool {
+        true
+    }
+}
+
+macro_rules! numbered {
+    ($($id:ident),*) => {$(
+        impl Record for $id {
+            const SIZE: usize = 4;
+
+            fn write_to(&self, out: &mut [u8]) {
+                put(out, 0, &self.0.to_ne_bytes());
+            }
+
+            fn valid(_: &[u8]) -> bool {
+                true
+            }
+        }
+    )*};
+}
+
+numbered!(AuthorId, PathId, SignatureId);
+
+impl Record for PersonTraits {
+    const SIZE: usize = 1;
+
+    fn write_to(&self, out: &mut [u8]) {
+        put(out, 0, &[self.0]);
+    }
+
+    fn valid(_: &[u8]) -> bool {
+        true
+    }
+}
+
+impl Record for Oid {
+    const SIZE: usize = 20;
+
+    fn write_to(&self, out: &mut [u8]) {
+        put(out, 0, &self.0);
+    }
+
+    fn valid(_: &[u8]) -> bool {
+        true
+    }
+}
+
+impl Record for CoAuthor {
+    const SIZE: usize = size_of::<CoAuthor>();
+
+    fn write_to(&self, out: &mut [u8]) {
+        put(out, offset_of!(CoAuthor, commit), &self.commit.0);
+        put(
+            out,
+            offset_of!(CoAuthor, signature),
+            &self.signature.0.to_ne_bytes(),
+        );
+    }
+
+    fn valid(_: &[u8]) -> bool {
+        true
+    }
+}
+
+impl Record for FileHistory {
+    const SIZE: usize = size_of::<FileHistory>();
+
+    fn write_to(&self, out: &mut [u8]) {
+        put(
+            out,
+            offset_of!(FileHistory, first_seen),
+            &self.first_seen.to_ne_bytes(),
+        );
+        put(
+            out,
+            offset_of!(FileHistory, last_touched),
+            &self.last_touched.to_ne_bytes(),
+        );
+    }
+
+    fn valid(_: &[u8]) -> bool {
+        true
+    }
+}
+
+impl Record for HeadFile {
+    const SIZE: usize = size_of::<HeadFile>();
+
+    fn write_to(&self, out: &mut [u8]) {
+        out.fill(0);
+        put(out, offset_of!(HeadFile, file), &self.file.0.to_ne_bytes());
+        put(out, offset_of!(HeadFile, path), &self.path.0.to_ne_bytes());
+        put(out, offset_of!(HeadFile, blob), &self.blob.0);
+        put(out, offset_of!(HeadFile, bytes), &self.bytes.to_ne_bytes());
+        put(out, offset_of!(HeadFile, loc), &self.loc.to_ne_bytes());
+        put(
+            out,
+            offset_of!(HeadFile, indent_levels),
+            &self.indent_levels.to_ne_bytes(),
+        );
+        put(
+            out,
+            offset_of!(HeadFile, indent_mean),
+            &self.indent_mean.to_ne_bytes(),
+        );
+        put(
+            out,
+            offset_of!(HeadFile, indent_stddev),
+            &self.indent_stddev.to_ne_bytes(),
+        );
+        put(out, offset_of!(HeadFile, class), &[self.class as u8]);
+    }
+
+    fn valid(bytes: &[u8]) -> bool {
+        bytes.len() == Self::SIZE
+            && bytes
+                .get(offset_of!(HeadFile, class))
+                .is_some_and(|&c| c < FILE_CLASSES)
     }
 }
 
@@ -179,5 +325,24 @@ mod tests {
         assert!(FileChange::valid(&out));
         out[FileChange::COUNTED_AT] = 2;
         assert!(!FileChange::valid(&out));
+        for (at, class) in FileClass::EVERY.into_iter().enumerate() {
+            assert_eq!(class as usize, at);
+            let h = HeadFile {
+                file: FileId(1),
+                path: PathId(2),
+                blob: Oid([9; 20]),
+                bytes: 3,
+                loc: 4,
+                indent_levels: 5,
+                indent_mean: 0.5,
+                indent_stddev: 1.5,
+                class,
+            };
+            let mut out = vec![0xff; HeadFile::SIZE];
+            h.write_to(&mut out);
+            assert!(HeadFile::valid(&out));
+            out[offset_of!(HeadFile, class)] = FILE_CLASSES;
+            assert!(!HeadFile::valid(&out));
+        }
     }
 }

@@ -1,16 +1,17 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use commitscape_core::{AuthorId, Index};
-use commitscape_index::{load, GixRepo};
+use commitscape_core::AuthorId;
+use commitscape_index::GixRepo;
 use commitscape_metrics::{Analysis, Span};
 use commitscape_report::api;
 use commitscape_report::presence::Lasts;
+use commitscape_report::report::Report;
 use commitscape_report::sections::owners_file::{OwnersCompared, OwnersFile};
 use commitscape_report::sections::{self, codeowners};
 
 use crate::format::Format;
-use crate::{parse_span, repo_source, with_accounts, Common, ProgressLine};
+use crate::{parse_span, repo_source, report_of, Common};
 
 #[derive(Args)]
 pub struct CodeownersArgs {
@@ -55,20 +56,13 @@ pub struct CodeownersArgs {
     common: Common,
 }
 
-/// A CODEOWNERS file for an Index: each person by their GitHub login, else by their email address, from the whole history when the Window has too few commits.
-fn written(
-    index: &Index,
-    mainline: &[u8],
-    accounts: &std::collections::HashMap<String, String>,
-    window: Span,
-    common: &Common,
-) -> String {
-    let anchor = common.anchor();
-    let login_of = api::login_of(&api::logins(index, accounts));
-    let a = Analysis::on(index, mainline, window.window(anchor), common.metrics());
+/// A CODEOWNERS file for a Report: each person by their GitHub login, else by their email address, from the whole history when the Window has too few commits.
+fn written(r: &Report, window: Span) -> String {
+    let login_of = r.people().login_of();
+    let a = Analysis::on(&r.index, &r.mainline, window.window(r.anchor), r.options);
     let name = |id: AuthorId| {
         login_of.get(&id).map(|l| format!("@{l}")).or_else(|| {
-            index
+            r.index
                 .authors
                 .get(id)
                 .map(|a| a.email.trim().to_string())
@@ -79,7 +73,7 @@ fn written(
         &a,
         window.label(),
         |w| w.ownership().directories,
-        &Lasts::of(index, mainline, anchor),
+        &Lasts::of(&r.index, &r.mainline, r.anchor),
         name,
     );
     codeowners::text(&basis, true, &rules)
@@ -148,18 +142,10 @@ pub fn compared_text(c: &OwnersCompared) -> String {
     out
 }
 
-fn compared(
-    index: &Index,
-    mainline: &[u8],
-    accounts: &std::collections::HashMap<String, String>,
-    window: Span,
-    common: &Common,
-    file: Option<&OwnersFile>,
-) -> OwnersCompared {
-    let anchor = common.anchor();
-    let logins = api::login_of(&api::logins(index, accounts));
-    let colours = api::colours(index);
-    let a = Analysis::on(index, mainline, window.window(anchor), common.metrics());
+fn compared(r: &Report, window: Span, file: Option<&OwnersFile>) -> OwnersCompared {
+    let known = r.people();
+    let (logins, colours) = (known.login_of(), known.colour_of());
+    let a = Analysis::on(&r.index, &r.mainline, window.window(r.anchor), r.options);
     let cx = api::Context {
         window: window.label(),
         colours: &colours,
@@ -171,7 +157,7 @@ fn compared(
     OwnersCompared::with(
         &a,
         &cx,
-        &Lasts::of(index, mainline, anchor),
+        &Lasts::of(&r.index, &r.mainline, r.anchor),
         |w| w.ownership().directories,
         file,
     )
@@ -197,21 +183,10 @@ pub fn run(args: CodeownersArgs) -> anyhow::Result<()> {
     let options = args.common.cache();
     let path = repo_source(&args.repo, false, &options, args.common.offline)?;
     let repo = GixRepo::open(&path)?;
-    let mut meter = ProgressLine::new();
-    let mut loaded = load(&repo, &options, &mut |p| meter.show(p))?;
-    meter.clear();
-    let accounts = with_accounts(&repo, &options, &mut loaded.index, None)?;
-    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
+    let report = report_of(&repo, &args.common, args.window, false)?;
     if args.compare {
         let file = crate::gather::owners_at_head(&repo);
-        let c = compared(
-            &loaded.index,
-            &mainline.bits,
-            &accounts,
-            args.window,
-            &args.common,
-            file.as_ref(),
-        );
+        let c = compared(&report, args.window, file.as_ref());
         match format {
             Some(Format::Json) => println!("{}", serde_json::to_string_pretty(&c)?),
             Some(Format::Markdown) => print!(
@@ -222,13 +197,7 @@ pub fn run(args: CodeownersArgs) -> anyhow::Result<()> {
         }
         return Ok(());
     }
-    let text = written(
-        &loaded.index,
-        &mainline.bits,
-        &accounts,
-        args.window,
-        &args.common,
-    );
+    let text = written(&report, args.window);
     if args.check {
         let at = args
             .out

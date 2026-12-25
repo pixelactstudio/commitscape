@@ -1,22 +1,22 @@
 use std::ops::BitOrAssign;
+use std::sync::OnceLock;
+
+use crate::column::Column;
 
 pub const NO_PARENT: u32 = u32::MAX;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ParentTable {
-    pub ends: Vec<u32>,
-    pub parents: Vec<u32>,
+    pub ends: Column<u32>,
+    pub parents: Column<u32>,
 }
 
-static UNKNOWN: ParentTable = ParentTable {
-    ends: Vec::new(),
-    parents: Vec::new(),
-};
+static UNKNOWN: OnceLock<ParentTable> = OnceLock::new();
 
 impl ParentTable {
     /// A table that knows no commit's parents, for readings made without them.
     pub fn unknown() -> &'static ParentTable {
-        &UNKNOWN
+        UNKNOWN.get_or_init(ParentTable::default)
     }
 
     /// Whether the table holds the parents of every one of `commits` commits.
@@ -161,7 +161,10 @@ mod tests {
     }
 
     fn table(ends: Vec<u32>, parents: Vec<u32>) -> ParentTable {
-        ParentTable { ends, parents }
+        ParentTable {
+            ends: ends.into(),
+            parents: parents.into(),
+        }
     }
 
     fn walked(table: &ParentTable, from: usize) -> Vec<bool> {

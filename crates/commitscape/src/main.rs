@@ -9,6 +9,8 @@ mod format;
 mod gather;
 mod get;
 mod health;
+mod kept;
+mod last;
 mod manifest_history;
 mod mark;
 mod org;
@@ -22,26 +24,30 @@ mod signatures;
 mod surviving;
 mod telemetry;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
-use commitscape_core::Index;
+use commitscape_core::{Index, Oid, ParentTable};
 use commitscape_forge::Remote;
 use commitscape_index::cache::cols::{self, Masking};
+use commitscape_index::graph::CommitGraph;
 use commitscape_index::identity::Account;
 use commitscape_index::lines::{line_pass_kept, remask};
 use commitscape_index::RepoSource;
 use commitscape_index::{
     default_cache_root, line_pass, load, reresolve_authors, CacheOptions, GixRepo, IdentityRules,
-    IdentityStore, LinePlan, LineStore, Progress,
+    IdentityStore, LinePlan, LineStore, Loaded, Mainline, Progress,
 };
 use commitscape_metrics::{Options, Span};
+use commitscape_report::pack::Pack;
+use commitscape_report::report::Report;
 
 use crate::format::grouped;
+use crate::kept::Keeping;
 
 #[derive(Parser)]
 #[command(
@@ -360,54 +366,132 @@ pub(crate) fn read_accounts(path: &Path) -> anyhow::Result<HashMap<String, Strin
         .collect())
 }
 
-/// Reads a repository and gathers everything its Report is made from: the Index, its Mainline and when each commit reached it, its release tags with their commits, and its Head Sections, worked out while the Index still holds email addresses.
+/// Reads a repository and gathers everything its Report is made from, but for its Head Sections: the Index, its Mainline and when each commit reached it, its people's logins and its release tags with their commits.
 pub(crate) fn make_report(
     path: &Path,
     common: &Common,
     window: Span,
     count_lines: bool,
-    budget: Option<Duration>,
-    emails: bool,
-    given: Option<&HashMap<String, String>>,
-) -> anyhow::Result<(String, commitscape_report::report::Report)> {
+) -> anyhow::Result<Report> {
+    report_of(&GixRepo::open(path)?, common, window, count_lines)
+}
+
+/// Gathers what `make_report` does from a repository already open: from what an earlier run kept when nothing it depends on changed since, or else from the history, keeping it for the next run.
+pub(crate) fn report_of(
+    repo: &GixRepo,
+    common: &Common,
+    window: Span,
+    count_lines: bool,
+) -> anyhow::Result<Report> {
     let options = common.cache();
-    let repo = GixRepo::open(path)?;
+    let bulk = count_lines.then(|| common.metrics().max_changeset_size);
+    let given = kept::given_by(None);
+    let pack = match kept::read(repo, &options, bulk, Some(given)) {
+        Some(kept) => kept.pack,
+        None => read_history(repo, common, &options, count_lines)?,
+    };
+    let mut report = Report::from(pack);
+    report.name = repo_name(&report.index);
+    report.anchor = common.anchor();
+    report.span = window;
+    report.options = common.metrics();
+    report.lines_counted = count_lines;
+    report.avatars = !common.offline;
+    report.commit_link = commit_link(repo);
+    Ok(report)
+}
+
+fn read_history(
+    repo: &GixRepo,
+    common: &Common,
+    options: &CacheOptions,
+    count_lines: bool,
+) -> anyhow::Result<Pack> {
+    let state = repo.state();
+    let metrics = common.metrics();
     let mut meter = ProgressLine::new();
-    let mut loaded = load(&repo, &options, &mut |p| meter.show(p))?;
+    let mut loaded = load(repo, options, &mut |p| meter.show(p))?;
     meter.clear();
-    if count_lines {
-        count_lines_kept(&repo, &options, &mut loaded, common.metrics(), budget, None)?;
-    }
-    let accounts = with_accounts(&repo, &options, &mut loaded.index, given)?;
-    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
-    let parents = commitscape_index::parent_table(&repo, &loaded.index)?;
+    let whole = if count_lines {
+        count_lines_kept(repo, options, &mut loaded, metrics, None, None)?.left == 0
+    } else {
+        keep_columns(&loaded, metrics);
+        false
+    };
+    let accounts = with_accounts(repo, options, &mut loaded.index, None)?;
+    let (mainline, parents) = mainline_of(repo, options, &loaded)?;
     let tags = repo.tags();
-    let name = repo_name(&loaded.index);
-    let anchor = common.anchor();
-    let extra = commitscape_report::sections::head::of(&loaded.index, &mainline.bits, anchor);
-    let report = commitscape_report::report::Report {
-        name: name.clone(),
+    let keeping = Keeping::of(
+        repo,
+        options,
+        &loaded,
+        state,
+        whole.then_some(metrics.max_changeset_size),
+        kept::given_by(None),
+    );
+    let pack = Pack::with_addresses(Report {
+        name: String::new(),
         index: loaded.index,
-        anchor,
-        span: window,
-        options: common.metrics(),
-        releases: tags
-            .iter()
-            .filter(|(n, _, _)| commitscape_core::is_release(n))
-            .map(|(n, t, _)| (n.clone(), *t))
-            .collect(),
+        anchor: 0,
+        span: Span::All,
+        options: metrics,
+        releases: releases_of(&tags),
         lines_counted: count_lines,
         accounts,
-        avatars: !common.offline,
-        commit_link: commit_link(&repo),
-        emails,
-        mainline: mainline.bits,
-        arrival: mainline.arrival,
+        known: None,
+        avatars: false,
+        commit_link: None,
+        emails: false,
+        mainline: mainline.bits.into(),
+        arrival: mainline.arrival.into(),
         release_commits: tags.into_iter().map(|(n, _, c)| (n, c.to_hex())).collect(),
         parents,
-        extra,
+        extra: BTreeMap::new(),
+    });
+    if let Some(keeping) = keeping {
+        keeping.keep(&pack);
+    }
+    Ok(pack)
+}
+
+pub(crate) fn releases_of(tags: &[(String, i64, Oid)]) -> Vec<(String, i64)> {
+    tags.iter()
+        .filter(|(name, _, _)| commitscape_core::is_release(name))
+        .map(|(name, time, _)| (name.clone(), *time))
+        .collect()
+}
+
+/// Writes the Index's columns beside a cache that has none yet for its generation, with no commit's lines counted.
+fn keep_columns(loaded: &Loaded, metrics: Options) {
+    let (Some((dir, generation)), None) = (&loaded.columns.at, &loaded.columns.kept) else {
+        return;
     };
-    Ok((name, report))
+    let masking = Masking {
+        bulk: metrics.max_changeset_size,
+        skipped: commitscape_metrics::skipped_files(&loaded.index),
+    };
+    if let Err(e) = cols::write(dir, *generation, &loaded.index, &[], &masking) {
+        tracing::warn!("the Index's columns were not kept: {e}");
+    }
+}
+
+/// The Mainline and the commits' parents, from the graph kept beside the cache, or from git when the history is cut short.
+fn mainline_of(
+    repo: &GixRepo,
+    options: &CacheOptions,
+    loaded: &Loaded,
+) -> anyhow::Result<(Mainline, ParentTable)> {
+    let index = &loaded.index;
+    if index.history_truncated {
+        return Ok((
+            commitscape_index::mainline(repo, index)?,
+            commitscape_index::parent_table(repo, index)?,
+        ));
+    }
+    let mut graph = CommitGraph::of(repo, options, index, loaded.lineage)?;
+    let (mainline, _) = graph.mainline_since(index, None);
+    graph.keep(index);
+    Ok((mainline, graph.parent_table()))
 }
 
 pub(crate) struct LineCount {
@@ -420,7 +504,7 @@ pub(crate) struct LineCount {
 pub(crate) fn count_lines_kept(
     repo: &GixRepo,
     options: &CacheOptions,
-    loaded: &mut commitscape_index::Loaded,
+    loaded: &mut Loaded,
     metrics: Options,
     budget: Option<Duration>,
     mainline: Option<Vec<u8>>,
@@ -465,8 +549,10 @@ pub(crate) fn count_lines_kept(
             written.extend(remasked.rewritten);
             written.sort_unstable();
             written.dedup();
-            if let Err(e) = kept.save(index, &written, &masking) {
-                tracing::warn!("the kept columns were not brought up to date: {e}");
+            if !written.is_empty() || kept.masking != masking {
+                if let Err(e) = kept.save(index, &written, &masking) {
+                    tracing::warn!("the kept columns were not brought up to date: {e}");
+                }
             }
             count
         }

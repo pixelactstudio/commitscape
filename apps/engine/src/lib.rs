@@ -11,6 +11,7 @@ pub mod pulls;
 pub mod questions;
 pub mod routes;
 pub mod s3;
+pub mod screens;
 pub mod settings;
 pub mod telemetry;
 pub mod view;

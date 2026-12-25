@@ -23,8 +23,9 @@ mod threads;
 
 pub use build::IndexBuilder;
 pub use cache::{
-    cache_generations, default_cache_root, load, repo_dir, BlameStore, CacheOptions, Freshness,
-    IdentityStore, LineStore, Loaded, LogMark, Progress, RebuildReason,
+    cache_generations, current, default_cache_root, load, reading, repo_dir, BlameStore,
+    CacheOptions, Current, Freshness, IdentityStore, LineStore, Loaded, LogMark, Progress,
+    RebuildReason,
 };
 pub use commitscape_core::LinePass;
 pub use gix_source::{GixError, GixRepo, GixThreads, Held, Lookup, TreeChange};
@@ -49,7 +50,7 @@ use head_pass::{head_pass, Paths};
 pub fn index_from_scratch<S: RepoSource>(source: &S) -> Result<Index, S::Error> {
     let mut index = index_incremental(source, &Frontier::default())?;
     let paths = Paths::of(&index.paths);
-    index.head = head_pass(source, &paths, None, || None)?.files;
+    index.head = head_pass(source, &paths, None, || None)?.files.into();
     index.head_commit = source.head_commit()?;
     Ok(index)
 }

@@ -198,7 +198,7 @@ fn input(m: &Made) -> Input<'_> {
         releases: &m.times,
         release_commits: &m.tags,
         mainline: &m.bits,
-        arrival: &m.arrival,
+        arrival: (&m.arrival).into(),
         parents: &m.parents,
         lines_counted: m.lines,
         commit_link: Some("https://github.com/acme/rocket/commit/"),

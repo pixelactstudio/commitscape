@@ -210,6 +210,7 @@ impl CommitFlags {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
 pub enum FileClass {
     Source,
     Prose,
@@ -220,6 +221,15 @@ pub enum FileClass {
 }
 
 impl FileClass {
+    pub const EVERY: [FileClass; 6] = [
+        FileClass::Source,
+        FileClass::Prose,
+        FileClass::Generated,
+        FileClass::Vendored,
+        FileClass::Binary,
+        FileClass::Symlink,
+    ];
+
     #[inline]
     pub fn is_rankable(self) -> bool {
         matches!(self, FileClass::Source | FileClass::Prose)
@@ -232,6 +242,7 @@ impl FileClass {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[repr(C)]
 pub struct HeadFile {
     pub file: FileId,
     pub path: PathId,
@@ -245,6 +256,7 @@ pub struct HeadFile {
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(C)]
 pub struct FileHistory {
     pub first_seen: i64,
     pub last_touched: i64,
@@ -274,6 +286,7 @@ pub struct Author {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
 pub struct PersonTraits(pub u8);
 
 impl PersonTraits {
@@ -304,15 +317,15 @@ impl PersonTraits {
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthorTable {
-    signature_names: Packed,
-    signature_emails: Packed,
-    used: Vec<u32>,
-    person_of: Vec<AuthorId>,
-    author_names: Packed,
-    author_emails: Packed,
-    members: Vec<SignatureId>,
-    member_ends: Vec<u32>,
-    traits: Vec<PersonTraits>,
+    pub signature_names: Packed,
+    pub signature_emails: Packed,
+    pub used: Column<u32>,
+    pub person_of: Column<AuthorId>,
+    pub author_names: Packed,
+    pub author_emails: Packed,
+    pub members: Column<SignatureId>,
+    pub member_ends: Column<u32>,
+    pub traits: Column<PersonTraits>,
     pub suspected_duplicates: Vec<Vec<AuthorId>>,
 }
 
@@ -342,8 +355,8 @@ impl AuthorTable {
         debug_assert_eq!(signatures.len(), used.len());
         debug_assert!(person_of.iter().all(|a| a.idx() < authors.len()));
         let mut t = AuthorTable {
-            used,
-            person_of,
+            used: used.into(),
+            person_of: person_of.into(),
             suspected_duplicates,
             ..AuthorTable::default()
         };
@@ -354,8 +367,9 @@ impl AuthorTable {
         for a in &authors {
             t.author_names.push(a.name.as_bytes());
             t.author_emails.push(a.email.as_bytes());
-            t.members.extend_from_slice(&a.signatures);
-            t.member_ends.push(t.members.len() as u32);
+            t.members.vec_mut().extend_from_slice(&a.signatures);
+            let end = t.members.len() as u32;
+            t.member_ends.push(end);
             t.traits.push(a.traits);
         }
         t
@@ -417,11 +431,11 @@ impl AuthorTable {
             + self.signature_emails.heap_bytes()
             + self.author_names.heap_bytes()
             + self.author_emails.heap_bytes()
-            + bytes_of(&self.used)
-            + bytes_of(&self.person_of)
-            + bytes_of(&self.members)
-            + bytes_of(&self.member_ends)
-            + bytes_of(&self.traits)
+            + self.used.heap_bytes()
+            + self.person_of.heap_bytes()
+            + self.members.heap_bytes()
+            + self.member_ends.heap_bytes()
+            + self.traits.heap_bytes()
             + bytes_of(&self.suspected_duplicates)
             + self
                 .suspected_duplicates
@@ -460,7 +474,7 @@ impl AuthorTable {
                     .to_string(),
             })
             .collect();
-        (signatures, self.used)
+        (signatures, self.used.into_vec())
     }
 
     pub fn get(&self, id: AuthorId) -> Option<AuthorRef<'_>> {
@@ -493,11 +507,51 @@ impl AuthorTable {
     }
 }
 
+/// Texts one after another, with where each ends.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct Packed {
-    #[serde(with = "serde_bytes")]
-    bytes: Vec<u8>,
-    ends: Vec<u32>,
+pub struct Packed {
+    #[serde(with = "column_bytes")]
+    pub bytes: Column<u8>,
+    pub ends: Column<u32>,
+}
+
+mod column_bytes {
+    use serde::{Deserializer, Serializer};
+
+    use crate::column::Column;
+
+    pub fn serialize<S: Serializer>(column: &Column<u8>, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_bytes(column)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Column<u8>, D::Error> {
+        let bytes: serde_bytes::ByteBuf = serde::Deserialize::deserialize(d)?;
+        Ok(Column::from(bytes.into_vec()))
+    }
+}
+
+mod optional_ids {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::NOWHERE;
+    use crate::column::Column;
+    use crate::FileId;
+
+    pub fn serialize<S: Serializer>(column: &Column<u32>, s: S) -> Result<S::Ok, S::Error> {
+        column
+            .iter()
+            .map(|&f| (f != NOWHERE).then_some(FileId(f)))
+            .collect::<Vec<Option<FileId>>>()
+            .serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Column<u32>, D::Error> {
+        let live: Vec<Option<FileId>> = Vec::deserialize(d)?;
+        Ok(live
+            .into_iter()
+            .map(|f| f.map_or(NOWHERE, |f| f.0))
+            .collect())
+    }
 }
 
 fn bytes_of<T>(v: &Vec<T>) -> usize {
@@ -506,12 +560,14 @@ fn bytes_of<T>(v: &Vec<T>) -> usize {
 
 impl Packed {
     fn heap_bytes(&self) -> usize {
-        bytes_of(&self.bytes) + bytes_of(&self.ends)
+        self.bytes.heap_bytes() + self.ends.heap_bytes()
     }
 
     fn push(&mut self, s: &[u8]) -> usize {
-        self.bytes.extend_from_slice(s);
-        self.ends.push(self.bytes.len() as u32);
+        let bytes = self.bytes.vec_mut();
+        bytes.extend_from_slice(s);
+        let end = bytes.len() as u32;
+        self.ends.push(end);
         self.ends.len() - 1
     }
 
@@ -541,25 +597,29 @@ pub enum PathEvent {
     Renamed { from: PathId, to: PathId },
 }
 
+/// The place in `PathTable::live` of a path no file lives at.
+pub const NOWHERE: u32 = u32::MAX;
+
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PathTable {
-    names: Packed,
-    live: Vec<Option<FileId>>,
-    current: Vec<PathId>,
-    departures: Vec<(FileId, PathId)>,
+    pub names: Packed,
+    #[serde(with = "optional_ids")]
+    pub live: Column<u32>,
+    pub current: Column<PathId>,
+    pub departures: Column<[u32; 2]>,
 }
 
 impl PathTable {
     fn heap_bytes(&self) -> usize {
         self.names.heap_bytes()
-            + bytes_of(&self.live)
-            + bytes_of(&self.current)
-            + bytes_of(&self.departures)
+            + self.live.heap_bytes()
+            + self.current.heap_bytes()
+            + self.departures.heap_bytes()
     }
 
     pub fn push_path(&mut self, path: &[u8]) -> PathId {
         let id = PathId(self.names.push(path) as u32);
-        self.live.push(None);
+        self.live.push(NOWHERE);
         id
     }
 
@@ -573,26 +633,26 @@ impl PathTable {
             PathEvent::Renamed { from, to } => {
                 let file = self.live_or_new(from);
                 if let Some(slot) = self.live.get_mut(from.idx()) {
-                    *slot = None;
+                    *slot = NOWHERE;
                 }
                 if let Some(slot) = self.live.get_mut(to.idx()) {
-                    *slot = Some(file);
+                    *slot = file.0;
                 }
                 self.set_current(file, to);
-                self.departures.push((file, from));
+                self.departures.push([file.0, from.0]);
                 file
             }
         }
     }
 
     fn live_or_new(&mut self, path: PathId) -> FileId {
-        if let Some(Some(file)) = self.live.get(path.idx()) {
-            return *file;
+        if let Some(file) = self.live_file(path) {
+            return file;
         }
         let file = FileId(self.current.len() as u32);
         self.current.push(path);
         if let Some(slot) = self.live.get_mut(path.idx()) {
-            *slot = Some(file);
+            *slot = file.0;
         }
         file
     }
@@ -605,7 +665,7 @@ impl PathTable {
 
     pub fn get(&self, path: &[u8]) -> Option<FileId> {
         let at = self.names.iter().position(|n| n == path)?;
-        self.live.get(at).copied().flatten()
+        self.live_file(PathId(at as u32))
     }
 
     pub fn path_name(&self, path: PathId) -> Option<&[u8]> {
@@ -613,7 +673,11 @@ impl PathTable {
     }
 
     pub fn live_file(&self, path: PathId) -> Option<FileId> {
-        self.live.get(path.idx()).copied().flatten()
+        self.live
+            .get(path.idx())
+            .copied()
+            .filter(|&f| f != NOWHERE)
+            .map(FileId)
     }
 
     pub fn path(&self, id: FileId) -> Option<&[u8]> {
@@ -630,7 +694,7 @@ impl PathTable {
     pub fn departures(&self) -> impl Iterator<Item = (FileId, &[u8])> {
         self.departures
             .iter()
-            .filter_map(|(file, path)| Some((*file, self.names.get(path.idx())?)))
+            .filter_map(|&[file, path]| Some((FileId(file), self.names.get(path as usize)?)))
     }
 
     pub fn len(&self) -> usize {
@@ -701,6 +765,7 @@ impl LinePass {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[repr(C)]
 pub struct CoAuthor {
     pub commit: Oid,
     pub signature: SignatureId,
@@ -716,13 +781,13 @@ pub struct Index {
     pub subjects: Column<u8>,
     pub paths: PathTable,
     pub authors: AuthorTable,
-    pub head: Vec<HeadFile>,
+    pub head: Column<HeadFile>,
     pub head_commit: Option<Oid>,
-    pub file_history: Vec<FileHistory>,
+    pub file_history: Column<FileHistory>,
     pub history_truncated: bool,
     pub span: HistorySpan,
     #[serde(skip)]
-    pub co_authors: Vec<CoAuthor>,
+    pub co_authors: Column<CoAuthor>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -768,12 +833,12 @@ impl Index {
             subjects: Column::default(),
             paths: PathTable::default(),
             authors: AuthorTable::default(),
-            head: Vec::new(),
+            head: Column::default(),
             head_commit: None,
-            file_history: Vec::new(),
+            file_history: Column::default(),
             history_truncated: false,
             span: HistorySpan::default(),
-            co_authors: Vec::new(),
+            co_authors: Column::default(),
         }
     }
 
@@ -824,9 +889,9 @@ impl Index {
             + self.subjects.heap_bytes()
             + self.paths.heap_bytes()
             + self.authors.heap_bytes()
-            + bytes_of(&self.head)
-            + bytes_of(&self.file_history)
-            + bytes_of(&self.co_authors)
+            + self.head.heap_bytes()
+            + self.file_history.heap_bytes()
+            + self.co_authors.heap_bytes()
     }
 
     pub fn is_time_ordered(&self) -> bool {

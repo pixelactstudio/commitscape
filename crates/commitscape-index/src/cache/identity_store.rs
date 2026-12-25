@@ -14,6 +14,11 @@ pub struct IdentityStore {
     dir: PathBuf,
 }
 
+/// The files that say which addresses are one person's, as they are, empty where there is none.
+pub(super) fn files(dir: &Path) -> [Vec<u8>; 2] {
+    [ACCOUNTS, KEPT_APART].map(|name| std::fs::read(dir.join(name)).unwrap_or_default())
+}
+
 impl IdentityStore {
     pub fn for_repo(options: &CacheOptions, repo: &RepoIdentity) -> Option<Self> {
         Some(IdentityStore::in_dir(&super::repo_dir(options, repo)?))
