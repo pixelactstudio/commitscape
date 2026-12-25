@@ -32,6 +32,15 @@ pub fn release_free_memory() {
     }
 }
 
+/// Puts the calling thread, and those it starts from here on, behind every other, so that it runs where no other wants to. Does nothing where the system is not Linux with glibc.
+pub fn give_way() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[allow(unsafe_code)]
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, 0, 19);
+    }
+}
+
 /// Asks the system to back all the room of a block with large pages, before anything is written there: filling it then takes one page fault where it took hundreds, and reading here and there in it fewer looks at the page tables. Does nothing for a block of less than two such pages, nor where the system has none to give.
 pub fn in_large_pages<T>(block: &mut Vec<T>) {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]

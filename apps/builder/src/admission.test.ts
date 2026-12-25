@@ -145,7 +145,8 @@ test("a clone and a fetch say the memory they take, so they wait in the same lin
 test("an estimate is above every peak measured on linux, rust and react", () => {
   const linux = { commits: 1_501_892, sizeKb: 5_800_000 };
   const react = { commits: 21_722, sizeKb: 1_100_000 };
-  const rust = { commits: 358_389, sizeKb: 1_090_000 };
+  const rust = { commits: 0, sizeKb: 1_090_000 };
+  const rustBuilt = { commits: 353_000, sizeKb: 1_090_000 };
   const measured: [Parameters<typeof peakMb>[0], typeof linux, number][] = [
     ["build", linux, 170],
     ["build", react, 38],
@@ -153,11 +154,15 @@ test("an estimate is above every peak measured on linux, rust and react", () => 
     ["cold", linux, 1193],
     ["cold", rust, 583],
     ["surviving", linux, 338],
-    ["surviving", rust, 286],
+    ["surviving", rustBuilt, 286],
     ["surviving", react, 134],
     ["screens", linux, 277],
-    ["atlas", linux, 98],
-    ["atlas", react, 13],
+    ["atlas", linux, 186],
+    ["atlas", rustBuilt, 100],
+    ["atlas", react, 15],
+    ["atlas-best", linux, 540],
+    ["atlas-best", rustBuilt, 303],
+    ["atlas-best", react, 79],
   ];
   for (const [kind, repo, peak] of measured) {
     const estimate = peakMb(kind, repo);
