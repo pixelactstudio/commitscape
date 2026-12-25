@@ -22,7 +22,7 @@ import type { getViewer } from "#/functions/account";
 import { isOpenPage, isRouted, returnTo } from "#/lib/access";
 import { rememberViewer, viewer } from "#/lib/viewer";
 import { Analytics } from "#/integrations/posthog";
-import type { Person } from "#/lib/analytics";
+import { analyticsFiles, type Person } from "#/lib/analytics";
 import { ConsentBanner } from "#/components/Consent";
 import { PUBLIC_GLOBAL } from "#/lib/env";
 import { leftOut } from "#/lib/first-view";
@@ -115,7 +115,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
 });
 
 function Document({ children }: { children: ReactNode }) {
-  const { mode, queryClient } = useRouteContext({ from: "__root__" });
+  const { mode, queryClient, public: settings } = useRouteContext({ from: "__root__" });
+  const { pathname } = useRouter().state.location;
   for (const href of leftOut(queryClient)) preload(href, { as: "fetch", crossOrigin: "anonymous" });
   return (
     <html
@@ -126,6 +127,9 @@ function Document({ children }: { children: ReactNode }) {
     >
       <head>
         <HeadContent />
+        {analyticsFiles(settings?.PUBLIC_POSTHOG_KEY, pathname).map((href) => (
+          <link key={href} rel="modulepreload" href={href} fetchPriority="low" />
+        ))}
       </head>
       <body>
         {children}

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { appendCss } from "@commitscape/vite-config/append-css";
+import { chunkFiles } from "@commitscape/vite-config/chunk-files";
 import { tanstackStartConfig } from "@commitscape/vite-config/tanstack-start";
 import { usedAstryx } from "@commitscape/vite-config/used-astryx";
 import { sentryTanstackStart } from "@sentry/tanstackstart-react/vite";
@@ -26,6 +27,11 @@ export default tanstackStartConfig({
           new URL("./src/", import.meta.url),
           new URL("../../packages/ui/src/", import.meta.url),
         ],
+      }),
+      chunkFiles({
+        of: new URL("./src/lib/posthog.ts", import.meta.url),
+        to: new URL("./src/lib/posthog-files.ts", import.meta.url),
+        name: "POSTHOG_FILES",
       }),
     ],
     devtools: devtools(),

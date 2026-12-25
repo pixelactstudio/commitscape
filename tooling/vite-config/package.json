@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./append-css": "./src/append-css.ts",
+    "./chunk-files": "./src/chunk-files.ts",
     "./node-bundle": "./src/node-bundle.ts",
     "./static-site": "./src/static-site.ts",
     "./tanstack-start": "./src/tanstack-start.ts",

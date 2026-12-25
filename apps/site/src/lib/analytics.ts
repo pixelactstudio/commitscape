@@ -1,6 +1,7 @@
 import { featuresAt, type Level, type Region } from "@commitscape/data/analytics";
+import { isLinkPage } from "#/lib/access";
 import { publicEnv } from "#/lib/env";
-import { afterIdle } from "#/lib/idle";
+import { POSTHOG_FILES } from "#/lib/posthog-files";
 
 export type Person = {
   id: string;
@@ -22,27 +23,32 @@ function tell(what: (counter: Counter) => void): void {
   else waiting.push(what);
 }
 
-/** Starts PostHog once, when the page is idle; what it is told before then waits for it. */
+/** The files a page names in its head for the browser to fetch beside the page's own code: PostHog's, where visits are counted, and none on a page a link opens. */
+export const analyticsFiles = (
+  key: string | undefined,
+  path: string,
+  files = POSTHOG_FILES,
+): readonly string[] => (key && !isLinkPage(path) ? files : []);
+
+/** Starts PostHog once, as soon as its code is here; what it is told before then waits for it. */
 export function startAnalytics(region: Region, level: Level, signedIn: boolean): void {
   const key = publicEnv.PUBLIC_POSTHOG_KEY;
   if (!key || live) return;
   const now: Live = { region, level, signedIn };
   live = now;
-  afterIdle(() => {
-    void import("#/lib/posthog").then(
-      (loaded) => {
-        loaded.start(key, now);
-        counter = loaded;
-        const told = waiting;
-        waiting = [];
-        for (const what of told) what(loaded);
-      },
-      () => {
-        live = null;
-        waiting = [];
-      },
-    );
-  });
+  void import("#/lib/posthog").then(
+    (loaded) => {
+      loaded.start(key, now);
+      counter = loaded;
+      const told = waiting;
+      waiting = [];
+      for (const what of told) what(loaded);
+    },
+    () => {
+      live = null;
+      waiting = [];
+    },
+  );
 }
 
 /** Whether PostHog runs and records sessions at this level in the visitor's region. */
