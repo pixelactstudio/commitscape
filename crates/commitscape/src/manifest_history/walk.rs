@@ -24,17 +24,6 @@ pub struct Walked {
     pub commits: Vec<(usize, Vec<Changed>)>,
 }
 
-/// Temporary.
-pub fn timing(what: &str) {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    if std::env::var_os("COMMITSCAPE_TIMINGS").is_some() {
-        let at = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0.0, |d| d.as_secs_f64());
-        eprintln!("timing at {:.2}: {what}", at % 1000.0);
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Seen {
     AsBefore,
@@ -362,12 +351,8 @@ impl History<'_> {
         look: &mut impl FnMut(&[Vec<u8>], &[Lookup]) -> Result<Vec<Vec<Held>>, E>,
         one: &mut One<'_>,
     ) -> Option<Pass> {
-        for round in 0..rounds {
+        for _ in 0..rounds {
             let mut pass = self.pass(names, None)?;
-            timing(&format!(
-                "walk round {round}, unsure of {}",
-                pass.unsure.iter().map(|u| u.1.len()).sum::<usize>()
-            ));
             if pass.unsure.is_empty() {
                 return Some(pass);
             }
@@ -391,14 +376,7 @@ impl History<'_> {
                 return Some(pass);
             }
         }
-        let mut asked = 0;
-        let mut one = |names: &[Vec<u8>], lookup: &Lookup| {
-            asked += 1;
-            one(names, lookup)
-        };
-        let pass = self.pass(names, Some(&mut one));
-        timing(&format!("walk last pass, looked up {asked} merges"));
-        pass
+        self.pass(names, Some(one))
     }
 
     fn listed(&self, pass: &Pass, head: u32) -> Vec<(usize, Vec<Changed>)> {
@@ -460,7 +438,6 @@ pub fn walk<E>(
     mut look: impl FnMut(&[Vec<u8>], &[Lookup]) -> Result<Vec<Vec<Held>>, E>,
     mut one: impl FnMut(&[Vec<u8>], &Lookup) -> Result<Vec<Held>, E>,
 ) -> Option<Walked> {
-    timing("walk begins");
     let head = index.head_commit?;
     let head = index.commits.iter().position(|c| c.id == head)?;
     if index.history_truncated || !parents.known(index.commits.len()) {
@@ -520,19 +497,10 @@ pub fn walk<E>(
         seen: HashMap::with_capacity(touched.len()),
         values: Values::default(),
     };
-    timing(&format!(
-        "walk: {} names, {} commits, {} touched",
-        names.len(),
-        history.order.len(),
-        touched.len()
-    ));
     history.look_up(&names, touched, &mut look)?;
-    timing("walk: looked up the touched");
     let pass = history.settled(&names, rounds, &mut look, &mut |names, lookup| {
         one(names, lookup).ok()
     })?;
-    timing("walk settled");
     let commits = history.listed(&pass, head as u32);
-    timing(&format!("walk listed {}", commits.len()));
     Some(Walked { names, commits })
 }

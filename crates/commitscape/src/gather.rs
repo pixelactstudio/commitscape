@@ -291,16 +291,6 @@ fn known_before(before: Option<&Value>) -> BTreeMap<(String, String), deps::Depe
 
 type Registry = BTreeMap<(String, String), Registered>;
 
-/// Temporary: says how long a part took when COMMITSCAPE_TIMINGS is set.
-fn timed<T>(what: &str, part: impl FnOnce() -> T) -> T {
-    let began = std::time::Instant::now();
-    let done = part();
-    if std::env::var_os("COMMITSCAPE_TIMINGS").is_some() {
-        eprintln!("timing {what}: {:.2} s", began.elapsed().as_secs_f64());
-    }
-    done
-}
-
 fn finished<T>(running: std::thread::ScopedJoinHandle<'_, T>) -> T {
     running
         .join()
@@ -526,24 +516,13 @@ pub fn dependencies(
         let asking = scope.spawn(|| {
             std::thread::scope(|scope| {
                 let advisories =
-                    scope.spawn(|| timed("advisories", || advisories_of(registries, &used)));
-                let registered = timed("registries", || {
-                    registered_of(registries, &asked, &before, &mut remotes)
-                });
-                if std::env::var_os("COMMITSCAPE_TIMINGS").is_some() {
-                    eprintln!(
-                        "asked {} packages, {} repositories",
-                        asked.len(),
-                        remotes.len()
-                    );
-                }
-                let repositories = timed("repositories", || {
-                    repositories_of(github, registries, remotes, now)
-                });
+                    scope.spawn(|| advisories_of(registries, &used));
+                let registered = registered_of(registries, &asked, &before, &mut remotes);
+                let repositories = repositories_of(github, registries, remotes, now);
                 (registered, repositories, finished(advisories))
             })
         });
-        let changes = timed("history", changes);
+        let changes = changes();
         (finished(asking), changes)
     });
     let (registry, unanswered) = registered;
@@ -725,12 +704,9 @@ pub fn gathered(
     let ((mut answers, asked), (deps, deps_asked)) = std::thread::scope(|scope| {
         let others = scope.spawn(|| {
             let ((answer, asked), signalled) = std::thread::scope(|scope| {
-                let signalled = scope.spawn(|| {
-                    timed("signals", || {
-                        signals(found.as_ref(), github, &own, &registries, now)
-                    })
-                });
-                let answered = timed("responses", || responses_from(found.as_ref(), github));
+                let signalled =
+                    scope.spawn(|| signals(found.as_ref(), github, &own, &registries, now));
+                let answered = responses_from(found.as_ref(), github);
                 (answered, finished(signalled))
             });
             let answers = BTreeMap::from([
