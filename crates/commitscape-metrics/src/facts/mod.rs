@@ -20,7 +20,6 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use commitscape_core::{FileHistory, FileId, Index};
 
 use crate::mainline::Mainline;
-use crate::spread::{spans, spread};
 
 pub use files::Files;
 pub use folders::{folder_part, Folders, Named, Renumbered};
@@ -375,39 +374,30 @@ impl Facts {
         if track.off.is_empty() && track.off_mergers.is_empty() {
             return None;
         }
-        let mainline = self.mainline();
-        let parts = spread(spans(index.commits.len(), 20_000), |span| {
-            let mut out: History = vec![None; index.paths.len()];
-            let commits = index.commits.get(span.clone()).unwrap_or_default();
-            for (at, c) in (span.start..).zip(commits) {
-                if !mainline.holds(at) {
-                    continue;
+        let by_file = self.by_file(index);
+        let time = |p: Option<&u32>| track.time.get(*p? as usize).copied();
+        let mut out: History = (0..index.paths.len())
+            .map(|file| {
+                let touched = by_file.of(file);
+                Some(FileHistory {
+                    first_seen: time(touched.first())?,
+                    last_touched: time(touched.last())?,
+                })
+            })
+            .collect();
+        let merges = track.merges.iter();
+        for c in merges.filter_map(|&(at, _)| index.commits.get(at as usize)) {
+            let alone = FileHistory {
+                first_seen: c.time,
+                last_touched: c.time,
+            };
+            for change in index.changes_of(c) {
+                if let Some(slot) = out.get_mut(change.file.idx()) {
+                    *slot = Some(slot.map_or(alone, |h| h.touched(c.time)));
                 }
-                for change in index.changes_of(c) {
-                    if let Some(slot) = out.get_mut(change.file.idx()) {
-                        *slot = Some(match *slot {
-                            Some(h) => h.touched(c.time),
-                            None => FileHistory {
-                                first_seen: c.time,
-                                last_touched: c.time,
-                            },
-                        });
-                    }
-                }
-            }
-            out
-        });
-        let mut parts = parts.into_iter();
-        let mut all = parts.next().unwrap_or_default();
-        for part in parts {
-            for (slot, own) in all.iter_mut().zip(part) {
-                *slot = match (*slot, own) {
-                    (Some(a), Some(b)) => Some(a.touched(b.first_seen).touched(b.last_touched)),
-                    (a, b) => a.or(b),
-                };
             }
         }
-        Some(all)
+        Some(out)
     }
 
     /// Something else worked out from the Index once, one of each type, made the first time it is asked for.
