@@ -135,12 +135,7 @@ const toneAt = (tone: RingTone, t: number): { tone: string; opacity: number } =>
       ? { tone: "text-primary", opacity: 0.08 + t * 0.8 }
       : { tone: `data-amount-${1 + Math.min(6, Math.floor(t * 7))}`, opacity: 1 };
 
-function firstRing(
-  year: RingYear,
-  size: number,
-  tone: RingTone,
-  { polygon }: Curves,
-): RingLayout {
+function firstRing(year: RingYear, size: number, tone: RingTone, { polygon }: Curves): RingLayout {
   const R = size / 2;
   const radius = R * 0.56;
   const fill = tone === "you" ? "data-you" : "data-amount-5";

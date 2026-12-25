@@ -342,7 +342,11 @@ export function Hills({
           stroke={paint("line-default")}
         />
         <path
-          d={uprights(marks.map((m) => x(m.at)), H - 4, H + 2)}
+          d={uprights(
+            marks.map((m) => x(m.at)),
+            H - 4,
+            H + 2,
+          )}
           stroke={paint("line-strong")}
         />
         {layout.rows.map((row, j) => (

@@ -110,7 +110,14 @@ export function WeekHill({
         <Ramp id={`${uid}a`} ramp="amount" from={height} to={8} />
         <Ramp id={`${uid}e`} ramp="crest" from={height} to={8} />
       </defs>
-      <path d={uprights(marks.map((m) => x(m.at)), 0, height)} stroke={paint("line-subtle")} />
+      <path
+        d={uprights(
+          marks.map((m) => x(m.at)),
+          0,
+          height,
+        )}
+        stroke={paint("line-subtle")}
+      />
       <g data-rise={height}>
         <path d={layout.area} fill={`url(#${uid}a)`} />
         <path d={layout.line} fill="none" stroke={`url(#${uid}e)`} strokeWidth={1.5} />
@@ -582,7 +589,11 @@ export function WaitSpread({
         <Ramp id={`${uid}a`} ramp="amount" from={height} to={18} />
       </defs>
       <path
-        d={uprights(STOPS.map(([s]) => layout.x(s)), 0, height)}
+        d={uprights(
+          STOPS.map(([s]) => layout.x(s)),
+          0,
+          height,
+        )}
         stroke={paint("line-subtle")}
       />
       <g data-rise={height}>

@@ -20,6 +20,7 @@ jobs:
       eyes: ${{ steps.plan.outputs.eyes }}
       clone: ${{ steps.plan.outputs.clone }}
       only: ${{ steps.plan.outputs.only }}
+      clicks: ${{ steps.plan.outputs.clicks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: plan
@@ -28,6 +29,7 @@ jobs:
           echo "weight=$(grep -qw weight <<< "$said" && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "eyes=$(grep -qw look <<< "$said" && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "clone=$(grep -o 'clone=[^ ]*' <<< "$said" | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+          echo "clicks=$(grep -qw clicks <<< "$said" && echo true || true)" >> "$GITHUB_OUTPUT"
           echo "only=$(grep -o 'only=[^ ]*' <<< "$said" | cut -d= -f2)" >> "$GITHUB_OUTPUT"
 
   types:
@@ -74,6 +76,15 @@ jobs:
       - run: pnpm --filter @commitscape/site build
         env:
           WEIGHT: ${{ runner.temp }}/weight/site
+      - run: |
+          for n in 4000 12000 30000 60000 120000; do
+            rm -rf apps/site/.output
+            SPLIT=$n WEIGHT="$RUNNER_TEMP/weight/split-$n" pnpm --filter @commitscape/site build || continue
+            (cd apps/site/.output/public/assets && ls -l) > "$RUNNER_TEMP/weight/split-$n/sizes.txt"
+          done
+          rm -rf apps/site/.output
+          pnpm --filter @commitscape/site build
+          (cd apps/site/.output/public/assets && ls -l) > "$RUNNER_TEMP/weight/site/sizes.txt"
       - run: pnpm --filter @commitscape/landing build
         env:
           WEIGHT: ${{ runner.temp }}/weight/landing
@@ -144,6 +155,7 @@ jobs:
           E2E_BUILDER_GITHUB_TOKEN: ${{ github.token }}
           PULLS_TIME_LIMIT_SECONDS: "600"
           EYES_ONLY: ${{ needs.plan.outputs.only }}
+          EYES_CLICKS: ${{ needs.plan.outputs.clicks }}
         run: |
           export PERF_OUT="$GITHUB_WORKSPACE/eyes" PERF_LOG="$GITHUB_WORKSPACE/eyes/stack.log"
           node e2e/start.ts > "$PERF_LOG" 2>&1 &

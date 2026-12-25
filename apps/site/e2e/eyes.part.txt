@@ -65,7 +65,72 @@ function summary(profile: {
       .map(([k, v]) => [k, Math.round(v / 100) / 10]);
   return { self: top(self, 40), total: top(total, 70) };
 }
-for (const [name, url] of list) {
+for (const k of process.env.EYES_CLICKS ? known : []) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const split = cookie.indexOf("=");
+  await context.addCookies([
+    { name: cookie.slice(0, split), value: cookie.slice(split + 1), url: site },
+  ]);
+  for (const screen of ["people", "activity", "commits", "risk", "releases", "code", "pulls", "deps", "vitals"])
+    for (const rest of [0, 0, 300]) {
+      const page = await context.newPage();
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Network.enable");
+      const requests = new Map<string, Json>();
+      cdp.on("Network.requestWillBeSent", (e) =>
+        requests.set(e.requestId, { url: e.request.url.replace(site, "").slice(0, 160), at: Date.now(), kind: e.type }),
+      );
+      cdp.on("Network.loadingFinished", (e) => {
+        Object.assign(requests.get(e.requestId) ?? {}, { sent: e.encodedDataLength, done: Date.now() });
+      });
+      await page.goto(`${site}/gh/${k.id}`, { waitUntil: "load" });
+      await quiet(page);
+      const link = page.locator(`a[href*="screen=${screen}"]`).first();
+      if ((await link.count()) === 0) continue;
+      await page.evaluate((s) => {
+        const w = window as unknown as { seen: unknown[] };
+        w.seen = [];
+        let last = "";
+        const look = () => {
+          const busy = [...document.querySelectorAll(s)].map((e) => `${e.tagName} ${e.getAttribute("aria-label") ?? ""} ${String(e.getAttribute("class")).slice(0, 80)}`);
+          const now = `${location.search} ${document.querySelector("h1,h2")?.textContent?.slice(0, 40)} ${busy.length} ${busy.slice(0, 4).join(" | ")}`;
+          if (now !== last) w.seen.push([Date.now(), now]);
+          last = now;
+          requestAnimationFrame(look);
+        };
+        look();
+      }, LOADING);
+      await cdp.send("Profiler.enable");
+      await cdp.send("Profiler.setSamplingInterval", { interval: 250 });
+      await cdp.send("Profiler.start");
+      requests.clear();
+      if (rest) {
+        await link.hover();
+        await page.waitForTimeout(rest);
+      }
+      const from = Date.now();
+      await link.click({ timeout: 5_000 });
+      const clicked = Date.now() - from;
+      await page.waitForURL(new RegExp(`screen=${screen}`), { timeout: 15_000 }).catch(() => undefined);
+      const moved = Date.now() - from;
+      await page
+        .waitForFunction((s) => document.querySelectorAll(s).length === 0, LOADING, { timeout: 20_000, polling: 16 })
+        .catch(() => undefined);
+      const whole = Date.now() - from;
+      const { profile } = await cdp.send("Profiler.stop");
+      await page.waitForTimeout(400);
+      const seen = await page.evaluate(() => (window as unknown as { seen: [number, string][] }).seen);
+      const found = [...requests.values()].map((r) => ({ ...r, at: Number(r.at) - from, done: Number(r.done) - from }));
+      appendFileSync(
+        join(out, "clicks.jsonl"),
+        `${JSON.stringify({ repo: k.id, screen, rest, clicked, moved, whole, seen: seen.map(([t, s]) => [t - from, s]), requests: found, ...summary(profile as Parameters<typeof summary>[0]) })}\n`,
+      );
+      console.log("click", screen, rest, clicked, moved, whole);
+      await page.close();
+    }
+  await context.close();
+}
+for (const [name, url] of process.env.EYES_CLICKS ? [] : list) {
   if (!picked(name)) continue;
   const file = name.replaceAll(/[^a-z0-9]+/gi, "-");
   const got = await ask(url.startsWith(site) ? url.slice(site.length) : "/", {

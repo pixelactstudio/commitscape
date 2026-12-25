@@ -46,4 +46,7 @@ const toStep = ([x, y]: Point, [ax, ay]: Point, [bx, by]: Point): number => {
 
 /** How far a point is from the nearest place of a line, for the tests. */
 export const distance = (point: Point, through: readonly Point[]): number =>
-  through.reduce((least, at, i) => (i ? Math.min(least, toStep(point, through[i - 1]!, at)) : least), Infinity);
+  through.reduce(
+    (least, at, i) => (i ? Math.min(least, toStep(point, through[i - 1]!, at)) : least),
+    Infinity,
+  );

@@ -305,7 +305,11 @@ export type Curves = {
   loop: (points: readonly Point[]) => string;
   polygon: (points: readonly Point[]) => string;
   /** The hill that stands sideways out from the upright line at `from`: how far down each point is, then how far out. */
-  sideways: (points: readonly Point[], from: number, height: number) => { line: string; area: string };
+  sideways: (
+    points: readonly Point[],
+    from: number,
+    height: number,
+  ) => { line: string; area: string };
 };
 
 /** Every shape by the fewest points that keep it, as the pages draw them. */

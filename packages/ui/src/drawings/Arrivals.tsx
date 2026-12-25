@@ -128,7 +128,11 @@ export function Arrivals({
       }
     >
       <path
-        d={uprights(layout.januaries.map((j) => x(j.at)), 0, height + 4)}
+        d={uprights(
+          layout.januaries.map((j) => x(j.at)),
+          0,
+          height + 4,
+        )}
         stroke={paint("line-subtle")}
       />
       <g data-rise={height}>

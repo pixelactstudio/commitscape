@@ -111,7 +111,11 @@ export function Waits({
       }
     >
       <path
-        d={uprights(ticks.map(([, h]) => layout.x(h)), 0, height + 4)}
+        d={uprights(
+          ticks.map(([, h]) => layout.x(h)),
+          0,
+          height + 4,
+        )}
         stroke={paint("line-subtle")}
       />
       <path d={`M0 ${height + 0.5}H${width}`} stroke={paint("line-strong")} />

@@ -101,7 +101,11 @@ export function HowFarApart({
       }
     >
       <path
-        d={uprights(layout.ticks.map((t) => t.x), layout.top - 6, layout.height)}
+        d={uprights(
+          layout.ticks.map((t) => t.x),
+          layout.top - 6,
+          layout.height,
+        )}
         stroke={paint("line-subtle")}
       />
       {layout.rows.map(({ row, quiet, y, lo, hi, points, labels }) => {

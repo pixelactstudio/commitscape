@@ -131,7 +131,11 @@ export function Steps({
       }
     >
       <path
-        d={uprights(layout.ticks.map((t) => t.x), layout.top, height + 4)}
+        d={uprights(
+          layout.ticks.map((t) => t.x),
+          layout.top,
+          height + 4,
+        )}
         stroke={paint("line-subtle")}
       />
       {layout.rows.map((row, k) => {
