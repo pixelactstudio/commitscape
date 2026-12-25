@@ -2,14 +2,7 @@ import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vite-plus/test";
-import {
-  copyCache,
-  givePacks,
-  giveShallow,
-  packsIn,
-  returnCache,
-  viewClone,
-} from "./aside";
+import { copyCache, givePacks, giveShallow, packsIn, returnCache, viewClone } from "./aside";
 import { ensureClone } from "./clone";
 import { repo } from "./gitdata/fixture";
 import { fetchBlobs, missingBlobs } from "./lean";

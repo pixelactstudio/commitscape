@@ -682,8 +682,7 @@ test("the full phase's clone is brought up to date again when it lacks a tip the
   const full = join(work, "repos", "acme", "rocket", "full");
   const asked: string[] = [];
   const f = fake(async (c) => {
-    if (isClone(c) && !c.args.includes("--filter=blob:none"))
-      await pause(200);
+    if (isClone(c) && !c.args.includes("--filter=blob:none")) await pause(200);
     if (c.cmd === "git" && c.args[0] === "for-each-ref")
       return { ...ok, stdout: `${"a".repeat(40)}\n${newer}\n` };
     if (c.cmd === "git" && c.args[0] === "cat-file") {
@@ -709,8 +708,7 @@ test("the full phase's clone is brought up to date again when it lacks a tip the
   );
 
   const level = fake(async (c) => {
-    if (isClone(c) && !c.args.includes("--filter=blob:none"))
-      await pause(200);
+    if (isClone(c) && !c.args.includes("--filter=blob:none")) await pause(200);
     if (c.args[0] === "for-each-ref") return { ...ok, stdout: `${"a".repeat(40)}\n` };
     if (c.args[0] === "cat-file") return { ...ok, stdout: `${"a".repeat(40)} commit\n` };
     return ok;
