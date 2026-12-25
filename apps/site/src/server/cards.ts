@@ -186,6 +186,17 @@ type Drawn = { svg: string; png: Uint8Array; ms: number };
 const pngOf = (svg: string) =>
   new Resvg(svg, { fitTo: { mode: "zoom", value: 2 } }).render().asPng();
 
+/** Loads the fonts and the code that draw a Card and its PNG, so the first Card asked for does not pay for it. */
+export async function warmDrawing(): Promise<void> {
+  const { still } = await renderWords("commitscape", "ready", "repository", {
+    theme: "light",
+    options: DEFAULT_OPTIONS,
+    images: {},
+    site: "",
+  });
+  pngOf(still);
+}
+
 async function draw(
   deps: CardDeps,
   kind: Kind,

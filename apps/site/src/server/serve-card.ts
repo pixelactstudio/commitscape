@@ -2,6 +2,7 @@ import "@tanstack/react-start/server-only";
 import { cardAt, isBadge, parseOptions, type CardSubject } from "@commitscape/ui";
 import { eachTime } from "@commitscape/server";
 import { stillOf } from "@commitscape/ui/cards/render";
+import { isQuiet } from "./ahead";
 import { cardImage, type Subject } from "./cards";
 import { siteAnalytics } from "./context";
 import { env } from "./env";
@@ -39,19 +40,20 @@ export function serveCard(
       format as "svg" | "png",
       parseOptions(query),
     );
-    eachTime(request, ({ headers }) =>
-      siteAnalytics().capture(
-        "card served",
-        { userId: null, headers },
-        {
-          kind,
-          format,
-          theme,
-          achievement: milestone,
-          styled: [...query.keys()].some((k) => k !== "theme" && k !== "still"),
-        },
-      ),
-    );
+    if (!isQuiet())
+      eachTime(request, ({ headers }) =>
+        siteAnalytics().capture(
+          "card served",
+          { userId: null, headers },
+          {
+            kind,
+            format,
+            theme,
+            achievement: milestone,
+            styled: [...query.keys()].some((k) => k !== "theme" && k !== "still"),
+          },
+        ),
+      );
     const still = format === "svg" && query.has("still");
     const body = still
       ? new TextEncoder().encode(stillOf(new TextDecoder().decode(card.body)))

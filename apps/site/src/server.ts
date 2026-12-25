@@ -3,8 +3,10 @@ import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { getViewer } from "./functions/account";
 import { getCopy } from "./functions/copies";
 import { getSharedWork } from "./functions/work";
+import { EVERY_VISITORS, firstPathsOf, makingAhead } from "./server/ahead";
 import { bearerOf, holderOf } from "./server/api-tokens";
 import { auth } from "./server/auth";
+import { warmDrawing } from "./server/cards";
 import { db, engine, reports, siteTokenOf } from "./server/context";
 import { env } from "./server/env";
 import { gate, unkept } from "./server/gate";
@@ -40,10 +42,27 @@ const answered = async (request: Request) => {
   return stopped ?? unkept(request, await handler.fetch(request), fnBase);
 };
 
+let active = 0;
+const made = makingAhead(() => active > 0);
+const draw = (path: string) =>
+  made.later(path, async () => {
+    const request = new Request(new URL(path, env.BETTER_AUTH_URL), {
+      headers: { accept: "text/html" },
+    });
+    await (await answered(request)).arrayBuffer();
+  });
+const ahead = {
+  site: () => {
+    made.later("card drawing", warmDrawing);
+    EVERY_VISITORS.forEach(draw);
+  },
+  repository: (owner: string, name: string) => firstPathsOf(owner, name).forEach(draw),
+};
+
 const site = wrapFetchWithSentry({
   async fetch(request: Request) {
     await siteTokenOf().ready();
-    warmSite(env.DATABASE_URL, () => ({ db: db(), storage: reports(), engine: engine() }));
+    warmSite(env.DATABASE_URL, () => ({ db: db(), storage: reports(), engine: engine(), ahead }));
     workDigestHooks(env.DATABASE_URL);
     listenForChanges(env.DATABASE_URL);
     return keeping(request, fnBase, () => answered(request));
@@ -53,7 +72,12 @@ const site = wrapFetchWithSentry({
 export default createServerEntry({
   async fetch(request: Request) {
     nameRequest(request, fnBase);
-    if (isCall(request)) return keptCall(request, async () => site.fetch(request));
-    return (await keptResponse(request, fnBase)) ?? site.fetch(request);
+    active += 1;
+    try {
+      if (isCall(request)) return await keptCall(request, async () => site.fetch(request));
+      return (await keptResponse(request, fnBase)) ?? (await site.fetch(request));
+    } finally {
+      active -= 1;
+    }
   },
 });

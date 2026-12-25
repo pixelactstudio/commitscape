@@ -449,11 +449,22 @@ describe("a packed body", () => {
 describe("warming", () => {
   test("a Stored Index a Build loaded or published has the engine read its pack and first answers when its repository was viewed lately, and not otherwise", async () => {
     const { deps, si, pack, engine } = await stored();
-    const w = { db: deps.db, storage: deps.storage, engine };
+    const made: string[] = [];
+    const ahead = {
+      site: () => undefined,
+      repository: (owner: string, name: string) => made.push(`${owner}/${name}`),
+    };
+    const w = { db: deps.db, storage: deps.storage, engine, ahead };
     expect(firstAnswers("1y")).toContain(key("/api/overview", { window: "1y", top: OVERVIEW_TOP }));
     expect(await warmLoaded(w, si + 100)).toBe(false);
     expect(await warmLoaded(w, si)).toBe(false);
     expect(engine.asked).toEqual([]);
+    expect(made).toEqual(["acme/rocket"]);
+    await deps.db.update(repositories).set({ isPrivate: true }).where(eq(repositories.indexId, si));
+    made.length = 0;
+    await warmLoaded(w, si);
+    expect(made).toEqual([]);
+    await deps.db.update(repositories).set({ isPrivate: false }).where(eq(repositories.indexId, si));
     await deps.db
       .update(repositories)
       .set({ viewedAt: now() })
