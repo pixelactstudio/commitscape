@@ -1,25 +1,33 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 pub use commitscape_core::is_prerelease;
 use commitscape_core::parse_iso8601;
 use flate2::read::GzDecoder;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::depfacts::RepoFacts;
 use crate::manifests::Ecosystem;
-use crate::osv::{self, advisory_from, batch_body, batch_ids, Advisory, Query};
+use crate::osv::{self, advisory_from, batch_body, batch_found, Advisory, Query};
+use crate::pace::each;
+use crate::signals::escaped;
 use crate::Remote;
 
-pub const AT_ONCE: usize = 8;
+pub const AT_ONCE: usize = 16;
+const HOSTS: usize = 12;
+const DOWNLOADS_AT_ONCE: usize = 8;
+const DOWNLOADS_IN_ONE: usize = 128;
+const CRATES_IN_ONE: usize = 100;
+const CRATE_HEAD: u64 = 128 * 1024;
 const ASK_AGAIN_AFTER: [Duration; 3] = [
     Duration::from_secs(2),
     Duration::from_secs(10),
     Duration::from_secs(30),
 ];
+const ASK_ONCE_MORE_AFTER: [Duration; 1] = [Duration::from_secs(2)];
 const ASK_AGAIN_WITHIN: Duration = Duration::from_secs(600);
 const BODY_LIMIT: u64 = 64 * 1024 * 1024;
 const NPM_LIMIT: u64 = 1024 * 1024 * 1024;
@@ -27,7 +35,7 @@ const INACTIVE: &str = "Development Status :: 7 - Inactive";
 
 static CRATES_IO: Throttle = Throttle::new(Duration::from_secs(1));
 
-static RUBYGEMS: Throttle = Throttle::new(Duration::from_millis(150));
+static RUBYGEMS: Throttle = Throttle::new(Duration::from_millis(110));
 
 #[derive(Debug)]
 pub struct Throttle {
@@ -60,7 +68,7 @@ impl Throttle {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Package {
     pub latest: Option<String>,
     pub latest_at: Option<i64>,
@@ -73,7 +81,7 @@ pub struct Package {
     pub repo: Option<Remote>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Published {
     pub version: String,
     pub at: Option<i64>,
@@ -124,34 +132,18 @@ impl RegistryError {
 
 type Answer<T> = Result<T, RegistryError>;
 
-fn ask_once<T: Send>(
-    left: &[usize],
-    ask: &(impl Fn(usize) -> Answer<T> + Sync),
-) -> Vec<(usize, Answer<T>)> {
-    let next = AtomicUsize::new(0);
-    let mut answers = Vec::with_capacity(left.len());
-    std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..AT_ONCE.min(left.len()))
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut done = Vec::new();
-                    while let Some(&i) = left.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        done.push((i, ask(i)));
-                    }
-                    done
-                })
-            })
-            .collect();
-        for worker in workers {
-            answers.extend(worker.join().unwrap_or_default());
-        }
-    });
-    answers
-}
-
-/// Asks `count` questions at most eight at a time, then after each wait asks again those whose failure may pass, so that one bad moment does not lose them all; the answers are in the order of the questions.
+/// Asks `count` questions at most `AT_ONCE` at a time, then after each wait asks again those whose failure may pass, so that one bad moment does not lose them all; the answers are in the order of the questions.
 pub fn ask_each<T: Send>(
     count: usize,
+    waits: &[Duration],
+    ask: impl Fn(usize) -> Answer<T> + Sync,
+) -> Vec<Answer<T>> {
+    ask_many(count, AT_ONCE, waits, ask)
+}
+
+fn ask_many<T: Send>(
+    count: usize,
+    at_once: usize,
     waits: &[Duration],
     ask: impl Fn(usize) -> Answer<T> + Sync,
 ) -> Vec<Answer<T>> {
@@ -162,7 +154,7 @@ pub fn ask_each<T: Send>(
     let mut left: Vec<usize> = (0..count).collect();
     let mut waits = waits.iter();
     loop {
-        for (i, answer) in ask_once(&left, &ask) {
+        for (&i, answer) in left.iter().zip(each(&left, at_once, |&i| ask(i))) {
             if let Some(slot) = answers.get_mut(i) {
                 *slot = answer;
             }
@@ -392,6 +384,124 @@ pub fn crates_from(body: &[u8]) -> Result<Package, RegistryError> {
         versions,
         repo: text(krate, "/repository").as_deref().and_then(github_of),
     })
+}
+
+/// A version of a crate in crates.io's index: its number, when it was published and whether it was yanked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listed {
+    pub version: String,
+    pub at: Option<i64>,
+    pub yanked: bool,
+}
+
+/// Every version of a crate from its file in crates.io's index, newest first.
+pub fn index_from(body: &[u8]) -> Result<Vec<Listed>, RegistryError> {
+    #[derive(Deserialize)]
+    struct Line {
+        vers: String,
+        #[serde(default)]
+        yanked: bool,
+        pubtime: Option<String>,
+    }
+    let mut listed = serde_json::Deserializer::from_slice(body)
+        .into_iter::<Line>()
+        .map(|line| {
+            line.map(|l| Listed {
+                at: l.pubtime.as_deref().and_then(instant),
+                version: l.vers,
+                yanked: l.yanked,
+            })
+            .map_err(|e| RegistryError::Unreadable(e.to_string()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    listed.reverse();
+    Ok(listed)
+}
+
+/// Where a crate's file is in crates.io's index.
+pub fn index_path(name: &str) -> String {
+    let name = name.to_ascii_lowercase();
+    let part = |from: usize, to: usize| name.get(from..to).unwrap_or_default();
+    match name.len() {
+        1 => format!("1/{name}"),
+        2 => format!("2/{name}"),
+        3 => format!("3/{}/{name}", part(0, 1)),
+        _ => format!("{}/{}/{name}", part(0, 2), part(2, 4)),
+    }
+}
+
+/// What crates.io says about a crate, from its entry in a list of crates (`/api/v1/crates?ids[]=…`), its versions in the index and the licence of its latest one: the same as `crates_from` reads from the crate's own page.
+pub fn crate_from(krate: &Value, listed: &[Listed], licence: Option<String>) -> Package {
+    let latest = text(krate, "/max_stable_version").or_else(|| text(krate, "/max_version"));
+    let of_latest = latest
+        .as_ref()
+        .and_then(|v| listed.iter().find(|l| l.version == *v));
+    let mut versions: Vec<Published> = listed
+        .iter()
+        .filter(|l| !l.yanked)
+        .map(|l| Published {
+            version: l.version.clone(),
+            at: l.at,
+        })
+        .collect();
+    versions.sort_by(|a, b| crate::manifests::compare_versions(&a.version, &b.version));
+    Package {
+        latest_at: of_latest
+            .and_then(|l| l.at)
+            .or_else(|| text(krate, "/updated_at").as_deref().and_then(instant)),
+        latest,
+        deprecated: false,
+        deprecation: None,
+        licence,
+        downloads: krate.get("recent_downloads").and_then(Value::as_u64),
+        downloads_days: Some(90),
+        versions,
+        repo: text(krate, "/repository").as_deref().and_then(github_of),
+    }
+}
+
+/// The licence a published crate's own Cargo.toml names, from the start of its `.crate` file; `non-standard` when it names only a licence file, as crates.io does. An error when the start does not hold the whole Cargo.toml.
+pub fn crate_licence(head: &[u8]) -> Result<Option<String>, RegistryError> {
+    let short = || RegistryError::Unreadable("no Cargo.toml at the start of the crate".to_string());
+    let mut archive = GzDecoder::new(head);
+    loop {
+        let mut header = [0u8; 512];
+        archive.read_exact(&mut header).map_err(|_| short())?;
+        let field = |from: usize, to: usize| {
+            let bytes = header.get(from..to).unwrap_or_default();
+            let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
+            String::from_utf8_lossy(bytes.get(..end).unwrap_or_default())
+                .trim()
+                .to_string()
+        };
+        let (name, size) = (field(0, 100), field(124, 136));
+        let size = u64::from_str_radix(&size, 8).map_err(|_| short())?;
+        if name.is_empty() || size > BODY_LIMIT {
+            return Err(short());
+        }
+        let mut body = vec![0u8; size.next_multiple_of(512) as usize];
+        archive.read_exact(&mut body).map_err(|_| short())?;
+        if name.split_once('/').map(|(_, file)| file) != Some("Cargo.toml") {
+            continue;
+        }
+        body.truncate(size as usize);
+        let manifest: toml::Table = std::str::from_utf8(&body)
+            .ok()
+            .and_then(|t| toml::from_str(t).ok())
+            .ok_or_else(short)?;
+        let of = |key: &str| {
+            manifest
+                .get("package")
+                .or_else(|| manifest.get("project"))
+                .and_then(|p| p.get(key))
+                .and_then(toml::Value::as_str)
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+        };
+        return Ok(of("license")
+            .or_else(|| of("license-file").map(|_| "non-standard"))
+            .map(str::to_string));
+    }
 }
 
 /// Whether a `go.mod` file marks its module deprecated with a `// Deprecated:` comment.
@@ -818,6 +928,28 @@ pub fn npm_downloads(body: &[u8]) -> Option<u64> {
     json(body).ok()?.get("downloads")?.as_u64()
 }
 
+/// How many times npm says each of several packages was downloaded in the last week, from one answer about them all or about one.
+pub fn npm_downloads_of(body: &[u8]) -> HashMap<String, u64> {
+    let Ok(answer) = json(body) else {
+        return HashMap::new();
+    };
+    let one = |v: &Value| {
+        Some((
+            v.get("package")?.as_str()?.to_string(),
+            v.get("downloads")?.as_u64()?,
+        ))
+    };
+    if let Some(found) = one(&answer) {
+        return HashMap::from([found]);
+    }
+    answer
+        .as_object()
+        .into_iter()
+        .flat_map(|all| all.values())
+        .filter_map(one)
+        .collect()
+}
+
 fn go_escape(module: &str) -> String {
     module
         .chars()
@@ -831,9 +963,33 @@ fn go_escape(module: &str) -> String {
         .collect()
 }
 
+/// The registries' and OSV's answers a client read, to go on from in the next one: each package with the ETag it came with, which the registry is asked to answer only if it changed, and what never changes, a version's licence and an advisory as last modified; and the facts GitHub gave about dependencies' repositories.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Kept {
+    packages: BTreeMap<String, (String, Package)>,
+    crates: BTreeMap<String, (String, Vec<Listed>)>,
+    licences: BTreeMap<String, Option<String>>,
+    advisories: BTreeMap<String, (String, Advisory)>,
+    repositories: BTreeMap<String, RepoFacts>,
+}
+
 pub struct Registries {
     agent: ureq::Agent,
+    known: Kept,
+    read: Mutex<Kept>,
 }
+
+enum Fetched {
+    Same,
+    New {
+        body: Vec<u8>,
+        gzipped: bool,
+        etag: Option<String>,
+    },
+}
+
+type Asked = (Ecosystem, String, Option<String>);
 
 impl std::fmt::Debug for Registries {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -850,14 +1006,51 @@ impl Default for Registries {
 impl Registries {
     /// A client for npm, crates.io, the Go module proxy and PyPI, with no token.
     pub fn new() -> Registries {
+        Registries::knowing(Kept::default())
+    }
+
+    /// A client that goes on from the answers an earlier one kept.
+    pub fn knowing(known: Kept) -> Registries {
         Registries {
             agent: ureq::Agent::config_builder()
                 .http_status_as_error(false)
                 .timeout_global(Some(Duration::from_secs(30)))
+                .max_idle_connections(AT_ONCE * HOSTS)
+                .max_idle_connections_per_host(AT_ONCE)
                 .user_agent("commitscape")
                 .build()
                 .into(),
+            known,
+            read: Mutex::default(),
         }
+    }
+
+    /// The answers this client read or found unchanged, for the next one.
+    pub fn kept(&self) -> Kept {
+        let mut kept = self.reading().clone();
+        if kept.repositories.is_empty() {
+            kept.repositories.clone_from(&self.known.repositories);
+        }
+        kept
+    }
+
+    /// What was kept of GitHub's answers about dependencies' repositories.
+    pub fn repositories(&self) -> &BTreeMap<String, RepoFacts> {
+        &self.known.repositories
+    }
+
+    /// Keeps facts about dependencies' repositories for the next client, an email only of whom GitHub gave no login for.
+    pub fn keep_repositories(&self, mut facts: BTreeMap<String, RepoFacts>) {
+        for commit in facts.values_mut().flat_map(|f| &mut f.commits) {
+            if commit.login.is_some() {
+                commit.email = None;
+            }
+        }
+        self.reading().repositories = facts;
+    }
+
+    fn reading(&self) -> std::sync::MutexGuard<'_, Kept> {
+        self.read.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// One JSON document from a public service that needs no token, such as OpenSSF Scorecard or deps.dev; `name` says what was asked, for a 404.
@@ -866,7 +1059,10 @@ impl Registries {
     }
 
     fn get(&self, name: &str, url: &str, accept: Option<&str>) -> Result<Vec<u8>, RegistryError> {
-        let (body, gzipped) = self.fetch(name, url, accept)?;
+        let (body, gzipped) = match self.fetch(name, url, accept, None)? {
+            Fetched::New { body, gzipped, .. } => (body, gzipped),
+            Fetched::Same => return Err(RegistryError::Status(304)),
+        };
         if !gzipped {
             return Ok(body);
         }
@@ -891,30 +1087,350 @@ impl Registries {
         name: &str,
         url: &str,
         accept: Option<&str>,
-    ) -> Result<(Vec<u8>, bool), RegistryError> {
+        etag: Option<&str>,
+    ) -> Result<Fetched, RegistryError> {
         let mut request = self.agent.get(url).header("accept-encoding", "gzip");
         if let Some(accept) = accept {
             request = request.header("accept", accept);
         }
+        if let Some(etag) = etag {
+            request = request.header("if-none-match", etag);
+        }
         let mut response = request
             .call()
             .map_err(|e| RegistryError::Failed(e.to_string()))?;
-        let gzipped = response
-            .headers()
-            .get("content-encoding")
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| v.eq_ignore_ascii_case("gzip"));
+        let header = |name: &str| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string)
+        };
+        let gzipped = header("content-encoding").is_some_and(|v| v.eq_ignore_ascii_case("gzip"));
+        let etag = header("etag").filter(|e| !e.is_empty());
         match response.status().as_u16() {
+            304 => Ok(Fetched::Same),
             200 => response
                 .body_mut()
                 .with_config()
                 .limit(BODY_LIMIT)
                 .read_to_vec()
-                .map(|body| (body, gzipped))
+                .map(|body| Fetched::New {
+                    body,
+                    gzipped,
+                    etag,
+                })
                 .map_err(|e| RegistryError::Failed(e.to_string())),
             404 | 410 => Err(RegistryError::NotFound(name.to_string())),
             status => Err(RegistryError::Status(status)),
         }
+    }
+
+    fn read_package(
+        &self,
+        name: &str,
+        url: &str,
+        parse: impl FnOnce(&mut dyn Read) -> Result<Package, RegistryError>,
+    ) -> Result<Package, RegistryError> {
+        let known = self.known.packages.get(url);
+        let (package, etag) = match self.fetch(name, url, None, known.map(|(e, _)| e.as_str()))? {
+            Fetched::Same => known
+                .map(|(etag, package)| (package.clone(), Some(etag.clone())))
+                .ok_or(RegistryError::Status(304))?,
+            Fetched::New {
+                body,
+                gzipped: true,
+                etag,
+            } => (
+                parse(&mut GzDecoder::new(body.as_slice()).take(NPM_LIMIT))?,
+                etag,
+            ),
+            Fetched::New { body, etag, .. } => (parse(&mut body.as_slice())?, etag),
+        };
+        if let Some(etag) = etag {
+            self.reading()
+                .packages
+                .insert(url.to_string(), (etag, package.clone()));
+        }
+        Ok(package)
+    }
+
+    fn index_of(&self, name: &str) -> Result<Vec<Listed>, RegistryError> {
+        let path = index_path(name);
+        let known = self.known.crates.get(&path);
+        let url = format!("https://index.crates.io/{path}");
+        let (listed, etag) = match self.fetch(name, &url, None, known.map(|(e, _)| e.as_str()))? {
+            Fetched::Same => known
+                .map(|(etag, listed)| (listed.clone(), Some(etag.clone())))
+                .ok_or(RegistryError::Status(304))?,
+            Fetched::New {
+                body,
+                gzipped,
+                etag,
+            } => {
+                let mut plain = Vec::new();
+                if gzipped {
+                    GzDecoder::new(body.as_slice())
+                        .take(BODY_LIMIT)
+                        .read_to_end(&mut plain)
+                        .map_err(|e| RegistryError::Unreadable(e.to_string()))?;
+                } else {
+                    plain = body;
+                }
+                (index_from(&plain)?, etag)
+            }
+        };
+        if let Some(etag) = etag {
+            self.reading().crates.insert(path, (etag, listed.clone()));
+        }
+        Ok(listed)
+    }
+
+    fn licence_of_crate(&self, name: &str, version: &str) -> Result<Option<String>, RegistryError> {
+        let key = format!("{name}@{version}");
+        let licence = match self.known.licences.get(&key) {
+            Some(known) => known.clone(),
+            None => {
+                let url = format!("https://static.crates.io/crates/{name}/{name}-{version}.crate");
+                match crate_licence(&self.start_of(name, &url, Some(CRATE_HEAD))?) {
+                    Ok(licence) => licence,
+                    Err(_) => crate_licence(&self.start_of(name, &url, None)?)?,
+                }
+            }
+        };
+        self.reading().licences.insert(key, licence.clone());
+        Ok(licence)
+    }
+
+    fn start_of(
+        &self,
+        name: &str,
+        url: &str,
+        bytes: Option<u64>,
+    ) -> Result<Vec<u8>, RegistryError> {
+        let mut request = self.agent.get(url);
+        if let Some(bytes) = bytes {
+            request = request.header("range", format!("bytes=0-{}", bytes - 1));
+        }
+        let mut response = request
+            .call()
+            .map_err(|e| RegistryError::Failed(e.to_string()))?;
+        match response.status().as_u16() {
+            200 | 206 => response
+                .body_mut()
+                .with_config()
+                .limit(BODY_LIMIT)
+                .read_to_vec()
+                .map_err(|e| RegistryError::Failed(e.to_string())),
+            403 | 404 | 410 => Err(RegistryError::NotFound(name.to_string())),
+            status => Err(RegistryError::Status(status)),
+        }
+    }
+
+    fn summaries(&self, names: &[&str]) -> HashMap<String, Result<Value, String>> {
+        let lists: Vec<&[&str]> = names.chunks(CRATES_IN_ONE).collect();
+        let answers = ask_many(lists.len(), 1, &ASK_AGAIN_AFTER, |i| {
+            let list = lists.get(i).copied().unwrap_or_default();
+            let ids: Vec<String> = list
+                .iter()
+                .map(|name| format!("ids%5B%5D={}", escaped(name)))
+                .collect();
+            CRATES_IO.wait();
+            json(&self.get(
+                "a list of crates",
+                &format!(
+                    "https://crates.io/api/v1/crates?{}&per_page={CRATES_IN_ONE}",
+                    ids.join("&")
+                ),
+                None,
+            )?)
+        });
+        let mut found = HashMap::new();
+        for (list, answer) in lists.iter().zip(answers) {
+            match answer {
+                Ok(answer) => found.extend(
+                    answer
+                        .get("crates")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|c| Some((text(c, "/id")?, Ok(c.clone())))),
+                ),
+                Err(e) => found.extend(
+                    list.iter()
+                        .map(|name| (name.to_string(), Err(e.to_string()))),
+                ),
+            }
+        }
+        found
+    }
+
+    /// Asks about many crates: their counts and repositories from crates.io's API, a hundred in a request and one request a second, and their versions from its index and their licences from its file host, neither of which has a rate limit. A crate the list does not name as asked is read from its own page.
+    fn crates(&self, names: &[&str]) -> Vec<Answer<Package>> {
+        let (summaries, listed) = std::thread::scope(|scope| {
+            let summaries = scope.spawn(|| self.summaries(names));
+            let listed = ask_each(names.len(), &ASK_AGAIN_AFTER, |i| {
+                let name = names.get(i).copied().unwrap_or_default();
+                let listed = self.index_of(name)?;
+                let newest = listed
+                    .iter()
+                    .filter(|l| !l.yanked && !is_prerelease(&l.version))
+                    .max_by(|a, b| crate::manifests::compare_versions(&a.version, &b.version));
+                let guess = newest.map(|l| {
+                    let licence = self.licence_of_crate(name, &l.version);
+                    (l.version.clone(), licence)
+                });
+                Ok((listed, guess))
+            });
+            (summaries.join().unwrap_or_default(), listed)
+        });
+        let whole: Vec<Answer<Option<Package>>> = names
+            .iter()
+            .zip(listed)
+            .map(|(name, listed)| {
+                let krate = match summaries.get(*name) {
+                    Some(Ok(krate)) => krate,
+                    Some(Err(why)) => return Err(RegistryError::Failed(why.clone())),
+                    None => {
+                        return match listed {
+                            Err(RegistryError::NotFound(_)) if !name.contains(['-', '_']) => {
+                                Err(RegistryError::NotFound(name.to_string()))
+                            }
+                            _ => Ok(None),
+                        }
+                    }
+                };
+                let (listed, guess) = match listed {
+                    Ok(found) => found,
+                    Err(RegistryError::NotFound(_)) => return Ok(None),
+                    Err(e) => return Err(e),
+                };
+                let mut package = crate_from(krate, &listed, None);
+                let licence = match (&package.latest, guess) {
+                    (Some(latest), Some((version, licence))) if *latest == version => licence,
+                    (Some(latest), _) => self.licence_of_crate(name, latest),
+                    (None, _) => Ok(None),
+                };
+                let Ok(licence) = licence else {
+                    return Ok(None);
+                };
+                package.licence = licence;
+                Ok(Some(package))
+            })
+            .collect();
+        let alone: Vec<usize> = whole
+            .iter()
+            .enumerate()
+            .filter(|(_, found)| matches!(found, Ok(None)))
+            .map(|(i, _)| i)
+            .collect();
+        let mut read = ask_many(alone.len(), 1, &ASK_AGAIN_AFTER, |i| {
+            let name = alone.get(i).and_then(|&i| names.get(i)).copied();
+            self.package(Ecosystem::Cargo, name.unwrap_or_default(), None)
+        })
+        .into_iter();
+        whole
+            .into_iter()
+            .map(|found| match found {
+                Ok(Some(package)) => Ok(package),
+                Ok(None) => read
+                    .next()
+                    .unwrap_or_else(|| Err(RegistryError::NotFound(String::new()))),
+                Err(e) => Err(e),
+            })
+            .collect()
+    }
+
+    fn npm(&self, name: &str) -> Result<Package, RegistryError> {
+        let path = name.replacen('/', "%2F", 1);
+        let url = format!("https://registry.npmjs.org/{path}");
+        self.read_package(name, &url, |body| npm_read(body))
+    }
+
+    /// Asks npm how many times each package was downloaded in the last week, a hundred and twenty-eight in a request; packages with a scope can only be asked about one at a time.
+    fn npm_downloads(&self, names: &[&str]) -> HashMap<String, u64> {
+        let (scoped, plain): (Vec<&str>, Vec<&str>) =
+            names.iter().partition(|name| name.starts_with('@'));
+        let lists: Vec<String> = plain
+            .chunks(DOWNLOADS_IN_ONE)
+            .map(|list| list.join(","))
+            .chain(scoped.into_iter().map(str::to_string))
+            .collect();
+        ask_many(lists.len(), DOWNLOADS_AT_ONCE, &ASK_ONCE_MORE_AFTER, |i| {
+            let list = lists.get(i).map_or("", String::as_str);
+            self.get(
+                list,
+                &format!("https://api.npmjs.org/downloads/point/last-week/{list}"),
+                None,
+            )
+            .map(|body| npm_downloads_of(&body))
+        })
+        .into_iter()
+        .flatten()
+        .flatten()
+        .collect()
+    }
+
+    fn npm_packages(&self, names: &[&str]) -> Vec<Answer<Package>> {
+        std::thread::scope(|scope| {
+            let downloads = scope.spawn(|| self.npm_downloads(names));
+            let mut found = ask_each(names.len(), &ASK_AGAIN_AFTER, |i| {
+                self.npm(names.get(i).copied().unwrap_or_default())
+            });
+            let downloads = downloads.join().unwrap_or_default();
+            for (name, answer) in names.iter().zip(&mut found) {
+                if let Ok(package) = answer {
+                    package.downloads = downloads.get(*name).copied();
+                    package.downloads_days = package.downloads.map(|_| 7);
+                }
+            }
+            found
+        })
+    }
+
+    fn go(&self, name: &str, version: Option<&str>) -> Result<Package, RegistryError> {
+        let base = format!("https://proxy.golang.org/{}", go_escape(name));
+        let info = |v: &str| {
+            self.get(name, &format!("{base}/@v/{}.info", go_escape(v)), None)
+                .ok()
+                .and_then(|b| json(&b).ok())
+                .and_then(|info| text(&info, "/Time"))
+                .as_deref()
+                .and_then(instant)
+        };
+        std::thread::scope(|scope| {
+            let list = scope.spawn(|| self.get(name, &format!("{base}/@v/list"), None));
+            let used = scope.spawn(|| version.map(info));
+            let latest = self.get(name, &format!("{base}/@latest"), None)?;
+            let newest = text(&json(&latest)?, "/Version");
+            let module_file = match &newest {
+                Some(v) => self.if_any(name, &format!("{base}/@v/{}.mod", go_escape(v)))?,
+                None => None,
+            };
+            let mut package = go_from(name, &latest, module_file.as_deref())?;
+            if let Ok(Ok(list)) = list.join() {
+                package.versions = go_versions(&String::from_utf8_lossy(&list));
+            }
+            let used = used.join().unwrap_or_default().flatten();
+            let latest = package.latest.clone();
+            let dated = [
+                version.map(|v| (v, used)),
+                latest.as_deref().map(|v| match package.latest_at {
+                    Some(at) => (v, Some(at)),
+                    None => (v, info(v)),
+                }),
+            ];
+            for (v, at) in dated.into_iter().flatten() {
+                match package.versions.iter_mut().find(|p| p.version == v) {
+                    Some(p) => p.at = at,
+                    None => package.versions.push(Published {
+                        version: v.to_string(),
+                        at,
+                    }),
+                }
+            }
+            Ok(package)
+        })
     }
 
     /// Asks a package's registry for its versions and their dates, its latest version, licence, downloads, whether it is deprecated, and its GitHub repository; `version` is the one in use, whose date the Go proxy is asked for. GitHub Actions have no registry.
@@ -926,22 +1442,8 @@ impl Registries {
     ) -> Result<Package, RegistryError> {
         match ecosystem {
             Ecosystem::Npm => {
-                let path = name.replacen('/', "%2F", 1);
-                let (body, gzipped) =
-                    self.fetch(name, &format!("https://registry.npmjs.org/{path}"), None)?;
-                let mut package = if gzipped {
-                    npm_read(GzDecoder::new(body.as_slice()).take(NPM_LIMIT))
-                } else {
-                    npm_read(body.as_slice())
-                }?;
-                package.downloads = self
-                    .get(
-                        name,
-                        &format!("https://api.npmjs.org/downloads/point/last-week/{name}"),
-                        None,
-                    )
-                    .ok()
-                    .and_then(|b| npm_downloads(&b));
+                let mut package = self.npm(name)?;
+                package.downloads = self.npm_downloads(&[name]).remove(name);
                 package.downloads_days = package.downloads.map(|_| 7);
                 Ok(package)
             }
@@ -953,54 +1455,16 @@ impl Registries {
                     None,
                 )?)
             }
-            Ecosystem::Go => {
-                let module = go_escape(name);
-                let latest = self.get(
-                    name,
-                    &format!("https://proxy.golang.org/{module}/@latest"),
-                    None,
-                )?;
-                let newest = text(&json(&latest)?, "/Version");
-                let module_file = match newest {
-                    Some(v) => self.if_any(
-                        name,
-                        &format!("https://proxy.golang.org/{module}/@v/{}.mod", go_escape(&v)),
-                    )?,
-                    None => None,
-                };
-                let mut package = go_from(name, &latest, module_file.as_deref())?;
-                if let Ok(list) = self.get(
-                    name,
-                    &format!("https://proxy.golang.org/{module}/@v/list"),
-                    None,
-                ) {
-                    package.versions = go_versions(&String::from_utf8_lossy(&list));
-                }
-                let dated = [version, package.latest.as_deref()];
-                for v in dated.into_iter().flatten() {
-                    let at = self
-                        .get(
-                            name,
-                            &format!("https://proxy.golang.org/{module}/@v/{}.info", go_escape(v)),
-                            None,
-                        )
-                        .ok()
-                        .and_then(|b| json(&b).ok())
-                        .and_then(|info| text(&info, "/Time"))
-                        .as_deref()
-                        .and_then(instant);
-                    match package.versions.iter_mut().find(|p| p.version == v) {
-                        Some(p) => p.at = at,
-                        None => package.versions.push(Published {
-                            version: v.to_string(),
-                            at,
-                        }),
-                    }
-                }
-                Ok(package)
-            }
+            Ecosystem::Go => self.go(name, version),
             Ecosystem::Python => {
-                pypi_from(&self.get(name, &format!("https://pypi.org/pypi/{name}/json"), None)?)
+                let url = format!("https://pypi.org/pypi/{name}/json");
+                self.read_package(name, &url, |body| {
+                    let mut whole = Vec::new();
+                    body.take(BODY_LIMIT)
+                        .read_to_end(&mut whole)
+                        .map_err(|e| RegistryError::Unreadable(e.to_string()))?;
+                    pypi_from(&whole)
+                })
             }
             Ecosystem::RubyGems => {
                 RUBYGEMS.wait();
@@ -1078,39 +1542,51 @@ impl Registries {
         }
     }
 
-    /// Asks OSV which advisories affect each package at its version, a thousand in a request, sending only ecosystems, names and versions; then reads each advisory once, at most eight at a time. An advisory OSV does not describe keeps only its id.
+    fn advisory(&self, id: &str, modified: &str) -> Result<Advisory, RegistryError> {
+        let known = self.known.advisories.get(id);
+        let advisory = match known {
+            Some((at, advisory)) if !modified.is_empty() && at == modified => advisory.clone(),
+            _ => self
+                .get(id, &format!("https://api.osv.dev/v1/vulns/{id}"), None)
+                .and_then(|b| advisory_from(&b))?,
+        };
+        self.reading()
+            .advisories
+            .insert(id.to_string(), (modified.to_string(), advisory.clone()));
+        Ok(advisory)
+    }
+
+    /// Asks OSV which advisories affect each package at its version, a thousand in a request, sending only ecosystems, names and versions; then reads each advisory it has not read as last modified once. An advisory OSV does not describe keeps only its id.
     pub fn advisories(&self, queries: &[Query]) -> Result<Vec<Vec<Advisory>>, RegistryError> {
-        let mut ids: Vec<Vec<String>> = Vec::with_capacity(queries.len());
+        let mut ids: Vec<Vec<(String, String)>> = Vec::with_capacity(queries.len());
         let chunks: Vec<&[Query]> = queries.chunks(osv::BATCH).collect();
         for answer in ask_each(chunks.len(), &ASK_AGAIN_AFTER, |i| {
             let chunk = chunks.get(i).copied().unwrap_or_default();
             let body = batch_body(chunk).to_string();
             let answer = self.post("https://api.osv.dev/v1/querybatch", &body)?;
-            batch_ids(&answer, chunk.len())
+            batch_found(&answer, chunk.len())
         }) {
             ids.extend(answer?);
         }
-        let unique: Vec<String> = ids
+        let unique: Vec<(String, String)> = ids
             .iter()
             .flatten()
             .cloned()
-            .collect::<std::collections::BTreeSet<String>>()
+            .collect::<BTreeMap<String, String>>()
             .into_iter()
             .collect();
         let found: HashMap<String, Advisory> = ask_each(unique.len(), &ASK_AGAIN_AFTER, |i| {
-            let id = unique.get(i).map_or("", String::as_str);
-            self.get(id, &format!("https://api.osv.dev/v1/vulns/{id}"), None)
-                .and_then(|b| advisory_from(&b))
+            let (id, modified) = unique.get(i).cloned().unwrap_or_default();
+            Ok((id.clone(), self.advisory(&id, &modified)?))
         })
         .into_iter()
         .flatten()
-        .map(|advisory| (advisory.id.clone(), advisory))
         .collect();
         Ok(ids
             .into_iter()
             .map(|list| {
                 list.into_iter()
-                    .map(|id| {
+                    .map(|(id, _)| {
                         found.get(&id).cloned().unwrap_or(Advisory {
                             id,
                             aliases: Vec::new(),
@@ -1126,14 +1602,45 @@ impl Registries {
             .collect())
     }
 
-    /// Asks about many packages, each with the version in use, at most eight at a time and crates.io at most once a second, asking again those a registry was too busy for or could not be reached about, and answers in the order they were asked.
-    pub fn packages(
-        &self,
-        asked: &[(Ecosystem, String, Option<String>)],
-    ) -> Vec<Result<Package, RegistryError>> {
-        ask_each(asked.len(), &ASK_AGAIN_AFTER, |i| match asked.get(i) {
-            Some((ecosystem, name, version)) => self.package(*ecosystem, name, version.as_deref()),
-            None => Err(RegistryError::NotFound(String::new())),
-        })
+    /// Asks about many packages, each with the version in use, every registry side by side and at most `AT_ONCE` requests at a time to one, asking again those a registry was too busy for or could not be reached about, and answers in the order they were asked.
+    pub fn packages(&self, asked: &[Asked]) -> Vec<Result<Package, RegistryError>> {
+        type Wanted<'a> = (usize, &'a str, Option<&'a str>);
+        let mut by_registry: BTreeMap<Ecosystem, Vec<Wanted<'_>>> = BTreeMap::new();
+        for (i, (ecosystem, name, version)) in asked.iter().enumerate() {
+            by_registry
+                .entry(*ecosystem)
+                .or_default()
+                .push((i, name, version.as_deref()));
+        }
+        let mut answers: Vec<Answer<Package>> = asked
+            .iter()
+            .map(|(_, name, _)| Err(RegistryError::NotFound(name.clone())))
+            .collect();
+        std::thread::scope(|scope| {
+            let registries: Vec<_> = by_registry
+                .iter()
+                .map(|(&ecosystem, list)| {
+                    scope.spawn(move || {
+                        let names: Vec<&str> = list.iter().map(|(_, name, _)| *name).collect();
+                        match ecosystem {
+                            Ecosystem::Cargo => self.crates(&names),
+                            Ecosystem::Npm => self.npm_packages(&names),
+                            _ => ask_each(list.len(), &ASK_AGAIN_AFTER, |i| match list.get(i) {
+                                Some((_, name, version)) => self.package(ecosystem, name, *version),
+                                None => Err(RegistryError::NotFound(String::new())),
+                            }),
+                        }
+                    })
+                })
+                .collect();
+            for (list, registry) in by_registry.values().zip(registries) {
+                for ((i, _, _), answer) in list.iter().zip(registry.join().unwrap_or_default()) {
+                    if let Some(slot) = answers.get_mut(*i) {
+                        *slot = answer;
+                    }
+                }
+            }
+        });
+        answers
     }
 }

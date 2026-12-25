@@ -22,6 +22,7 @@ macro_rules! git_ctx {
 mod blame;
 mod blobs;
 mod commits;
+mod entries;
 mod folders;
 mod lines;
 #[cfg(test)]
@@ -31,6 +32,7 @@ mod review;
 mod tree_diff;
 mod walk;
 
+pub use entries::{Held, Lookup};
 use objects::{Kind, Packs, Stored};
 pub use review::TreeChange;
 

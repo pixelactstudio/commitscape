@@ -5,6 +5,10 @@ import type { Storage } from "./storage";
 export const gatheredKey = (repoId: string, head: string | null) =>
   `gathered/${repoId}/${head ?? "empty"}.json.gz`;
 
+/** Where the Gathered Sections that are ready early are kept until the rest is. */
+export const gatheredEarlyKey = (repoId: string, head: string | null) =>
+  `gathered/${repoId}/${head ?? "empty"}-early.json.gz`;
+
 /** The Gathered Sections stored under `key`, read without a cache because a gather at the same head writes the same key again; null when there are none. */
 export async function readGathered(
   storage: Storage,

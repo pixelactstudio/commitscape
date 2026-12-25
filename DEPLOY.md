@@ -86,6 +86,12 @@ Run Postgres 17 and create a database for commitscape. The Site and
 the Builder use its connection URL as `DATABASE_URL`. Back it up on a
 schedule: the bucket and this database hold everything the Site keeps.
 
+Give both a direct connection, not one through a pooler that shares
+connections between transactions, such as PgBouncer in transaction mode. The
+Site keeps finished answers and drops one when Postgres announces that a row
+behind it changed. Such a pooler loses those announcements, and an answer
+could then be up to a minute old, even about who may read a repository.
+
 Each repository's history is kept here as its Stored Index, for the lookups
 SQL does well (Commits pages, branches, pull requests): about 30 MB for a
 repository the size of facebook/react, indexes included
@@ -358,6 +364,7 @@ Optional, with their defaults:
 | Variable | Default | What |
 |---|---|---|
 | `CLIENT_IP_HEADER` | `x-forwarded-for` | Where the visitor's address is read from, for rate limits and PostHog, when there is no `cf-connecting-ip` |
+| `SITE_PROCESSES` | 1 | How many processes share the port. One uses about one CPU core; each opens up to 10 connections to Postgres and two that listen, and keeps its own finished answers in memory |
 | `COUNTRY_HEADER` | `cf-ipcountry` | Where the visitor's country is read from, for their analytics region |
 | `S3_REGION`, `S3_FORCE_PATH_STYLE` | auto, false | For an S3 store other than R2 |
 | `GITHUB_API` | https://api.github.com | GitHub's API, for a fake one in tests |

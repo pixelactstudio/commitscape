@@ -26,8 +26,28 @@ test("a person's allowance is read from GitHub's rate limit, and nothing is show
   });
   const down = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
   expect(
-    await allowanceOf({ db, github: { api: "http://github.test", fetcher: down } }, "ghu_x"),
+    await allowanceOf({ db, github: { api: "http://github.test", fetcher: down } }, "ghu_y"),
   ).toBeNull();
+});
+
+test("what GitHub said of an allowance a moment ago is answered at once, to its own token only", async () => {
+  const db = await testDb();
+  let asked = 0;
+  const fetcher = (async () => {
+    asked++;
+    const left = { remaining: 5000 - asked, limit: 5000, reset: 1 };
+    return Response.json({ resources: { core: left, graphql: left } });
+  }) as unknown as typeof fetch;
+  const deps = { db, github: { api: "http://github.test", fetcher } };
+  const [first, joined] = await Promise.all([
+    allowanceOf(deps, "ghu_a"),
+    allowanceOf(deps, "ghu_a"),
+  ]);
+  expect(first?.core.remaining).toBe(4999);
+  expect(joined).toEqual(first);
+  expect(await allowanceOf(deps, "ghu_a")).toEqual(first);
+  expect(asked).toBe(1);
+  expect((await allowanceOf(deps, "ghu_b"))?.core.remaining).toBe(4998);
 });
 
 test("a dashboard lists every connected repository, read or not, without a token", async () => {
