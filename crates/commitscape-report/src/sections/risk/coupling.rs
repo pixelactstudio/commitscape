@@ -66,9 +66,21 @@ impl Groups {
     }
 }
 
+/// The groups of a span and the coupling support its pairs were found with.
+struct Kept(u32, Arc<Groups>);
+
 /// The groups of files that all change together in the Window `a` is over, from the pairs its Change Coupling lists: sets of at least three files in which every two have a degree of 0.8 or more, found greedily from the file with the most such partners, each file in one group at most.
 pub fn groups_of(a: &Analysis<'_>, pairs: &[CoupledPair]) -> Arc<Groups> {
-    a.facts().for_span(a.span(), || grouped(a, pairs))
+    let support = a.options().coupling_support;
+    let make = || Arc::new(grouped(a, pairs));
+    let kept = a
+        .facts()
+        .for_span(a.span(), || Kept(support, make()));
+    if kept.0 == support {
+        kept.1.clone()
+    } else {
+        make()
+    }
 }
 
 fn grouped(a: &Analysis<'_>, pairs: &[CoupledPair]) -> Groups {

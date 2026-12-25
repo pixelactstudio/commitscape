@@ -15,7 +15,7 @@ use commitscape_core::{
     AuthorId, FileId, HistorySpan, Index, Month, ParentTable, Role, SignatureId,
 };
 use commitscape_metrics::facts::quarter_of;
-use commitscape_metrics::{Analysis, Window, ON_MAINLINE};
+use commitscape_metrics::{Analysis, Options, Window, ON_MAINLINE};
 use commitscape_report::api::{self, Shared};
 use commitscape_report::lists::{self, Ask, Cutter};
 use commitscape_report::over_time::{self, Spells};
@@ -525,6 +525,37 @@ fn an_answer_cut_before_it_is_written_is_the_one_cut_in_its_json() {
                     "",
                 );
                 assert_eq!(differs, None, "seed {seed}, {question:?}, {ask:?}");
+            }
+        }
+    });
+}
+
+#[test]
+fn an_answer_is_the_same_whatever_was_asked_before() {
+    histories(0..16).for_each(|(seed, mut pack)| {
+        let dice = &mut Dice::new(seed ^ 0x66);
+        for (n, window) in some_windows(seed, &pack, 3).into_iter().enumerate() {
+            pack.made.options = Options {
+                max_changeset_size: *dice.pick(&[2, 5, 50]),
+                coupling_support: *dice.pick(&[1, 2, 4]),
+                ownership_min_commits: *dice.pick(&[0, 3]),
+            };
+            let fresh = Pack {
+                made: cut(&pack.made, 0..pack.made.index.commits.len()),
+                arrival: pack.arrival.clone(),
+                releases: Vec::new(),
+                release_commits: Vec::new(),
+                anchor: pack.anchor,
+            };
+            for question in questions(seed ^ n as u64, &pack.made.index) {
+                let told = |pack: &Pack| answer(&ToValue, pack, window, &question);
+                let (found, want) = (told(&pack), told(&fresh));
+                let differs = first_difference(
+                    &found.unwrap_or_default(),
+                    &want.unwrap_or_default(),
+                    "",
+                );
+                assert_eq!(differs, None, "seed {seed}, {window:?}, {question:?}");
             }
         }
     });

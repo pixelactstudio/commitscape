@@ -41,6 +41,9 @@ pub struct Shipped {
 
 type Arrival = (i64, u32);
 
+/// The commits of some that reached the default branch, and the tagged ones among them.
+type Reached = (Vec<Arrival>, Vec<(Oid, i64)>);
+
 struct Shipment {
     tag: String,
     time: i64,
@@ -94,7 +97,7 @@ impl Shipping {
             return None;
         }
         let arrives = |at: usize| arrival_at(input, at).filter(|&t| t <= input.anchor);
-        let parts: Vec<(Vec<Arrival>, Vec<(Oid, i64)>)> = spans(index.commits.len(), 20_000)
+        let parts: Vec<Reached> = spans(index.commits.len(), 20_000)
             .into_par_iter()
             .map(|span| {
                 let mut arrived = Vec::with_capacity(span.len());
