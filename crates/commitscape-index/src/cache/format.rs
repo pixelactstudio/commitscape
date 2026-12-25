@@ -20,6 +20,7 @@ const GENERATIONS_FILE: &str = "index.generations";
 const GENERATIONS_KEPT: usize = 512;
 const LOCK_FILE: &str = "index.lock";
 const MAX_ID_RUNS: usize = 16;
+const MONTHS_AT_ONCE: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Unusable {
@@ -88,8 +89,7 @@ pub(super) struct HeadMeta {
 type Job<'j> = Box<dyn FnOnce() -> std::io::Result<Vec<u8>> + Send + 'j>;
 
 fn encoded(part: &impl Serialize) -> std::io::Result<Vec<u8>> {
-    bincode::serde::encode_to_vec(part, config())
-        .map_err(|e| std::io::Error::other(e.to_string()))
+    bincode::serde::encode_to_vec(part, config()).map_err(|e| std::io::Error::other(e.to_string()))
 }
 
 fn encode_head(
@@ -238,7 +238,10 @@ fn mapped(path: &Path) -> Result<Records<u8>, Unusable> {
 }
 
 fn part<'f>(file: &'f Records<u8>, extent: &Extent) -> Result<&'f [u8], Unusable> {
-    let upto = extent.offset.checked_add(extent.len).ok_or(Unusable::Damaged)?;
+    let upto = extent
+        .offset
+        .checked_add(extent.len)
+        .ok_or(Unusable::Damaged)?;
     let bytes = file.get().get(extent.offset as usize..upto as usize);
     let is_whole = |bytes: &&[u8]| xxh3_64(bytes) == extent.checksum;
     bytes.filter(is_whole).ok_or(Unusable::Damaged)
@@ -264,29 +267,30 @@ pub(super) fn read_blocks(
         return Ok(Decoded::default());
     }
     let file = mapped(&dir.join(data_file))?;
-    let blocks = of_each(entries.iter().collect(), |entry: &BlockEntry| {
-        read_block(entry, part(&file, &entry.extent)?)
-    });
-    let blocks: Vec<Block> = blocks.into_iter().collect::<Result<_, _>>()?;
-    let total = |len: fn(&Block) -> usize| blocks.iter().map(len).sum::<usize>();
+    let (commits, changes) = super::counts(entries);
     let mut out = Decoded {
-        commits: Vec::with_capacity(total(|b| b.commits.len())),
-        changes: Vec::with_capacity(total(|b| b.changes.len())),
-        subjects: Vec::with_capacity(total(|b| b.subjects.len())),
+        commits: Vec::with_capacity(commits),
+        changes: Vec::with_capacity(changes),
+        subjects: Vec::new(),
     };
     in_large_pages(&mut out.commits);
     in_large_pages(&mut out.changes);
-    in_large_pages(&mut out.subjects);
-    for block in blocks {
-        let base = out.changes.len() as u32;
-        let subject_base = out.subjects.len() as u32;
-        out.commits.extend(block.commits.into_iter().map(|mut c| {
-            c.changes_start += base;
-            c.subject_start += subject_base;
-            c
-        }));
-        out.changes.extend(block.changes);
-        out.subjects.extend(block.subjects);
+    for entries in entries.chunks(MONTHS_AT_ONCE) {
+        let blocks = of_each(entries.iter().collect(), |entry: &BlockEntry| {
+            read_block(entry, part(&file, &entry.extent)?)
+        });
+        for block in blocks {
+            let block = block?;
+            let base = out.changes.len() as u32;
+            let subject_base = out.subjects.len() as u32;
+            out.commits.extend(block.commits.into_iter().map(|mut c| {
+                c.changes_start += base;
+                c.subject_start += subject_base;
+                c
+            }));
+            out.changes.extend(block.changes);
+            out.subjects.extend(block.subjects);
+        }
     }
     Ok(out)
 }

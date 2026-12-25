@@ -28,6 +28,8 @@ const FOLDER_BYTES: usize = 64 << 20;
 
 const FOLDER_BYTES_OF_ALL: usize = 256 << 20;
 
+const FOLDER_BYTES_OF_AN_UPDATE: usize = 16 << 20;
+
 const FILLS_THE_ROOM: usize = 1 << 13;
 
 const OBJECTS_A_NEW_COMMIT: usize = 64;
@@ -67,12 +69,15 @@ fn walk_in(
     if history.len() * OBJECTS_A_NEW_COMMIT > packs.objects() {
         packs.ready_for_many();
     }
-    let folders = match history.len() < FILLS_THE_ROOM {
-        true => Folders::new,
-        false => Folders::roomy,
-    };
     let count = threads(history.len().div_ceil(FEWEST_TOGETHER));
-    let room = FOLDER_BYTES.min(FOLDER_BYTES_OF_ALL / count);
+    let room = match few {
+        0 => FOLDER_BYTES.min(FOLDER_BYTES_OF_ALL / count),
+        _ => FOLDER_BYTES_OF_AN_UPDATE,
+    };
+    let folders = match few == 0 && history.len() >= FILLS_THE_ROOM {
+        true => Folders::roomy,
+        false => Folders::new,
+    };
     let tellers: Vec<Mutex<Teller<'_>>> = (0..count)
         .map(|_| Mutex::new(Teller::new(folders(packs, room))))
         .collect();

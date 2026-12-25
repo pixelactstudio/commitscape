@@ -29,7 +29,7 @@ A thread keeps its versions in a store: one run of bytes that only grows, the bl
 
 Going through a delta, a block that is copied whole is shared. A block in which only ids change is copied and gets the new ids in their places. Everything else is gathered and laid out into blocks anew, which also checks that its lines are whole, in order, and not there twice. A folder that fails any of this goes to `gix`.
 
-A thread has two stores. When one is full it goes on in the other, emptied, and what it asks for again from the full one is taken over. The two hold 64 MB, less with more than four threads, so that all of them together stay within 256 MB. For a long history the stores, the table of ids and the columns are in large pages, where the system has them: a thread reads here and there in many megabytes, and the first touch of each small page is a fault.
+A thread has two stores. When one is full it goes on in the other, emptied, and what it asks for again from the full one is taken over. The two hold 64 MB, less with more than four threads, so that all of them together stay within 256 MB, and 16 MB in an update, which reads too little to need more. For a long history the stores, the table of ids and the columns are in large pages, where the system has them: a thread reads here and there in many megabytes, and the first touch of each small page is a fault.
 
 ## Consequences
 
