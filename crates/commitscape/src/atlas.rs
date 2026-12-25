@@ -32,7 +32,7 @@ pub struct AtlasArgs {
     raw: bool,
 }
 
-const EACH_THREAD: usize = 1 << 20;
+const EACH_THREAD: usize = 1 << 18;
 
 struct Raw(Vec<u8>);
 

@@ -1,4 +1,3 @@
-use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use clap::Args;
@@ -51,49 +50,37 @@ pub struct Address {
 
 /// Every author address in an Index after the mailmap, most commits first, with its usual name and its newest commit.
 pub fn addresses(index: &Index, mailmap: &Mailmap) -> Vec<Address> {
-    struct Seen {
-        commits: u32,
-        newest: usize,
-        names: HashMap<String, (u32, usize)>,
-    }
-    let mut by_email: BTreeMap<String, Seen> = BTreeMap::new();
-    for (i, (commits, newest)) in made_by(index).into_iter().enumerate() {
-        let Some(sig) = index
-            .authors
-            .signature(SignatureId(i as u32))
-            .filter(|_| commits > 0)
-        else {
-            continue;
-        };
-        let (name, email) = mailmap.resolve(sig.name.as_bytes(), sig.email.as_bytes());
-        let email = String::from_utf8_lossy(email).to_ascii_lowercase();
-        let name = String::from_utf8_lossy(name).into_owned();
-        let seen = by_email.entry(email).or_insert_with(|| Seen {
-            commits: 0,
-            newest,
-            names: HashMap::new(),
-        });
-        seen.commits += commits;
-        seen.newest = seen.newest.max(newest);
-        let n = seen.names.entry(name).or_insert((0, newest));
-        *n = (n.0 + commits, n.1.max(newest));
-    }
-    let mut out: Vec<Address> = by_email
-        .into_iter()
-        .map(|(email, seen)| Address {
-            email,
-            name: seen
-                .names
-                .into_iter()
-                .max_by_key(|&(_, used)| used)
-                .map(|(name, _)| name)
-                .unwrap_or_default(),
-            commits: seen.commits,
-            sha: index
-                .commits
-                .get(seen.newest)
-                .map(|c| c.id.to_string())
-                .unwrap_or_default(),
+    let mut used: Vec<(String, String, u32, usize)> = made_by(index)
+        .into_par_iter()
+        .enumerate()
+        .filter(|&(_, (commits, _))| commits > 0)
+        .filter_map(|(i, (commits, newest))| {
+            let sig = index.authors.signature(SignatureId(i as u32))?;
+            let (name, email) = mailmap.resolve(sig.name.as_bytes(), sig.email.as_bytes());
+            Some((
+                String::from_utf8_lossy(email).to_ascii_lowercase(),
+                String::from_utf8_lossy(name).into_owned(),
+                commits,
+                newest,
+            ))
+        })
+        .collect();
+    used.par_sort_unstable();
+    let mut out: Vec<Address> = used
+        .chunk_by(|a, b| a.0 == b.0)
+        .filter_map(|theirs| {
+            let names = theirs.chunk_by(|a, b| a.1 == b.1).map(|named| {
+                let commits: u32 = named.iter().map(|n| n.2).sum();
+                (commits, named.iter().map(|n| n.3).max(), named)
+            });
+            let (_, _, usual) = names.max_by_key(|&(commits, newest, _)| (commits, newest))?;
+            let newest = theirs.iter().map(|n| n.3).max()?;
+            Some(Address {
+                email: theirs.first()?.0.clone(),
+                name: usual.first()?.1.clone(),
+                commits: theirs.iter().map(|n| n.2).sum(),
+                sha: index.commits.get(newest)?.id.to_string(),
+            })
         })
         .collect();
     out.sort_by(|a, b| {

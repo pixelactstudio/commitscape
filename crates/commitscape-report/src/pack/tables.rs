@@ -351,7 +351,12 @@ pub(super) fn valid(section: usize, bytes: &[u8]) -> bool {
     }
 }
 
-/// A pack from its first section and its columns.
+/// A short column copied onto the heap: one a loop over every commit looks a record up in each time, which costs less there than through a mapping.
+fn short<T: Record>(from: &impl Columns, section: Section) -> Result<Column<T>, PackError> {
+    Ok(from.column::<T>(section)?.into_vec().into())
+}
+
+/// A pack from its first section and its columns. Those as long as the history, and the text, stay where they are read from.
 pub(super) fn pack_of(rest: &[u8], from: &impl Columns) -> Result<Pack, PackError> {
     let format: u32 = super::decoded(rest)?;
     if !super::FORMATS_READ.contains(&format) {
@@ -361,7 +366,7 @@ pub(super) fn pack_of(rest: &[u8], from: &impl Columns) -> Result<Pack, PackErro
     let packed = |bytes: Section, ends: Section| -> Result<Packed, PackError> {
         Ok(Packed {
             bytes: from.column(bytes)?,
-            ends: from.column(ends)?,
+            ends: short(from, ends)?,
         })
     };
     let index = Index {
@@ -374,24 +379,24 @@ pub(super) fn pack_of(rest: &[u8], from: &impl Columns) -> Result<Pack, PackErro
         paths: PathTable {
             names: packed(Section::PathNames, Section::PathEnds)?,
             live: from.column(Section::PathLive)?,
-            current: from.column(Section::PathCurrent)?,
+            current: short(from, Section::PathCurrent)?,
             departures: from.column(Section::PathDepartures)?,
         },
         authors: AuthorTable {
             signature_names: packed(Section::SignatureNames, Section::SignatureNameEnds)?,
             signature_emails: packed(Section::SignatureEmails, Section::SignatureEmailEnds)?,
-            used: from.column(Section::SignatureUsed)?,
-            person_of: from.column(Section::SignaturePerson)?,
+            used: short(from, Section::SignatureUsed)?,
+            person_of: short(from, Section::SignaturePerson)?,
             author_names: packed(Section::AuthorNames, Section::AuthorNameEnds)?,
             author_emails: packed(Section::AuthorEmails, Section::AuthorEmailEnds)?,
-            members: from.column(Section::AuthorMembers)?,
-            member_ends: from.column(Section::AuthorMemberEnds)?,
-            traits: from.column(Section::AuthorTraits)?,
+            members: short(from, Section::AuthorMembers)?,
+            member_ends: short(from, Section::AuthorMemberEnds)?,
+            traits: short(from, Section::AuthorTraits)?,
             suspected_duplicates: rest.suspected_duplicates,
         },
-        head: from.column(Section::Head)?,
+        head: short(from, Section::Head)?,
         head_commit: rest.head_commit,
-        file_history: from.column(Section::FileHistory)?,
+        file_history: short(from, Section::FileHistory)?,
         history_truncated: rest.history_truncated,
         span: rest.span,
         co_authors: from.column(Section::CoAuthors)?,
