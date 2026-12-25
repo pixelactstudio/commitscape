@@ -17,12 +17,14 @@ use crate::surviving::{OwnError, Past};
 use crate::trail::Steps;
 
 mod ancestry;
+mod contents;
 mod course;
 mod file;
 mod owning;
 mod related;
 mod renames;
 
+pub(crate) use contents::Contents;
 pub(crate) use file::Writer;
 pub use file::{Owned, Ownership, Runs};
 
@@ -33,8 +35,6 @@ pub(crate) struct History<'a> {
     dir: Option<&'a Path>,
     steps: Steps,
     renames: RenameStore,
-    /// What `Telling::ahead` is.
-    pub ahead: usize,
 }
 
 type Wrote = HashMap<u32, u32>;
@@ -62,18 +62,23 @@ impl<'a> History<'a> {
             dir,
             steps: past.trail.steps(index, &all),
             renames: RenameStore::in_dir(dir),
-            ahead: 2,
         }
     }
 
     /// Looks for the renames in every commit they are not known of, and keeps them. False when no time was left for some.
     pub fn find_renames<S: RepoSource>(
         &mut self,
-        source: &S,
+        contents: &mut Contents<'_, S>,
         until: Option<Instant>,
     ) -> Result<bool, OwnError<S::Error>> {
         let all: Vec<u32> = (0..self.index.commits.len() as u32).collect();
-        self.find_renames_in(source, &all, until)
+        loop {
+            let until = contents.put_off(until);
+            match self.find_renames_in(contents.now(), &all, until) {
+                Err(OwnError::Missing(lacks)) => contents.bring(lacks)?,
+                found => return found,
+            }
+        }
     }
 
     fn find_renames_in<S: RepoSource>(
@@ -120,7 +125,7 @@ impl<'a> History<'a> {
     /// Works out who owns each line of files at the head, carrying over those whose version is the one at the head of `previous`, and keeps it at `to`. Not complete when there was no time left for some.
     pub fn own<S: RepoSource>(
         &self,
-        source: &S,
+        contents: &mut Contents<'_, S>,
         files: &HeadFiles<'_>,
         previous: Option<&Ownership>,
         (to, settings): (Option<&Path>, u64),
@@ -192,10 +197,9 @@ impl<'a> History<'a> {
             kept: &self.kept_hunks(),
             passes,
             known: &known,
-            ahead: self.ahead,
             until,
         };
-        let told = telling.tell(source, &asked, &mut add)?;
+        let told = telling.tell(contents, &asked, &mut add)?;
         kept.map_err(OwnError::Kept)?;
         out.finish(told == Told::All).map_err(OwnError::Kept)
     }
@@ -271,11 +275,12 @@ impl<'a> History<'a> {
             kept,
             passes: &|_| false,
             known: &|_| None,
-            ahead: self.ahead,
             until: None,
         };
         let mut wrote = Wrote::default();
-        let told = telling.tell(source, &asked, &mut |_, runs| {
+        let mut none = |_: &[Oid]| None;
+        let mut contents = Contents::of(source, &mut none);
+        let told = telling.tell(&mut contents, &asked, &mut |_, runs| {
             for (commit, lines) in runs {
                 *wrote.entry(commit).or_default() += lines;
             }
@@ -420,7 +425,9 @@ mod tests {
             parents: &parent_table(&repo, &index).unwrap(),
         };
         let mut history = History::of(&index, past, None);
-        assert!(history.find_renames(&repo, None).unwrap());
+        let mut none = |_: &[Oid]| None;
+        let mut contents = Contents::of(&repo, &mut none);
+        assert!(history.find_renames(&mut contents, None).unwrap());
         let id = |name: &str| {
             let mut paths = index.paths.path_names();
             paths.find(|p| p.1 == name.as_bytes()).unwrap().0

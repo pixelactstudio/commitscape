@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -13,7 +12,7 @@ use crate::blame::{blame_in_threads, spans_at, BlameFile, Gone, Walked, BATCH_BY
 use crate::cache::{repo_dir, BlameStore, CacheOptions, Known, Moved};
 use crate::commit_at::CommitAt;
 use crate::lines::MAX_BYTES;
-use crate::ownership::{Flows, History, Ownership, SomeLines, Writer};
+use crate::ownership::{Contents, Flows, History, Ownership, SomeLines, Writer};
 use crate::similarity::rename_source;
 use crate::source::{BlameSource, BlameThreads, RepoSource};
 use crate::threads::of_each;
@@ -27,7 +26,6 @@ const ENGINE: u64 = 4;
 const FILES_TOGETHER: usize = 256;
 const PEOPLE_TOGETHER: usize = 256;
 const COMMITS_TOGETHER: usize = 4096;
-const MOST_DOUBLED: u32 = 20;
 
 /// Why working out the Ownership stopped: the repository could not be read, a clone without old contents lacks some, or the Ownership could not be kept.
 #[derive(Debug, thiserror::Error)]
@@ -174,7 +172,6 @@ pub struct Survival<'i> {
     batch_bytes: usize,
     settings: u64,
     dir: Option<PathBuf>,
-    lacked: AtomicU32,
 }
 
 impl<'i> Survival<'i> {
@@ -209,7 +206,6 @@ impl<'i> Survival<'i> {
             batch_bytes: BATCH_BYTES,
             settings: settings(max_changeset_size, ignored),
             dir: repo_dir(options, &index.repo),
-            lacked: AtomicU32::new(0),
         })
     }
 
@@ -404,19 +400,20 @@ impl<'i> Survival<'i> {
             .collect()
     }
 
-    /// Everyone's Surviving Lines, each person's as `person` counts them, and the Ownership they are counted from: who owns each line of the head's Source files as blame would say, worked out from what each commit did to each file and the hunks the line pass kept, comparing versions only where it kept none. Files whose version is the one at the head of `previous` are carried over from it. Past `deadline` the Ownership keeps what was finished, says it is not complete, and no one is counted. Where the clone holds only the newest commits, lines belong to whom `blame_all` found. Where it lacks old contents, the error names those needed next: asked again once they are there, it goes on and names more at a time.
+    /// Everyone's Surviving Lines, each person's as `person` counts them, and the Ownership they are counted from: who owns each line of the head's Source files as blame would say, worked out from what each commit did to each file and the hunks the line pass kept, comparing versions only where it kept none. Files whose version is the one at the head of `previous` are carried over from it. Past `deadline` the Ownership keeps what was finished, says it is not complete, and no one is counted. Where the clone holds only the newest commits, lines belong to whom `blame_all` found. Where it lacks old contents, `fetch` is asked for those needed next, again and again, and opens the clone anew with them: time spent there puts the deadline off, and when it says None the error names them.
     pub fn everyone<S: RepoSource>(
         &self,
         source: &S,
         past: Past<'_>,
         previous: Option<Ownership>,
         deadline: Option<Instant>,
+        fetch: &mut dyn FnMut(&[Oid]) -> Option<S>,
     ) -> Result<Counted, OwnError<S::Error>> {
         let files = self.head_files();
         let previous = previous.filter(|p| p.settings == self.settings && p.head.is_some());
         let mut history = History::of(self.index, past, self.dir.as_deref());
-        history.ahead <<= self.lacked.load(Ordering::Relaxed).min(MOST_DOUBLED);
-        let found = history.find_renames(source, deadline)?;
+        let contents = &mut Contents::of(source, fetch);
+        let found = history.find_renames(contents, deadline)?;
         let whole = |kept: &Ownership| {
             let same = |f: &(&HeadFile, &[u8])| kept.get(f.1).is_some_and(|o| o.blob == f.0.blob);
             kept.complete
@@ -434,18 +431,14 @@ impl<'i> Survival<'i> {
                     let commit = self.index.commits.get(c as usize);
                     commit.is_some_and(|c| !c.is_merge() && pass_through.contains(&c.id))
                 };
-                let owned = history.own(
-                    source,
+                history.own(
+                    contents,
                     &files,
                     previous.as_ref(),
                     (self.kept().as_deref(), self.settings),
                     &passes,
                     deadline,
-                );
-                if matches!(owned, Err(OwnError::Missing(_))) {
-                    self.lacked.fetch_add(1, Ordering::Relaxed);
-                }
-                owned?
+                )?
             }
         };
         let counted = ownership.complete && found;
@@ -1061,7 +1054,8 @@ mod tests {
             trail: &trail,
             parents: &parents,
         };
-        survival.everyone(repo, past, previous, deadline).unwrap()
+        let counted = survival.everyone(repo, past, previous, deadline, &mut |_| None);
+        counted.unwrap()
     }
 
     fn same_as_blame(repo: &ScriptedRepo, max: u32) -> Ownership {

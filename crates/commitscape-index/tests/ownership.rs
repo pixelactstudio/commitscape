@@ -28,7 +28,7 @@ fn compare(repo: &GixRepo, index: &Index, options: &CacheOptions) -> (usize, u64
         parents: &parent_table(repo, index).expect("the parents"),
     };
     let (ownership, everyone) = survival
-        .everyone(repo, past, None, None)
+        .everyone(repo, past, None, None, &mut |_| None)
         .expect("everyone's lines");
     assert!(ownership.complete);
     let everyone = everyone.expect("a complete ownership");

@@ -330,34 +330,22 @@ fn counted(
     fetching: &Fetching,
     survival: &Survival<'_>,
     past: Past<'_>,
-    mut deadline: Option<Instant>,
+    deadline: Option<Instant>,
 ) -> anyhow::Result<Counted> {
-    let mut opened: Option<GixRepo> = None;
     let mut fetched: HashSet<Oid> = HashSet::new();
-    loop {
-        let source = opened.as_ref().unwrap_or(repo);
-        match survival.everyone(source, past, survival.previous(), deadline) {
-            Err(OwnError::Missing(lacks))
-                if !fetching.offline
-                    && !lacks.is_empty()
-                    && !lacks.iter().any(|blob| fetched.contains(blob)) =>
-            {
-                fetched.extend(&lacks);
-                if fetched.len() > fetching.most {
-                    let (lacks, most) = (fetched.len(), fetching.most);
-                    anyhow::bail!(
-                        "the clone lacks {lacks} file versions or more, and may fetch {most}"
-                    );
-                }
-                let started = Instant::now();
-                for some in lacks.chunks(FETCHED_AT_ONCE) {
-                    fetch(&fetching.dir, some).or_else(|_| fetch(&fetching.dir, some))?;
-                }
-                deadline = deadline.and_then(|d| d.checked_add(started.elapsed()));
-                opened = Some(GixRepo::open(&fetching.dir)?);
-            }
-            found => return Ok(found?),
+    let mut failed: Option<anyhow::Error> = None;
+    let mut fetch = |lacks: &[Oid]| {
+        if fetching.offline || lacks.iter().any(|blob| fetched.contains(blob)) {
+            return None;
         }
+        fetched.extend(lacks);
+        let brought = fetching.bring(lacks, fetched.len());
+        brought.map_err(|e| failed = Some(e)).ok()
+    };
+    let counted = survival.everyone(repo, past, survival.previous(), deadline, &mut fetch);
+    match failed {
+        Some(e) => Err(e),
+        None => Ok(counted?),
     }
 }
 
@@ -408,6 +396,20 @@ struct Fetching {
     dir: PathBuf,
     offline: bool,
     most: usize,
+}
+
+impl Fetching {
+    /// Fetches the contents of blobs, `asked` with those asked for before, and opens the clone anew with them.
+    fn bring(&self, lacks: &[Oid], asked: usize) -> anyhow::Result<GixRepo> {
+        let most = self.most;
+        if asked > most {
+            anyhow::bail!("the clone lacks {asked} file versions or more, and may fetch {most}");
+        }
+        for some in lacks.chunks(FETCHED_AT_ONCE) {
+            fetch(&self.dir, some).or_else(|_| fetch(&self.dir, some))?;
+        }
+        Ok(GixRepo::open(&self.dir)?)
+    }
 }
 
 struct Fetched {

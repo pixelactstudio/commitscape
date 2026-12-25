@@ -297,7 +297,8 @@ fn everyone<S: RepoSource>(
         trail: &trail,
         parents: &parents,
     };
-    let (ownership, everyone) = survival.everyone(source, past, previous, None).unwrap();
+    let counted = survival.everyone(source, past, previous, None, &mut |_| None);
+    let (ownership, everyone) = counted.unwrap();
     let lacks: Vec<String> = survival
         .head_files()
         .into_iter()
@@ -470,17 +471,16 @@ fn fetching(
         trail: &Trail::of(repo, None, survival.index).unwrap(),
         parents: &parent_table(repo, survival.index).unwrap(),
     };
-    let mut lean = repo.clone().lean();
+    let lean = repo.clone().lean();
+    let mut later = lean.clone();
     let mut fetched = Vec::new();
-    loop {
-        match survival.everyone(&lean, past, previous.cloned(), None) {
-            Err(OwnError::Missing(lacks)) => {
-                assert!(!lacks.is_empty() && lacks.iter().all(|&blob| lean.fetch(blob)));
-                fetched.push(lacks.len());
-            }
-            counted => return (counted.unwrap().0, fetched),
-        }
-    }
+    let mut fetch = |lacks: &[Oid]| {
+        assert!(lacks.iter().all(|&blob| later.fetch(blob)));
+        fetched.push(lacks.len());
+        Some(later.clone())
+    };
+    let counted = survival.everyone(&lean, past, previous.cloned(), None, &mut fetch);
+    (counted.unwrap().0, fetched)
 }
 
 #[test]
@@ -512,11 +512,11 @@ fn a_clone_that_lacks_versions_tells_the_same_from_those_it_asks_for() {
         assert_same(&owners(&survival(), &ownership), &expected, &say);
         later += fetched.iter().sum::<usize>();
     }
-    assert!(later * 2 < afresh, "{later} of {afresh}");
+    assert!(later < afresh, "{later} of {afresh}");
 }
 
 #[test]
-fn a_merge_asks_for_no_version_from_long_before_its_branches_parted() {
+fn a_merge_asks_for_few_versions_from_before_its_branches_parted() {
     const ADA: (&str, &str) = ("Ada", "ada@example.com");
     const BOB: (&str, &str) = ("Bob", "bob@example.com");
     let text = |lines: usize, others: &[usize]| -> String {
@@ -561,7 +561,7 @@ fn a_merge_asks_for_no_version_from_long_before_its_branches_parted() {
     let theirs = commit(main.clone().at(25), 31, None, &text(25, &[50]));
     let merged = text(30, &[50]);
     let merge = commit(theirs.at(30), 32, Some(31), &merged);
-    assert_eq!(fetched(merge, &merged), [3, 4]);
+    assert_eq!(fetched(merge, &merged), [3, 8]);
 
     let others = [50, 51, 52];
     let merges = (0..3).fold(main, |repo, n| {
