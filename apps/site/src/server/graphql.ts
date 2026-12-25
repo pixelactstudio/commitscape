@@ -73,7 +73,7 @@ export async function graphql<T>(
       503,
       "The Site has no GitHub token to read GitHub with. Sign in with GitHub to use your own.",
     );
-  for (let tried = 1, held = 1; ; ) {
+  for (let tried = 1, held = 1; ;) {
     const quiet = quietFor(gh, token);
     if (quiet > 0) await pause(quiet);
     try {
