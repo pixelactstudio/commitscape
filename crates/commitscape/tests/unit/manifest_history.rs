@@ -308,7 +308,14 @@ fn made_up(dir: &Path, seed: u64, commits: usize) {
         commits / 2 + 1
     );
     git_in(dir, &["init", "-q", "-b", "main"], "");
-    git_in(dir, &["fast-import", "--quiet", "--force"], &stream);
+    let import = [
+        "-c",
+        "core.protectNTFS=false",
+        "fast-import",
+        "--quiet",
+        "--force",
+    ];
+    git_in(dir, &import, &stream);
 }
 
 fn blobs_of(repo: &GixRepo, commits: &[Commit]) -> HashMap<String, Vec<u8>> {

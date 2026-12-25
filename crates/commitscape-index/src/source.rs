@@ -11,11 +11,17 @@ pub type Parents = Vec<(Oid, i64)>;
 
 pub trait Indexed: Sync {
     fn contains(&self, id: &Oid) -> bool;
+
+    fn is_empty(&self) -> bool;
 }
 
 impl Indexed for HashSet<Oid> {
     fn contains(&self, id: &Oid) -> bool {
         HashSet::contains(self, id)
+    }
+
+    fn is_empty(&self) -> bool {
+        HashSet::is_empty(self)
     }
 }
 
@@ -31,6 +37,20 @@ pub struct RawCommit<'a> {
     pub subject: &'a str,
     pub parent_count: usize,
     pub co_authors: &'a [(&'a [u8], &'a [u8])],
+    pub numbers: Option<Numbers<'a>>,
+}
+
+/// What a walk on several threads worked out about a commit already: the numbers the thread `read_by` gave its author and co-authors, and `told_by` the path of each of its changes, so a sink looks each of them up once; the Commit Kind it has with its files read; where in the walk each parent comes, `NO_PARENT` for one it does not hand over; and the id of each of those, with its time when it was read.
+#[derive(Debug, Clone, Copy)]
+pub struct Numbers<'a> {
+    pub read_by: u32,
+    pub author: u32,
+    pub co_authors: &'a [u32],
+    pub told_by: u32,
+    pub paths: &'a [u32],
+    pub kind: CommitKind,
+    pub parents: &'a [u32],
+    pub outside: &'a [(Oid, Option<i64>)],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +68,9 @@ pub struct RawChange<'a> {
 }
 
 pub trait CommitSink {
+    /// So many commits and changes are about to come, and maybe more after them.
+    fn on_start(&mut self, _commits: usize, _changes: usize) {}
+
     fn on_commit(&mut self, commit: &RawCommit<'_>, changes: &[RawChange<'_>]) -> ControlFlow<()>;
 
     fn on_progress(&mut self, _done: u64, _total: u64) {}
@@ -77,6 +100,9 @@ pub struct LineWork<'a> {
     pub mainline: bool,
     pub skip: &'a [bool],
 }
+
+/// Opens a repository once more, on whichever thread asks.
+pub type Opener<S> = Box<dyn Fn() -> S + Send + Sync>;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct WalkStats {
@@ -116,6 +142,19 @@ pub trait RepoSource {
     fn head_changes(&self, since: Oid) -> Result<Option<Vec<HeadChange>>, Self::Error>;
 
     fn read_blobs(&self, blobs: &[Oid], sink: BlobSink<'_>) -> Result<(), Self::Error>;
+
+    /// Which of the blobs to read first, second and so on for the least work.
+    fn reading_order(&self, blobs: &[Oid]) -> Vec<usize> {
+        (0..blobs.len()).collect()
+    }
+
+    /// What opens this repository on other threads beside this one, None for a source that is read on one only.
+    fn opener(&self) -> Option<Opener<Self>>
+    where
+        Self: Sized,
+    {
+        None
+    }
 
     fn count_lines(
         &self,

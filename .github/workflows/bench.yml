@@ -29,6 +29,7 @@ jobs:
       skip: ${{ steps.plan.outputs.skip }}
       only: ${{ steps.plan.outputs.only }}
       filter: ${{ steps.plan.outputs.filter }}
+      old: ${{ steps.plan.outputs.old }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: plan
@@ -138,9 +139,9 @@ jobs:
           mkdir -p bin/old
           cp "$RUNNER_TEMP/base-target/release/commitscape" "$RUNNER_TEMP/base-target/release/commitscape-engine" bin/old/
       - run: |
-          cargo build --release -p commitscape -p commitscape-engine
+          cargo build --profile dist -p commitscape -p commitscape-engine
           mkdir -p bin/new
-          cp target/release/commitscape target/release/commitscape-engine bin/new/
+          cp target/dist/commitscape target/dist/commitscape-engine bin/new/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bench-binaries
@@ -173,6 +174,13 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
           sudo apt-get update -qq && sudo apt-get install -y -qq time wrk >/dev/null
           mkdir -p perf
+      - name: Every command of the build before, timed
+        if: needs.plan.outputs.old == 'true'
+        env:
+          PERF_KEEP: ""
+        run: |
+          python3 .github/scripts/perf/cli.py --name ${{ matrix.name }} --url ${{ matrix.url }} --scale ${{ matrix.scale }} --binary "$PWD/bin/old/commitscape" --work "$RUNNER_TEMP/old" --rows "$PWD/perf/cli-${{ matrix.name }}-old.jsonl"
+          rm -rf "$RUNNER_TEMP/old"
       - name: Every command, timed
         run: python3 .github/scripts/perf/cli.py --name ${{ matrix.name }} --url ${{ matrix.url }} --scale ${{ matrix.scale }} --binary "$PWD/bin/new/commitscape" --work "$RUNNER_TEMP/work" --rows "$PWD/perf/cli-${{ matrix.name }}.jsonl"
       - name: The engine service, every question
