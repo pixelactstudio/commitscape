@@ -317,7 +317,9 @@ impl<'q> Asked<'q> {
             Some((p, who)) if who.is_some() || p == -1.0 => By::Nobody,
             Some(_) => By::Never,
         };
-        let kind = q.kind.map(|kind| exact(kind).and_then(|k| u8::try_from(k).ok()));
+        let kind = q
+            .kind
+            .map(|kind| exact(kind).and_then(|k| u8::try_from(k).ok()));
         if kind == Some(None) {
             by = By::Never;
         }
@@ -363,7 +365,8 @@ impl<'q> Asked<'q> {
                 index.commits.get(at).is_some_and(|c| {
                     self.kind.is_none_or(|kind| kind == kind_code(c))
                         && (merges || !c.is_merge())
-                        && q.mainline.is_none_or(|on| (on != 0.0) == mainline.holds(at))
+                        && q.mainline
+                            .is_none_or(|on| (on != 0.0) == mainline.holds(at))
                         && (!nobody || index.author_of(c).is_none())
                         && (!timed || in_time(q, c, self.clock))
                 })
@@ -495,7 +498,10 @@ mod tests {
             if is_said { &mut out } else { &mut odd }.push(at);
         });
         let bytes = text.bytes().enumerate();
-        let not_ascii: Vec<usize> = bytes.filter(|(_, b)| *b >= 0x80).map(|(at, _)| at).collect();
+        let not_ascii: Vec<usize> = bytes
+            .filter(|(_, b)| *b >= 0x80)
+            .map(|(at, _)| at)
+            .collect();
         assert_eq!(odd, not_ascii, "{word} in {text}");
         out
     }
