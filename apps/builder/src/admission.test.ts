@@ -145,15 +145,16 @@ test("a clone and a fetch say the memory they take, so they wait in the same lin
 test("an estimate is above every peak measured on linux, rust and react", () => {
   const linux = { commits: 1_501_892, sizeKb: 5_800_000 };
   const react = { commits: 21_722, sizeKb: 1_100_000 };
-  const rust = { commits: 0, sizeKb: 1_090_000 };
+  const rust = { commits: 358_389, sizeKb: 1_090_000 };
   const measured: [Parameters<typeof peakMb>[0], typeof linux, number][] = [
     ["build", linux, 170],
     ["build", react, 38],
     ["columns", linux, 498],
-    ["cold", linux, 1120],
-    ["cold", rust, 555],
-    ["surviving", linux, 199],
-    ["surviving", react, 121],
+    ["cold", linux, 1193],
+    ["cold", rust, 583],
+    ["surviving", linux, 338],
+    ["surviving", rust, 188],
+    ["surviving", react, 75],
     ["screens", linux, 232],
     ["atlas", linux, 98],
     ["atlas", react, 13],
