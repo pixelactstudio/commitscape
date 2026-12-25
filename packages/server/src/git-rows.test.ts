@@ -449,6 +449,14 @@ test("the newest tag of a family says how many commits the default branch has ta
 
 test("the commits since the newest tag of every family are what counting them one by one says", async () => {
   const db = await database();
+  await db.insert(repoGit).values({
+    repoId: "acme/rocket",
+    prefix: "p",
+    buildId: "b",
+    builtAt: 10_000_000,
+    head: "h",
+    branch: "main",
+  });
   let seed = 7;
   const random = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
   const commits = Array.from({ length: 120 }, (_, i) => ({

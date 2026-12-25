@@ -49,6 +49,23 @@ describe.skipIf(!url)("hearing of changes in Postgres", async () => {
     }
   });
 
+  test("many who made changes at once each wait for their own, asking one thing at a time", async () => {
+    const warned: string[] = [];
+    const warn = (w: Error) => warned.push(w.message);
+    process.on("warning", warn);
+    await Promise.all(
+      Array.from({ length: 40 }, async (_, i) => {
+        const before = await asked(`many:${i}`);
+        await db.insert(closings).values({ key: `many:${i}`, at: i });
+        await changes.caughtUp();
+        expect(holds(before)).toBe(false);
+      }),
+    );
+    await new Promise((done) => setTimeout(done, 5));
+    process.off("warning", warn);
+    expect(warned).toEqual([]);
+  });
+
   test("a lost connection is opened again, and nothing from before it holds", async () => {
     const before = await asked("key:lost");
     expect(holds(before)).toBe(true);

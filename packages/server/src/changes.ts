@@ -18,6 +18,8 @@ export function hearChanges(url: string): Changes {
   let stopped = false;
   let wait = 250;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let asking: Promise<void> = Promise.resolve();
+  let next: Promise<void> | null = null;
   const later = () => {
     if (stopped || timer) return;
     timer = setTimeout(() => {
@@ -61,14 +63,21 @@ export function hearChanges(url: string): Changes {
   void open();
   return {
     caughtUp: async () => {
-      const c = client;
-      if (!c) return;
+      if (!client) return;
+      next ??= asking.then(() => {
+        next = null;
+        const c = client;
+        asking = c
+          ? c.query("select 1").then(
+              () => undefined,
+              () => lost(c),
+            )
+          : Promise.resolve();
+        return asking;
+      });
       let late: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([
-        c.query("select 1").then(
-          () => undefined,
-          () => lost(c),
-        ),
+        next,
         new Promise<void>((done) => {
           late = setTimeout(done, CAUGHT_UP_MS);
         }),
