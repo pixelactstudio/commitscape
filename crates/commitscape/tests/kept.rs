@@ -4,7 +4,8 @@
 
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 const ANCHOR: &str = "1700600000";
 
@@ -358,6 +359,91 @@ fn runs_at_once_all_give_the_answer_and_leave_one_whole_file() {
         names.sort();
         assert_eq!(names, ["people", "report"], "round {round}");
     }
+}
+
+fn started(args: &[&str], paths: &[&Path], out: Stdio) -> Child {
+    Command::new(env!("CARGO_BIN_EXE_commitscape"))
+        .env("COMMITSCAPE_SITE", "http://127.0.0.1:9")
+        .args([args[0], "--offline", "--anchor", ANCHOR])
+        .args(&args[1..])
+        .args(paths)
+        .stdin(Stdio::null())
+        .stdout(out)
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("running commitscape")
+}
+
+fn ended(mut child: Child, what: &str) -> Output {
+    let start = Instant::now();
+    while child.try_wait().expect("its state").is_none() {
+        if start.elapsed() > Duration::from_secs(60) {
+            child.kill().expect("killed");
+            panic!("{what} never ended");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    child.wait_with_output().expect("its output")
+}
+
+#[test]
+fn a_command_that_reads_the_cache_again_does_not_wait_for_itself() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let repo = repository(dir.path());
+    let cache = dir.path().join("cache");
+    commit(
+        &repo,
+        1_700_259_200,
+        "ada",
+        "package.json",
+        "{\"dependencies\":{\"react\":\"^19.0.0\"}}",
+    );
+    for time in ["the first", "the second"] {
+        let args = ["share", "--yes", "--cache-dir"];
+        let done = ended(
+            started(&args, &[&cache, &repo], Stdio::piped()),
+            &format!("{time} share"),
+        );
+        let said = String::from_utf8_lossy(&done.stderr).into_owned();
+        assert!(said.contains("could not be reached"), "{time}: {said}");
+        assert!(report(&cache).exists());
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_command_still_writing_its_answer_keeps_no_other_waiting() {
+    use std::io::{Read, Write};
+
+    const PIPE: usize = 1 << 16;
+
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let repo = repository(dir.path());
+    let cache = dir.path().join("cache");
+    let args = ["get", "stats", "--cache-dir"];
+    let want = get("stats", &repo, &cache);
+    let (mut reader, mut writer) = std::io::pipe().expect("a pipe");
+    writer.write_all(&[b' '; PIPE]).expect("a full pipe");
+    let slow = started(&args, &[&cache, &repo], writer.into());
+    let maps = format!("/proc/{}/maps", slow.id());
+    let start = Instant::now();
+    while !std::fs::read_to_string(&maps).is_ok_and(|m| m.contains(".cols")) {
+        assert!(start.elapsed() < Duration::from_secs(60), "nothing was read");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    commit(&repo, 1_700_259_200, "bob", "src/c.rs", "c\n");
+    let next = ended(
+        started(&args, &[&cache, &repo], Stdio::piped()),
+        "a command after a new commit",
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&next.stdout),
+        afresh("stats", &repo)
+    );
+    let mut said = String::new();
+    reader.read_to_string(&mut said).expect("the first answer");
+    assert_eq!(said.trim_start(), want);
+    assert!(ended(slow, "the first command").status.success());
 }
 
 #[test]
