@@ -45,17 +45,13 @@ const SPANS_KEPT: usize = 8;
 
 const ROOM: usize = 64 * 1024;
 
-const COMMIT_ROOM: usize = 80;
+const COMMIT_ROOM: usize = 110;
 
-const CHANGE_ROOM: usize = 20;
+const CHANGE_ROOM: usize = 24;
 
-const PATH_ROOM: usize = 320;
+const PATH_ROOM: usize = 300;
 
-const AUTHOR_ROOM: usize = 640;
-
-const PAIRS_ROOM: usize = 100;
-
-const PAIRS_MOST: usize = 16 * 1024 * 1024;
+const AUTHOR_ROOM: usize = 800;
 
 type Slot = Mutex<Vec<Arc<Facts>>>;
 
@@ -183,7 +179,6 @@ impl Facts {
     pub fn room(index: &Index) -> usize {
         ROOM + index.commits.len() * COMMIT_ROOM
             + index.changes.len() * CHANGE_ROOM
-            + (index.changes.len() * PAIRS_ROOM).min(PAIRS_MOST)
             + index.paths.len() * PATH_ROOM
             + index.authors.len() * AUTHOR_ROOM
     }

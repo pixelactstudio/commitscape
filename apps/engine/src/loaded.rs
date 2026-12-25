@@ -17,6 +17,8 @@ const WINDOWS_KEPT: u64 = 8;
 
 const UNDER_KEPT: u64 = 16;
 
+const TAG_ROOM: usize = 320;
+
 type WindowKey = (Option<i64>, i64);
 
 type Kept<T> = Mutex<SizedLru<WindowKey, Arc<T>>>;
@@ -32,6 +34,10 @@ fn kept_or_made<T>(kept: &Kept<T>, a: &Analysis<'_>, make: impl FnOnce() -> T) -
         k.insert(key, made.clone(), 1);
     }
     made
+}
+
+fn room(pack: &Pack) -> usize {
+    Facts::room(&pack.index) + pack.releases.len() * TAG_ROOM
 }
 
 pub struct LoadedPack {
@@ -70,7 +76,7 @@ impl LoadedPack {
             .collect();
         LoadedPack {
             key: key.to_string(),
-            bytes: (pack.heap_bytes() + Facts::room(&pack.index)) as u64,
+            bytes: (pack.heap_bytes() + room(&pack)) as u64,
             screens: HashMap::new(),
             pack,
             colours,
