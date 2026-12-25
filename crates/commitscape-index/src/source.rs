@@ -231,7 +231,9 @@ pub trait RepoSource {
 
     /// The blob each commit holds at its path, in the order asked.
     fn blobs_at(&self, wanted: &[(Oid, &[u8])]) -> Result<Vec<Option<Oid>>, Self::Error> {
-        let found = wanted.iter().map(|&(commit, path)| self.blob_at(commit, path));
+        let found = wanted
+            .iter()
+            .map(|&(commit, path)| self.blob_at(commit, path));
         found.collect()
     }
 

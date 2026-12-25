@@ -238,20 +238,23 @@ fn read_spans<S: RepoSource>(
     let read = Mutex::new(read.into_inner().unwrap_or_default());
     let missing: Mutex<Vec<Oid>> = Mutex::default();
     source
-        .read_texts(&blobs, &|n, text| match (text, places.get(n), blobs.get(n)) {
-            (Text::Held(text), Some(&p), _) => {
-                let spans = spans(text);
-                if let Ok(mut read) = read.lock() {
-                    read.insert(p, spans);
+        .read_texts(
+            &blobs,
+            &|n, text| match (text, places.get(n), blobs.get(n)) {
+                (Text::Held(text), Some(&p), _) => {
+                    let spans = spans(text);
+                    if let Ok(mut read) = read.lock() {
+                        read.insert(p, spans);
+                    }
                 }
-            }
-            (_, _, Some(&blob)) => {
-                if let Ok(mut missing) = missing.lock() {
-                    missing.push(blob);
+                (_, _, Some(&blob)) => {
+                    if let Ok(mut missing) = missing.lock() {
+                        missing.push(blob);
+                    }
                 }
-            }
-            _ => {}
-        })
+                _ => {}
+            },
+        )
         .map_err(OwnError::Source)?;
     let read = read.into_inner().unwrap_or_default();
     let missing = missing.into_inner().unwrap_or_default();
