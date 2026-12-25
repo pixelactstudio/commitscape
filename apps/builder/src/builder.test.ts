@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vite-plus/test";
 import { readManifest, type LiveIndex, type Loaded } from "@commitscape/server";
-import { ensureClone, failure, gitEnv } from "./clone";
+import { ensureClone, failure, gitEnv, writeGraph } from "./clone";
 import type { Config } from "./config";
 import { peakMb } from "./admission";
 import { cacheDir, cacheFor, holdingRepo, prune, repoDir, scratchDir } from "./disk";
@@ -138,10 +138,13 @@ function fake(
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const isShallow = (c: Call) => c.args.includes("--depth");
+const isClone = (c: Call) => c.args[0] === "clone" && !isShallow(c);
+
 const commands = (calls: Call[]) =>
   calls.map((c) =>
     c.cmd === "git"
-      ? `git ${c.args[0]}${c.args.includes("--filter=blob:none") ? " blobless" : ""}`
+      ? `git ${c.args[0]}${c.args.includes("--filter=blob:none") ? " blobless" : ""}${isShallow(c) ? " shallow" : ""}`
       : c.args[0],
   );
 const builds = (calls: Call[]) => calls.filter((c) => c.args[0] === "build");
@@ -290,7 +293,7 @@ test("a retry, or a repository not ready, reads the full clone as before", async
   expect(
     f.calls
       .filter((c) => c.cmd === "git" && c.args[0] === "clone")
-      .every((c) => !c.args.includes("--no-checkout")),
+      .every((c) => !c.args.includes("--filter=blob:none")),
   ).toBe(true);
 });
 
@@ -306,30 +309,35 @@ test("git's failures in the Site's words", () => {
   expect(failure("disk full")).toBe("error");
 });
 
-test("a cold Build clones quickly without old contents and in full at once, publishes the quick Stored Index first, then fills its lines in from the full clone", async () => {
+test("a cold Build clones quickly without file contents and only then in full, publishes the quick Stored Index first, then fills its lines in from the full clone", async () => {
   const work = await mkdtemp(join(tmpdir(), "builder-"));
   const f = fake(async (c) => {
-    if (c.cmd === "git" && c.args[0] === "clone" && !c.args.includes("--filter=blob:none"))
-      await pause(300);
+    if (isClone(c)) await pause(c.args.includes("--filter=blob:none") ? 50 : 300);
     return ok;
   });
   const outcome = await build(req(), cfg(work, { threads: 2 }), f.deps);
   expect(outcome).toMatchObject({ published: "full", resumable: false, kind: "cold" });
   expect(outcome.failure).toBeUndefined();
-  const clones = f.calls.filter((c) => c.cmd === "git" && c.args[0] === "clone");
+  const clones = f.calls.filter(isClone);
   expect(clones.map((c) => c.args.at(-2))).toEqual([
     "https://github.com/acme/rocket.git",
     "https://github.com/acme/rocket.git",
   ]);
-  expect(commands(f.calls).slice(0, 2).sort()).toEqual(["git clone", "git clone blobless"]);
-  const graphs = f.calls.filter((c) => c.args[0] === "commit-graph");
-  expect(graphs).toHaveLength(1);
-  expect(graphs[0]?.args).toEqual(["commit-graph", "write", "--reachable", "--no-progress"]);
-  expect(graphs[0]?.env.GIT_DIR).toBe(
-    join(work, "repos", "acme", "rocket", ".full.cloning", ".git"),
-  );
-  const quick = join(work, "jobs", "build-0001", "quick");
+  expect(clones.map((c) => c.args.includes("--filter=blob:none"))).toEqual([true, false]);
+  expect(clones.every((c) => c.args.includes("--no-checkout"))).toBe(true);
+  expect(commands(f.calls).slice(0, 3)).toEqual([
+    "git clone shallow",
+    "git clone blobless",
+    "git ls-tree",
+  ]);
+  const quick = join(work, "repos", "acme", "rocket", "lean");
   const full = join(work, "repos", "acme", "rocket", "full");
+  const graphs = f.calls.filter((c) => c.args[0] === "commit-graph");
+  expect(graphs.map((c) => c.env.GIT_DIR)).toEqual([join(quick, ".git")]);
+  expect(graphs[0]?.args).toEqual(["commit-graph", "write", "--reachable", "--no-progress"]);
+  expect(f.calls.indexOf(graphs[0] as Call)).toBeGreaterThan(
+    f.calls.findIndex((c) => c.args.at(-1) === full && c.args[0] === "build"),
+  );
   expect(f.calls.find((c) => c.args[0] === "signatures")?.args.at(-1)).toBe(quick);
   const [first, second] = builds(f.calls);
   expect(first?.args).toEqual(
@@ -349,10 +357,14 @@ test("a cold Build clones quickly without old contents and in full at once, publ
     expect(call.env.COMMITSCAPE_THREADS).toBe("2");
   }
   expect(
-    f.calls
-      .filter((c) => c.cmd === "git")
-      .every((c) => c.env.COMMITSCAPE_THREADS === undefined && c.opts.nice === undefined),
+    f.calls.filter((c) => c.cmd === "git").every((c) => c.env.COMMITSCAPE_THREADS === undefined),
   ).toBe(true);
+  expect(clones.map((c) => [c.opts.nice, c.opts.lane])).toEqual([
+    [undefined, "first"],
+    [15, undefined],
+  ]);
+  expect(first?.opts.lane).toBe("first");
+  expect(second?.opts.lane).toBe("next");
   expect(f.seen).toEqual([{ "ada@example.com": "ada" }, { "ada@example.com": "ada" }]);
   expect(f.loads).toEqual([
     { full: true, lines: false },
@@ -428,7 +440,12 @@ test("a cold Build of a repository whose Stored Index has lines skips the quick 
     },
   );
   expect(await build(req(), cfg(work), f.deps)).toMatchObject({ published: "full", kind: "cold" });
-  expect(commands(f.calls)).toEqual(["git clone", "git commit-graph", "signatures", "build"]);
+  expect(commands(f.calls).sort()).toEqual([
+    "build",
+    "git clone",
+    "git for-each-ref",
+    "signatures",
+  ]);
   expect(f.published).toEqual(["full"]);
 
   const reported = fake();
@@ -441,14 +458,231 @@ test("a cold Build of a repository whose Stored Index has lines skips the quick 
   expect(reported.published).toEqual(["full"]);
 });
 
+async function served(filters: boolean) {
+  const base = await mkdtemp(join(tmpdir(), "served-"));
+  const origin = join(base, "acme", "rocket.git");
+  await mkdir(origin, { recursive: true });
+  const git = (dir: string, ...args: string[]) =>
+    execFileSync("git", ["-C", dir, ...args], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_SYSTEM: "/dev/null",
+        GIT_AUTHOR_NAME: "A",
+        GIT_AUTHOR_EMAIL: "a@x",
+        GIT_COMMITTER_NAME: "A",
+        GIT_COMMITTER_EMAIL: "a@x",
+      },
+    });
+  git(origin, "init", "--quiet", "-b", "main");
+  if (filters)
+    for (const key of ["allowFilter", "allowAnySHA1InWant"])
+      git(origin, "config", `uploadpack.${key}`, "true");
+  const commit = async (text: string) => {
+    await writeFile(join(origin, "a.txt"), text);
+    git(origin, "add", ".");
+    git(origin, "commit", "--quiet", "-m", text);
+    return git(origin, "rev-parse", "HEAD:a.txt").trim();
+  };
+  const old = await commit("one");
+  await commit("two");
+  const work = await mkdtemp(join(tmpdir(), "builder-"));
+  const home = repoDir(cfg(work), "acme", "rocket");
+  const building = (over: Partial<BuildTarget> = {}, answer?: Parameters<typeof fake>[0]) => {
+    const f = fake(answer);
+    const engine = f.deps.run;
+    f.deps.run = async (cmd, args, env, timeoutMs, opts) => {
+      const ran = await engine(cmd === "git" ? "real git" : cmd, args, env, timeoutMs, opts);
+      return cmd === "git" ? run(cmd, args, env, timeoutMs, opts) : ran;
+    };
+    f.deps.prefetch = async () => 0;
+    const clones = () =>
+      f.calls
+        .filter((c) => c.cmd === "real git" && isClone(c))
+        .map((c) => c.args.includes("--filter=blob:none"));
+    const done = build(req(over), cfg(work, { gitBase: `file://${base}` }), f.deps);
+    return { f, clones, done };
+  };
+  const holds = (dir: string, blob: string) => {
+    try {
+      execFileSync("git", ["-C", dir, "cat-file", "-e", blob], {
+        env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
+        stdio: "ignore",
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  return { work, home, old, commit, building, holds, git };
+}
+
+test("a server that ignores the filter sends one clone, which is kept as the full one, and is never asked for a blobless one again", async () => {
+  const s = await served(false);
+  const cold = s.building();
+  expect(await cold.done).toMatchObject({ published: "full", kind: "cold" });
+  expect(cold.clones()).toEqual([true]);
+  expect(await readdir(s.home)).toEqual(["full"]);
+  const full = join(s.home, "full");
+  expect(s.holds(full, s.old)).toBe(true);
+  expect(s.git(full, "config", "--local", "--list")).not.toMatch(/promisor|partialclone/i);
+  expect(
+    (await readdir(join(full, ".git", "objects", "pack"))).filter((n) => n.endsWith(".promisor")),
+  ).toEqual([]);
+  expect(cold.f.published).toEqual(["quick", "full"]);
+  expect(
+    cold.f.calls.filter((c) => c.cmd === "commitscape").map((c) => [c.args[0], c.args.at(-1)]),
+  ).toEqual([
+    ["signatures", full],
+    ["build", full],
+    ["build", full],
+  ]);
+
+  const newer = await s.commit("three");
+  const lean = s.building({ id: "build-0002", lean: true, hasLines: true });
+  expect(await lean.done).toMatchObject({ published: "full", kind: "warm" });
+  expect(lean.clones()).toEqual([]);
+  expect(s.holds(full, newer)).toBe(true);
+});
+
+test("a server that keeps to the filter gives a blobless clone holding only HEAD's files, and a full clone after it", async () => {
+  const s = await served(true);
+  const cold = s.building();
+  expect(await cold.done).toMatchObject({ published: "full", kind: "cold" });
+  expect(cold.clones()).toEqual([true, false]);
+  expect((await readdir(s.home)).sort()).toEqual(["full", "lean"]);
+  const head = s.git(join(s.home, "full"), "rev-parse", "HEAD:a.txt").trim();
+  expect([s.holds(join(s.home, "lean"), head), s.holds(join(s.home, "lean"), s.old)]).toEqual([
+    true,
+    false,
+  ]);
+  expect(s.holds(join(s.home, "full"), s.old)).toBe(true);
+});
+
+test("a Build asks for the logins of the authors of new commits git tells of while the engine walks the history, and then for what the engine says", async () => {
+  const s = await served(true);
+  const order: string[] = [];
+  const asked: string[][] = [];
+  const building = (over: Partial<BuildTarget>) => {
+    const b = s.building(over, async (c) => {
+      if (c.args[0] !== "signatures") return ok;
+      await pause(400);
+      order.push("walked");
+      return ok;
+    });
+    b.f.deps.accounts = async (list) => {
+      asked.push(list.map((x) => `${x.email} ${x.commits}`));
+      order.push("asked");
+      return Object.fromEntries(list.map((x) => [x.email, "ada"]));
+    };
+    return b;
+  };
+  expect(await building({}).done).toMatchObject({ published: "full" });
+  expect(order).toEqual(["asked", "walked", "asked"]);
+  expect(asked).toEqual([["a@x 2"], ["ada@example.com 3"]]);
+
+  const head = s.git(join(s.home, "full"), "rev-parse", "HEAD").trim();
+  await s.commit("three");
+  const warm = building({ id: "build-0002", hasLines: true });
+  warm.f.deps.index.live = async () => ({
+    id: 1,
+    lineage: "one",
+    kept: false,
+    frontier: [head],
+    lines: true,
+    linesLeft: 0,
+    head,
+    pack: null,
+    mark: null,
+    buildFormat: null,
+    commits: 2,
+  });
+  expect(await warm.done).toMatchObject({ published: "full", kind: "warm" });
+  expect(asked.slice(2)).toEqual([["a@x 1"], ["ada@example.com 3"]]);
+});
+
+test("a Build that died between its two clones is gone on from: the blobless clone it kept is used, and what it left half made is cleared", async () => {
+  const s = await served(true);
+  await s.building().done;
+  await rm(join(s.home, "full"), { recursive: true });
+  await mkdir(join(s.home, ".full.cloning", ".git"), { recursive: true });
+  await writeFile(join(s.home, ".full.cloning", ".git", "HEAD"), "half");
+  const newer = await s.commit("three");
+  const again = s.building({ id: "build-0002" });
+  expect(await again.done).toMatchObject({ published: "full", kind: "cold" });
+  expect(again.clones()).toEqual([false]);
+  expect((await readdir(s.home)).sort()).toEqual(["full", "lean"]);
+  expect(s.holds(join(s.home, "lean"), newer)).toBe(true);
+});
+
+test("the full clone starts once the quick one's bytes are in, while git still works on them", async () => {
+  const work = await mkdtemp(join(tmpdir(), "builder-"));
+  const order: string[] = [];
+  const f = fake(async (c) => {
+    if (!isClone(c)) return ok;
+    const name = c.args.includes("--filter=blob:none") ? "quick" : "full";
+    order.push(`${name} starts`);
+    c.opts.onStderr?.("Receiving objects:  99% (99/100)\rReceiving obj");
+    c.opts.onStderr?.("ects: 100% (100/100), done.\nResolving deltas:   0% (0/9)");
+    await pause(name === "quick" ? 100 : 200);
+    order.push(`${name} ends`);
+    return ok;
+  });
+  expect(await build(req(), cfg(work), f.deps)).toMatchObject({ published: "full" });
+  expect(order).toEqual(["quick starts", "full starts", "quick ends", "full ends"]);
+  const clones = f.calls.filter(isClone);
+  expect(clones.map((c) => c.opts.nice)).toEqual([undefined, 15]);
+  expect(clones.map((c) => c.args.includes("--progress"))).toEqual([true, false]);
+  expect(f.published).toEqual(["quick", "full"]);
+});
+
+test("two Builds of one repository run one after the other, and what one makes of its pack ends before its folder goes", async () => {
+  const work = await mkdtemp(join(tmpdir(), "builder-"));
+  const order: string[] = [];
+  const one = (id: string) => {
+    const f = fake();
+    f.deps.written = async ({ phase, dir }) => {
+      await pause(40);
+      order.push(`${id} ${phase} ${existsSync(join(dir, "pack.bin")) ? "drawn" : "lost"}`);
+    };
+    f.deps.index.load = async () => {
+      throw new Error("COPY failed");
+    };
+    return build(req({ id }), cfg(work), f.deps).then(() => order.push(`${id} ends`));
+  };
+  await Promise.all([one("build-0001"), one("build-0002")]);
+  expect(order.indexOf("build-0001 ends")).toBeLessThan(
+    order.findIndex((o) => o.startsWith("build-0002")),
+  );
+  expect(order.filter((o) => o.includes("lost"))).toEqual([]);
+  expect(order.filter((o) => o.includes("drawn")).length).toBeGreaterThan(1);
+});
+
+test("a fork's Build does not wait for its parent's to end", async () => {
+  const work = await mkdtemp(join(tmpdir(), "builder-"));
+  const parent = join(cacheDir(cfg(work), "upstream", "rocket"), "key-0123");
+  await mkdir(parent, { recursive: true });
+  await writeFile(join(parent, "lines"), "commitscape lines 1\n");
+  let end = () => {};
+  const held = holdingRepo(
+    repoDir(cfg(work), "upstream", "rocket"),
+    () => new Promise<void>((r) => (end = r)),
+  );
+  const f = fake();
+  await build(req({ forkOf: "upstream/rocket" }), cfg(work), f.deps);
+  expect(flagOf(builds(f.calls).at(-1)?.args ?? [], "--lines-from")).toBeTruthy();
+  end();
+  await held;
+});
+
 test("the full phase's clone is brought up to date again when it lacks a tip the quick clone saw, so the full load is never taken for rewritten history", async () => {
   const work = await mkdtemp(join(tmpdir(), "builder-"));
   const newer = "c".repeat(40);
   const full = join(work, "repos", "acme", "rocket", "full");
   const asked: string[] = [];
   const f = fake(async (c) => {
-    if (c.cmd === "git" && c.args[0] === "clone" && !c.args.includes("--filter=blob:none"))
-      await pause(200);
+    if (isClone(c) && !c.args.includes("--filter=blob:none")) await pause(200);
     if (c.cmd === "git" && c.args[0] === "for-each-ref")
       return { ...ok, stdout: `${"a".repeat(40)}\n${newer}\n` };
     if (c.cmd === "git" && c.args[0] === "cat-file") {
@@ -464,7 +698,7 @@ test("the full phase's clone is brought up to date again when it lacks a tip the
   expect(await build(req(), cfg(work), f.deps)).toMatchObject({ published: "full" });
   expect(asked).toEqual([`${"a".repeat(40)}\n${newer}\n`]);
   expect(f.calls.find((c) => c.args[0] === "for-each-ref")?.env.GIT_DIR).toBe(
-    join(work, "jobs", "build-0001", "quick", ".git"),
+    join(work, "repos", "acme", "rocket", "lean", ".git"),
   );
   expect(f.calls.find((c) => c.args[0] === "cat-file")?.env.GIT_DIR).toBe(join(full, ".git"));
   const order = commands(f.calls);
@@ -474,8 +708,7 @@ test("the full phase's clone is brought up to date again when it lacks a tip the
   );
 
   const level = fake(async (c) => {
-    if (c.cmd === "git" && c.args[0] === "clone" && !c.args.includes("--filter=blob:none"))
-      await pause(200);
+    if (isClone(c) && !c.args.includes("--filter=blob:none")) await pause(200);
     if (c.args[0] === "for-each-ref") return { ...ok, stdout: `${"a".repeat(40)}\n` };
     if (c.args[0] === "cat-file") return { ...ok, stdout: `${"a".repeat(40)} commit\n` };
     return ok;
@@ -484,7 +717,7 @@ test("the full phase's clone is brought up to date again when it lacks a tip the
   expect(commands(level.calls)).not.toContain("git fetch");
 });
 
-test("git data is read from the full clone beside the line pass, and its failure leaves the Build published", async () => {
+test("git data is read from the full clone beside a first Build's line pass and after a warm Build's Report, and its failure leaves the Build published", async () => {
   const work = await mkdtemp(join(tmpdir(), "builder-"));
   let gitStarted = false;
   let builtAfterGit = false;
@@ -519,6 +752,14 @@ test("git data is read from the full clone beside the line pass, and its failure
   });
   expect(failed).toMatchObject({ published: "full" });
   expect(logged).toContain("git data of acme/rocket: git is gone");
+
+  const warm = fake();
+  let before: string[] = [];
+  await build(req({ id: "build-0004" }), cfg(work), {
+    ...warm.deps,
+    git: async () => void (before = [...warm.published]),
+  });
+  expect(before).toEqual(["full"]);
 
   const more = fake();
   let ran = false;
@@ -659,7 +900,7 @@ test("a Connected Repository is cloned with its token in git's environment only,
   expect(Buffer.from(value.replace("AUTHORIZATION: basic ", ""), "base64").toString()).toBe(
     "x-access-token:ghs_abc",
   );
-  expect(clone?.env.GIT_CONFIG_COUNT).toBe("5");
+  expect(clone?.env.GIT_CONFIG_COUNT).toBe("6");
   expect(f.calls.every((c) => !c.args.join(" ").includes("ghs_abc"))).toBe(true);
   expect(builds(f.calls).at(-1)?.args.at(-1)).toBe(join(work, "private", "build-0001", "full"));
   expect(await readdir(join(work, "private"))).toEqual([]);
@@ -694,7 +935,7 @@ test("a size limit refuses only when set, and a name that could be read as a fla
   expect(f.calls).toEqual([]);
 });
 
-test("a clone is made whole beside its folder with a commit-graph and moved in, brought up to date after, and a failed one leaves nothing", async () => {
+test("a clone is made whole beside its folder and moved in, given a commit-graph, brought up to date after, and a failed one leaves nothing", async () => {
   const root = await mkdtemp(join(tmpdir(), "clone-"));
   const origin = join(root, "origin");
   const git = (...args: string[]) =>
@@ -723,6 +964,7 @@ test("a clone is made whole beside its folder with a commit-graph and moved in, 
   };
   expect(await ensureClone(run, how)).toMatchObject({ ok: true, fresh: true });
   expect(await readFile(join(dir, "a.txt"), "utf8")).toBe("one");
+  await writeGraph(run, dir, how.env, how.timeoutMs);
   expect(
     existsSync(join(dir, ".git", "objects", "info", "commit-graph")) ||
       existsSync(join(dir, ".git", "objects", "info", "commit-graphs")),
@@ -842,7 +1084,7 @@ test("a cold Build keeps its quick blobless clone as the repository's lean clone
   await build(req({ id: "build-0002", lean: true }), cfg(work), again.deps);
   expect(
     again.calls.filter((c) => c.cmd === "git" && c.args[0] === "clone").map((c) => c.args.at(-1)),
-  ).not.toContain(join(repoDir(cfg(work), "acme", "rocket"), "lean"));
+  ).toEqual([]);
   const secret = fake();
   await build(
     req({ id: "build-0003", repo: "acme/secret", name: "secret", private: true }),

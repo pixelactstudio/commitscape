@@ -19,22 +19,19 @@ const { repositories, storedIndexes } = schema;
 
 export const ATLAS_QUALITY = 5;
 
-/** Makes the Universe's Atlas of a Build's pack with `commitscape atlas`, in a process of its own let in by the memory it takes, and stores it where the Site reads it first, so the Site never makes it. Throws when it could not be made; the Site then makes it as before. */
-export async function storeAtlas(
+/** Makes the Universe's Atlas of a Build's pack with `commitscape atlas`, in a process of its own let in by the memory it takes, and says which folder it is in. Throws when it could not be made; the Site then makes it as before. */
+export async function makeAtlas(
   run: Runner,
-  storage: Storage,
   made: {
     bin: string;
     quality: number;
-    si: number;
-    pack: string;
     file: string;
     dir: string;
     timeoutMs: number;
     nice?: number;
     commits?: number;
   },
-): Promise<void> {
+): Promise<string> {
   const out = join(made.dir, "atlas");
   const memoryMb = peakMb("atlas", { commits: made.commits ?? 0, sizeKb: 0 });
   const ran = await run(
@@ -50,13 +47,24 @@ export async function storeAtlas(
         ? "making the Atlas took too long"
         : `making the Atlas failed: ${ran.stderr.trim().split("\n").at(-1) ?? ""}`,
     );
-  for (const part of ["map", "names"] as const) {
-    await storage.put(
-      atlasKey(made.si, made.pack, part),
-      await readFile(join(out, `${part}.bin.br`)),
-      { type: "application/octet-stream", encoding: "br" },
-    );
-  }
+  return out;
+}
+
+/** Stores the Atlas in the folder `out` where the Site reads it first, so the Site never makes it. */
+export async function storeAtlas(
+  storage: Storage,
+  si: number,
+  pack: string,
+  out: string,
+): Promise<void> {
+  await Promise.all(
+    (["map", "names"] as const).map(async (part) =>
+      storage.put(atlasKey(si, pack, part), await readFile(join(out, `${part}.bin.br`)), {
+        type: "application/octet-stream",
+        encoding: "br",
+      }),
+    ),
+  );
 }
 
 /** Makes the Atlas of a published pack the Builder could not make while publishing it, or one a Builder of an earlier release never made: fetches the pack from R2 and makes the Atlas as a Build does, under the memory gate. Does nothing when the pack is no longer the repository's, is a quick one, or has its Atlas already. */
@@ -86,17 +94,16 @@ export async function atlasJob(
     await mkdir(dir, { recursive: true });
     const file = join(dir, "pack.bin");
     await writeFile(file, pack.body);
-    await storeAtlas(ctx.run, ctx.storage, {
+    const out = await makeAtlas(ctx.run, {
       bin: ctx.cfg.bin,
       quality: ctx.cfg.atlas?.quality ?? ATLAS_QUALITY,
-      si: job.si,
-      pack: job.pack,
       file,
       dir,
       timeoutMs: ctx.cfg.timeLimit * 1000,
       nice: ctx.cfg.nice,
       commits: live.commits,
     });
+    await storeAtlas(ctx.storage, job.si, job.pack, out);
     return "made";
   } finally {
     await rm(dir, { recursive: true, force: true });

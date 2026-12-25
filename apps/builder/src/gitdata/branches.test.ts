@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { heldBy } from "@commitscape/data";
 import {
+  apartFrom,
   byLinesChanged,
   isVersionTag,
   keptTags,
@@ -139,11 +140,11 @@ test("a branch git had no time to answer for is left out instead of kept without
   const late = {
     ...r.git,
     get deadline() {
-      return asked++ === 0 ? Number.POSITIVE_INFINITY : 0;
+      return asked++ < 3 ? Number.POSITIVE_INFINITY : 0;
     },
   };
   expect((await readBranchDetails(late, found, 10)).size).toBe(0);
-  expect(asked).toBeGreaterThan(1);
+  expect(asked).toBeGreaterThan(3);
 });
 
 test("a branch that shares no history with the default branch keeps its commits", async () => {
@@ -177,6 +178,63 @@ test("a branch merged by squash counts as merged though the default branch lacks
   expect(by.apart).toMatchObject({ ahead: 1, merged: false, squashed: false });
   const details = await readBranchDetails(r.git, out, 10);
   expect([...details.values()].map((d) => d.name)).toEqual(["apart"]);
+});
+
+test("in a blobless clone the file versions the branches need are fetched ahead, so git never has to fetch them itself", async () => {
+  const r = repo();
+  const lines = (first: string, last: string) =>
+    [first, "b", "c", "d", "e", "f", "g", last, ""].join("\n");
+  const m0 = r.commit({ "a.txt": lines("1", "9"), "b.txt": "1\n" }, "m0", "Ada", 0);
+  r.sh(r.origin, "checkout", "-q", "-b", "squashed", m0);
+  r.commit({ "a.txt": lines("2", "9") }, "s1", "Bob", 1);
+  r.sh(r.origin, "checkout", "-q", "-b", "open", m0);
+  r.commit({ "b.txt": "2\n" }, "o1", "Cy", 2);
+  r.sh(r.origin, "checkout", "-q", "-b", "onto");
+  r.commit({ "b.txt": "3\n" }, "p1", "Dee", 3);
+  r.sh(r.origin, "checkout", "-q", "main");
+  r.commit({ "a.txt": lines("2", "9") }, "Squash s (#4)", "Ada", 4);
+  r.commit({ "a.txt": lines("2", "10") }, "m2", "Ada", 5);
+  r.sync();
+  for (const key of ["allowFilter", "allowAnySHA1InWant"])
+    r.sh(r.origin, "config", `uploadpack.${key}`, "true");
+  const dir = `${r.origin}-lean`;
+  r.sh(r.origin, "clone", "-q", "--filter=blob:none", `file://${r.origin}`, dir);
+  const lean = { ...r.git, dir, env: { GIT_NO_LAZY_FETCH: "1" } };
+  const found = await readBranches(lean, limits, 1);
+  const by = Object.fromEntries(found.branches.map((b) => [b.name, b]));
+  expect(by.squashed).toMatchObject({ merged: true, squashed: true });
+  expect(by.open).toMatchObject({ merged: false });
+  expect(by.onto).toMatchObject({ merged: false, parent: "open" });
+  const details = [...(await readBranchDetails(lean, found, 10)).values()].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  expect(details.map((d) => [d.name, d.against, d.files])).toEqual([
+    ["onto", "open", [{ path: "b.txt", added: 1, removed: 1 }]],
+    ["open", "main", [{ path: "b.txt", added: 1, removed: 1 }]],
+  ]);
+});
+
+test("only a branch that changes a file the default branch left alone is told apart without a trial merge", async () => {
+  const r = repo();
+  const m0 = r.commit({ "a.txt": "1", "b.txt": "1", "gone.txt": "1" }, "m0", "Ada", 0);
+  const from = (name: string, files: Record<string, string | null>) => {
+    r.sh(r.origin, "checkout", "-q", "-b", name, m0);
+    return r.commit(files, name, "Bob", 1);
+  };
+  const edits = from("edits", { "a.txt": "2", "b.txt": "2" });
+  const deletes = from("deletes", { "gone.txt": null });
+  const adds = from("adds", { "c.txt": "1" });
+  const same = from("same", { "a.txt": "2" });
+  r.sh(r.origin, "checkout", "-q", "main");
+  r.commit({ "a.txt": "2" }, "m1", "Ada", 2);
+  r.sync();
+  const out = await readBranches(r.git, limits, 1);
+  const tips = [edits, deletes, adds, same].map((sha) => ({ sha, bases: [m0] }));
+  expect(await apartFrom(r.git, out.head, tips)).toEqual(new Set([edits, deletes]));
+  const crossed = tips.map((t) => ({ ...t, bases: [m0, out.head] }));
+  expect(await apartFrom(r.git, out.head, crossed)).toEqual(new Set());
+  const by = Object.fromEntries(out.branches.map((b) => [b.name, b.merged]));
+  expect(by).toEqual({ main: false, edits: false, deletes: false, adds: false, same: true });
 });
 
 test("a branch whose every commit stands on the default branch again is told apart from a squashed one", async () => {

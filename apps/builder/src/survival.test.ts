@@ -1,13 +1,16 @@
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { generateKeyPairSync } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { memoryStorage, schema, type Db, type SurvivalJob } from "@commitscape/server";
-import { holdingRepo } from "./disk";
+import { cacheDir, holdingRepo, repoDir } from "./disk";
+import { flagOf } from "./fake";
 import type { JobContext } from "./job";
 import type { Ran } from "./run";
 import { agesBeforeMonths, budgetOf, runSurvival, SURVIVING_BUDGET_MAX } from "./survival";
@@ -158,15 +161,15 @@ test("a count is everyone's, whoever asked: each person's answer is recorded at 
     return { code: 0, stderr: "", timedOut: false, stdout: everyone([alice, bob, carol]) };
   });
   await runSurvival({ repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] }, ctx);
-  const home = join(ctx.cfg.work, "repos", "acme", "rocket");
   const accounts = asked[asked.indexOf("--accounts") + 1] ?? "";
+  const scratch = dirname(accounts);
   expect(asked).toEqual([
     "surviving",
     "--everyone",
     "--budget-seconds",
     "60",
     "--cache-dir",
-    join(ctx.cfg.work, "caches", "acme", "rocket"),
+    join(scratch, "cache"),
     "--cache-key",
     "acme/rocket",
     "--offline",
@@ -175,7 +178,7 @@ test("a count is everyone's, whoever asked: each person's answer is recorded at 
     "--accounts",
     accounts,
     "--",
-    join(home, "full"),
+    join(scratch, "full"),
   ]);
   expect(accounts.startsWith(join(ctx.cfg.work, "jobs", "surviving-"))).toBe(true);
   expect(seen).toEqual([{ "ada@example.com": "ada" }]);
@@ -244,10 +247,17 @@ test("ages kept from before the months are counted again, and ages with months o
   expect(await agesBeforeMonths(db, "acme/rocket")).toBe(false);
 });
 
-test("a count waits while another job holds the repository, and saves its State holding it too", async () => {
+const cached = async (args: string[], name: string, text: string) => {
+  const dir = join(flagOf(args, "--cache-dir") ?? "", "key-0123");
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, name), text);
+};
+
+test("a count takes its view of a repository only once no other job holds it, and saves its State holding it too", async () => {
   const order: string[] = [];
   const { ctx } = await setup(async (_cmd, args) => {
     order.push(args[0] ?? "");
+    await cached(args, "index.current", "1");
     return { code: 0, stderr: "", timedOut: false, stdout: everyone([alice, bob]) };
   });
   const home = join(ctx.cfg.work, "repos", "acme", "rocket");
@@ -263,6 +273,88 @@ test("a count waits while another job holds the repository, and saves its State 
     runSurvival({ repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] }, ctx),
   ]);
   expect(order).toEqual(["other starts", "other ends", "surviving", "save"]);
+});
+
+test("a Build goes on while Surviving Lines are counted: it replaces the clone and the cache, the count reads what it began with, and of its cache only who owns each line is kept", async () => {
+  const seen: string[] = [];
+  const { db, ctx } = await setup(async (_cmd, args) => {
+    const cache = join(cacheDir(ctx.cfg, "acme", "rocket"), "key-0123");
+    await holdingRepo(repoDir(ctx.cfg, "acme", "rocket"), async () => {
+      await rm(join(home, "full"), { recursive: true });
+      await mkdir(join(home, "full", ".git"), { recursive: true });
+      await writeFile(join(cache, "index.current"), "the Build's");
+      await db.update(repositories).set({ reportKey: "r/b2" });
+      seen.push("built");
+    });
+    const view = args.at(-1) ?? "";
+    seen.push(await readFile(join(view, ".git", "objects", "pack", "pack-1.pack"), "utf8"));
+    seen.push(
+      await readFile(join(flagOf(args, "--cache-dir") ?? "", "key-0123", "index.current"), "utf8"),
+    );
+    await cached(args, "index.current", "the count's");
+    await cached(args, "ownership", "who owns what");
+    return { code: 0, stderr: "", timedOut: false, stdout: everyone([alice, bob]) };
+  });
+  const home = repoDir(ctx.cfg, "acme", "rocket");
+  const cache = join(cacheDir(ctx.cfg, "acme", "rocket"), "key-0123");
+  await mkdir(join(home, "full", ".git", "objects", "pack"), { recursive: true });
+  await writeFile(join(home, "full", ".git", "objects", "pack", "pack-1.pack"), "the objects");
+  await mkdir(cache, { recursive: true });
+  await writeFile(join(cache, "index.current"), "before");
+  const saved: string[] = [];
+  ctx.saveState = async (_repo, root) => void saved.push(root);
+  await runSurvival({ repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] }, ctx);
+  expect(seen).toEqual(["built", "the objects", "before"]);
+  expect(await readFile(join(cache, "index.current"), "utf8")).toBe("the Build's");
+  expect(await readFile(join(cache, "ownership"), "utf8")).toBe("who owns what");
+  expect(saved).toEqual([cacheDir(ctx.cfg, "acme", "rocket")]);
+  expect(await rows(db)).toEqual([]);
+  expect(await readdir(join(ctx.cfg.work, "jobs"))).toEqual([]);
+});
+
+test("a count no Build came between puts all it wrote back into the kept cache, and one that failed puts back nothing", async () => {
+  let code = 1;
+  const { ctx } = await setup(async (_cmd, args) => {
+    await cached(args, "index.current", `after ${code}`);
+    await cached(args, "blame", `after ${code}`);
+    return { code, stderr: "boom", timedOut: false, stdout: everyone([alice, bob]) };
+  });
+  const cache = join(cacheDir(ctx.cfg, "acme", "rocket"), "key-0123");
+  await mkdir(cache, { recursive: true });
+  await writeFile(join(cache, "index.current"), "before");
+  await runSurvival({ repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] }, ctx);
+  expect(await readdir(cache)).toEqual(["index.current"]);
+  expect(await readFile(join(cache, "index.current"), "utf8")).toBe("before");
+  code = 0;
+  await runSurvival({ repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] }, ctx);
+  expect((await readdir(cache)).sort()).toEqual(["blame", "index.current"]);
+  expect(await readFile(join(cache, "index.current"), "utf8")).toBe("after 0");
+});
+
+test("a private repository's count leaves nothing on disk", async () => {
+  const { db, ctx } = await setup(
+    async (_cmd, args) => {
+      expect(existsSync(join(args.at(-1) ?? "", ".git"))).toBe(true);
+      await cached(args, "index.current", "1");
+      return { code: 0, stderr: "", timedOut: false, stdout: everyone([alice, bob]) };
+    },
+    { isPrivate: true, installationId: 7 },
+  );
+  const { privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" },
+  });
+  ctx.app = { appId: "1", privateKey, api: "http://github.test" };
+  vi.stubGlobal("fetch", async () => Response.json({ token: "ghs_private" }, { status: 201 }));
+  try {
+    await runSurvival({ repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] }, ctx);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect((await rows(db)).map((r) => r[1])).toEqual(["counted", "counted"]);
+  for (const kind of ["jobs", "private", "repos", "caches"])
+    expect(await readdir(join(ctx.cfg.work, kind)).catch(() => [])).toEqual([]);
 });
 
 test("a count is asked for the Report's head, and one whose clone is at another records nothing", async () => {
@@ -347,7 +439,7 @@ test("a count that lacks one file version in the blobless clone fetches it and c
     { repoId: "acme/rocket", reportKey: "r/b1", personIds: [3, 4], everyone: true },
     ctx,
   );
-  expect(dirs).toEqual([join(home, "lean"), join(home, "lean")]);
+  expect(dirs.map((d) => basename(d))).toEqual(["lean", "lean"]);
   expect(queued).toEqual([]);
   expect((await rows(db)).map((r) => r[1])).toEqual(["counted", "counted"]);
 });
@@ -365,7 +457,7 @@ test("a blobless clone beside a full one is not counted from until a lean Build 
     { repoId: "acme/rocket", reportKey: "r/b1", personIds: [3, 4], everyone: true },
     ctx,
   );
-  expect(dirs).toEqual([join(home, "full")]);
+  expect(dirs.map((d) => basename(d))).toEqual(["full"]);
 });
 
 test("a count that fails on a blobless clone is never recorded, and is made again from a full clone", async () => {
@@ -392,12 +484,13 @@ test("a count that fails on a blobless clone is never recorded, and is made agai
   await mkdir(join(home, "lean", ".git"), { recursive: true });
   const job = { repoId: "acme/rocket", reportKey: "r/b1", personIds: [3], everyone: true };
   await runSurvival(job, ctx);
-  expect(dirs).toEqual([join(home, "lean")]);
+  expect(dirs.map((d) => basename(d))).toEqual(["lean"]);
   expect(queued).toEqual([{ ...job, full: true }]);
   expect((await rows(db)).map((r) => r[1])).toEqual(["queued", "queued"]);
   await runSurvival(queued[0] ?? job, ctx);
-  expect(dirs.at(-1)).toBe(join(home, "full"));
-  expect(clones).toEqual([join(home, ".full.cloning")]);
+  expect(basename(dirs.at(-1) ?? "")).toBe("full");
+  expect(clones.map((c) => basename(c))).toEqual([".full.cloning"]);
+  expect(existsSync(join(home, "full", ".git"))).toBe(true);
   expect((await rows(db)).map((r) => [r[0], r[1], r[2]])).toEqual([
     [3, "counted", 75],
     [4, "counted", 0],
@@ -505,7 +598,7 @@ test("someone asked for who is not among the people counted is marked failed", a
   expect((await rows(db)).map((r) => r[1])).toEqual(["counted", "failed"]);
 });
 
-test("a kept clone is used as it is, and one missing is cloned in full into the repository's folder", async () => {
+test("a kept clone is used as it is, and one missing is cloned in full beside the job, without holding the repository, and then kept", async () => {
   const clones: string[] = [];
   const { ctx } = await setup(
     async () => ({ code: 0, stderr: "", timedOut: false, stdout: everyone([]) }),
@@ -516,7 +609,8 @@ test("a kept clone is used as it is, and one missing is cloned in full into the 
   await runSurvival({ repoId: "acme/rocket", reportKey: "r/b1", personIds: [3] }, ctx);
   await runSurvival({ repoId: "acme/rocket", reportKey: "r/b1", personIds: [4] }, ctx);
   expect(clones).toHaveLength(1);
-  expect(clones).toEqual([join(ctx.cfg.work, "repos", "acme", "rocket", ".full.cloning")]);
+  expect(clones[0]).toMatch(/jobs\/surviving-[^/]+\/\.full\.cloning$/);
+  expect(existsSync(join(repoDir(ctx.cfg, "acme", "rocket"), "full", ".git"))).toBe(true);
 });
 
 test("without signatures the count runs without accounts", async () => {

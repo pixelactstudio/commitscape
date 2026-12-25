@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +19,7 @@ import {
   type Db,
 } from "@commitscape/server";
 import type { Config } from "./config";
+import { holdingRepo, repoDir } from "./disk";
 import { flagOf } from "./fake";
 import { gatherJob, githubStatusOf, type GatherContext } from "./gather";
 import { pullsToken } from "./pulls";
@@ -145,24 +147,55 @@ test("a gather clones shallow without file contents, stores what commitscape wro
   expect(row?.gatheredAt).toBeGreaterThan(0);
 });
 
-test("a gather reads the kept clone when there is one", async () => {
+test("a gather reads a view of the kept clone when there is one, so a Build that replaces the clone meanwhile neither waits for it nor takes the clone from under it", async () => {
   const { calls, ctx, work } = await setUp();
-  await mkdir(join(work, "repos", "acme", "rocket", "full", ".git"), { recursive: true });
+  const kept = join(repoDir(ctx.cfg, "acme", "rocket"), "full");
+  const pack = join(".git", "objects", "pack", "pack-1.pack");
+  await mkdir(join(kept, ".git", "objects", "pack"), { recursive: true });
+  await writeFile(join(kept, pack), "objects");
+  const run = ctx.run;
+  let built = false;
+  ctx.run = async (cmd, args, env, t, opts) => {
+    await holdingRepo(repoDir(ctx.cfg, "acme", "rocket"), async () => {
+      await rm(kept, { recursive: true });
+      built = true;
+    });
+    expect(existsSync(join(args.at(-1) ?? "", pack))).toBe(true);
+    return run(cmd, args, env, t, opts);
+  };
   expect(await gatherJob({ repoId: "acme/rocket" }, ctx)).toBe("gathered");
+  expect(built).toBe(true);
   expect(calls.map((c) => c.cmd)).toEqual(["commitscape"]);
-  expect(calls[0]?.args.at(-1)).toBe(join(work, "repos", "acme", "rocket", "full"));
+  expect(calls[0]?.args.at(-1)).toMatch(/jobs\/gather-[^/]+\/clone$/);
+  expect(existsSync(calls[0]?.args.at(-1) ?? work)).toBe(false);
 });
 
-test("a gather reads the manifests' history from the cache of the kept clone's Builds, and from none of a passing clone's", async () => {
+test("a gather reads the manifests' history from a copy of the kept clone's cache and puts back what it read, and has none for a passing clone", async () => {
   const { calls, ctx, work } = await setUp();
   await gatherJob({ repoId: "acme/rocket" }, ctx);
   const passing = calls.at(-1)?.args ?? [];
   expect(flagOf(passing, "--cache-dir")).toMatch(/gather-[^/]+\/cache$/);
+  const cache = join(work, "caches", "acme", "rocket");
+  expect(existsSync(cache)).toBe(false);
   await mkdir(join(work, "repos", "acme", "rocket", "lean", ".git"), { recursive: true });
-  await gatherJob({ repoId: "acme/rocket" }, ctx);
+  await mkdir(join(cache, "key-1"), { recursive: true });
+  const inCache = (name: string) => join(cache, "key-1", name);
+  await writeFile(inCache("manifests"), "read before");
+  await writeFile(inCache("index.current"), "one");
+  const run = ctx.run;
+  ctx.run = async (cmd, args, env, t, o) => {
+    const own = join(flagOf(args, "--cache-dir") ?? "", "key-1", "manifests");
+    expect(await readFile(own, "utf8")).toBe("read before");
+    await writeFile(own, "read now");
+    await writeFile(inCache("index.current"), "a Build's");
+    return run(cmd, args, env, t, o);
+  };
+  expect(await gatherJob({ repoId: "acme/rocket" }, ctx)).toBe("gathered");
   const kept = calls.at(-1)?.args ?? [];
-  expect(flagOf(kept, "--cache-dir")).toBe(join(work, "caches", "acme", "rocket"));
+  expect(flagOf(kept, "--cache-dir")).toMatch(/gather-[^/]+\/cache$/);
   expect(flagOf(kept, "--cache-key")).toBe("acme/rocket");
+  expect(await readFile(inCache("manifests"), "utf8")).toBe("read now");
+  expect(await readFile(inCache("index.current"), "utf8")).toBe("a Build's");
 });
 
 test("what is ready early is stored over the answers of the gather before while the row stays queued, then replaced", async () => {

@@ -1,8 +1,10 @@
 import { mkdtempSync, readdirSync } from "node:fs";
+import { rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vite-plus/test";
 import { ensureClone, gitEnv } from "./clone";
+import { holdingRepo } from "./disk";
 import { repo } from "./gitdata/fixture";
 import { repackClones, smallPacks } from "./repack";
 import { run, type RunOptions, type Runner } from "./run";
@@ -74,6 +76,40 @@ test("a kept clone with many packs, whole or blobless, has its small packs merge
   r.sh(full, "fsck", "--connectivity-only");
   r.sh(lean, "fsck", "--connectivity-only");
   expect(await repackClones(gate, work, 60_000, 4)).toEqual([]);
+});
+
+test("a Build goes on while its repository's clone is repacked, and a clone it replaced meanwhile is left as it is", async () => {
+  for (const replaced of [false, true]) {
+    const r = repo();
+    r.commit({ "a.rs": "0\n".repeat(400) }, "first");
+    const work = mkdtempSync(join(tmpdir(), "work-"));
+    const home = join(work, "repos", "acme", "rocket");
+    const full = join(home, "full");
+    const how = { url: `file://${r.origin}`, blobless: false, env, timeoutMs: 60_000 };
+    await ensureClone(run, { ...how, dir: full });
+    for (let i = 1; i <= 6; i++) {
+      r.commit({ "a.rs": `${i}\n`.repeat(400 + i) }, `change ${i}`, "Ada", i);
+      await ensureClone(run, { ...how, dir: full });
+    }
+    const packs = files(full, ".pack").length;
+    let fetched = "";
+    const gate: Runner = async (cmd, args, e, t, opts) => {
+      await holdingRepo(home, async () => {
+        fetched = r.commit({ "b.rs": "new\n" }, "meanwhile", "Ada", 9);
+        if (replaced) {
+          await ensureClone(run, { ...how, dir: join(home, "other") });
+          await rm(full, { recursive: true });
+          await rename(join(home, "other"), full);
+        } else await ensureClone(run, { ...how, dir: full });
+      });
+      return run(cmd, args, e, t, opts);
+    };
+    expect(await repackClones(gate, work, 60_000, 4)).toEqual(replaced ? [] : [full]);
+    expect(files(full, ".pack").length).toBeLessThan(packs);
+    expect(readdirSync(join(work, "jobs"))).toEqual([]);
+    expect(r.sh(full, "cat-file", "-t", fetched).trim()).toBe("commit");
+    r.sh(full, "fsck", "--connectivity-only");
+  }
 });
 
 test("every clone and fetch runs with git's own upkeep off", () => {
