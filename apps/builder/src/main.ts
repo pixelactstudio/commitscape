@@ -321,7 +321,7 @@ async function work() {
         retry.in = Math.max(retry.in ?? 0, (e as GitHubError).wait ?? PULLS_AGAIN_SECONDS);
     };
     const deadline = Date.now() + env.PULLS_TIME_LIMIT_SECONDS * 1000;
-    const gh = paced({ ...github, token });
+    const { first: gh, later } = paced({ ...github, token });
     const failed = (what: string) => (e: unknown) => {
       log(`${what} ${repo.id}: ${(e as Error).message}`);
       if (what !== "releases") slow(e);
@@ -337,7 +337,7 @@ async function work() {
     const [read, releases, issues, comments] = await Promise.all([
       reading,
       others ? readReleases(db, gh, id, owner, name).catch(failed("releases")) : null,
-      others ? readIssues(db, gh, id, owner, name, deadline).catch(failed("issues")) : null,
+      others ? readIssues(db, later, id, owner, name, deadline).catch(failed("issues")) : null,
       others
         ? readReviewComments(db, gh, id, owner, name, deadline).catch(failed("review comments"))
         : null,

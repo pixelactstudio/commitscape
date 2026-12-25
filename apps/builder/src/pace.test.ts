@@ -10,7 +10,8 @@ function github() {
     new Promise<Response>((resolve) => {
       open.push({ url, end: (answer) => resolve(answer ?? Response.json({ data: {} })) });
     })) as unknown as typeof fetch;
-  return { open, gh: paced({ api: "http://github.test", token: "t", fetcher }) };
+  const { first, later } = paced({ api: "http://github.test", token: "t", fetcher });
+  return { open, gh: first, later };
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -71,6 +72,27 @@ test("a request GitHub has not answered yet counts for as long as it runs", asyn
   expect(open).toHaveLength(2);
   open[1]?.end();
   await next;
+});
+
+test("what can wait goes out only when nothing else waits its turn", async () => {
+  const { open, gh, later } = github();
+  const slow = graphql(gh, "query { a }");
+  await vi.advanceTimersByTimeAsync(56_000);
+  open[0]?.end();
+  await slow;
+  const order: string[] = [];
+  const issues = graphql(later, "query { issues }").then(() => order.push("issues"));
+  const pulls = graphql(gh, "query { pulls }").then(() => order.push("pulls"));
+  await vi.advanceTimersByTimeAsync(59_000);
+  expect(open).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1000);
+  open[1]?.end();
+  await pulls;
+  await vi.advanceTimersByTimeAsync(0);
+  open[2]?.end();
+  await issues;
+  expect(order).toEqual(["pulls", "issues"]);
+  expect(open).toHaveLength(3);
 });
 
 test("no request goes out before the time GitHub told us to wait is over", async () => {

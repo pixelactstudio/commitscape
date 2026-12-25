@@ -9,13 +9,14 @@ const ASK_TIMEOUT_MS = 90_000;
 
 type Asked = { graphql: boolean; began: number; ended: number | null };
 
-/** The same GitHub, asked no faster than the limits it publishes for one token: at most sixteen requests at once, under a minute of its answering time a minute for GraphQL and under eighty seconds in all, and none at all until the time it told us to wait is over. Every reader given the same one shares them. */
-export function paced(gh: GitHubApi): GitHubApi {
+/** The same GitHub, asked no faster than the limits it publishes for one token: at most sixteen requests at once, under a minute of its answering time a minute for GraphQL and under eighty seconds in all, and none at all until the time it told us to wait is over. Every reader given `first` or `later` shares them, and what is asked through `later` goes out only while nothing asked through `first` waits its turn. */
+export function paced(gh: GitHubApi): { first: GitHubApi; later: GitHubApi } {
   const fetcher = gh.fetcher ?? fetch;
   let book: Asked[] = [];
   let until = 0;
   const waking = new Set<() => void>();
   const gates = { graphql: Promise.resolve(), rest: Promise.resolve() };
+  const queued = { graphql: 0, rest: 0 };
 
   const pause = (ms: number) =>
     new Promise<void>((resolve) => {
@@ -50,26 +51,42 @@ export function paced(gh: GitHubApi): GitHubApi {
     return Math.max(1, Math.min(WINDOW_MS, ...free));
   };
 
+  const turn = (graphql: boolean): Asked | number => {
+    const at = Date.now();
+    const wait = waitFor(graphql, at);
+    if (wait > 0) return wait;
+    const asked: Asked = { graphql, began: at, ended: null };
+    book.push(asked);
+    return asked;
+  };
+
   const enter = (graphql: boolean): Promise<Asked> => {
     const kind = graphql ? "graphql" : "rest";
+    queued[kind]++;
     const mine = gates[kind].then(async () => {
       for (;;) {
-        const at = Date.now();
-        const wait = waitFor(graphql, at);
-        if (wait === 0) {
-          const asked: Asked = { graphql, began: at, ended: null };
-          book.push(asked);
-          return asked;
+        const got = turn(graphql);
+        if (typeof got !== "number") {
+          queued[kind]--;
+          return got;
         }
-        await pause(wait);
+        await pause(got);
       }
     });
     gates[kind] = mine.then(() => undefined);
     return mine;
   };
 
-  const ask = async (url: string, init: RequestInit): Promise<Response> => {
-    const asked = await enter(url.endsWith("/graphql"));
+  const enterLater = async (graphql: boolean): Promise<Asked> => {
+    for (;;) {
+      const got = queued[graphql ? "graphql" : "rest"] > 0 ? WINDOW_MS : turn(graphql);
+      if (typeof got !== "number") return got;
+      await pause(got);
+    }
+  };
+
+  const asking = (way: typeof enter) => async (url: string, init: RequestInit) => {
+    const asked = await way(url.endsWith("/graphql"));
     try {
       const answer = await fetcher(url, { ...init, signal: AbortSignal.timeout(ASK_TIMEOUT_MS) });
       const told = Number(answer.headers.get("retry-after"));
@@ -81,5 +98,9 @@ export function paced(gh: GitHubApi): GitHubApi {
       wake();
     }
   };
-  return { ...gh, fetcher: ask as unknown as typeof fetch };
+  const through = (way: typeof enter): GitHubApi => ({
+    ...gh,
+    fetcher: asking(way) as unknown as typeof fetch,
+  });
+  return { first: through(enter), later: through(enterLater) };
 }
