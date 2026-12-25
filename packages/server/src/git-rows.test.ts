@@ -4,12 +4,18 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { expect, test } from "vite-plus/test";
-import { GIT_FORMAT, type GitBranch, type GitBranches } from "@commitscape/data";
+import {
+  GIT_FORMAT,
+  type GitBranch,
+  type GitBranchDetail,
+  type GitBranches,
+} from "@commitscape/data";
 import type { Db } from "./db/client";
 import * as schema from "./db/schema";
 import {
   branchPeople,
   readBranchInsight,
+  readBranchInsights,
   readBranches,
   readOpenBranches,
   withPeople,
@@ -574,4 +580,54 @@ test("a branch's changes are met with who holds the files, bots never, and the f
     conflicts: [],
     conflictCommits: 0,
   });
+});
+
+test("many branches read together are what reading each one says", async () => {
+  const db = await seeded();
+  const found: GitBranches = {
+    v: GIT_FORMAT,
+    builtAt: 10_000_000,
+    default: "main",
+    head: "h",
+    total: 4,
+    inferred: true,
+    branches: [
+      tip("main", { ahead: 0 }),
+      tip("feature/a", { baseAt: 9_980_000 }),
+      tip("feature/b", { baseAt: 9_990_100 }),
+      tip("feature/c", { baseAt: 0 }),
+    ],
+    tags: [],
+    tagsTotal: 0,
+  };
+  const detail = (name: string, paths: string[]): GitBranchDetail => ({
+    v: GIT_FORMAT,
+    name,
+    against: "main",
+    commits: [],
+    commitsTotal: 0,
+    files: paths.map((path) => ({ path, added: 1, removed: 0 })),
+    filesTotal: paths.length,
+    added: paths.length,
+    removed: 0,
+  });
+  await writeBranches(
+    db,
+    "acme/rocket",
+    found,
+    new Map([
+      [1, detail("feature/a", ["src/a.ts", "src/old-c.ts", "src/new.ts"])],
+      [2, detail("feature/b", ["src/a.ts", "src/b.ts", "src/other.ts"])],
+      [3, detail("feature/c", ["src/nowhere.ts"])],
+    ]),
+  );
+  const together = await readBranchInsights(db, "acme/rocket", [0, 1, 2, 3]);
+  for (const at of [0, 1, 2, 3])
+    expect(together.get(at)).toEqual(await readBranchInsight(db, "acme/rocket", at));
+  expect(together.get(0)).toBeNull();
+  expect(together.get(2)?.holders.map((h) => [h.login, h.files, h.commits])).toEqual([
+    ["ada", 2, 2],
+    ["bob", 1, 3],
+  ]);
+  expect(await readBranchInsights(db, "acme/rocket", [])).toEqual(new Map());
 });

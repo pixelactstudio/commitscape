@@ -109,20 +109,26 @@ export async function noteSeenClosed(
   for (const some of chunks(seen)) {
     const names = some.map((r) => r.name.toLowerCase());
     const ids = some.flatMap((r) => (r.githubId ? [r.githubId] : []));
-    const rows = await db
-      .update(repositories)
-      .set({ isPrivate: true, factsAt: 0 })
-      .where(
-        and(
-          or(
-            inArray(repositories.id, names),
-            ids.length > 0 ? inArray(repositories.githubId, ids) : undefined,
-          ),
-          eq(repositories.isPrivate, false),
-          eq(repositories.status, "ok"),
-        ),
-      )
-      .returning({ id: repositories.id, githubId: repositories.githubId });
+    const knownPublic = and(
+      or(
+        inArray(repositories.id, names),
+        ids.length > 0 ? inArray(repositories.githubId, ids) : undefined,
+      ),
+      eq(repositories.isPrivate, false),
+      eq(repositories.status, "ok"),
+    );
+    const [any] = await db
+      .select({ id: repositories.id })
+      .from(repositories)
+      .where(knownPublic)
+      .limit(1);
+    const rows = any
+      ? await db
+          .update(repositories)
+          .set({ isPrivate: true, factsAt: 0 })
+          .where(knownPublic)
+          .returning({ id: repositories.id, githubId: repositories.githubId })
+      : [];
     const copied = await db
       .selectDistinct({ name: copyRepositories.name, githubId: copyRepositories.githubId })
       .from(copyRepositories)

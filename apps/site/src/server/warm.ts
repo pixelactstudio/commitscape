@@ -2,6 +2,7 @@ import "@tanstack/react-start/server-only";
 import { and, desc, eq, gt, isNotNull } from "drizzle-orm";
 import { key, OVERVIEW_TOP } from "@commitscape/data";
 import {
+  isQuickPack,
   listenForLoads,
   now,
   reportIndexOf,
@@ -18,7 +19,12 @@ const RECENT = 6;
 const RECENT_FOR = 3 * 86_400;
 const START_AFTER = 5_000;
 
-export type Warming = { db: Db; storage: Storage; engine: EngineService };
+export type Warming = {
+  db: Db;
+  storage: Storage;
+  engine: EngineService;
+  ahead?: { site: () => void; repository: (owner: string, name: string) => void };
+};
 
 /** The answers a repository's first screen asks for, in one Window. */
 export function firstAnswers(window: string): string[] {
@@ -36,7 +42,7 @@ export function firstAnswers(window: string): string[] {
 
 type Warmable = Pick<
   typeof repositories.$inferSelect,
-  "indexId" | "reportKey" | "reportMeta" | "reportStats"
+  "indexId" | "reportKey" | "reportMeta" | "reportStats" | "owner" | "name" | "isPrivate" | "status"
 >;
 
 const warmable = {
@@ -44,7 +50,17 @@ const warmable = {
   reportKey: repositories.reportKey,
   reportMeta: repositories.reportMeta,
   reportStats: repositories.reportStats,
+  owner: repositories.owner,
+  name: repositories.name,
+  isPrivate: repositories.isPrivate,
+  status: repositories.status,
 };
+
+async function makeAhead(w: Warming, repo: Warmable): Promise<void> {
+  if (repo.isPrivate || repo.status !== "ok") return;
+  const pack = await packOf(w.db, repo.indexId, { waits: 0 });
+  if (pack && !isQuickPack(pack)) w.ahead?.repository(repo.owner, repo.name);
+}
 
 async function warmRepo(w: Warming, repo: Warmable): Promise<number> {
   const pack = await packOf(w.db, repo.indexId, { waits: 0 });
@@ -67,14 +83,16 @@ export async function warmRecent(w: Warming, count = RECENT): Promise<number> {
   return warmed;
 }
 
-/** Warms a Stored Index a Build has just loaded or published when its repository was viewed lately, so its next visitor does not wait for it; nothing until it has a pack. */
+/** Draws the preview of a public repository ahead once a Build has loaded or published its full Stored Index, and warms its pack when the repository was viewed lately, so its next visitor does not wait for it; nothing until it has a pack. */
 export async function warmLoaded(w: Warming, si: number): Promise<boolean> {
   forgetPack(w.db, si);
   const [repo] = await w.db
     .select({ ...warmable, viewedAt: repositories.viewedAt })
     .from(repositories)
     .where(eq(repositories.indexId, si));
-  if (!repo || (repo.viewedAt ?? 0) < now() - RECENT_FOR) return false;
+  if (!repo) return false;
+  await makeAhead(w, repo);
+  if ((repo.viewedAt ?? 0) < now() - RECENT_FOR) return false;
   return (await warmRepo(w, repo)) > 0;
 }
 
@@ -90,7 +108,10 @@ export function startWarming(url: string, warming: () => Warming): () => Promise
     );
   };
   const stop = listenForLoads(url, (si) => later(() => warmLoaded(warming(), si)));
-  const start = setTimeout(() => later(() => warmRecent(warming())), START_AFTER);
+  const start = setTimeout(() => {
+    warming().ahead?.site();
+    later(() => warmRecent(warming()));
+  }, START_AFTER);
   start.unref?.();
   return async () => {
     clearTimeout(start);

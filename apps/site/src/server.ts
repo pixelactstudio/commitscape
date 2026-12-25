@@ -3,6 +3,7 @@ import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { getViewer } from "./functions/account";
 import { getCopy } from "./functions/copies";
 import { getSharedWork } from "./functions/work";
+import { EVERY_VISITORS, makingAhead } from "./server/ahead";
 import { bearerOf, holderOf } from "./server/api-tokens";
 import { auth } from "./server/auth";
 import { db, engine, reports, siteTokenOf } from "./server/context";
@@ -11,6 +12,7 @@ import { gate, unkept } from "./server/gate";
 import { workDigestHooks } from "./server/hook-worker";
 import { isCall, keeping, keptCall, keptResponse, listenForChanges } from "./server/kept";
 import { keepReportsPlain, nameRequest } from "./server/telemetry";
+import { deps } from "./server/viewer";
 import { warmSite } from "./server/warm";
 
 keepReportsPlain(new URL(env.BETTER_AUTH_URL).host);
@@ -40,10 +42,35 @@ const answered = async (request: Request) => {
   return stopped ?? unkept(request, await handler.fetch(request), fnBase);
 };
 
+const QUIET_FOR = 2000;
+
+let active = 0;
+let answeredAt = 0;
+const made = makingAhead(() => active > 0 || Date.now() - answeredAt < QUIET_FOR);
+const draw = (path: string) =>
+  made.later(path, async () => {
+    const request = new Request(new URL(path, env.BETTER_AUTH_URL), {
+      headers: { accept: "text/html" },
+    });
+    await (await answered(request)).arrayBuffer();
+  });
+const ahead = {
+  site: () => {
+    made.later("card drawing", async () => (await import("./server/cards")).warmDrawing());
+    made.later("pdf writing", async () => (await import("./server/work-pdf")).warmPdf());
+    EVERY_VISITORS.forEach(draw);
+  },
+  repository: (owner: string, name: string) =>
+    made.later(`preview ${owner}/${name}`, async () => {
+      const { drawPreview } = await import("./server/cards");
+      await drawPreview({ ...deps(), site: new URL(env.BETTER_AUTH_URL).host }, owner, name);
+    }),
+};
+
 const site = wrapFetchWithSentry({
   async fetch(request: Request) {
     await siteTokenOf().ready();
-    warmSite(env.DATABASE_URL, () => ({ db: db(), storage: reports(), engine: engine() }));
+    warmSite(env.DATABASE_URL, () => ({ db: db(), storage: reports(), engine: engine(), ahead }));
     workDigestHooks(env.DATABASE_URL);
     listenForChanges(env.DATABASE_URL);
     return keeping(request, fnBase, () => answered(request));
@@ -53,7 +80,13 @@ const site = wrapFetchWithSentry({
 export default createServerEntry({
   async fetch(request: Request) {
     nameRequest(request, fnBase);
-    if (isCall(request)) return keptCall(request, async () => site.fetch(request));
-    return (await keptResponse(request, fnBase)) ?? site.fetch(request);
+    active += 1;
+    try {
+      if (isCall(request)) return await keptCall(request, async () => site.fetch(request));
+      return (await keptResponse(request, fnBase)) ?? (await site.fetch(request));
+    } finally {
+      active -= 1;
+      answeredAt = Date.now();
+    }
   },
 });

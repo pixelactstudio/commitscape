@@ -21,9 +21,9 @@ export type RepositoryDays = { days: number[]; yours: number[]; last: number | n
 
 const texts = (ids: readonly string[]) => sql`${sql.param([...ids])}::text[]`;
 
-/** Whether a commit `c` of the repositories `ids` is on its default branch; one whose Stored Index does not say which are counts them all. Which say so is asked once a repository, since asked for every commit it goes through a large one again each time. */
+/** Whether a commit `c` of the repositories `ids` is on its default branch; one whose Stored Index does not say which are counts them all. Which say so is asked once a repository, since asked for every commit it goes through a large one again each time, and newest first, so it goes by the index on time. Postgres has no statistics on the flag: an `exists` it turns into a join and a bare limit into a scan, and both can read every commit of the table. */
 export const onDefaultBranch = (ids: SQL): SQL =>
-  sql`((c.flags & 8) = 8 or c.si <> all(array(select k.index_id from ${repositories} k where k.id = any(${ids}) and exists (select 1 from ${indexCommits} m where m.si = k.index_id and (m.flags & 8) = 8))))`;
+  sql`((c.flags & 8) = 8 or c.si <> all(array(select k.index_id from ${repositories} k where k.id = any(${ids}) and (select true from ${indexCommits} m where m.si = k.index_id and (m.flags & 8) = 8 order by m.at desc limit 1))))`;
 
 /** A commit of the default branch that is not a merge. */
 const landed = (ids: readonly string[]): SQL =>

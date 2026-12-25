@@ -42,6 +42,7 @@ import {
   type Storage,
 } from "@commitscape/server";
 import { lendToken } from "@commitscape/server";
+import { isQuiet } from "./ahead";
 import { AGES_PATH, linesByYear } from "./ages";
 import { isTokenSession } from "./api-tokens";
 import { apiOf, askGitHub, GITHUB_TTL, type GitHubConfig } from "./github";
@@ -515,6 +516,7 @@ function refreshed(
 }
 
 async function sawView(deps: Deps, row: Row): Promise<void> {
+  if (isQuiet()) return;
   const at = now();
   if ((row.viewedAt ?? 0) >= at - VIEWED_EVERY || (viewed.get(row.id) ?? 0) >= at - VIEWED_EVERY)
     return;

@@ -14,6 +14,7 @@ import {
   readBlobs,
   readBranchDetail,
   readBranchInsight,
+  readBranchInsights,
   readBranches,
   readGitObject,
   readOpenBranches,
@@ -293,13 +294,40 @@ export async function branchInsight(
   if (!Number.isInteger(position) || position < 0 || position > 100_000)
     throw new SiteError(400, "That is not a branch.");
   const { row, git } = await gitOf(deps, viewer, owner, name);
-  const key = `${row.id}@${git.builtAt}-${row.indexId ?? 0}#${position}`;
+  const key = insightKey(row.id, git.builtAt, row.indexId, position);
   let made = insights.get(key);
-  if (made === undefined) {
-    made = await readBranchInsight(deps.db, row.id, position);
-    insights.set(key, made);
-    if (insights.size > INSIGHTS_KEPT) insights.delete(insights.keys().next().value as string);
-  }
+  if (made === undefined)
+    made = keepInsight(key, await readBranchInsight(deps.db, row.id, position));
   if (!made) throw new SiteError(404, "This branch's files were not kept.");
   return made;
+}
+
+const insightKey = (repo: string, builtAt: number, indexId: number | null, position: number) =>
+  `${repo}@${builtAt}-${indexId ?? 0}#${position}`;
+
+function keepInsight(key: string, made: GitBranchInsight | null): GitBranchInsight | null {
+  insights.set(key, made);
+  if (insights.size > INSIGHTS_KEPT) insights.delete(insights.keys().next().value as string);
+  return made;
+}
+
+/** `branchInsight` of many branches read together, by their places in the list; those whose files were not kept are left out. */
+export async function branchInsights(
+  deps: Deps,
+  viewer: Viewer,
+  owner: string,
+  name: string,
+  positions: readonly number[],
+): Promise<[number, GitBranchInsight][]> {
+  const { row, git } = await gitOf(deps, viewer, owner, name);
+  const keyed = positions.map((p) => [p, insightKey(row.id, git.builtAt, row.indexId, p)] as const);
+  const read = await readBranchInsights(
+    deps.db,
+    row.id,
+    keyed.flatMap(([p, key]) => (insights.has(key) ? [] : [p])),
+  );
+  return keyed.flatMap(([p, key]) => {
+    const made = insights.has(key) ? insights.get(key) : keepInsight(key, read.get(p) ?? null);
+    return made ? [[p, made] as [number, GitBranchInsight]] : [];
+  });
 }

@@ -323,6 +323,8 @@ async function warm(
     queryClient.ensureQueryData(reportHeadQuery(owner, repo, at)).catch(() => null),
   ]);
   const route = toRoute(deps);
+  const early = status ? beside(queryClient, owner, repo, status, route, head, deps) : null;
+  early?.catch(() => undefined);
   if (head) {
     const source = siteSource(owner, repo, head.at, head.meta, head.ranges);
     const first: Asked[] = [[recentDays, WHOLE]];
@@ -360,6 +362,31 @@ async function warm(
     if (typeof window === "undefined") await commits;
   }
   if (!status) return;
+  await early;
+  const git = drawnGit(owner, repo, status);
+  if (deps.screen === "branches" && head) {
+    const source = siteSource(owner, repo, head.at, head.meta, head.ranges);
+    await Promise.all([
+      queryClient.prefetchQuery(branchesQuery(git)),
+      askAhead(queryClient, source, [lastSeen, { window: "all", top: TOP_MAX }]),
+      queryClient.prefetchQuery(forkPullsQuery(git)),
+    ]);
+  }
+  if (deps.code && deps.code !== "/" && !deps.code.endsWith("/")) {
+    const code = warmCode(queryClient, owner, repo, status, deps.code).catch(() => null);
+    if (typeof window === "undefined") await code;
+  }
+}
+
+async function beside(
+  queryClient: ReturnType<typeof useQueryClient>,
+  owner: string,
+  repo: string,
+  status: GitStatus,
+  route: Where,
+  head: { meta: Parameters<typeof paramsOf>[1] } | null,
+  deps: Deps,
+): Promise<void> {
   const git = drawnGit(owner, repo, status);
   if (route.screen === "people" && head)
     await warmReviews(queryClient, owner, repo, status, paramsOf(route, head.meta));
@@ -374,18 +401,6 @@ async function warm(
   if (deps.screen === "pulls") {
     const work = warmPulls(queryClient, git, toRoute(deps), head?.meta.window);
     await work.catch(() => null);
-  }
-  if (deps.screen === "branches" && head) {
-    const source = siteSource(owner, repo, head.at, head.meta, head.ranges);
-    await Promise.all([
-      queryClient.prefetchQuery(branchesQuery(git)),
-      askAhead(queryClient, source, [lastSeen, { window: "all", top: TOP_MAX }]),
-      queryClient.prefetchQuery(forkPullsQuery(git)),
-    ]);
-  }
-  if (deps.code && deps.code !== "/" && !deps.code.endsWith("/")) {
-    const code = warmCode(queryClient, owner, repo, status, deps.code).catch(() => null);
-    if (typeof window === "undefined") await code;
   }
 }
 

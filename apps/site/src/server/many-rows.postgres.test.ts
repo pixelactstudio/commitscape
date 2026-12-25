@@ -20,16 +20,28 @@ const AT = Math.floor(Date.now() / 1000);
 const FEW = 15_000;
 const ELSEWHERE = 60_000;
 const LANDED = 20_000;
+const LARGE = 300_000;
 
-async function filled(admin: string): Promise<{ db: Db; pool: pg.Pool }> {
+async function emptied(admin: string, name: string): Promise<string> {
   const client = new pg.Client(admin);
   await client.connect();
-  await client.query("drop database if exists commitscape_many with (force)");
-  await client.query("create database commitscape_many");
+  await client.query(`drop database if exists ${name} with (force)`);
+  await client.query(`create database ${name}`);
   await client.end();
-  const own = admin.replace(/\/[^/?]+(\?|$)/, "/commitscape_many$1");
+  const own = admin.replace(/\/[^/?]+(\?|$)/, `/${name}$1`);
   await runMigrations(own, migrations);
-  const { db, pool } = createDb(own, 4);
+  return own;
+}
+
+type Plan = { "Node Type": string; "Relation Name"?: string; Plans?: Plan[] };
+
+const wholeReads = (node: Plan): string[] => [
+  ...(node["Node Type"] === "Seq Scan" ? [node["Relation Name"] ?? ""] : []),
+  ...(node.Plans ?? []).flatMap(wholeReads),
+];
+
+async function filled(admin: string): Promise<{ db: Db; pool: pg.Pool }> {
+  const { db, pool } = createDb(await emptied(admin, "commitscape_many"), 4);
   await db.execute(sql`
     insert into repositories (id, owner, name, github_id, status, facts_at, index_id, report_key, report_at, pulls_read_at)
     select 'acme/r' || n, 'acme', 'r' || n, n, 'ok', ${AT}, n, 'k' || n, 1, 1 from generate_series(1, ${PROJECTS}::int) n`);
@@ -130,4 +142,36 @@ describe.skipIf(!url)("a repository and an account with many rows, in Postgres",
     expect(weeks.get("acme/wide")).toMatchObject({ commits: LANDED, people: PEOPLE });
     expect(days.get("acme/wide")?.days.reduce((n, d) => n + d, 0)).toBe(LANDED);
   }, 60_000);
+});
+
+describe.skipIf(!url)("two repositories, one of them large, in Postgres", () => {
+  test("their weeks are counted without reading every commit of theirs", async () => {
+    const asked: [string, unknown[]][] = [];
+    const { db, pool } = createDb(await emptied(url ?? "", "commitscape_two"), 1, (text, params) =>
+      asked.push([text, params]),
+    );
+    await db.execute(sql`
+      insert into repositories (id, owner, name, status, index_id)
+      values ('acme/large', 'acme', 'large', 'ok', 1), ('acme/small', 'acme', 'small', 'ok', 2)`);
+    const fill = (si: number, commits: number) =>
+      db.execute(sql`
+        insert into index_commits (si, sha, at, "offset", author_delta, signature, kind, flags, subject, files, changes)
+        select ${si}::int, decode(md5(${si}::int || ' ' || c) || '00000000', 'hex'), ${AT}::bigint - c::bigint * 600, 0, 0, 1 + c % 50, 0,
+          case when c % 3 = 0 then 0 else 8 end, 'one', '{}', '{}'
+        from generate_series(1, ${commits}::int) c`);
+    await fill(1, LARGE);
+    await db.execute(sql`analyze`);
+    await fill(2, 100);
+    asked.length = 0;
+    await repositoryWeeks(db, ["acme/large", "acme/small"], AT - 7 * DAY, AT);
+    const made = asked.find(([text]) => text.includes("made as materialized"));
+    if (!made) throw new Error("the commits of the week were not asked for");
+    const { rows } = await pool.query<{ "QUERY PLAN": [{ Plan: Plan }] }>(
+      `explain (format json) ${made[0]}`,
+      made[1],
+    );
+    const plan = rows[0]?.["QUERY PLAN"][0].Plan;
+    expect(plan && wholeReads(plan)).not.toContain("index_commits");
+    await pool.end();
+  }, 120_000);
 });

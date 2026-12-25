@@ -5,9 +5,13 @@ import {
   eachTime,
   hearing,
   holdsUntil,
+  Ledger,
+  notAgain,
+  noteSeenClosed,
   now,
   schema,
   sha256,
+  within,
   type Db,
 } from "@commitscape/server";
 import { heard, heardDb, repoFacts, testDeps } from "#/test/deps";
@@ -306,6 +310,47 @@ describe("what is kept", () => {
     expect(one.drawn()).toBe(1);
   });
 
+  test("a page that cannot be kept is still drawn one at a time, for all who asked meanwhile", async () => {
+    const one = page("<head></head>late");
+    let drawing = 0;
+    let most = 0;
+    const how = async () => {
+      most = Math.max(most, (drawing += 1));
+      notAgain();
+      await new Promise((go) => setTimeout(go, 5));
+      drawing -= 1;
+      return one.draw();
+    };
+    const wave = () =>
+      Promise.all(Array.from({ length: 21 }, () => send("/privacy?late", {}, how)));
+    const sent = [...(await wave()), ...(await wave())];
+    expect(new Set(sent.map((s) => s.text))).toEqual(new Set(["<head></head>late"]));
+    expect([one.drawn(), most]).toEqual([4, 1]);
+  });
+
+  test("a redirect is kept though something beside it was still being read", async () => {
+    let go = () => undefined as void;
+    const late = new Promise<void>((done) => (go = done));
+    let drawn = 0;
+    const how = async (request: Request) => {
+      drawn += 1;
+      void keptResult(request, "beside", null, async () => {
+        await late;
+        return { result: 1 };
+      });
+      return new Response(null, { status: 307, headers: { location: "/gh/a/b?window=1y" } });
+    };
+    await send("/gh/a/b", as("x"), how);
+    go();
+    await heard();
+    const again = await send("/gh/a/b", as("x"), how);
+    expect([again.status, again.headers.get("location"), drawn]).toEqual([
+      307,
+      "/gh/a/b?window=1y",
+      1,
+    ]);
+  });
+
   test("one with a cookie to set, a failure, a write and an address never kept are made each time", async () => {
     const cookie = page("a", { "set-cookie": "a=b" });
     await send("/me", {}, cookie.draw);
@@ -572,7 +617,53 @@ describe("what is worked out about a repository from its rows", () => {
   });
 });
 
+test("a listing that names nothing known as public changes nothing", async () => {
+  const on = new Ledger();
+  await within(on, () => noteSeenClosed(db, [{ name: "acme/secret", githubId: 7 }]));
+  expect(on.wrote).toBe(false);
+});
+
 describe("a shelf", () => {
+  test("an answer not kept is made once more for all who asked while it was made, never one beside another", async () => {
+    const shelf = new Shelf<number>(1000);
+    let runs = 0;
+    let beside = 0;
+    let most = 0;
+    const ask = () =>
+      kept(
+        shelf,
+        "a",
+        () => 1,
+        async () => {
+          runs += 1;
+          beside += 1;
+          most = Math.max(most, beside);
+          await new Promise((done) => setTimeout(done, 5));
+          beside -= 1;
+          notAgain();
+          return runs;
+        },
+      );
+    const first = ask();
+    const others = Array.from({ length: 20 }, ask);
+    expect(await first).toBe(1);
+    expect(await Promise.all(others)).toEqual(Array(20).fill(2));
+    expect([runs, most]).toEqual([2, 1]);
+  });
+
+  test("an answer that may not be shared is made by each who asked", async () => {
+    const shelf = new Shelf<number>(1000);
+    let runs = 0;
+    const ask = () =>
+      kept(
+        shelf,
+        "a",
+        () => null,
+        async () => (runs += 1),
+      );
+    expect(new Set(await Promise.all([ask(), ask(), ask()])).size).toBe(3);
+  });
+
   test("a failure is not kept, one that is an answer says so again only when asked again", async () => {
     const shelf = new Shelf<number>(1000);
     let runs = 0;
