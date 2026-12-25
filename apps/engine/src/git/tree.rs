@@ -20,8 +20,6 @@ const OWNERS_KEPT: usize = 3;
 
 const PIECE: usize = 1_024;
 
-const LEAVES: usize = 64;
-
 const SOMEONE: u32 = 0;
 
 type Owners = [(u32, u32); OWNERS_KEPT];
@@ -223,7 +221,7 @@ fn commits_of(held: &LoadedPack, folders: &HeadFolders, makers: &[u32]) -> Vec<C
     let people = held.pack.index.authors.len() + 1;
     (0..folders.len())
         .into_par_iter()
-        .with_max_len(folders.len().div_ceil(LEAVES))
+        .with_min_len(16)
         .map_init(
             || Tally::new(people),
             |tally, folder| {
