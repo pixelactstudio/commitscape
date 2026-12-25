@@ -177,22 +177,19 @@ impl MainOwners {
             .into_par_iter()
             .with_min_len(1024)
             .map_init(
-                || (Tally::new(people), Tally::new(people)),
-                |(counted, bulk), file| {
-                    counted.clear();
-                    bulk.clear();
-                    for &p in by_file.within(file, until) {
-                        let who = track.who.get(p as usize);
-                        let Some(person) = who.and_then(|&w| Track::person(w)) else {
-                            continue;
-                        };
-                        if track.is_counted(p as usize) {
-                            counted.add(person);
-                        } else {
-                            bulk.add(person);
+                || Tally::new(people),
+                |made, file| {
+                    made.clear();
+                    let touched = || by_file.within(file, until).iter().map(|&p| p as usize);
+                    for person in touched().filter_map(|p| track.maker_of(p)) {
+                        made.add(person);
+                    }
+                    if made.is_empty() {
+                        let who = touched().filter_map(|p| track.who.get(p));
+                        for person in who.filter_map(|&w| Track::person(w)) {
+                            made.add(person);
                         }
                     }
-                    let made = if counted.is_empty() { bulk } else { counted };
                     made.most().map_or(NOBODY, |o| MainOwner {
                         author: o.author,
                         commits: o.commits,

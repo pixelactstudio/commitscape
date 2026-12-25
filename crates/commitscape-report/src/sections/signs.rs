@@ -117,13 +117,10 @@ impl Reader<'_> {
             for (n, (m, kept)) in self.moments.iter().zip(&mut out).enumerate() {
                 while let Some(p) = touched.next_if(|&p| p < m.end) {
                     there = true;
-                    let who = track.who.get(p).copied();
-                    if let Some(person) = who.and_then(Track::person) {
-                        if track.is_counted(p) {
-                            counted.add(person);
-                        } else {
-                            bulk.add(person);
-                        }
+                    if let Some(person) = track.maker_of(p) {
+                        counted.add(person);
+                    } else if let Some(person) = track.who.get(p).and_then(|&w| Track::person(w)) {
+                        bulk.add(person);
                     }
                 }
                 if !there {

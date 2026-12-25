@@ -2,7 +2,6 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use commitscape_core::FileId;
-use commitscape_metrics::facts::Track;
 use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::spread::spans_of;
 use commitscape_metrics::Analysis;
@@ -89,8 +88,7 @@ impl Together {
         };
         let mut here: Vec<u32> = Vec::new();
         for p in span {
-            let who = track.who.get(p).copied();
-            if !track.is_counted(p) || who.and_then(Track::person).is_none() {
+            if track.maker_of(p).is_none() {
                 continue;
             }
             here.clear();

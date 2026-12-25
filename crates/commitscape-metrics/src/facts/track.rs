@@ -13,12 +13,13 @@ const DAY: i64 = 86_400;
 
 const BOT: u32 = 1 << 31;
 
-/// Every non-Merge commit a Report counts, oldest first, as columns: a commit's place in them is its position. `at` is where it is in `index.commits`, `who` its author as `person` and `author` read it, `start` and `size` where its changes are and how many, `slot` the hour of the week it was written in (Monday's first is 0), `zone` its author's offset from UTC as a place in `zones`, and `landed` how long it waited to land (0 the same day, 1 the next, 2 up to 3 days, 3 up to 7, 4 longer). `merges` are the counted Merge Commits and `off` the non-Merge commits only other branches reach, each as its place in `index.commits` and its author; `off_mergers` made the Merge Commits there. `co` is who co-authored a commit by position, `offset` the Report clock's, and `days` each day of that clock with a commit and the first position on it.
+/// Every non-Merge commit a Report counts, oldest first, as columns: a commit's place in them is its position. `at` is where it is in `index.commits`, `who` its author as `person` and `author` read it, `maker` the person who made it when it is no Bulk Commit (`NONE` for one, and for a Bot's), `start` and `size` where its changes are and how many, `slot` the hour of the week it was written in (Monday's first is 0), `zone` its author's offset from UTC as a place in `zones`, and `landed` how long it waited to land (0 the same day, 1 the next, 2 up to 3 days, 3 up to 7, 4 longer). `merges` are the counted Merge Commits and `off` the non-Merge commits only other branches reach, each as its place in `index.commits` and its author; `off_mergers` made the Merge Commits there. `co` is who co-authored a commit by position, `offset` the Report clock's, and `days` each day of that clock with a commit and the first position on it.
 #[derive(Debug, Default)]
 pub struct Track {
     pub at: Vec<u32>,
     pub time: Vec<i64>,
     pub who: Vec<u32>,
+    pub maker: Vec<u32>,
     pub flags: Vec<u8>,
     pub start: Vec<u32>,
     pub size: Vec<u32>,
@@ -160,6 +161,8 @@ impl Reader<'_> {
         t.at.push(at);
         t.time.push(c.time);
         t.who.push(who);
+        let counts = who < BOT && flags & Track::BULK == 0;
+        t.maker.push(if counts { who } else { NONE });
         t.flags.push(flags);
         t.start.push(c.changes_start);
         t.size.push(c.changes_len);
@@ -242,6 +245,7 @@ impl Track {
         out.at = column(parts, |t| &t.at);
         out.time = column(parts, |t| &t.time);
         out.who = column(parts, |t| &t.who);
+        out.maker = column(parts, |t| &t.maker);
         out.flags = column(parts, |t| &t.flags);
         out.start = column(parts, |t| &t.start);
         out.size = column(parts, |t| &t.size);
@@ -274,6 +278,7 @@ impl Track {
         self.at.reserve(commits);
         self.time.reserve(commits);
         self.who.reserve(commits);
+        self.maker.reserve(commits);
         self.flags.reserve(commits);
         self.start.reserve(commits);
         self.size.reserve(commits);
@@ -352,6 +357,12 @@ impl Track {
             .is_some_and(|f| f & Track::BULK == 0)
     }
 
+    /// The person who made the commit at a position, when it is counted in Churn, Ownership and Change Coupling; None for a Bot's.
+    pub fn maker_of(&self, position: usize) -> Option<AuthorId> {
+        let maker = self.maker.get(position).copied();
+        maker.filter(|&m| m != NONE).map(AuthorId)
+    }
+
     /// The commit at a position.
     pub fn commit<'i>(&self, index: &'i Index, position: usize) -> Option<&'i CommitMeta> {
         index.commits.get(*self.at.get(position)? as usize)
@@ -403,7 +414,7 @@ impl Track {
     pub fn heap_bytes(&self) -> usize {
         self.at.capacity() * size_of::<u32>()
             + self.time.capacity() * size_of::<i64>()
-            + self.who.capacity() * size_of::<u32>()
+            + (self.who.capacity() + self.maker.capacity()) * size_of::<u32>()
             + self.flags.capacity()
             + (self.start.capacity() + self.size.capacity()) * size_of::<u32>()
             + self.kind.capacity()

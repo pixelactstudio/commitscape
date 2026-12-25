@@ -2,7 +2,7 @@ use std::cmp::Reverse;
 use std::sync::Arc;
 
 use commitscape_core::{FileId, Index};
-use commitscape_metrics::facts::{each_once, folder_part, Track};
+use commitscape_metrics::facts::{each_once, folder_part};
 use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::{role_of, Analysis, CoupledPair, Coupling, Role};
 use serde::Serialize;
@@ -231,10 +231,7 @@ fn touched_by(a: &Analysis<'_>, files: &[FileId]) -> (u32, u32) {
     let track = a.track();
     let mut touched: Vec<u32> = Vec::new();
     for f in files {
-        let theirs = |&p: &u32| {
-            let who = track.who.get(p as usize).copied();
-            track.is_counted(p as usize) && who.and_then(Track::person).is_some()
-        };
+        let theirs = |&p: &u32| track.maker_of(p as usize).is_some();
         touched.extend(each_once(a.by_file().within(f.idx(), a.span())).filter(theirs));
     }
     touched.sort_unstable();

@@ -296,22 +296,14 @@ impl Contributor {
 }
 
 pub(crate) fn count(track: &Track, positions: &[u32], tally: &mut Tally) {
-    for p in each_once(positions) {
-        if track.is_counted(p as usize) {
-            if let Some(person) = track.who.get(p as usize).and_then(|&w| Track::person(w)) {
-                tally.add(person);
-            }
-        }
+    for person in each_once(positions).filter_map(|p| track.maker_of(p as usize)) {
+        tally.add(person);
     }
 }
 
 fn holder_of(track: &Track, positions: &[u32]) -> Option<(AuthorId, u32)> {
-    let counted = || {
-        positions
-            .iter()
-            .filter(|&&p| track.is_counted(p as usize))
-            .filter_map(|&p| track.who.get(p as usize).copied())
-    };
+    let makers = positions.iter().map(|&p| track.maker.get(p as usize));
+    let counted = || makers.clone().filter_map(|m| m.copied().filter(|&m| m != NONE));
     let (mut leader, mut votes, mut total) = (NONE, 0u32, 0u32);
     for who in counted() {
         total += 1;

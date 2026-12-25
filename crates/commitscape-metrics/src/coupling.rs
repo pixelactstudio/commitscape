@@ -5,7 +5,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::analysis::{top_of, Analysis, RANKING_LIMIT};
-use crate::facts::{each_once, Track, NONE};
+use crate::facts::{each_once, NONE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct CoupledPair {
@@ -168,13 +168,8 @@ impl Analysis<'_> {
         self.by_file()
             .within(file.idx(), self.span())
             .iter()
-            .filter(|&&p| self.is_by_people(track, p))
+            .filter(|&&p| track.maker_of(p as usize).is_some())
             .count() as u32
-    }
-
-    fn is_by_people(&self, track: &Track, position: u32) -> bool {
-        let who = track.who.get(position as usize);
-        track.is_counted(position as usize) && who.is_some_and(|&w| Track::person(w).is_some())
     }
 
     /// The files that changed with one file, worked out from that file's own commits people made in the Window (merges and Bulk Commits aside): each file at HEAD that was in at least `coupling_support` of them, with how many it was in and how many commits it had itself, most often first. A busy file gets an answer however many other files it changed with.
@@ -264,8 +259,8 @@ impl Analysis<'_> {
                     let mut best = Best::new(limit);
                     for &a in firsts {
                         for p in each_once(by_file.within(file_of(a).idx(), span)) {
-                            let theirs = !people || self.is_by_people(track, p);
-                            if !theirs || !track.is_counted(p as usize) {
+                            let theirs = track.maker_of(p as usize).is_some();
+                            if !theirs && (people || !track.is_counted(p as usize)) {
                                 continue;
                             }
                             let here = touched.of(p as usize);

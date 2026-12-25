@@ -2,7 +2,7 @@ use std::cmp::Reverse;
 use std::sync::Arc;
 
 use commitscape_core::{CommitKind, FileId, Index, Month, Role};
-use commitscape_metrics::facts::{each_once, Seen, Tally, Track, Tree};
+use commitscape_metrics::facts::{each_once, Seen, Tally, Tree};
 use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::{Analysis, CoupledPair, DirectoryOwnership, Owner, Window};
 use rayon::prelude::*;
@@ -322,13 +322,9 @@ pub fn depth_of(dir: &[u8]) -> u32 {
 pub fn people_on(a: &Analysis<'_>, file: FileId, tally: &mut Tally) {
     let track = a.track();
     tally.clear();
-    for &p in a.by_file().within(file.idx(), a.span()) {
-        let who = track.who.get(p as usize).copied();
-        if let Some(person) = who.and_then(Track::person) {
-            if track.is_counted(p as usize) {
-                tally.add(person);
-            }
-        }
+    let touched = a.by_file().within(file.idx(), a.span()).iter();
+    for person in touched.filter_map(|&p| track.maker_of(p as usize)) {
+        tally.add(person);
     }
 }
 
@@ -530,7 +526,7 @@ impl Detail {
                 at += 1;
             }
             let fix = track.kind.get(p) == Some(&(CommitKind::Fix as u8));
-            let person = track.who.get(p).copied().and_then(Track::person);
+            let person = track.maker_of(p);
             let changes = track.changes(index, p).iter();
             for change in changes.filter(|c| c.file == file) {
                 out.fixes += u32::from(fix);

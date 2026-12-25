@@ -80,10 +80,7 @@ fn pair_trends(whole: &Analysis<'_>, quarters: &[Range<usize>]) -> Vec<PairTrend
         .map(|p| (p.first, p.second))
         .collect();
     let touched = |f: FileId| -> Vec<u32> {
-        let theirs = |&p: &u32| {
-            let who = track.who.get(p as usize).copied();
-            track.is_counted(p as usize) && who.and_then(Track::person).is_some()
-        };
+        let theirs = |&p: &u32| track.maker_of(p as usize).is_some();
         each_once(whole.by_file().within(f.idx(), whole.span()))
             .filter(theirs)
             .collect()

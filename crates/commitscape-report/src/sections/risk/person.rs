@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use commitscape_core::{AuthorId, FileId};
-use commitscape_metrics::facts::{Seen, Tally, Track};
+use commitscape_metrics::facts::{Seen, Tally};
 use commitscape_metrics::{Analysis, DirectoryOwnership, Window};
 use serde::Serialize;
 
@@ -131,12 +131,9 @@ fn changed_by(a: &Analysis<'_>, id: AuthorId) -> (Vec<FileId>, u32) {
 fn only_by(a: &Analysis<'_>, file: FileId, id: AuthorId) -> Option<u32> {
     let track = a.track();
     let mut commits = 0;
-    for &p in a.by_file().within(file.idx(), a.span()) {
-        let who = track.who.get(p as usize).copied().and_then(Track::person);
-        if !track.is_counted(p as usize) || who.is_none() {
-            continue;
-        }
-        if who != Some(id) {
+    let touched = a.by_file().within(file.idx(), a.span()).iter();
+    for who in touched.filter_map(|&p| track.maker_of(p as usize)) {
+        if who != id {
             return None;
         }
         commits += 1;
