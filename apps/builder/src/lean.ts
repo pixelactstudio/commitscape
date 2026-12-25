@@ -1,14 +1,18 @@
+import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { missingIn } from "./clone";
 import { git, type Git } from "./gitdata/exec";
+import type { Runner } from "./run";
 
 const ZERO = /^0+$/;
 const FETCHED_AT_ONCE = 20_000;
 const PATHS_AT_ONCE = 500;
 
-const blobOf = (mode: string, oid: string) =>
+export const blobOf = (mode: string, oid: string) =>
   mode !== "160000" && mode !== "000000" && !ZERO.test(oid) ? oid : null;
 
-async function eachLine(
+/** Runs git in a clone and hands over what it prints line by line, as it comes; throws when it failed or ran out of time. */
+export async function eachLine(
   g: Git,
   args: string[],
   onLine: (line: string) => void,
@@ -144,6 +148,7 @@ export async function fetchBlobs(g: Git, oids: string[]): Promise<void> {
           "--quiet",
           "--no-tags",
           "--no-write-fetch-head",
+          "--no-write-commit-graph",
           "--recurse-submodules=no",
           "--filter=blob:none",
           "--stdin",
@@ -153,6 +158,33 @@ export async function fetchBlobs(g: Git, oids: string[]): Promise<void> {
       );
     await fetch().catch(fetch);
   }
+}
+
+/** Fetches into a blobless clone the files at HEAD it lacks, all the quick phase reads of them. */
+export async function fetchHead(
+  run: Runner,
+  dir: string,
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  const tree = await run(
+    "git",
+    ["ls-tree", "-r", "--full-tree", "HEAD"],
+    { ...env, GIT_DIR: join(dir, ".git") },
+    timeoutMs,
+    { maxStdout: 1 << 30 },
+  );
+  if (tree.code !== 0) throw new Error("the files at HEAD could not be listed");
+  const wanted = new Set<string>();
+  for (const line of (tree.stdout ?? "").split("\n")) {
+    const [mode = "", , oid = ""] = line.split("\t")[0]?.split(" ") ?? [];
+    const blob = oid && blobOf(mode, oid);
+    if (blob) wanted.add(blob);
+  }
+  const missing = await missingIn(run, dir, [...wanted], env, timeoutMs);
+  if (!missing) throw new Error("which files the clone lacks could not be told");
+  await fetchBlobs({ dir, env, deadline }, missing);
 }
 
 /** Fetches into a blobless clone the file versions its Build reads that it lacks, and says how many. */

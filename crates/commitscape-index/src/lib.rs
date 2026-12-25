@@ -7,6 +7,7 @@ pub mod gix_source;
 pub mod graph;
 mod hash_index;
 mod head_pass;
+mod id_search;
 pub mod identity;
 pub mod lines;
 pub mod mailmap;
@@ -42,11 +43,13 @@ pub use surviving::{Everyones, Survival, Survived};
 pub use threads::threads;
 
 use commitscape_core::Index;
+use head_pass::{head_pass, Paths};
 
 /// Builds an Index by walking a repository's whole history.
 pub fn index_from_scratch<S: RepoSource>(source: &S) -> Result<Index, S::Error> {
     let mut index = index_incremental(source, &Frontier::default())?;
-    index.head = head_pass::head_pass(source, &index.paths, None)?.files;
+    let paths = Paths::of(&index.paths);
+    index.head = head_pass(source, &paths, None, || None)?.files;
     index.head_commit = source.head_commit()?;
     Ok(index)
 }

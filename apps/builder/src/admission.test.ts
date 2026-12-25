@@ -2,7 +2,7 @@ import { expect, test } from "vite-plus/test";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { admitting, peakMb } from "./admission";
+import { admitting, peakMb, type Lane } from "./admission";
 import { ensureClone } from "./clone";
 import type { Ran, RunOptions } from "./run";
 
@@ -17,8 +17,11 @@ function gate(budget: number, heavy = ["commitscape", "node"]) {
     return { code: name === "fails" ? 1 : 0, stderr: "", timedOut: false };
   };
   const run = admitting(slow, heavy, budget);
-  const ask = (cmd: string, name: string, memoryMb?: number) =>
-    run(cmd, [name], {}, 1000, memoryMb === undefined ? {} : ({ memoryMb } satisfies RunOptions));
+  const ask = (cmd: string, name: string, memoryMb?: number, lane?: Lane) =>
+    run(cmd, [name], {}, 1000, {
+      ...(memoryMb === undefined ? {} : { memoryMb }),
+      ...(lane ? { lane } : {}),
+    } satisfies RunOptions);
   const tick = () => new Promise((r) => setTimeout(r, 10));
   const finish = async (name: string) => {
     open.get(name)?.();
@@ -86,6 +89,24 @@ test("any other command that says the memory it takes waits in the same line", a
   await Promise.all(runs);
 });
 
+test("a Build never waits for a run no one waits for, nor the first Report of a repository for another's clone; those wait for them", async () => {
+  const g = gate(300);
+  const runs = [
+    g.ask("commitscape", "surviving", 250, "last"),
+    g.ask("git", "huge clone", 900),
+    g.ask("commitscape", "build", 200, "first"),
+    g.ask("commitscape", "gather", 50, "last"),
+  ];
+  await g.tick();
+  expect(g.order).toEqual(["start surviving", "start huge clone", "start build"]);
+  await g.finish("surviving");
+  expect(g.order).not.toContain("start gather");
+  await g.finish("huge clone");
+  expect(g.order.at(-1)).toBe("start gather");
+  for (const name of ["build", "gather"]) await g.finish(name);
+  await Promise.all(runs);
+});
+
 test("a clone and a fetch say the memory they take, so they wait in the same line as the engine's runs", async () => {
   const dir = await mkdtemp(join(tmpdir(), "gate-"));
   const asked: [string, number | undefined][] = [];
@@ -113,7 +134,6 @@ test("a clone and a fetch say the memory they take, so they wait in the same lin
   await ensureClone(run as never, { ...how, dir: join(dir, "lean"), blobless: true });
   expect(asked).toEqual([
     ["clone", peakMb("clone", { commits: 0, sizeKb: 1_100_000 })],
-    ["commit-graph", undefined],
     ["rev-parse", undefined],
     ["fetch", peakMb("fetch", { commits: 0, sizeKb: 1_100_000 })],
     ["reset", undefined],
@@ -122,15 +142,16 @@ test("a clone and a fetch say the memory they take, so they wait in the same lin
   expect(peakMb("clone", { commits: 0, sizeKb: 1_100_000 })).toBeGreaterThan(92);
 });
 
-test("an estimate is above every peak measured on linux and react", () => {
+test("an estimate is above every peak measured on linux, rust and react", () => {
   const linux = { commits: 1_501_892, sizeKb: 5_800_000 };
   const react = { commits: 21_722, sizeKb: 1_100_000 };
+  const rust = { commits: 0, sizeKb: 1_090_000 };
   const measured: [Parameters<typeof peakMb>[0], typeof linux, number][] = [
     ["build", linux, 170],
     ["build", react, 38],
     ["columns", linux, 498],
-    ["cold", linux, 248],
-    ["cold", react, 158],
+    ["cold", linux, 1120],
+    ["cold", rust, 555],
     ["surviving", linux, 199],
     ["surviving", react, 121],
     ["screens", linux, 232],

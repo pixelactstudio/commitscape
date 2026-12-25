@@ -11,6 +11,7 @@ on:
       - Cargo.lock
       - pnpm-lock.yaml
       - .dockerignore
+      - .github/scripts/changes.sh
       - .github/workflows/docker.yml
   push:
     branches: [main]
@@ -51,7 +52,14 @@ jobs:
       digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - id: inputs
+        env:
+          APP: ${{ matrix.app }}
+        run: bash .github/scripts/changes.sh image "$APP" | tee -a "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.inputs.outputs.build == 'true'
       - if: env.PUBLISH == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -59,6 +67,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - id: meta
+        if: steps.inputs.outputs.build == 'true'
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
@@ -72,6 +81,7 @@ jobs:
             org.opencontainers.image.title=${{ vars.IMAGE_PREFIX || 'commitscape' }}-${{ matrix.app }}
             org.opencontainers.image.licenses=MIT OR Apache-2.0
       - name: Build
+        if: steps.inputs.outputs.build == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -80,13 +90,14 @@ jobs:
           load: true
           tags: local/${{ matrix.app }}:scan
           cache-from: type=gha,scope=${{ matrix.app }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope={0}', matrix.app) || '' }}
           secrets: |
             SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
           build-args: |
             SENTRY_ORG=${{ vars.SENTRY_ORG }}
             SENTRY_PROJECT=${{ vars.SENTRY_PROJECT }}
       - name: Scan for vulnerabilities
+        if: steps.inputs.outputs.build == 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: local/${{ matrix.app }}:scan

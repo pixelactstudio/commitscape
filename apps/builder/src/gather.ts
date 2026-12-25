@@ -17,6 +17,7 @@ import {
   type Storage,
 } from "@commitscape/server";
 import { peakMb } from "./admission";
+import { copyCache, returnCache, viewClone } from "./aside";
 import { cloneUrl, gitEnv } from "./clone";
 import type { Config } from "./config";
 import { cacheFor, holding, holdingRepo, privateDir, repoDir, scratchDir } from "./disk";
@@ -107,7 +108,7 @@ async function store(
     await ctx.storage.delete([before.key]).catch(() => undefined);
 }
 
-/** Gathers a repository's Gathered Sections with `commitscape gather`, from its kept clone or else a shallow blobless one, with the answers of the gather before for what nobody answers now, asking GitHub with the repository's installation token or the token a signed-in person lent, never the Site's own; stores them gzipped in R2 under the Report's head, records them in its `gathered` row and deletes the object they replace. What is ready while the dependencies are still asked about is stored first, over the answers of the gather before, with the row still queued. */
+/** Gathers a repository's Gathered Sections with `commitscape gather`, from a view of its kept clone and a copy of its engine cache, or else a shallow blobless clone, with the answers of the gather before for what nobody answers now, asking GitHub with the repository's installation token or the token a signed-in person lent, never the Site's own; stores them gzipped in R2 under the Report's head, records them in its `gathered` row and deletes the object they replace. What is ready while the dependencies are still asked about is stored first, over the answers of the gather before, with the row still queued. It holds the repository only while it takes the view and the copy and puts back what it kept in the cache, so no Build waits for it. */
 export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gathered> {
   const { db, cfg } = ctx;
   const [repo] = await db.select().from(repositories).where(eq(repositories.id, job.repoId));
@@ -127,14 +128,23 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
   const home = repo.isPrivate ? privateDir(cfg, key) : repoDir(cfg, repo.owner, repo.name);
   const env = gitEnv(token);
   const out = join(scratch, "gathered.json");
-  const ran = await holdingRepo(home, async (): Promise<Ran> => {
+  const ran = await (async (): Promise<Ran> => {
     holding.add(key);
     try {
       await mkdir(scratch, { recursive: true });
-      const kept = ["full", "lean"]
-        .map((d) => join(home, d))
-        .find((d) => existsSync(join(d, ".git")));
-      const dir = kept ?? join(scratch, "clone");
+      const dir = join(scratch, "clone");
+      const kept = await holdingRepo(home, async () => {
+        const clone = ["full", "lean"]
+          .map((d) => join(home, d))
+          .find((d) => existsSync(join(d, ".git")));
+        if (!clone) return null;
+        await viewClone(clone, dir);
+        const { isPrivate, owner, name } = repo;
+        return copyCache(
+          await cacheFor(cfg, { isPrivate, owner, name, home }),
+          join(scratch, "cache"),
+        );
+      });
       if (!kept) {
         const cloned = await ctx.run(
           "git",
@@ -152,6 +162,7 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
           cfg.cloneLimit * 1000,
           {
             memoryMb: peakMb("blobless", { commits: 0, sizeKb: 0 }),
+            lane: "last",
           },
         );
         if (cloned.code !== 0 || cloned.timedOut)
@@ -163,14 +174,6 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
       const before = join(scratch, "before.json");
       const known = await writeBefore(ctx, repo.id, before);
       const early = join(scratch, "early.json");
-      const cache = kept
-        ? await cacheFor(cfg, {
-            isPrivate: repo.isPrivate,
-            owner: repo.owner,
-            name: repo.name,
-            home,
-          })
-        : join(scratch, "cache");
       const commits = kept ? ((await liveIndex(db, repo.id))?.commits ?? 0) : 0;
       const settled = onceThere(early, (text) =>
         store(
@@ -191,7 +194,7 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
             "--early",
             early,
             "--cache-dir",
-            cache,
+            join(scratch, "cache"),
             "--cache-key",
             repo.id,
             ...(known ? ["--before", before] : []),
@@ -200,7 +203,7 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
           ],
           asked,
           cfg.timeLimit * 1000,
-          { nice: cfg.nice, memoryMb: peakMb("gather", { commits, sizeKb: 0 }) },
+          { nice: cfg.nice, memoryMb: peakMb("gather", { commits, sizeKb: 0 }), lane: "last" },
         )
         .finally(settled);
       if (done.code !== 0 || done.timedOut)
@@ -209,13 +212,14 @@ export async function gatherJob(job: GatherJob, ctx: GatherContext): Promise<Gat
             ? "commitscape gather took too long"
             : `commitscape gather failed: ${done.stderr.trim().split("\n").at(-1) ?? ""}`,
         };
+      if (kept) await holdingRepo(home, () => returnCache(kept));
       return { github: githubStatusOf(done.stderr), body: await readFile(out) };
     } finally {
       await rm(scratch, { recursive: true, force: true });
       if (repo.isPrivate) await rm(home, { recursive: true, force: true });
       holding.delete(key);
     }
-  }).catch((e: unknown): Ran => ({ error: (e as Error).message }));
+  })().catch((e: unknown): Ran => ({ error: (e as Error).message }));
   if ("error" in ran) return fail(ran.error);
   const failed = await store(ctx, repo.id, gatheredKey(repo.id, repo.reportHead), ran.body, {
     head: repo.reportHead,

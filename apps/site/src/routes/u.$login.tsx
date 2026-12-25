@@ -373,7 +373,7 @@ function Body({ identity, self, copy }: { identity: Identity; self: boolean; cop
   const engine = useQuery({
     ...engineQuery(address, asOthers),
     enabled: more,
-    refetchInterval: (q) => (q.state.data?.counting ? 5000 : false),
+    refetchInterval: (q) => (q.state.data?.counting ? 2000 : false),
   });
   const days = useQuery({ ...personDaysQuery(address, asOthers), enabled: more });
   const figures = useQuery({ ...youWindowQuery(address, "1y", asOthers), enabled: more });
