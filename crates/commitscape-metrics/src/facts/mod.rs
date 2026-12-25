@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use commitscape_core::{FileHistory, FileId, Index};
 
 use crate::mainline::Mainline;
+use crate::spread::{spans, spread};
 
 pub use files::Files;
 pub use folders::{folder_part, Folders, Named, Renumbered};
@@ -44,6 +45,8 @@ pub const NONE: u32 = u32::MAX;
 const HELD: usize = 4;
 
 const SPANS_KEPT: usize = 8;
+
+const FILES_ALONE: usize = 8_000;
 
 const ROOM: usize = 64 * 1024;
 
@@ -371,15 +374,15 @@ impl Facts {
         }
         let by_file = self.by_file(index);
         let time = |p: Option<&u32>| track.time.get(*p? as usize).copied();
-        let mut out: History = (0..index.paths.len())
-            .map(|file| {
-                let touched = by_file.of(file);
-                Some(FileHistory {
-                    first_seen: time(touched.first())?,
-                    last_touched: time(touched.last())?,
-                })
+        let history = |file: usize| {
+            let touched = by_file.of(file);
+            Some(FileHistory {
+                first_seen: time(touched.first())?,
+                last_touched: time(touched.last())?,
             })
-            .collect();
+        };
+        let files = spans(index.paths.len(), FILES_ALONE);
+        let mut out = spread(files, |span| span.map(&history).collect::<History>()).concat();
         let merges = track.merges.iter();
         for c in merges.filter_map(|&(at, _)| index.commits.get(at as usize)) {
             let alone = FileHistory {
