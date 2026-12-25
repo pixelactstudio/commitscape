@@ -28,6 +28,7 @@ import {
   ReadingContext,
   openKeys,
   PageBar,
+  useAwake,
   useWaitSign,
   RepositoryTile,
   SitePartsContext,
@@ -92,12 +93,10 @@ export function Frame({ children }: { children: ReactNode }) {
   const openSearch = useCallback(() => setSearching(true), []);
   const closeSearch = useCallback(() => setSearching(false), []);
   const [source, setSource] = useState<SearchSource | null>(null);
+  const awake = useAwake();
   useEffect(() => {
-    const here = () => afterIdle(() => void Search.load().catch(() => undefined));
-    const once = { once: true, passive: true } as const;
-    window.addEventListener("pointermove", here, once);
-    return () => window.removeEventListener("pointermove", here);
-  }, []);
+    if (awake) afterIdle(() => void Search.load().catch(() => undefined));
+  }, [awake]);
   const kind = useFrameKind();
   const { user } = useRouteContext({ from: "__root__" });
   const searchable = !!user || source !== null;

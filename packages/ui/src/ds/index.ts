@@ -1,5 +1,6 @@
 export * from "./AddressField";
 export * from "./Avatar";
+export { useAwake } from "./awake";
 export * from "./Button";
 export * from "./ChangeMark";
 export * from "./ChartTooltip";
