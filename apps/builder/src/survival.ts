@@ -36,6 +36,7 @@ export async function agesBeforeMonths(db: Db, repoId: string): Promise<boolean>
 
 const EVERYONE_BYTES = 256 << 20;
 const HEAD_MOVED = 3;
+const FETCHED_AT_MOST = 50_000;
 const BEHIND_BUILDS = 19;
 
 type Aside = {
@@ -90,7 +91,7 @@ export function survivingOf(
   }
 }
 
-/** Counts everyone's Surviving Lines in one repository at its stored Report's head, from who owns each line, which the cache keeps from one head to the next so a new head works out only the files that changed, and records every person's answer, whoever asked. It reads a view of the kept clone and a copy of the cache, holding the repository only while it takes them and puts back what it made, so a Build never waits for it. In a blobless clone the engine fetches the file versions it lacks. A Build that publishes another Report meanwhile does not stop it: who owns each line at the older head is what the next count goes on from. Ownership not worked out within the budget is kept, and the count is queued again with twice the budget to go on from it. What was asked of a Report replaced since is forgotten, as the Build that replaced it asked for everyone's again, and so are the counts of earlier Reports once this one's are kept. */
+/** Counts everyone's Surviving Lines in one repository at its stored Report's head, from who owns each line, which the cache keeps from one head to the next so a new head works out only the files that changed, and records every person's answer, whoever asked. It reads a view of the kept clone and a copy of the cache, holding the repository only while it takes them and puts back what it made, so a Build never waits for it. In a blobless clone the engine fetches the file versions it lacks, unless they are so many that a full clone brings them sooner: then the count is made again from one. A Build that publishes another Report meanwhile does not stop it: who owns each line at the older head is what the next count goes on from. Ownership not worked out within the budget is kept, and the count is queued again with twice the budget to go on from it. What was asked of a Report replaced since is forgotten, as the Build that replaced it asked for everyone's again, and so are the counts of earlier Reports once this one's are kept. */
 export async function runSurvival(
   job: SurvivalJob,
   ctx: JobContext & { budget: number },
@@ -248,7 +249,7 @@ export async function runSurvival(
         "--budget-seconds",
         String(budget),
         ...cache,
-        ...(leaned ? [] : ["--offline"]),
+        ...(leaned ? ["--fetch-at-most", String(FETCHED_AT_MOST)] : ["--offline"]),
         "--max-changeset-size",
         String(cfg.bulkFiles),
       ];
@@ -314,7 +315,7 @@ export async function runSurvival(
     if (ran.timedOut) await again();
     else if (leaned && ctx.queueCounts) {
       ctx.log(
-        `surviving ${job.repoId}: the blobless clone lacked what blame read, so it is counted again from a full clone`,
+        `surviving ${job.repoId}: the blobless clone lacks file versions the count reads, so it is made again from a full clone`,
       );
       await ctx.queueCounts({ ...job, full: true }).catch(async (e: unknown) => {
         ctx.log(`surviving ${job.repoId} not queued again: ${(e as Error).message}`);

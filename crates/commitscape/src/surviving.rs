@@ -64,6 +64,12 @@ pub struct SurvivingArgs {
     #[arg(long, value_name = "FILE")]
     accounts: Option<PathBuf>,
 
+    /// How many file versions a blobless clone may fetch for the count at
+    /// once: the run fails when it lacks more, which a full clone brings
+    /// sooner.
+    #[arg(long, value_name = "N", hide = true)]
+    fetch_at_most: Option<usize>,
+
     /// The commit the repository's head must be: the run stops with exit
     /// code 3 when it is another, so a count is never kept for a head it was
     /// not asked about.
@@ -161,6 +167,7 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
         threads: repo.threads(),
         dir: path.clone(),
         offline: args.common.offline,
+        most: args.fetch_at_most.unwrap_or(usize::MAX),
     };
 
     if let (Some(standings), Some(graph)) = (&standings, &graph) {
@@ -332,6 +339,10 @@ fn counted(
         let source = opened.as_ref().unwrap_or(repo);
         match survival.everyone(source, past, survival.previous(), deadline) {
             Err(OwnError::Missing(lacks)) if !fetching.offline && lacks != fetched => {
+                if lacks.len() > fetching.most {
+                    let (lacks, most) = (lacks.len(), fetching.most);
+                    anyhow::bail!("the clone lacks {lacks} file versions, and may fetch {most}");
+                }
                 let started = Instant::now();
                 for some in lacks.chunks(FETCHED_AT_ONCE) {
                     fetch(&fetching.dir, some).or_else(|_| fetch(&fetching.dir, some))?;
@@ -391,6 +402,7 @@ struct Fetching {
     threads: GixThreads,
     dir: PathBuf,
     offline: bool,
+    most: usize,
 }
 
 struct Fetched {

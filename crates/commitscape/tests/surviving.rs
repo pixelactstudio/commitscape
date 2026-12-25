@@ -476,8 +476,21 @@ fn missing(clone: &Path) -> usize {
 fn a_blobless_clone_fetches_the_file_versions_a_count_asks_for() {
     let dir = tempfile::tempdir().expect("a folder");
     let lean = blobless_clone(dir.path());
-    assert!(missing(&lean) > 0);
+    let before = missing(&lean);
+    assert!(before > 0);
     let (cache, whole) = (dir.path().join("cache"), dir.path().join("whole"));
+    let out = Command::new(env!("CARGO_BIN_EXE_commitscape"))
+        .env("COMMITSCAPE_TELEMETRY", "0")
+        .args(["surviving", "--everyone", "--partial", "--fetch-at-most", "0"])
+        .arg("--cache-dir")
+        .arg(&cache)
+        .arg("--")
+        .arg(&lean)
+        .output()
+        .expect("running commitscape");
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("and may fetch 0"));
+    assert_eq!(missing(&lean), before);
     let mut counted = everyone(&cache, &lean, &["--partial"]);
     let mut expected = everyone(&whole, &fixture(), &["--partial", "--offline"]);
     assert_eq!(counted["complete"], true);

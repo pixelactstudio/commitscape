@@ -22,13 +22,14 @@ pub(super) fn with_versions(
 ) -> Result<(), GixError> {
     let packs = source.packs();
     let outside = source.outside()?;
-    let sync = &source.sync;
+    let (sync, partial) = (&source.sync, source.is_partial());
     let next = AtomicUsize::new(0);
     let stop = AtomicBool::new(false);
     let done = on_each(threads(parts), |_| -> Result<(), GixError> {
         let mut held = Held {
             packs,
             outside,
+            partial,
             repo: sync.to_thread_local(),
             inflater: Inflater::default(),
             delta: Scratch::default(),
@@ -52,6 +53,7 @@ pub(super) fn with_versions(
 struct Held<'p> {
     packs: &'p Packs,
     outside: &'p [Oid],
+    partial: bool,
     repo: gix::Repository,
     inflater: Inflater,
     delta: Scratch,
@@ -69,7 +71,8 @@ enum Read {
 
 impl Held<'_> {
     fn read(&mut self, version: HeldAt<'_>) -> Result<Read, GixError> {
-        let (id, at) = match find(self.packs, self.outside, version.tag) {
+        let found = find(self.packs, self.outside, version.tag);
+        let (id, at) = match found.in_a_clone(self.partial) {
             Found::Nothing => return Ok(Read::Missing),
             Found::One(id, at) => (id, at),
             Found::Several => match blob_at(&self.repo, version.commit, version.path)? {

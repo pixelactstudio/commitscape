@@ -107,11 +107,12 @@ fn compare_texts(texts: &[Vec<u8>; 2], pair: usize, out: &mut Compared) {
 /// Reads versions in the order they lie in the packs, so each delta chain is followed about once.
 pub(super) fn read(source: &GixRepo, tags: &[Tag], sink: TextSink<'_>) -> Result<(), GixError> {
     let packs = source.packs();
+    let partial = source.is_partial();
     let outside = source.outside()?;
     let mut places: Vec<(At, Oid, usize)> = Vec::with_capacity(tags.len());
     let mut others: Vec<(Oid, usize)> = Vec::new();
     for (n, &tag) in tags.iter().enumerate() {
-        match find(packs, outside, tag) {
+        match find(packs, outside, tag).in_a_clone(partial) {
             Found::Nothing => sink(n, Text::Missing),
             Found::Several => sink(n, Text::Unclear),
             Found::One(id, Some(at)) => places.push((at, id, n)),
@@ -151,14 +152,15 @@ pub(super) fn read(source: &GixRepo, tags: &[Tag], sink: TextSink<'_>) -> Result
 pub(super) fn sizes(source: &GixRepo, tags: &[Tag]) -> Result<Vec<Option<u64>>, GixError> {
     let packs = source.packs();
     let outside = source.outside()?;
-    let sync = &source.sync;
+    let (sync, partial) = (&source.sync, source.is_partial());
     let share = tags.len().div_ceil(4 * threads(tags.len())).max(1);
     let found = of_each(tags.chunks(share).collect(), |tags| {
         let mut inflater = Inflater::default();
         let mut start = [0; PEEKED];
         let mut repo: Option<gix::Repository> = None;
         let size = |&tag: &Tag| -> Result<Option<u64>, GixError> {
-            let Found::One(id, at) = find(packs, outside, tag) else {
+            let found = find(packs, outside, tag).in_a_clone(partial);
+            let Found::One(id, at) = found else {
                 return Ok(None);
             };
             let entry = at.and_then(|at| packs.entry(at));
@@ -273,6 +275,16 @@ pub(super) enum Found {
     Nothing,
     Several,
     One(Oid, Option<At>),
+}
+
+impl Found {
+    /// What is certain of what was found: a clone that is `partial` may lack the object meant and hold another whose id begins the same.
+    pub(super) fn in_a_clone(self, partial: bool) -> Found {
+        match self {
+            Found::One(..) if partial => Found::Several,
+            found => found,
+        }
+    }
 }
 
 /// The objects whose ids begin as a tag does, and where the one there is lies when that is in a pack.

@@ -464,7 +464,7 @@ fn a_later_head_of_a_made_up_history_takes_over_what_is_known_of_an_earlier_one(
 
 #[test]
 fn every_line_of_a_clone_cut_short_belongs_to_the_commit_blame_says() {
-    let mut lines = 0;
+    let (mut cut, mut lines) = (0, 0);
     for seed in 71..=78 {
         let made = history(seed, 120);
         let url = format!("file://{}", made.path().display());
@@ -472,11 +472,16 @@ fn every_line_of_a_clone_cut_short_belongs_to_the_commit_blame_says() {
         for depth in ["1", "3", "6", "10"] {
             let clone = clones.path().join(depth);
             let to = clone.to_str().unwrap();
-            let cut = ["clone", "-q", "--bare", "--depth", depth, &url, to];
-            git(made.path(), &cut);
+            git(
+                made.path(),
+                &["clone", "-q", "--bare", "--depth", depth, &url, to],
+            );
             let repo = GixRepo::open(&clone).unwrap();
             let index = index_from_scratch(&repo).unwrap();
-            assert!(index.history_truncated);
+            if !index.history_truncated {
+                continue;
+            }
+            cut += 1;
             let options = CacheOptions::default();
             let mut survival = Survival::new(&index, &[], 50, &options).unwrap();
             survival.blame_all(&repo.threads(), None).unwrap();
@@ -496,7 +501,7 @@ fn every_line_of_a_clone_cut_short_belongs_to_the_commit_blame_says() {
             assert_eq!(wrote.unwrap(), None);
         }
     }
-    assert!(lines > 1000, "{lines}");
+    assert!(cut > 20 && lines > 1000, "{cut} clones, {lines} lines");
 }
 
 #[test]

@@ -415,7 +415,7 @@ test("a count that waited while a Build published another Report counts nothing"
   expect(await rows(db)).toEqual([]);
 });
 
-test("a count in a blobless clone may fetch the file versions it lacks, and one in a full clone stays offline", async () => {
+test("a count in a blobless clone may fetch so many of the file versions it lacks, and one in a full clone stays offline", async () => {
   const asked: string[][] = [];
   const { ctx } = await setup(async (_cmd, args) => {
     asked.push(args);
@@ -427,9 +427,13 @@ test("a count in a blobless clone may fetch the file versions it lacks, and one 
   await runSurvival(job, ctx);
   await mkdir(join(home, "full", ".git"), { recursive: true });
   await runSurvival(job, ctx);
-  expect(asked.map((args) => [basename(args.at(-1) ?? ""), args.includes("--offline")])).toEqual([
-    ["lean", false],
-    ["full", true],
+  const how = (args: string[]) => {
+    const most = args.indexOf("--fetch-at-most");
+    return [basename(args.at(-1) ?? ""), args.includes("--offline"), most < 0 ? null : args[most + 1]];
+  };
+  expect(asked.map(how)).toEqual([
+    ["lean", false, "50000"],
+    ["full", true, null],
   ]);
 });
 
