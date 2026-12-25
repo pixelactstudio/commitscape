@@ -29,6 +29,7 @@ export * from "./worth";
 export * from "./home";
 export * from "./pull-board";
 export * from "./person-days";
+export * from "./sent";
 export type * from "./comparison";
 export * from "./searched";
 export * from "./private-words";

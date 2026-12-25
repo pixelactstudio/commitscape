@@ -14,7 +14,7 @@ import { YouWindow } from "#/components/YouWindow";
 import { useHydrated } from "#/lib/hydrated";
 import { getVersus } from "#/functions/versus";
 import { profileLookupQuery, profileQuery, togetherQuery, versusQuery } from "#/lib/queries";
-import { LOOKED_FOR, soon } from "#/lib/soon";
+import { LOOKED_FOR, SETTLE, soon, within } from "#/lib/soon";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
 
 export const Route = createFileRoute("/vs/$a/$b")({
@@ -37,16 +37,21 @@ export const Route = createFileRoute("/vs/$a/$b")({
     const client = context.queryClient;
     const drawn = { origin: context.origin ?? "", now: Math.floor(Date.now() / 1000) };
     if (a.toLowerCase() === b.toLowerCase()) return drawn;
-    const looked = Promise.all([
-      client.ensureQueryData(profileLookupQuery(a)),
-      client.ensureQueryData(profileLookupQuery(b)),
-    ]);
-    const read = looked.then(async ([left, right]) => {
-      if (left.status !== "ok" || right.status !== "ok") return;
-      void client.prefetchQuery(togetherQuery(a, b));
-      await client.prefetchQuery(versusQuery(a, b));
-    });
-    await soon(read, LOOKED_FOR);
+    const looked = await soon(
+      Promise.all([
+        client.ensureQueryData(profileLookupQuery(a)),
+        client.ensureQueryData(profileLookupQuery(b)),
+      ]),
+      LOOKED_FOR,
+    );
+    if (looked?.every((l) => l.status === "ok")) {
+      const both = versusQuery(a, b);
+      const between = togetherQuery(a, b);
+      await within(client, SETTLE, [
+        { queryKey: both.queryKey, answer: client.prefetchQuery(both) },
+        { queryKey: between.queryKey, answer: client.prefetchQuery(between) },
+      ]);
+    }
     return drawn;
   },
   head: ({ params, loaderData }) => ({
@@ -261,11 +266,17 @@ function Coming({ a, b, reading }: { a: Named; b: Named; reading: boolean }) {
 }
 
 /** The Versus as far as it is read, asked for again on its own until both sides are; after a failure only when somebody asks. */
-function useVersus(): { v: VersusFull; reading: boolean; failed: boolean; retry: () => void } {
+function useVersus(): {
+  v: VersusFull;
+  reading: boolean;
+  failed: boolean;
+  error: Error | null;
+  retry: () => void;
+} {
   const { a, b } = Route.useParams();
   const client = useQueryClient();
   const query = versusQuery(a, b);
-  const { data: v, isError } = useSuspenseQuery(query);
+  const { data: v, isError, error } = useSuspenseQuery(query);
   const again = useMutation({
     mutationFn: () => getVersus({ data: { a, b, again: true } }),
     onSuccess: (read) => client.setQueryData(query.queryKey, read),
@@ -276,6 +287,7 @@ function useVersus(): { v: VersusFull; reading: boolean; failed: boolean; retry:
     v,
     reading: again.isPending || (!failed && sides.some((r) => r.reading)),
     failed: failed && !again.isPending,
+    error,
     retry: () => again.mutate(),
   };
 }
@@ -284,7 +296,7 @@ function Body({ picker }: { picker: ReactNode }) {
   const { a, b } = Route.useParams();
   const { now } = Route.useLoaderData();
   const { user } = Route.useRouteContext();
-  const { v, reading, failed, retry } = useVersus();
+  const { v, reading, failed, error, retry } = useVersus();
   const span = useYouSpan();
   const hydrated = useHydrated();
   const together = useQuery({ ...togetherQuery(a, b), enabled: hydrated });
@@ -295,6 +307,12 @@ function Body({ picker }: { picker: ReactNode }) {
       : me === v.people.b.identity.login.toLowerCase()
         ? "b"
         : null;
+  if (v.people.a.read.waiting || v.people.b.read.waiting)
+    return failed && error ? (
+      <Unread bare error={error} retry={retry} />
+    ) : (
+      <Coming a={v.people.a.identity} b={v.people.b.identity} reading />
+    );
   return (
     <VersusView
       v={v}

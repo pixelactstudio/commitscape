@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { and, inArray, isNotNull } from "drizzle-orm";
 import type { AppState } from "@commitscape/data";
-import { cachedGet, installationOfAccount, now, schema } from "@commitscape/server";
+import { cachedGet, holdsUntil, installationOfAccount, now, schema } from "@commitscape/server";
 import { apiOf } from "./github";
 import type { AccountKind } from "./org-estate";
 import type { Deps } from "./repos";
@@ -19,7 +19,10 @@ const kept = new Map<string, { until: number; found: Installation }>();
 async function installationOnce(deps: Deps, owner: string): Promise<Installation> {
   const key = owner.toLowerCase();
   const known = kept.get(key);
-  if (known && known.until > now()) return known.found;
+  if (known && known.until > now()) {
+    holdsUntil(known.until * 1000);
+    return known.found;
+  }
   let found: Installation;
   try {
     found = await installationOfAccount(deps.app, owner);

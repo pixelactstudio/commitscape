@@ -36,6 +36,7 @@ import { getWork } from "#/functions/work";
 import { signIn } from "#/lib/auth-client";
 import { useHydrated } from "#/lib/hydrated";
 import { profileLookupQuery, workMoreQuery, workQuery } from "#/lib/queries";
+import { SETTLE, within } from "#/lib/soon";
 
 type Search = {
   from: string;
@@ -69,19 +70,21 @@ export const Route = createFileRoute("/u/$login_/work")({
   },
   loaderDeps: ({ search }) => ({ from: search.from, to: search.to }),
   loader: async ({ params, context, deps }) => {
-    if (!periodFault(deps.from, deps.to)) {
-      const client = context.queryClient;
-      const asked = workQuery(params.login, deps.from, deps.to, null);
-      void client.prefetchQuery(asked).then(() => {
-        const read = client.getQueryData(asked.queryKey);
-        if (read && !isWorkGate(read) && !read.reading)
-          void client.prefetchQuery(workMoreQuery(params.login, deps.from, deps.to, null));
-      });
+    const client = context.queryClient;
+    const asked = workQuery(params.login, deps.from, deps.to, null);
+    const answer = periodFault(deps.from, deps.to) ? null : client.prefetchQuery(asked);
+    const lookup = await client.ensureQueryData(profileLookupQuery(params.login));
+    if (answer) {
+      await within(client, SETTLE, [{ queryKey: asked.queryKey, answer }]);
+      const read = client.getQueryData(asked.queryKey);
+      if (read && !isWorkGate(read) && !read.reading) {
+        const more = workMoreQuery(params.login, deps.from, deps.to, null);
+        await within(client, SETTLE, [
+          { queryKey: more.queryKey, answer: client.prefetchQuery(more) },
+        ]);
+      }
     }
-    return {
-      lookup: await context.queryClient.ensureQueryData(profileLookupQuery(params.login)),
-      origin: context.origin ?? "",
-    };
+    return { lookup, origin: context.origin ?? "" };
   },
   head: ({ params }) => ({
     meta: [
@@ -194,6 +197,11 @@ function Editor({ login, name, self }: Person) {
   const gated = !!base && isWorkGate(base);
   const actions = hydrated && !fault && !(gated && !user);
   const controls: Controls = { login, name, self, ...usePeriod(search) };
+  const coming = (
+    <Choosing {...controls}>
+      <Coming />
+    </Choosing>
+  );
   return (
     <YouSpace
       title="Proof of work"
@@ -220,11 +228,7 @@ function Editor({ login, name, self }: Person) {
       ) : (
         <Section
           resetKey={`${search.from} ${search.to} ${search.filter ?? ""}`}
-          fallback={
-            <Choosing {...controls}>
-              <Coming />
-            </Choosing>
-          }
+          fallback={coming}
           error={(e, retry) => (
             <Choosing {...controls} told>
               <Said
@@ -240,7 +244,7 @@ function Editor({ login, name, self }: Person) {
             </Choosing>
           )}
         >
-          <Read {...controls} />
+          {hydrated || base ? <Read {...controls} /> : coming}
         </Section>
       )}
     </YouSpace>

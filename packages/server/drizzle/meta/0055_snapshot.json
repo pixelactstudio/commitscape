@@ -1,5 +1,5 @@
 {
-  "id": "23e769e2-b61a-46d3-b9eb-e70c98ffbb21",
+  "id": "caa38a7b-ad74-465d-aec9-9df952dd747a",
   "prevId": "63b7eb92-3fac-4b5c-b95d-6ce53317295c",
   "version": "7",
   "dialect": "postgresql",
@@ -1326,6 +1326,63 @@
           "columns": [
             "si",
             "sha"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.index_days": {
+      "name": "index_days",
+      "schema": "",
+      "columns": {
+        "si": {
+          "name": "si",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commits": {
+          "name": "commits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signatures": {
+          "name": "signatures",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "counts": {
+          "name": "counts",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lasts": {
+          "name": "lasts",
+          "type": "bigint[]",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "index_days_si_day_pk": {
+          "name": "index_days_si_day_pk",
+          "columns": [
+            "si",
+            "day"
           ]
         }
       },
@@ -4239,6 +4296,21 @@
           "columns": [
             {
               "expression": "github_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "repositories_index": {
+          "name": "repositories_index",
+          "columns": [
+            {
+              "expression": "index_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

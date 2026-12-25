@@ -139,6 +139,7 @@ export function personOf(
       complete: p.read.complete,
       ...(p.read.missing ? { missing: p.read.missing } : {}),
       ...(p.read.reading ? { reading: true } : {}),
+      ...(p.read.waiting ? { waiting: true } : {}),
       ...(p.read.failed ? { failed: true } : {}),
     },
     ...(counted ? { counted } : {}),

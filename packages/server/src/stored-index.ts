@@ -8,6 +8,7 @@ import { copyRows, rangesOf, type Rewrite } from "./copy-rows";
 import type { Db } from "./db/client";
 import * as schema from "./db/schema";
 import { repositories, storedIndexes, type IndexSnapshot } from "./db/schema";
+import { fillIndexDays } from "./index-days";
 import { now } from "./time";
 
 export const EXPORT_FORMAT = 5;
@@ -169,6 +170,7 @@ export async function loadExport(pool: pg.Pool, repoId: string, dir: string): Pr
       const live = whole ? null : await appended(db, repoId, manifest);
       const si = live?.id ?? (fresh as number);
       const rows = live ? await loadNew(client, db, live, dir) : (whole as Rows);
+      await fillIndexDays(db, si, manifest.full);
       const [kept] = await db
         .update(storedIndexes)
         .set({

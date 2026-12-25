@@ -9,11 +9,13 @@ import sys
 import time
 import urllib.parse
 
-from asks import every
+from asks import every, folders, ranges
+from measure import Rows
 
 p = argparse.ArgumentParser()
 for name in ("name", "old", "new", "work"):
     p.add_argument(f"--{name}", required=True)
+p.add_argument("--rows", required=True)
 p.add_argument("--lines-budget", default="600")
 p.add_argument("--surviving", action="store_true")
 a = p.parse_args()
@@ -24,6 +26,7 @@ asks = json.load(open(os.path.join(work, "questions.json")))
 anchor = str(int(time.time()))
 KEY = "packs/repo.pack"
 LOOSE = {"seconds", "ms", "took"}
+COUNTED_AT = {"surviving .ages.at"}
 os.environ["COMMITSCAPE_TELEMETRY"] = "0"
 wrong, loose = [], []
 
@@ -33,7 +36,7 @@ def differs(x, y, at=""):
         return f"{at}: {json.dumps(x)[:120]} was, {json.dumps(y)[:120]} is"
     if isinstance(x, dict):
         for k in sorted(set(x) | set(y)):
-            if k in LOOSE:
+            if k in LOOSE or f"{at}.{k}" in COUNTED_AT:
                 continue
             if k not in x or k not in y:
                 return f"{at}.{k}: only {'old' if k in x else 'new'} has it"
@@ -50,12 +53,12 @@ def differs(x, y, at=""):
 
 def same(what, old, new):
     try:
-        found = differs(json.loads(old), json.loads(new))
+        found = differs(json.loads(old), json.loads(new), f"{what} ")
     except ValueError:
-        found = None if old == new else "text differs"
+        found = None if old == new else f"{what}: text differs"
     if found:
-        wrong.append(f"{what}{found}")
-        print(f"DIFFERS {what} {found}", flush=True)
+        wrong.append(found)
+        print(f"DIFFERS {found}", flush=True)
 
 
 def run(binary, *args):
@@ -109,6 +112,10 @@ if a.surviving:
     same("surviving", run(cli_old, "surviving", *kept_old, *more), run(cli_new, "surviving", *kept_new, *more))
 
 
+times = sorted(int(t) for t in subprocess.run(["git", "-C", repo, "log", "--format=%ct", "HEAD"], check=True, capture_output=True, text=True).stdout.split())
+asked = [*every(asks, KEY), *folders(asks, KEY), *ranges(asks, KEY, times)]
+
+
 def answers(engine, out, port):
     source, disk = os.path.join(work, "parity-source"), os.path.join(work, "parity-packs")
     for d in (source, disk):
@@ -116,8 +123,8 @@ def answers(engine, out, port):
     os.makedirs(os.path.join(source, "packs"))
     shutil.copy(os.path.join(out, "pack.bin"), os.path.join(source, KEY))
     child = subprocess.Popen([engine], env={"PATH": os.environ["PATH"], "PORT": str(port), "ENGINE_TOKEN": "perf", "PACK_SOURCE": f"dir:{source}", "PACK_DIR": disk, "RUST_LOG": "warn"})
-    line = http.client.HTTPConnection("127.0.0.1", port, timeout=900)
     for _ in range(500):
+        line = http.client.HTTPConnection("127.0.0.1", port, timeout=900)
         try:
             line.request("GET", "/healthz")
             line.getresponse().read()
@@ -125,10 +132,11 @@ def answers(engine, out, port):
         except ConnectionRefusedError:
             time.sleep(0.01)
     got = {}
-    for op, path, body in every(asks, KEY):
+    for op, path, body in asked:
+        started = time.perf_counter()
         line.request("POST", path, json.dumps(body), {"content-type": "application/json", "authorization": "Bearer perf"})
         r = line.getresponse()
-        got[op] = (r.status, r.read())
+        got[op] = (r.status, r.read(), round((time.perf_counter() - started) * 1000, 2))
     line.close()
     child.terminate()
     child.wait()
@@ -136,11 +144,14 @@ def answers(engine, out, port):
 
 
 before, after = answers(engine_old, out_old, 4201), answers(engine_new, out_new, 4202)
-for op, (status, body) in before.items():
+rows = Rows(a.rows, repo=a.name)
+for op, (status, body, ms) in before.items():
+    rows.add("both", op, wall_ms=[after[op][2]], old_ms=ms, code=status, bytes=len(body))
     if after[op][0] != status:
         wrong.append(op)
         print(f"DIFFERS engine {op}: status {status} was, {after[op][0]} is: {after[op][1][:200]!r}", flush=True)
     else:
         same(f"engine {op}", body, after[op][1])
-print(f"{len(before)} engine answers and {len(asks['questions'])} CLI answers compared, {len(wrong)} differ")
+local = sum(q["kind"] != "gathered" for q in asks["questions"])
+print(f"{len(before)} engine answers and {local} CLI answers compared, {len(wrong)} differ")
 sys.exit(1 if wrong else 0)

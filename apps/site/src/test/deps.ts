@@ -3,7 +3,16 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { eq } from "drizzle-orm";
-import { memoryStorage, schema, type Db, type Queue } from "@commitscape/server";
+import {
+  heardChange,
+  hearing,
+  memoryStorage,
+  noteQuery,
+  ROWS_CHANGED,
+  schema,
+  type Db,
+  type Queue,
+} from "@commitscape/server";
 import { forgetPack } from "#/server/answers";
 import { engineOver, type EngineService } from "#/server/engine-service";
 import type { Deps, Viewer } from "#/server/repos";
@@ -15,6 +24,26 @@ export async function testDb(): Promise<Db> {
   await migrate(db, { migrationsFolder: migrations });
   return db as unknown as Db;
 }
+
+/** A database whose changes are heard as the Site hears them, so what is made from it may be kept, until `hearing(false)`. */
+export async function heardDb(asked: string[] = []): Promise<Db> {
+  const client = new PGlite();
+  const logger = {
+    logQuery: (text: string, params: unknown[]) => {
+      asked.push(text);
+      noteQuery(text, params);
+    },
+  };
+  const db = drizzle(client, { schema, logger });
+  await migrate(db, { migrationsFolder: migrations });
+  await client.listen(ROWS_CHANGED, heardChange);
+  asked.length = 0;
+  hearing(true);
+  return db as unknown as Db;
+}
+
+/** Waits until the changes made before now were heard. */
+export const heard = (): Promise<void> => new Promise((done) => setTimeout(done, 5));
 
 export type Asked = { endpoint: string; body: Record<string, any> };
 
