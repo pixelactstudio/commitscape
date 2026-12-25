@@ -6,7 +6,8 @@ use commitscape_core::{AuthorId, CommitFlags, CommitMeta, FileHistory, FileId, H
 use serde::{Deserialize, Serialize};
 
 use crate::facts::{
-    churn_in, Facts, Files, Folders, Listing, Made, Order, Postings, Shape, Subjects, Track, Tree,
+    churn_in, ByNode, Facts, Files, Folders, Listing, Made, Order, Postings, Shape, Subjects, Track,
+    Tree,
 };
 use crate::mainline::Mainline;
 use crate::window::Window;
@@ -221,7 +222,7 @@ impl<'i> Analysis<'i> {
         self.facts.by_file(self.index)
     }
 
-    pub fn by_node(&self) -> &Postings {
+    pub fn by_node(&self) -> ByNode<'_> {
         self.facts.by_node(self.index)
     }
 

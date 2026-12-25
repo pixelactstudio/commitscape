@@ -3,8 +3,6 @@ use serde::Serialize;
 
 use crate::analysis::Analysis;
 use crate::facts::Track;
-use crate::people::{Contributor, Ownership};
-use crate::quick::QuickMap;
 use crate::spread::{spans_of, spread};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -13,14 +11,6 @@ pub struct LinesChanged {
     pub removed: u64,
     pub counted: u32,
     pub uncounted: u32,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct Contribution {
-    pub author: AuthorId,
-    pub commits: u32,
-    pub lines: LinesChanged,
-    pub areas: u32,
 }
 
 impl LinesChanged {
@@ -95,39 +85,4 @@ impl Analysis<'_> {
         }
         out
     }
-}
-
-impl Ownership {
-    /// How many folders each person holds alone, leaving out those inside another they hold.
-    pub fn areas(&self) -> QuickMap<AuthorId, u32> {
-        let mut out: QuickMap<AuthorId, u32> = QuickMap::default();
-        for d in self.held_alone() {
-            if let Some(o) = d.owners.first() {
-                *out.entry(o.author).or_default() += 1;
-            }
-        }
-        out
-    }
-}
-
-pub fn combine(
-    contributors: &[Contributor],
-    ownership: &Ownership,
-    lines: &[(AuthorId, LinesChanged)],
-) -> Vec<Contribution> {
-    let areas = ownership.areas();
-    contributors
-        .iter()
-        .map(|c| Contribution {
-            author: c.author,
-            commits: c.commits,
-            lines: lines
-                .binary_search_by_key(&c.author, |(a, _)| *a)
-                .ok()
-                .and_then(|i| lines.get(i))
-                .map(|(_, l)| *l)
-                .unwrap_or_default(),
-            areas: areas.get(&c.author).copied().unwrap_or(0),
-        })
-        .collect()
 }

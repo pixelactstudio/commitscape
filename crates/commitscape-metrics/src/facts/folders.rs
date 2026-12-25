@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use commitscape_core::{FileId, Index};
 
-use super::NONE;
+use super::{Nested, NONE};
 use crate::quick::QuickMap;
 use crate::spread::{spans, spread};
 
@@ -152,6 +152,11 @@ impl Folders {
     /// A folder and those around it, the root last.
     pub fn up(&self, folder: u32) -> impl Iterator<Item = u32> + '_ {
         std::iter::successors(Some(folder), move |&d| self.around(d))
+    }
+
+    /// Every folder with those around it.
+    pub fn nested(&self) -> Nested {
+        Nested::of(&self.around)
     }
 
     /// Where a folder's path is.

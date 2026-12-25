@@ -26,21 +26,27 @@ pub struct DirectoryOwnership {
     pub node: u32,
 }
 
-/// A folder one person holds alone: its node in the Tree, who holds it, and the commits counted in it.
+/// A folder one person holds alone: its node in the Tree, who holds it, and how many of the commits counted in it are theirs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeldAlone {
     pub node: u32,
     pub person: AuthorId,
+    pub theirs: u32,
     pub commits: u32,
 }
 
 impl DirectoryOwnership {
     pub fn label(&self) -> String {
-        if self.dir.is_empty() {
-            "(root)".to_string()
-        } else {
-            String::from_utf8_lossy(&self.dir).into_owned()
-        }
+        folder_label(&self.dir)
+    }
+}
+
+/// How a folder is named to a reader: by its path, and the root as such.
+pub fn folder_label(path: &[u8]) -> String {
+    if path.is_empty() {
+        "(root)".to_string()
+    } else {
+        String::from_utf8_lossy(path).into_owned()
     }
 }
 
@@ -95,19 +101,17 @@ impl Analysis<'_> {
     /// Who made the Window's counted commits under each folder of HEAD with enough of them, and its Bus Factor: the folders fewest people hold first, then those with the most commits.
     pub fn ownership(&self) -> Ownership {
         let index = self.index();
-        let (track, tree, by_node) = (self.track(), self.tree(), self.by_node());
+        let (by_node, track, tree) = (self.by_node(), self.track(), self.tree());
         let span = self.span();
         let least = self.options().ownership_min_commits.max(1);
-        let folders: Vec<u32> = (0..tree.len() as u32)
-            .filter(|&n| tree.is_folder(n))
-            .collect();
+        let folders = tree.folders();
         let mut out: Vec<DirectoryOwnership> = folders
             .par_iter()
             .with_min_len(64)
             .map_init(
                 || Tally::new(index.authors.len()),
                 |tally, &node| {
-                    let touched = by_node.within(node as usize, span);
+                    let touched = by_node.within(node, span);
                     if touched.len() < least as usize {
                         return None;
                     }
@@ -145,21 +149,18 @@ impl Analysis<'_> {
     /// The folders the Ownership of a span of commits lists as held alone, as `Ownership::held_alone` finds them, without working out who else made commits in each.
     pub fn held_alone_in(&self, span: &Range<usize>) -> Vec<HeldAlone> {
         let index = self.index();
-        let (track, tree, by_node) = (self.track(), self.tree(), self.by_node());
+        let (by_node, track, tree) = (self.by_node(), self.track(), self.tree());
         let least = self.options().ownership_min_commits.max(1);
-        let mut out: Vec<HeldAlone> = (0..tree.len() as u32)
-            .filter(|&n| tree.is_folder(n))
-            .filter_map(|node| {
-                let touched = by_node.within(node as usize, span);
+        let mut out: Vec<HeldAlone> = tree
+            .folders()
+            .par_iter()
+            .with_min_len(64)
+            .filter_map(|&node| {
+                let touched = by_node.within(node, span);
                 if touched.len() < least as usize {
                     return None;
                 }
-                let (person, commits) = holder_of(track, touched)?;
-                (commits >= least).then_some(HeldAlone {
-                    node,
-                    person,
-                    commits,
-                })
+                holder_of(track, node, touched).filter(|h| h.commits >= least)
             })
             .collect();
         if out.len() > RANKING_LIMIT {
@@ -301,7 +302,7 @@ pub(crate) fn count(track: &Track, positions: &[u32], tally: &mut Tally) {
     }
 }
 
-fn holder_of(track: &Track, positions: &[u32]) -> Option<(AuthorId, u32)> {
+fn holder_of(track: &Track, node: u32, positions: &[u32]) -> Option<HeldAlone> {
     let makers = positions.iter().map(|&p| track.maker.get(p as usize));
     let counted = || {
         makers
@@ -324,8 +325,13 @@ fn holder_of(track: &Track, positions: &[u32]) -> Option<(AuthorId, u32)> {
         return None;
     }
     let person = Track::person(leader)?;
-    let theirs = counted().filter(|&who| who == leader).count();
-    (theirs as f64 > BUS_FACTOR_LINE * f64::from(total)).then_some((person, total))
+    let theirs = counted().filter(|&who| who == leader).count() as u32;
+    (f64::from(theirs) > BUS_FACTOR_LINE * f64::from(total)).then_some(HeldAlone {
+        node,
+        person,
+        theirs,
+        commits: total,
+    })
 }
 
 fn bus_factor(owners: &[Owner], total: u32) -> u32 {

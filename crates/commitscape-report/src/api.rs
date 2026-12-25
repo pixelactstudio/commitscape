@@ -5,8 +5,8 @@ use commitscape_core::{AuthorId, FileClass, FileId, Index, PersonTraits, Role};
 use commitscape_metrics::facts::{clipped, Subjects};
 use commitscape_metrics::spread::beside;
 use commitscape_metrics::{
-    report_offset, Analysis, Contributor, Coupling, DirectoryOwnership, Mainline, Moment, Options,
-    Ownership, Span, Window, Work, ON_MAINLINE,
+    compare_text, folder_label, report_offset, Analysis, Contributor, Coupling, DirectoryOwnership,
+    HeldAlone, Mainline, Moment, Options, Ownership, Span, Window, Work, ON_MAINLINE,
 };
 use serde::Serialize;
 
@@ -579,6 +579,7 @@ pub struct Shared {
     pub contributors: Vec<Contributor>,
     pub lasts: Lasts,
     ownership: OnceLock<Ownership>,
+    held_alone: OnceLock<Vec<HeldAlone>>,
 }
 
 impl Shared {
@@ -588,6 +589,7 @@ impl Shared {
             contributors: a.contributors(),
             lasts: Lasts::at_end(a),
             ownership: OnceLock::new(),
+            held_alone: OnceLock::new(),
         }
     }
 
@@ -598,6 +600,15 @@ impl Shared {
         }
         let made = a.ownership();
         self.ownership.get_or_init(|| made)
+    }
+
+    /// The folders that Ownership lists as held alone, found without working out who else made commits in each.
+    pub fn held_alone(&self, a: &Analysis<'_>) -> &[HeldAlone] {
+        if let Some(made) = self.held_alone.get() {
+            return made;
+        }
+        let made = a.held_alone_in(a.span());
+        self.held_alone.get_or_init(|| made)
     }
 
     /// The folders of that Ownership; none before it was asked for.
@@ -1120,13 +1131,18 @@ impl People {
             } else {
                 Vec::new()
             };
-            let areas = shared.ownership(a).areas();
+            let mut areas = vec![0u32; index.authors.len()];
+            for held in shared.held_alone(a) {
+                if let Some(many) = areas.get_mut(held.person.idx()) {
+                    *many += 1;
+                }
+            }
             let rows: Vec<PersonRow> = contributors
                 .iter()
                 .map(|c| {
                     let done = Done {
                         lines: lines.get(c.author.idx()).copied().unwrap_or_default(),
-                        areas: areas.get(&c.author).copied().unwrap_or(0),
+                        areas: areas.get(c.author.idx()).copied().unwrap_or(0),
                         bulk: bulk.get(c.author.idx()).copied().unwrap_or(0),
                     };
                     row(index, cx, c, done, &lasts)
@@ -1287,17 +1303,19 @@ impl Person {
             (a.pulse(Some(id)), roles, habits)
         };
         let held = || -> Vec<Area> {
-            let held_alone = shared.ownership(a).held_alone().into_iter();
-            held_alone
-                .filter_map(|d| {
-                    let top = d.owners.first().filter(|o| o.author == id)?;
-                    Some(Area {
-                        folder: d.label(),
-                        theirs: top.commits,
-                        all: d.commits,
-                    })
-                })
-                .collect()
+            let path = |h: &HeldAlone| a.tree().path(index, h.node);
+            let all = shared.held_alone(a).iter();
+            let mut own: Vec<&HeldAlone> = all.filter(|h| h.person == id).collect();
+            own.sort_by(|x, y| {
+                let by_path = || compare_text(path(x), path(y));
+                y.commits.cmp(&x.commits).then_with(by_path)
+            });
+            let area = |h: &HeldAlone| Area {
+                folder: folder_label(path(h)),
+                theirs: h.theirs,
+                all: h.commits,
+            };
+            own.into_iter().map(area).collect()
         };
         let touched = || {
             let work = a.work_of(id);

@@ -69,19 +69,6 @@ impl Postings {
         self
     }
 
-    /// The same numbers with each key turned into the one `keys` has for it, which ascend, among `many`.
-    pub fn keyed(self, keys: &[u32], many: usize) -> Postings {
-        let mut starts = Vec::with_capacity(many + 1);
-        for (&key, &start) in keys.iter().zip(&self.starts) {
-            starts.resize(key as usize + 1, start);
-        }
-        starts.resize(many + 1, self.items.len() as u32);
-        Postings {
-            starts,
-            items: self.items,
-        }
-    }
-
     pub fn heap_bytes(&self) -> usize {
         (self.starts.capacity() + self.items.capacity()) * size_of::<u32>()
     }
@@ -317,19 +304,6 @@ mod tests {
             for k in 0..=keys {
                 assert_eq!(found.of(k), several.of(k));
             }
-        }
-        let sparse = Postings::gather(
-            keys,
-            spans(500, 100),
-            || (),
-            |(), at, out| out.extend(&given[at]),
-        );
-        let theirs: Vec<u32> = (0..keys as u32).map(|k| k * k / 2 + k).collect();
-        let sparse = sparse.keyed(&theirs, 100);
-        for n in 0..101u32 {
-            let own = theirs.iter().position(|&k| k == n);
-            let own = own.map_or(&[][..], |k| expected[k].as_slice());
-            assert_eq!(sparse.of(n as usize), own);
         }
         let turned = Postings::gather(
             keys,

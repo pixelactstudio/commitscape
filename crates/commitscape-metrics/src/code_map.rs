@@ -67,8 +67,8 @@ impl Analysis<'_> {
 
     /// Of each of some nodes of the Tree, how many counted commits by people touched it in the Window, and who made the most of them; of a node only Bulk Commits touched, who made the most of those.
     pub fn used_in(&self, nodes: &[u32]) -> Vec<(u32, Option<Owner>)> {
+        let (by_node, by_file, span) = (self.by_node(), self.by_file(), self.span());
         let tree = self.tree();
-        let (by_file, by_node, span) = (self.by_file(), self.by_node(), self.span());
         nodes
             .par_iter()
             .with_min_len(64)
@@ -77,7 +77,7 @@ impl Analysis<'_> {
                 |tally, &node| {
                     let positions = match tree.file.get(node as usize) {
                         Some(&f) if f != NONE => by_file.within(f as usize, span),
-                        _ => by_node.within(node as usize, span),
+                        _ => by_node.within(node, span),
                     };
                     self.used(positions, tally)
                 },

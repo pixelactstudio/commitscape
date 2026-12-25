@@ -10,7 +10,7 @@ use commitscape_core::{
     kind_by, role_of, scope_of, AuthorId, CommitFlags, CommitMeta, FileId, Role,
 };
 use commitscape_metrics::facts::{quarter_of, Facts, Made, Subjects, NONE};
-use commitscape_metrics::{compare_text, Work};
+use commitscape_metrics::{compare_text, Owner, Work};
 
 use plain::{around, each, owners, pairs_of, ratio, DAY};
 
@@ -164,18 +164,21 @@ fn owners_of_folders_and_files_are_those_a_plain_pass_finds() {
             .map(|d| d.dir.as_slice())
             .collect();
         assert_eq!(found, held, "{at}");
-        let mut listed: Vec<(u32, AuthorId, u32)> = ownership
+        let mut listed: Vec<(u32, Owner, u32)> = ownership
             .held_alone()
             .iter()
-            .map(|d| (d.node, d.owners[0].author, d.commits))
+            .map(|d| (d.node, d.owners[0], d.commits))
             .collect();
-        listed.sort_unstable();
-        let mut light: Vec<(u32, AuthorId, u32)> = a
+        listed.sort_unstable_by_key(|(node, _, _)| *node);
+        let mut light: Vec<(u32, Owner, u32)> = a
             .held_alone_in(a.span())
             .iter()
-            .map(|h| (h.node, h.person, h.commits))
+            .map(|h| {
+                let (author, commits) = (h.person, h.theirs);
+                (h.node, Owner { author, commits }, h.commits)
+            })
             .collect();
-        light.sort_unstable();
+        light.sort_unstable_by_key(|(node, _, _)| *node);
         assert_eq!(light, listed, "{at}");
 
         let few = if plain.all.len() > 1_000 { 1 } else { 12 };

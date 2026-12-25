@@ -1,4 +1,5 @@
 use std::cmp::Reverse;
+use std::ops::Range;
 
 use commitscape_core::{FileId, Index};
 
@@ -8,11 +9,12 @@ use super::NONE;
 use crate::analysis::top_of;
 use crate::text::{compare_text, first_letters};
 
-/// The folders and the files of HEAD that metrics rank, as numbered nodes: node 0 is the root, a folder comes before what is in it, and nodes are numbered in the order HEAD's files first need them. `file` is a file node's FileId (`NONE` for a folder), `leaf` the node of a FileId, and `lines`, `files`, `complexity` and `touched` cover everything in a node.
+/// The folders and the files of HEAD that metrics rank, as numbered nodes: node 0 is the root, a folder comes before what is in it, and nodes are numbered in the order HEAD's files first need them. `file` is a file node's FileId and `folder` a folder node's number in the Folders (`NONE` for the other kind), `leaf` the node of a FileId, and `lines`, `files`, `complexity` and `touched` cover everything in a node.
 #[derive(Debug, Default)]
 pub struct Tree {
     pub parent: Vec<u32>,
     pub file: Vec<u32>,
+    pub folder: Vec<u32>,
     pub leaf: Vec<u32>,
     pub lines: Vec<u64>,
     pub files: Vec<u32>,
@@ -22,9 +24,25 @@ pub struct Tree {
     inside: Postings,
 }
 
+/// The commits in each folder of a Tree, which are kept by the folder's number in the Folders.
+#[derive(Clone, Copy)]
+pub struct ByNode<'f> {
+    pub(super) tree: &'f Tree,
+    pub(super) by_folder: &'f Postings,
+}
+
+impl<'f> ByNode<'f> {
+    /// The commits in a folder between two positions; none for the node of a file.
+    pub fn within(&self, node: u32, span: &Range<usize>) -> &'f [u32] {
+        let folder = self.tree.folder.get(node as usize);
+        folder.map_or(&[], |&d| self.by_folder.within(d as usize, span))
+    }
+}
+
 struct Node {
     parent: u32,
     file: u32,
+    folder: u32,
     named: Named,
     lines: u64,
     complexity: u64,
@@ -32,10 +50,11 @@ struct Node {
 }
 
 impl Node {
-    fn folder(parent: u32, named: Named) -> Node {
+    fn folder(parent: u32, folder: u32, named: Named) -> Node {
         Node {
             parent,
             file: NONE,
+            folder,
             named,
             lines: 0,
             complexity: 0,
@@ -50,6 +69,7 @@ impl Tree {
         let mut out = Tree {
             parent: Vec::with_capacity(room),
             file: Vec::with_capacity(room),
+            folder: Vec::with_capacity(room),
             leaf: vec![NONE; index.paths.len()],
             lines: Vec::with_capacity(room),
             files: Vec::with_capacity(room),
@@ -58,7 +78,7 @@ impl Tree {
             named: Vec::with_capacity(room),
             inside: Postings::default(),
         };
-        out.push(Node::folder(NONE, Named::ROOT));
+        out.push(Node::folder(NONE, 0, Named::ROOT));
         let mut numbered = Renumbered::of(folders);
         for h in index.head.iter().filter(|h| h.class.is_rankable()) {
             let Some(path) = index.paths.path(h.file) else {
@@ -66,11 +86,12 @@ impl Tree {
             };
             let folder = folders.of(h.file);
             let parent = numbered.number(folders, folder, |d, around| {
-                out.push(Node::folder(around, folders.named(d)))
+                out.push(Node::folder(around, d, folders.named(d)))
             });
             let node = out.push(Node {
                 parent,
                 file: h.file.0,
+                folder: NONE,
                 named: Named {
                     file: h.file.0,
                     from: folders.named(folder).to,
@@ -98,6 +119,7 @@ impl Tree {
     fn fit(&mut self) {
         self.parent.shrink_to_fit();
         self.file.shrink_to_fit();
+        self.folder.shrink_to_fit();
         self.lines.shrink_to_fit();
         self.files.shrink_to_fit();
         self.complexity.shrink_to_fit();
@@ -109,6 +131,7 @@ impl Tree {
         let number = self.parent.len() as u32;
         self.parent.push(node.parent);
         self.file.push(node.file);
+        self.folder.push(node.folder);
         self.named.push(node.named);
         self.lines.push(node.lines);
         self.files.push(u32::from(node.file != NONE));
@@ -141,6 +164,12 @@ impl Tree {
 
     pub fn is_folder(&self, node: u32) -> bool {
         self.file.get(node as usize) == Some(&NONE)
+    }
+
+    /// The nodes that are folders, in the order of their numbers.
+    pub fn folders(&self) -> Vec<u32> {
+        let nodes = 0..self.len() as u32;
+        nodes.filter(|&n| self.is_folder(n)).collect()
     }
 
     /// What is right inside a folder, in the order of their numbers.
@@ -229,6 +258,7 @@ impl Tree {
     pub fn heap_bytes(&self) -> usize {
         let numbers = self.parent.capacity()
             + self.file.capacity()
+            + self.folder.capacity()
             + self.leaf.capacity()
             + self.files.capacity();
         let wide = self.lines.capacity() + self.complexity.capacity() + self.touched.capacity();

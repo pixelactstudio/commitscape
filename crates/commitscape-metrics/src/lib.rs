@@ -21,7 +21,7 @@ pub use analysis::{
     report_offset, Analysis, Churn, CommitCounts, LargeFile, Options, Totals, RANKING_LIMIT,
 };
 pub use code_map::{CodeMap, MapNode};
-pub use contributions::{combine, Contribution, LinesChanged};
+pub use contributions::LinesChanged;
 pub use coupling::{ChangesetSizes, CoupledPair, Coupling, Partner, Partners, SizeBucket};
 pub use health::{
     release_events, typical_gap_days, Answers, Health, Maintainer, Releases, Trend, EVENT_SECONDS,
@@ -29,7 +29,7 @@ pub use health::{
 pub use languages::{language_of, Language, Languages};
 pub use mainline::{Mainline, ON_MAINLINE};
 pub use people::{
-    Contributor, DirectoryOwnership, HeldAlone, Owner, Ownership, SuspectedDuplicate,
+    folder_label, Contributor, DirectoryOwnership, HeldAlone, Owner, Ownership, SuspectedDuplicate,
 };
 pub use pulse::{CommitsByPerson, KindCount, Pulse, Streak, Work, WorkCount};
 pub use roles::{is_lockfile, looks_generated, role_of, skipped_files, Role};

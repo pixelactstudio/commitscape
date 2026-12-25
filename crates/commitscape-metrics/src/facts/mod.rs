@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use commitscape_core::{FileHistory, FileId, Index};
 
 use crate::mainline::Mainline;
-use crate::spread::{spans, spread};
+use crate::spread::{beside, spans, spread};
 
 pub use files::Files;
 pub use folders::{folder_part, Folders, Named, Renumbered};
@@ -37,7 +37,7 @@ pub use store::Store;
 pub use subjects::Subjects;
 pub use tally::Tally;
 pub use track::{start_of, Track};
-pub use tree::Tree;
+pub use tree::{ByNode, Tree};
 
 /// The number that stands for none in the columns of the Facts.
 pub const NONE: u32 = u32::MAX;
@@ -88,7 +88,7 @@ pub struct Facts {
     order: OnceLock<Order>,
     touched: OnceLock<Postings>,
     by_file: OnceLock<Postings>,
-    by_node: OnceLock<Postings>,
+    by_folder: OnceLock<Postings>,
     by_author: OnceLock<Postings>,
     kept: Store,
     by_span: Mutex<Vec<(TypeId, Range<usize>, Kept)>>,
@@ -169,7 +169,7 @@ impl Facts {
             order: OnceLock::new(),
             touched: OnceLock::new(),
             by_file: OnceLock::new(),
-            by_node: OnceLock::new(),
+            by_folder: OnceLock::new(),
             by_author: OnceLock::new(),
             kept: Store::default(),
             by_span: Mutex::default(),
@@ -190,7 +190,7 @@ impl Facts {
 
     /// How many bytes the parts made so far take, without what is kept by `keep` and `for_span`.
     pub fn heap_bytes(&self) -> usize {
-        let postings = [&self.touched, &self.by_file, &self.by_node, &self.by_author];
+        let postings = [&self.touched, &self.by_file, &self.by_folder, &self.by_author];
         let order = |o: &Order| (o.rank.capacity() + o.files.capacity()) * size_of::<u32>();
         let history = |h: &Option<History>| h.as_ref().map_or(0, Vec::capacity);
         self.on.capacity()
@@ -314,25 +314,17 @@ impl Facts {
         })
     }
 
-    /// The commits by people that touched a ranked file in each folder of `tree`, by its node, Bulk Commits included.
-    pub fn by_node(&self, index: &Index) -> &Postings {
-        self.by_node.get_or_init(|| {
-            let (track, tree) = (self.track(index), self.tree(index));
-            let nodes = 0..tree.len() as u32;
-            let folders: Vec<u32> = nodes.filter(|&n| tree.is_folder(n)).collect();
-            let mut numbers = vec![NONE; tree.len()];
-            for (number, &node) in (0u32..).zip(&folders) {
-                if let Some(slot) = numbers.get_mut(node as usize) {
-                    *slot = number;
+    /// The commits by people that touched a ranked file of HEAD in each folder, by its number in `folders`, Bulk Commits included.
+    pub fn by_folder(&self, index: &Index) -> &Postings {
+        self.by_folder.get_or_init(|| {
+            let (track, folders) = (self.track(index), self.folders(index));
+            let mut folder_of = vec![NONE; index.paths.len()];
+            for h in index.head.iter().filter(|h| h.class.is_rankable()) {
+                if let Some(slot) = folder_of.get_mut(h.file.idx()) {
+                    *slot = folders.of(h.file);
                 }
             }
-            let around = |node: u32| {
-                let outer = tree.parent_of(node);
-                outer.map_or(NONE, |p| numbers.get(p as usize).copied().unwrap_or(NONE))
-            };
-            let folder_of: Vec<u32> = tree.leaf.iter().map(|&leaf| around(leaf)).collect();
-            let nested: Vec<u32> = folders.iter().map(|&node| around(node)).collect();
-            let nested = Nested::of(&nested);
+            let nested = folders.nested();
             Postings::gather(
                 folders.len(),
                 track.pieces(postings::PIECE),
@@ -347,8 +339,14 @@ impl Facts {
                     }
                 },
             )
-            .keyed(&folders, tree.len())
         })
+    }
+
+    /// The same commits by the folder's node in `tree`. The two are made side by side on rayon's pool, so never inside a `OnceLock`.
+    pub fn by_node(&self, index: &Index) -> ByNode<'_> {
+        let commits = index.commits.len();
+        let (tree, by_folder) = beside(commits, || self.tree(index), || self.by_folder(index));
+        ByNode { tree, by_folder }
     }
 
     /// The commits each author made, by AuthorId, Bots included.
