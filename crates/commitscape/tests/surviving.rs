@@ -340,12 +340,14 @@ fn a_count_asked_for_again_is_the_same_from_what_was_kept_and_without_it() {
     };
     let (standing, ownership) = (kept("standing"), kept("ownership"));
     let (standing, ownership) = (standing.expect("kept"), ownership.expect("kept"));
+    let of_an_earlier_release = ownership.with_extension("moves");
+    std::fs::write(&of_an_earlier_release, b"moves").expect("writing");
     std::fs::remove_file(&ownership).expect("removing the ownership");
     assert_eq!(count(&["--partial"]), first);
     assert!(!ownership.exists(), "the kept count is enough");
     std::fs::write(&standing, b"CSSTAND\x01 and then something else").expect("writing");
     assert_eq!(count(&["--partial"]), first);
-    assert!(ownership.exists());
+    assert!(ownership.exists() && !of_an_earlier_release.exists());
     std::fs::remove_file(&standing).expect("removing the count");
     assert_eq!(count(&["--partial"]), first);
 

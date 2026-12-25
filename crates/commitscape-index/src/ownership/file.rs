@@ -519,7 +519,9 @@ impl<'p> Writer<'p> {
         file.sync_data()?;
         drop(file);
         std::fs::rename(&writing, &self.to)?;
-        let _ = std::fs::remove_file(&self.runs_path);
+        for old in [self.runs_path.clone(), self.to.with_extension("moves")] {
+            let _ = std::fs::remove_file(old);
+        }
         let opened = Ownership::open(&self.to);
         if self.temporary {
             let _ = std::fs::remove_file(&self.to);
