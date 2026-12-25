@@ -116,13 +116,13 @@ export async function warmLoaded(w: Warming, si: number): Promise<boolean> {
   return (await warmRepo(w, repo)) > 0;
 }
 
-/** Has a repository's git files made again once a Build has read its git data. */
+/** Has a repository's git files made again once its git data or its pull requests have changed. */
 export async function warmGit(w: Warming, repoId: string): Promise<void> {
   const [repo] = await w.db.select(warmable).from(repositories).where(eq(repositories.id, repoId));
   if (repo) makeFilesAhead(w, repo);
 }
 
-/** Listens for Stored Indexes the Builder loads and publishes and for the git data it reads and warms them, and warms the recently viewed ones a few seconds after the Site starts; the returned function stops it. */
+/** Listens for Stored Indexes the Builder loads and publishes and for the git data and pull requests it reads and warms them, and warms the recently viewed ones a few seconds after the Site starts; the returned function stops it. */
 export function startWarming(url: string, warming: () => Warming): () => Promise<void> {
   let queue = Promise.resolve();
   const later = (work: () => Promise<unknown>) => {
@@ -134,7 +134,9 @@ export function startWarming(url: string, warming: () => Warming): () => Promise
     );
   };
   const stop = listenForLoads(url, (si) => later(() => warmLoaded(warming(), si)));
-  const unwatch = watchRows("repo_git", (id) => later(() => warmGit(warming(), id)));
+  const unwatch = ["repo_git", "pull_requests"].map((table) =>
+    watchRows(table, (id) => later(() => warmGit(warming(), id))),
+  );
   const start = setTimeout(() => {
     warming().ahead?.site();
     later(() => warmRecent(warming()));
@@ -142,7 +144,7 @@ export function startWarming(url: string, warming: () => Warming): () => Promise
   start.unref?.();
   return async () => {
     clearTimeout(start);
-    unwatch();
+    for (const off of unwatch) off();
     await stop();
   };
 }
