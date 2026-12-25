@@ -313,7 +313,7 @@ impl IndexBuilder {
         let mut history: Vec<FileHistory> = self
             .base
             .as_mut()
-            .map(|b| std::mem::take(&mut b.file_history))
+            .map(|b| std::mem::take(&mut b.file_history).into_vec())
             .unwrap_or_default();
         let mut merges = 0;
 
@@ -392,14 +392,15 @@ impl IndexBuilder {
             }
         };
         index.history_truncated = history_truncated;
-        index.file_history = history;
+        index.file_history = history.into();
         index.repo = repo;
         index.frontier = frontier;
         index.schema_version = commitscape_core::SCHEMA_VERSION;
         index.paths = self.paths;
-        index.co_authors.append(&mut self.co_authors);
-        index.co_authors.sort();
-        index.co_authors.dedup();
+        let named = index.co_authors.vec_mut();
+        named.append(&mut self.co_authors);
+        named.sort();
+        named.dedup();
         index
     }
 }
@@ -411,17 +412,17 @@ fn placed(walked: &ParentTable, order: &[u32]) -> ParentTable {
             *slot = place;
         }
     }
-    let mut out = ParentTable {
-        ends: Vec::with_capacity(order.len()),
-        parents: Vec::with_capacity(walked.parents.len()),
-    };
+    let mut ends = Vec::with_capacity(order.len());
+    let mut parents = Vec::with_capacity(walked.parents.len());
     for &n in order {
-        let parents = walked.of(n as usize).iter();
-        out.parents
-            .extend(parents.map(|&p| places.get(p as usize).copied().unwrap_or(p)));
-        out.ends.push(out.parents.len() as u32);
+        let own = walked.of(n as usize).iter();
+        parents.extend(own.map(|&p| places.get(p as usize).copied().unwrap_or(p)));
+        ends.push(parents.len() as u32);
     }
-    out
+    ParentTable {
+        ends: ends.into(),
+        parents: parents.into(),
+    }
 }
 
 fn merge_history(
@@ -552,13 +553,16 @@ impl CommitSink for IndexBuilder {
         if let Some(numbers) = numbers {
             let WalkedParents { table, outside, .. } = &mut self.walked;
             let mut next = OUTSIDE | outside.len() as u32;
-            table.parents.extend(numbers.parents.iter().map(|&p| {
-                if p != NO_PARENT {
-                    return p;
-                }
-                next += 1;
-                next - 1
-            }));
+            table
+                .parents
+                .vec_mut()
+                .extend(numbers.parents.iter().map(|&p| {
+                    if p != NO_PARENT {
+                        return p;
+                    }
+                    next += 1;
+                    next - 1
+                }));
             table.ends.push(table.parents.len() as u32);
             outside.extend_from_slice(numbers.outside);
         }

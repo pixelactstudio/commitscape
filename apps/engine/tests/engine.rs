@@ -71,11 +71,12 @@ fn pack(name: &str) -> Pack {
             releases: vec![("v1.0.0".into(), DAY0 + DAY)],
             lines_counted: true,
             accounts: HashMap::new(),
+            known: None,
             avatars: false,
             commit_link: None,
             emails: false,
-            mainline: Vec::new(),
-            arrival: Vec::new(),
+            mainline: Default::default(),
+            arrival: Default::default(),
             release_commits: Vec::new(),
             parents: Default::default(),
             extra: Default::default(),
@@ -98,8 +99,22 @@ fn put(dir: &Path, key: &str, pack: &Pack) {
     let path = dir.join(key);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut bytes = Vec::new();
-    write_pack(&mut pack.clone(), &mut bytes).unwrap();
+    write_pack(pack, &mut bytes).unwrap();
     std::fs::write(path, bytes).unwrap();
+}
+
+async fn settled(cache: &Path) -> Vec<String> {
+    loop {
+        let names: Vec<String> = std::fs::read_dir(cache)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        if !names.iter().any(|n| n.ends_with(".part")) {
+            return names;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
 }
 
 struct Setup {
@@ -202,7 +217,7 @@ fn the_engine_service_writes_beside_the_packs_which_formats_it_reads() {
         &std::fs::read(dir.path().join("engine/formats.json")).expect("written"),
     )
     .expect("JSON");
-    assert_eq!(marker["pack_formats"], serde_json::json!([2, 3, 4, 5]));
+    assert_eq!(marker["pack_formats"], serde_json::json!([2, 3, 4, 5, 6]));
     assert_eq!(marker["version"], env!("CARGO_PKG_VERSION"));
     assert!(marker["at"].as_u64().unwrap_or(0) > 1_700_000_000);
 }
@@ -213,7 +228,7 @@ async fn health_is_open_and_everything_else_needs_the_token() {
     let (status, health) = call(&s.app, "/healthz", None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(health["ok"], true);
-    assert_eq!(health["pack_formats"], json!([2, 3, 4, 5]));
+    assert_eq!(health["pack_formats"], json!([2, 3, 4, 5, 6]));
     let body = json!({ "pack": ROCKET, "path": "/api/overview" });
     let (status, error) = call(&s.app, "/v1/answer", None, Some(body.clone())).await;
     assert_eq!(
@@ -340,13 +355,9 @@ async fn a_pack_of_the_format_before_answers_as_the_same_pack_does_unpacked() {
         assert_eq!(status, StatusCode::OK, "{path}");
         assert_eq!(before, new, "{path}");
     }
-    let kept: Vec<String> = std::fs::read_dir(&s.cache)
-        .unwrap()
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
+    let kept = settled(&s.cache).await;
     assert_eq!(
-        kept.iter().filter(|n| n.ends_with(".unpacked")).count(),
+        kept.iter().filter(|n| n.ends_with(".laid")).count(),
         1,
         "{kept:?}"
     );
@@ -896,8 +907,7 @@ async fn packs_leave_memory_and_disk_oldest_first() {
     ask(&s.app, json!({ "pack": OTHER, "path": "/api/stats" })).await;
     let held = s.engine.packs.held();
     assert_eq!((held.memory_packs, held.disk_packs), (1, 1));
-    let files: Vec<_> = std::fs::read_dir(&s.cache).unwrap().collect();
-    assert_eq!(files.len(), 1);
+    assert_eq!(settled(&s.cache).await.len(), 1);
     ask(&s.app, json!({ "pack": ROCKET, "path": "/api/overview" })).await;
     assert_eq!(s.engine.packs.held().fetches, 3);
 }
@@ -906,6 +916,7 @@ async fn packs_leave_memory_and_disk_oldest_first() {
 async fn what_an_earlier_run_kept_on_disk_is_used_again() {
     let s = setup().await;
     ask(&s.app, json!({ "pack": ROCKET, "path": "/api/stats" })).await;
+    settled(&s.cache).await;
     std::fs::remove_dir_all(&s.source).unwrap();
     let again = commitscape_engine::engine(&settings(
         Source::Dir(s.source.clone()),
@@ -958,7 +969,7 @@ async fn packs_are_fetched_from_s3_with_a_signed_get() {
     use axum::routing::get;
 
     let mut bytes = Vec::new();
-    write_pack(&mut pack("acme/rocket"), &mut bytes).unwrap();
+    write_pack(&pack("acme/rocket"), &mut bytes).unwrap();
     let stored = Arc::new(bytes);
     let fake = Router::new()
         .route(
@@ -1119,7 +1130,7 @@ async fn a_packs_standard_screens_are_answered_from_what_its_build_stored_beside
     assert!(std::fs::read_dir(&s.cache)
         .unwrap()
         .flatten()
-        .any(|e| e.file_name().to_string_lossy().ends_with(".screens")));
+        .any(|e| e.file_name().to_string_lossy().ends_with(".answers")));
 }
 
 #[tokio::test]

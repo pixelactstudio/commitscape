@@ -1173,7 +1173,7 @@ test("the least recently used repository folders go first when the disk budget i
   ]);
 });
 
-test("a Build writes a pack of format 2, 3 or 4 while the engine service reads no newer one", async () => {
+test("a Build writes a pack of format 2 to 5 while the engine service reads no newer one", async () => {
   const work = await mkdtemp(join(tmpdir(), "builder-"));
   const formats = async (format: number | undefined) => {
     const f = fake();
@@ -1184,7 +1184,8 @@ test("a Build writes a pack of format 2, 3 or 4 while the engine service reads n
   expect((await formats(2)).every((f) => f === "2")).toBe(true);
   expect((await formats(3)).every((f) => f === "3")).toBe(true);
   expect((await formats(4)).every((f) => f === "4")).toBe(true);
-  expect((await formats(5)).every((f) => f === null)).toBe(true);
+  expect((await formats(5)).every((f) => f === "5")).toBe(true);
+  expect((await formats(6)).every((f) => f === null)).toBe(true);
   expect((await formats(undefined)).every((f) => f === null)).toBe(true);
 });
 

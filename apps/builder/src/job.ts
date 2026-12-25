@@ -677,7 +677,7 @@ async function publishBuild(
         reportKey: prefix,
         reportHead: made.manifest.head ?? null,
         ...(refs ? { reportRefs: refs } : {}),
-        reportAt: now(),
+        reportAt: sql`greatest(${now()}, coalesce(${repositories.reportAt}, 0) + 1)`,
         reportBytes: body.length,
         reportLines: lines,
         reportMeta: meta,

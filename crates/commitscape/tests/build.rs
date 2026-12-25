@@ -2,12 +2,11 @@
 #![allow(clippy::indexing_slicing)]
 
 use std::collections::HashMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use commitscape_index::{load, CacheOptions, GixRepo};
-use commitscape_report::pack::{read_pack, FORMAT, MAGIC};
+use commitscape_report::pack::{read_pack, unpack, FORMAT, MAGIC};
 use serde_json::Value;
 
 fn fixture(name: &str) -> PathBuf {
@@ -76,11 +75,11 @@ fn git(args: &[&str]) -> String {
 }
 
 fn payload(bytes: &[u8]) -> Vec<u8> {
-    let mut out = Vec::new();
-    flate2::read::ZlibDecoder::new(&bytes[MAGIC.len()..])
-        .read_to_end(&mut out)
-        .expect("zlib");
-    out
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let (packed, unpacked) = (dir.path().join("a.pack"), dir.path().join("a.laid"));
+    std::fs::write(&packed, bytes).expect("a pack file");
+    unpack(&packed, &unpacked).expect("unpacked");
+    std::fs::read(&unpacked).expect("read")
 }
 
 #[test]
@@ -174,7 +173,7 @@ fn build_writes_the_export_the_pack_and_the_meta_from_one_reading() {
         .index
         .commits
         .iter()
-        .zip(pack.mainline.iter().zip(&pack.arrival))
+        .zip(pack.mainline.iter().zip(pack.arrival.iter()))
     {
         let row = mainline
             .iter()
@@ -677,7 +676,7 @@ fn builds_from_the_kept_columns_write_what_builds_from_the_cache_write_warm_and_
         let from_kept = field(&events_with, "line_pass", "kept");
         assert_eq!(
             from_kept,
-            if step == 0 {
+            if more.is_none() {
                 Value::Null
             } else {
                 Value::Bool(true)

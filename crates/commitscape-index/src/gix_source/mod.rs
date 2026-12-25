@@ -29,6 +29,7 @@ mod lines;
 mod made;
 mod objects;
 mod review;
+mod state;
 mod tree_diff;
 mod walk;
 

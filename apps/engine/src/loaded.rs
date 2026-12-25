@@ -9,6 +9,7 @@ use commitscape_report::pack::{read_pack, Pack, PackError};
 use commitscape_report::sections::{Held, Input};
 
 use crate::lru::SizedLru;
+use crate::screens::Stored;
 use crate::view::View;
 
 const WINDOWS_KEPT: u64 = 8;
@@ -36,7 +37,7 @@ pub struct LoadedPack {
     pub key: String,
     pub pack: Pack,
     pub bytes: u64,
-    pub screens: HashMap<String, axum::body::Bytes>,
+    pub screens: Stored,
     colours: HashMap<AuthorId, u8>,
     login_of: HashMap<AuthorId, String>,
     windows: Kept<api::Shared>,
@@ -67,7 +68,7 @@ impl LoadedPack {
         LoadedPack {
             key: key.to_string(),
             bytes: pack.heap_bytes() as u64,
-            screens: HashMap::new(),
+            screens: Stored::default(),
             pack,
             colours,
             login_of,

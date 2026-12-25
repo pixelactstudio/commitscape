@@ -204,7 +204,10 @@ impl CommitGraph {
         Ok(Self::from_table(
             index,
             lineage,
-            ParentTable { ends, parents },
+            ParentTable {
+                ends: ends.into(),
+                parents: parents.into(),
+            },
         ))
     }
 
@@ -218,8 +221,8 @@ impl CommitGraph {
                 .map(|c| short(&c.id))
                 .collect::<Vec<_>>()
                 .into(),
-            ends: table.ends.into(),
-            parents: table.parents.into(),
+            ends: table.ends,
+            parents: table.parents,
             line: None,
             path: None,
             changed: true,
@@ -489,8 +492,8 @@ impl CommitGraph {
     /// The parents of every commit of the Index, by place, as a pack holds them.
     pub fn parent_table(&self) -> ParentTable {
         ParentTable {
-            ends: self.ends.to_vec(),
-            parents: self.parents.to_vec(),
+            ends: self.ends.clone(),
+            parents: self.parents.clone(),
         }
     }
 
@@ -875,15 +878,15 @@ mod tests {
             }
             let mut table = ParentTable::default();
             for parents in parents_at {
-                table.parents.extend(parents);
+                table.parents.vec_mut().extend(parents);
                 table.ends.push(table.parents.len() as u32);
             }
             let graph = CommitGraph {
                 lineage: 0,
                 generation: None,
                 hashes: vec![0; count].into(),
-                ends: table.ends.into(),
-                parents: table.parents.into(),
+                ends: table.ends,
+                parents: table.parents,
                 line: None,
                 path: None,
                 changed: false,

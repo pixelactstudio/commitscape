@@ -397,6 +397,26 @@ test("a repository with no Report gets the quick Stored Index without lines whil
   expect(ctx.captured.every((c) => c[1].userId === "u1")).toBe(true);
 });
 
+test("each Report has a later time than the one before it, even within a second, as its answers are kept under that time", async () => {
+  const db = await database();
+  const seen: unknown[] = [];
+  const ctx = await context(db);
+  ctx.run = tools({}, async (_cmd, args) => {
+    if (args[0] === "build" && !args.includes("--no-lines"))
+      seen.push((await repoRow(db))?.reportAt);
+    return ok;
+  });
+  const before = now() + 60;
+  await db
+    .insert(repositories)
+    .values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10, reportAt: before });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await runJob("b1", ctx);
+  expect([...seen, (await repoRow(db))?.reportAt]).toEqual([before + 1, before + 2]);
+});
+
 test("only the full publish makes its pack's Atlas and stores its screens; the quick one leaves them to it", async () => {
   const db = await database();
   const ctx = await context(db);

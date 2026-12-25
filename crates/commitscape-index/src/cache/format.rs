@@ -3,8 +3,8 @@ use std::io::{Read, Seek, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
 use commitscape_core::{
-    AuthorTable, CoAuthor, CommitMeta, FileChange, FileHistory, HeadFile, HistorySpan, Index,
-    Month, Oid, PathTable, RepoIdentity, Slab, SCHEMA_VERSION,
+    AuthorTable, CoAuthor, Column, CommitMeta, FileChange, FileHistory, HeadFile, HistorySpan,
+    Index, Month, Oid, PathTable, RepoIdentity, Slab, SCHEMA_VERSION,
 };
 use commitscape_map::{in_large_pages, Records};
 use serde::{Deserialize, Serialize};
@@ -58,9 +58,9 @@ pub(super) struct Head {
     pub span: HistorySpan,
     pub paths: PathTable,
     pub authors: AuthorTable,
-    pub co_authors: Vec<CoAuthor>,
-    pub head: Vec<HeadFile>,
-    pub file_history: Vec<FileHistory>,
+    pub co_authors: Column<CoAuthor>,
+    pub head: Column<HeadFile>,
+    pub file_history: Column<FileHistory>,
     pub head_commit: Option<Oid>,
     pub classify: ClassifyContext,
     pub data_file: String,
@@ -145,15 +145,15 @@ fn decode_head(payload: &[u8]) -> Result<Head, Unusable> {
     let (paths, authors, files) = if crate::threads::threads(3) > 1 {
         std::thread::scope(|s| {
             let paths = s.spawn(|| decode::<PathTable>(paths));
-            let authors = s.spawn(|| decode::<(AuthorTable, Vec<CoAuthor>)>(authors));
-            let files = decode::<(Vec<HeadFile>, Vec<FileHistory>)>(files);
+            let authors = s.spawn(|| decode::<(AuthorTable, Column<CoAuthor>)>(authors));
+            let files = decode::<(Column<HeadFile>, Column<FileHistory>)>(files);
             (joined(paths.join()), joined(authors.join()), files)
         })
     } else {
         (
             decode::<PathTable>(paths),
-            decode::<(AuthorTable, Vec<CoAuthor>)>(authors),
-            decode::<(Vec<HeadFile>, Vec<FileHistory>)>(files),
+            decode::<(AuthorTable, Column<CoAuthor>)>(authors),
+            decode::<(Column<HeadFile>, Column<FileHistory>)>(files),
         )
     };
     let (authors, co_authors) = authors?;
@@ -204,7 +204,7 @@ fn head_path(dir: &Path, generation: u64) -> PathBuf {
     dir.join(format!("{generation:016x}.head"))
 }
 
-fn current_generation(dir: &Path) -> Result<u64, Unusable> {
+pub(super) fn current_generation(dir: &Path) -> Result<u64, Unusable> {
     let text = match std::fs::read_to_string(dir.join(POINTER_FILE)) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(Unusable::Missing),

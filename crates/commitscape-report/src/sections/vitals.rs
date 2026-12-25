@@ -254,7 +254,7 @@ mod tests {
             releases,
             release_commits: &[],
             mainline: &[],
-            arrival: &[],
+            arrival: Default::default(),
             parents: commitscape_core::ParentTable::unknown(),
             lines_counted: false,
             commit_link: None,
