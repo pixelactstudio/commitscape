@@ -116,10 +116,10 @@ export async function warmLoaded(w: Warming, si: number): Promise<boolean> {
   return (await warmRepo(w, repo)) > 0;
 }
 
-/** Has a repository's git files made again once its git data or its pull requests have changed. */
+/** Has the git files of a repository viewed lately made again once its git data or its pull requests have changed. */
 export async function warmGit(w: Warming, repoId: string): Promise<void> {
   const [repo] = await w.db.select(warmable).from(repositories).where(eq(repositories.id, repoId));
-  if (repo) makeFilesAhead(w, repo);
+  if (repo && viewedLately(repo)) makeFilesAhead(w, repo);
 }
 
 /** Listens for Stored Indexes the Builder loads and publishes and for the git data and pull requests it reads and warms them, and warms the recently viewed ones a few seconds after the Site starts; the returned function stops it. */

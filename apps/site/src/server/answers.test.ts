@@ -482,10 +482,14 @@ describe("warming", () => {
       .update(repositories)
       .set({ isPrivate: false })
       .where(eq(repositories.indexId, si));
+    await warmGit(w, "acme/rocket");
+    expect(files).toEqual([]);
     await deps.db
       .update(repositories)
       .set({ viewedAt: now() })
       .where(eq(repositories.id, "acme/rocket"));
+    await warmGit(w, "acme/rocket");
+    expect(files).toEqual(["acme/rocket"]);
     expect(await warmLoaded(w, si)).toBe(true);
     expect(engine.asked).toEqual([
       { endpoint: "/v1/warm", body: { pack, keys: firstAnswers("all") } },
