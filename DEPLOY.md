@@ -273,7 +273,7 @@ Optional, with their defaults:
 | Variable | Default | What |
 |---|---|---|
 | `PACK_DISK_GB` | 10 | Packs kept on the volume; past this, the least recently used are deleted. Fractions are allowed. A pack is kept unpacked, its columns laid out to be read in place, about 2.6 times its size in the bucket (linux: 107 MB there, 275 MB unpacked) |
-| `PACK_MEMORY_MB` | 512 | Packs kept open in memory, the least recently used first to go. Only what a pack keeps on the heap counts, not the columns read in place from the volume (linux: about 52 MB, facebook/react: a few MB). Its answers are kept besides, up to 128 MB |
+| `PACK_MEMORY_MB` | 512 | Packs kept open in memory, the least recently used first to go; the newest always stays. A pack counts with what it keeps on the heap and what its answers work out once and share, as if every answer had been asked (linux: about 370 MB, rust-lang/rust: 145 MB, facebook/react: 24 MB), but not with the columns read in place from the volume. Raise it for a Site with many repositories that size. Answers are kept besides, up to 128 MB |
 | `COMMITSCAPE_THREADS` | every core, up to 16 | Threads working out answers, and answers worked out at once |
 | `PORT` | 4100 | The port it listens on |
 | `PACK_DIR` | `/data/packs` | Where packs are kept on disk |
