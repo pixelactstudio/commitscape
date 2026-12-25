@@ -183,7 +183,7 @@ impl Analysis<'_> {
         let own = order.rank.get(file.idx()).copied().unwrap_or(NONE);
         let mut together = Together::new(order.files.len());
         for p in each_once(self.by_file().within(file.idx(), self.span())) {
-            if self.is_by_people(track, p) {
+            if track.maker_of(p as usize).is_some() {
                 for &rank in touched.of(p as usize).iter().filter(|&&r| r != own) {
                     together.add(rank);
                 }
