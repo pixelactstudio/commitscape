@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use commitscape_core::{FileId, HeadFile, Index};
-use commitscape_metrics::facts::{Named, Postings, Renumbered, Seen, NONE};
+use commitscape_metrics::facts::{Named, Nested, Postings, Reach, Renumbered, NONE};
 use commitscape_metrics::spread::spans;
 use commitscape_metrics::Analysis;
 
@@ -147,32 +147,27 @@ impl Dirs {
 
     fn touching(&self, a: &Analysis<'_>) -> Postings {
         let (index, track) = (a.index(), a.track());
-        let key = |touch, d| self.key(touch, d) as u32;
+        let nested = Nested::of(&self.around);
+        let marked = |given: &mut Vec<u32>, from: usize, touch: Touch| {
+            let first = self.key(touch, 0) as u32;
+            let pushed = given.iter_mut().skip(from);
+            pushed.for_each(|d| *d += first);
+        };
         Postings::gather(
             self.key(Touch::Bulk, self.len() as u32),
             spans(track.len(), 6_000),
-            || (Vec::new(), Seen::new(self.len()), Seen::new(self.len())),
-            |(any, seen, deep), p, given| {
-                let counted = track.is_counted(p);
-                any.clear();
-                seen.clear();
-                deep.clear();
-                for change in track.changes(index, p) {
-                    let Some(own) = self.of_file(change.file) else {
-                        continue;
-                    };
-                    any.extend(self.up(own).take_while(|&d| seen.add(d)));
-                    if counted {
-                        let further = self.up(own).skip(1);
-                        further.take_while(|&d| deep.add(d)).for_each(drop);
-                    }
-                }
-                if counted {
-                    given.extend(any.iter().map(|&d| key(Touch::Counted, d)));
-                    let alone = any.iter().filter(|&&d| !deep.has(d));
-                    given.extend(alone.map(|&d| key(Touch::Alone, d)));
+            || Reach::new(&nested),
+            |reach, p, given| {
+                let changes = track.changes(index, p).iter();
+                reach.take(changes.map(|c| self.of.get(c.file.idx()).copied().unwrap_or(NONE)));
+                let from = given.len();
+                reach.every(given);
+                if track.is_counted(p) {
+                    let from = given.len();
+                    reach.innermost(given);
+                    marked(given, from, Touch::Alone);
                 } else {
-                    given.extend(any.iter().map(|&d| key(Touch::Bulk, d)));
+                    marked(given, from, Touch::Bulk);
                 }
             },
         )

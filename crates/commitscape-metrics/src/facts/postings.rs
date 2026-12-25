@@ -1,7 +1,8 @@
 use std::cmp::Ordering;
 use std::ops::Range;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-use crate::spread::{spans, spread};
+use crate::spread::{joined, spans, spread};
 
 /// Numbers kept by key, each key's in the order they were given: for a file, a folder or a person, the commits that touched it.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -59,17 +60,33 @@ impl Postings {
         state: impl Fn() -> S + Sync,
         each: impl Fn(&mut S, usize, &mut Vec<u32>) + Sync,
     ) -> Postings {
-        let parts = spread(pieces, |span| {
+        let mut parts = spread(pieces, |span| {
             let mut state = state();
-            let mut given: Vec<u32> = Vec::new();
-            let mut ends: Vec<u32> = Vec::with_capacity(span.len());
-            for at in span.clone() {
-                each(&mut state, at, &mut given);
-                ends.push(given.len() as u32);
-            }
-            by_key(keys, span.start as u32, &given, &ends)
+            Given::read(keys, span, |at, given| each(&mut state, at, given))
         });
-        joined(keys, parts)
+        let mut starts = vec![0u32; keys + 1];
+        for part in &parts {
+            for (many, own) in starts.iter_mut().zip(&part.places) {
+                *many += own;
+            }
+        }
+        let mut sum = 0;
+        for start in &mut starts {
+            sum += std::mem::replace(start, sum);
+        }
+        let mut next = starts.clone();
+        for part in &mut parts {
+            for (place, next) in part.places.iter_mut().zip(&mut next) {
+                *next += std::mem::replace(place, *next);
+            }
+        }
+        let items: Vec<u32> = vec![0; sum as usize];
+        let items: Vec<AtomicU32> = items.into_iter().map(AtomicU32::new).collect();
+        spread(parts, |part| part.put(&items));
+        Postings {
+            starts,
+            items: items.into_iter().map(AtomicU32::into_inner).collect(),
+        }
     }
 
     /// What each position gives, in order: `each` pushes what a position holds.
@@ -78,25 +95,75 @@ impl Postings {
         state: impl Fn() -> S + Sync,
         each: impl Fn(&mut S, usize, &mut Vec<u32>) + Sync,
     ) -> Postings {
-        let parts = spread(pieces, |span| {
+        let mut parts = spread(pieces, |span| {
             let mut state = state();
             let mut items: Vec<u32> = Vec::new();
-            let mut ends: Vec<u32> = Vec::with_capacity(span.len());
+            let mut starts: Vec<u32> = Vec::with_capacity(span.len() + 1);
             for at in span {
+                starts.push(items.len() as u32);
                 each(&mut state, at, &mut items);
-                ends.push(items.len() as u32);
             }
-            (ends, items)
+            (starts, items)
         });
-        let mut starts = Vec::with_capacity(parts.iter().map(|p| p.0.len()).sum::<usize>() + 1);
-        let mut items = Vec::with_capacity(parts.iter().map(|p| p.1.len()).sum());
-        starts.push(0);
-        for (ends, held) in parts {
-            let base = items.len() as u32;
-            starts.extend(ends.iter().map(|e| e + base));
-            items.extend_from_slice(&held);
+        if let Some((starts, items)) = parts.last_mut() {
+            starts.push(items.len() as u32);
         }
-        Postings { starts, items }
+        let mut before = 0;
+        let pieces = parts.iter().map(|(starts, items)| {
+            let from = before;
+            before += items.len() as u32;
+            (starts.as_slice(), from)
+        });
+        let starts = joined(pieces, |start, from| start + from);
+        let items = parts.iter().map(|(_, items)| (items.as_slice(), ()));
+        Postings {
+            starts,
+            items: joined(items, |&item, ()| item),
+        }
+    }
+}
+
+struct Given {
+    from: u32,
+    keys: Vec<u32>,
+    ends: Vec<u32>,
+    places: Vec<u32>,
+}
+
+impl Given {
+    fn read(keys: usize, span: Range<usize>, mut each: impl FnMut(usize, &mut Vec<u32>)) -> Given {
+        let mut out = Given {
+            from: span.start as u32,
+            keys: Vec::new(),
+            ends: Vec::with_capacity(span.len()),
+            places: vec![0; keys],
+        };
+        for at in span {
+            each(at, &mut out.keys);
+            out.ends.push(out.keys.len() as u32);
+        }
+        for &key in &out.keys {
+            if let Some(many) = out.places.get_mut(key as usize) {
+                *many += 1;
+            }
+        }
+        out
+    }
+
+    fn put(mut self, items: &[AtomicU32]) {
+        let mut from = 0;
+        for (at, &end) in (self.from..).zip(&self.ends) {
+            for &key in self.keys.get(from..end as usize).unwrap_or_default() {
+                let Some(place) = self.places.get_mut(key as usize) else {
+                    continue;
+                };
+                if let Some(item) = items.get(*place as usize) {
+                    item.store(at, Relaxed);
+                }
+                *place += 1;
+            }
+            from = end as usize;
+        }
     }
 }
 
@@ -122,84 +189,6 @@ pub fn each_once(positions: &[u32]) -> impl Iterator<Item = u32> + '_ {
         .iter()
         .copied()
         .filter(move |&p| last.replace(p) != Some(p))
-}
-
-fn by_key(keys: usize, base: u32, given: &[u32], ends: &[u32]) -> Postings {
-    let mut starts = vec![0u32; keys + 1];
-    for &k in given {
-        if let Some(n) = starts.get_mut(k as usize + 1) {
-            *n += 1;
-        }
-    }
-    let mut sum = 0u32;
-    for s in &mut starts {
-        sum += *s;
-        *s = sum;
-    }
-    let mut next = starts.clone();
-    let mut items = vec![0u32; sum as usize];
-    let mut from = 0usize;
-    for (at, &end) in (base..).zip(ends) {
-        for &k in given.get(from..end as usize).unwrap_or_default() {
-            if k as usize >= keys {
-                continue;
-            }
-            if let Some(slot) = next.get_mut(k as usize) {
-                if let Some(item) = items.get_mut(*slot as usize) {
-                    *item = at;
-                }
-                *slot += 1;
-            }
-        }
-        from = end as usize;
-    }
-    Postings { starts, items }
-}
-
-fn joined(keys: usize, mut parts: Vec<Postings>) -> Postings {
-    if parts.len() < 2 {
-        return parts.pop().unwrap_or_else(|| Postings {
-            starts: vec![0; keys + 1],
-            items: Vec::new(),
-        });
-    }
-    let mut starts = vec![0u32; keys + 1];
-    for part in &parts {
-        for (all, own) in starts.iter_mut().zip(&part.starts) {
-            *all += own;
-        }
-    }
-    let total = starts.last().copied().unwrap_or(0) as usize;
-    let mut items = vec![0u32; total];
-    let mut pieces: Vec<(Range<usize>, &mut [u32])> = Vec::new();
-    let mut rest = items.as_mut_slice();
-    let mut key = 0usize;
-    let share = total.div_ceil(parts.len()).max(1);
-    for n in 1..=parts.len() {
-        let until = if n == parts.len() {
-            keys
-        } else {
-            starts
-                .partition_point(|&s| (s as usize) < share * n)
-                .clamp(key, keys)
-        };
-        let len = starts.get(until).copied().unwrap_or(0) - starts.get(key).copied().unwrap_or(0);
-        let (own, other) = rest.split_at_mut(len as usize);
-        pieces.push((key..until, own));
-        rest = other;
-        key = until;
-    }
-    spread(pieces, |(range, mut out)| {
-        for k in range {
-            for part in &parts {
-                let own = part.of(k);
-                let (here, after) = out.split_at_mut(own.len());
-                here.copy_from_slice(own);
-                out = after;
-            }
-        }
-    });
-    Postings { starts, items }
 }
 
 pub(super) fn pieces(commits: usize) -> Vec<Range<usize>> {
@@ -274,6 +263,7 @@ mod tests {
             for (at, own) in given.iter().enumerate() {
                 assert_eq!(found.of(at), own.as_slice());
             }
+            assert_eq!(found.of(given.len()), &[] as &[u32]);
         }
     }
 }

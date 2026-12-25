@@ -1,9 +1,11 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use commitscape_core::{AuthorId, FileClass, HeadFile, Oid};
+use commitscape_core::{AuthorId, FileClass, FileId, HeadFile, Oid};
 use commitscape_metrics::compare_text;
-use commitscape_metrics::facts::{Named, Postings, Renumbered, Tally, Track, NONE};
+use commitscape_metrics::facts::{
+    Named, Nested, Postings, Reach, Renumbered, Tally, Track, NONE,
+};
 use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::spread::spans;
 use rayon::prelude::*;
@@ -153,11 +155,6 @@ impl HeadFolders {
         self.around.len()
     }
 
-    fn up(&self, folder: u32) -> impl Iterator<Item = u32> + '_ {
-        let around = move |&f: &u32| self.around.get(f as usize).copied();
-        std::iter::successors(Some(folder), around).take_while(|&f| f != NONE)
-    }
-
     fn holds(&self, head: &[HeadFile]) -> Vec<(u32, u64)> {
         let mut out: Vec<(u32, u64)> = vec![(0, 0); self.len()];
         for h in head {
@@ -181,25 +178,18 @@ impl HeadFolders {
     fn touched(&self, held: &LoadedPack) -> Vec<Postings> {
         let index = &held.pack.index;
         let track = held.facts().track(index);
-        let folders = self.len();
+        let nested = Nested::of(&self.around);
         let read = |span| {
             Postings::gather(
-                folders,
+                self.len(),
                 vec![span],
-                || vec![NONE; folders],
-                |seen, at, out| {
-                    if !track.is_counted(at) {
-                        return;
-                    }
-                    for change in track.changes(index, at) {
-                        let own = self.of.get(change.file.idx()).copied().unwrap_or(NONE);
-                        for folder in self.up(own) {
-                            match seen.get_mut(folder as usize) {
-                                Some(last) if *last != at as u32 => *last = at as u32,
-                                _ => break,
-                            }
-                            out.push(folder);
-                        }
+                || Reach::new(&nested),
+                |reach, at, out| {
+                    if track.is_counted(at) {
+                        let changes = track.changes(index, at).iter();
+                        let folder = |f: FileId| self.of.get(f.idx()).copied().unwrap_or(NONE);
+                        reach.take(changes.map(|c| folder(c.file)));
+                        reach.every(out);
                     }
                 },
             )

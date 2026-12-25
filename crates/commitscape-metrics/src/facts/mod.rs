@@ -1,6 +1,7 @@
 mod files;
 mod folders;
 mod listing;
+mod nested;
 mod postings;
 mod seen;
 mod shape;
@@ -24,6 +25,7 @@ use crate::spread::{spans, spread};
 pub use files::Files;
 pub use folders::{folder_part, Folders, Named, Renumbered};
 pub use listing::Listing;
+pub use nested::{Nested, Reach};
 pub use postings::{clipped, each_once, Postings};
 pub use seen::Seen;
 pub use shape::{quarter_of, Shape};
@@ -316,29 +318,23 @@ impl Facts {
     pub fn by_node(&self, index: &Index) -> &Postings {
         self.by_node.get_or_init(|| {
             let (track, tree) = (self.track(index), self.tree(index));
+            let around = |node: u32| tree.parent_of(node).unwrap_or(NONE);
+            let leaves = tree.leaf.iter();
+            let folder_of: Vec<u32> = leaves.map(|&leaf| around(leaf)).collect();
+            let nodes = 0..tree.len() as u32;
+            let folders = nodes.map(|n| if tree.is_folder(n) { around(n) } else { NONE });
+            let nested = Nested::of(&folders.collect::<Vec<u32>>());
             Postings::gather(
                 tree.len(),
                 postings::pieces(track.len()),
-                || vec![NONE; tree.len()],
-                |seen, at, out| {
-                    if track
-                        .who
-                        .get(at)
-                        .is_none_or(|&w| Track::person(w).is_none())
-                    {
-                        return;
-                    }
-                    for c in track.changes(index, at) {
-                        let Some(folder) = tree.folder_of(c.file) else {
-                            continue;
-                        };
-                        for node in tree.up(folder) {
-                            match seen.get_mut(node as usize) {
-                                Some(last) if *last != at as u32 => *last = at as u32,
-                                _ => break,
-                            }
-                            out.push(node);
-                        }
+                || Reach::new(&nested),
+                |reach, at, out| {
+                    let who = track.who.get(at).copied().unwrap_or(NONE);
+                    if Track::person(who).is_some() {
+                        let changes = track.changes(index, at).iter();
+                        let folder = |f: FileId| folder_of.get(f.idx()).copied().unwrap_or(NONE);
+                        reach.take(changes.map(|c| folder(c.file)));
+                        reach.every(out);
                     }
                 },
             )

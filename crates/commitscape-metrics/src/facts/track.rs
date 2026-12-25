@@ -7,7 +7,7 @@ use commitscape_core::{
 use super::postings::pieces;
 use super::NONE;
 use crate::mainline::Mainline;
-use crate::spread::{spans_of, spread};
+use crate::spread::{joined, spans_of, spread};
 
 const DAY: i64 = 86_400;
 
@@ -83,6 +83,30 @@ impl Helped {
     }
 }
 
+fn column<T: Copy + Default + Send + Sync>(
+    parts: &[Part],
+    of: impl Fn(&Track) -> &Vec<T>,
+) -> Vec<T> {
+    let pieces = parts.iter().map(|part| (of(&part.track).as_slice(), ()));
+    joined(pieces, |&n, ()| n)
+}
+
+fn most_used(parts: &[Part]) -> Option<i32> {
+    let mut all: Vec<(i16, u32, u32)> = Vec::new();
+    for &(minutes, commits, newest) in parts.iter().flat_map(|part| &part.tally) {
+        match all.iter_mut().find(|e| e.0 == minutes) {
+            Some(e) => {
+                e.1 += commits;
+                e.2 = newest;
+            }
+            None => all.push((minutes, commits, newest)),
+        }
+    }
+    all.into_iter()
+        .max_by_key(|&(_, commits, newest)| (commits, newest))
+        .map(|(minutes, ..)| i32::from(minutes))
+}
+
 /// The first four bytes of a commit's id as a number, which sorts as the ids do.
 pub fn start_of(id: &Oid) -> u32 {
     let [a, b, c, d, ..] = id.0;
@@ -148,14 +172,8 @@ impl Reader<'_> {
             4..=7 => 3,
             _ => 4,
         });
-        let zone = match t.zones.iter().position(|&z| z == c.offset_minutes) {
-            Some(z) => z,
-            None => {
-                t.zones.push(c.offset_minutes);
-                t.zones.len() - 1
-            }
-        };
-        t.zone.push(zone as u16);
+        let zone = t.zoned(c.offset_minutes);
+        t.zone.push(zone);
         if who < BOT {
             match out.tally.iter_mut().find(|e| e.0 == c.offset_minutes) {
                 Some(e) => {
@@ -194,33 +212,56 @@ impl Track {
             signers: signers(index),
             helped: Helped::of(index),
         };
-        let mut parts = spread(pieces(index.commits.len()), |span| reader.read(span)).into_iter();
-        let Part {
-            track: mut out,
-            mut tally,
-        } = parts.next().unwrap_or_default();
-        let others: Vec<Part> = parts.collect();
-        out.reserve(others.iter().map(|p| p.track.at.len()).sum());
-        for part in others {
-            for (minutes, commits, newest) in &part.tally {
-                match tally.iter_mut().find(|e| e.0 == *minutes) {
-                    Some(e) => {
-                        e.1 += commits;
-                        e.2 = *newest;
-                    }
-                    None => tally.push((*minutes, *commits, *newest)),
-                }
+        let mut parts = spread(pieces(index.commits.len()), |span| reader.read(span));
+        let offset = offset.unwrap_or_else(|| most_used(&parts));
+        let mut out = match parts.pop() {
+            Some(only) if parts.is_empty() => only.track,
+            last => {
+                parts.extend(last);
+                Track::joined(&parts)
             }
-            out.append(part.track);
-        }
-        out.offset = offset.unwrap_or_else(|| {
-            tally
-                .into_iter()
-                .max_by_key(|&(_, commits, newest)| (commits, newest))
-                .map(|(minutes, ..)| i32::from(minutes))
-        });
-        out.days = out.days_at(out.offset.unwrap_or(0));
+        };
+        out.offset = offset;
+        out.days = out.days_at(offset.unwrap_or(0));
         out
+    }
+
+    fn joined(parts: &[Part]) -> Track {
+        let mut out = Track::default();
+        let mut zones: Vec<Vec<u16>> = Vec::with_capacity(parts.len());
+        let mut before = 0;
+        for Part { track, .. } in parts {
+            zones.push(track.zones.iter().map(|&z| out.zoned(z)).collect());
+            out.merges.extend_from_slice(&track.merges);
+            out.off.extend_from_slice(&track.off);
+            out.off_mergers.extend_from_slice(&track.off_mergers);
+            let helped = track.co.iter().map(|&(p, who)| (p + before, who));
+            out.co.extend(helped);
+            before += track.len() as u32;
+        }
+        out.at = column(parts, |t| &t.at);
+        out.time = column(parts, |t| &t.time);
+        out.who = column(parts, |t| &t.who);
+        out.flags = column(parts, |t| &t.flags);
+        out.start = column(parts, |t| &t.start);
+        out.size = column(parts, |t| &t.size);
+        out.kind = column(parts, |t| &t.kind);
+        out.slot = column(parts, |t| &t.slot);
+        out.landed = column(parts, |t| &t.landed);
+        let zoned = parts.iter().map(|part| part.track.zone.as_slice());
+        out.zone = joined(zoned.zip(&zones), |&z, zones| {
+            zones.get(usize::from(z)).copied().unwrap_or(0)
+        });
+        out
+    }
+
+    fn zoned(&mut self, minutes: i16) -> u16 {
+        let known = self.zones.iter().position(|&z| z == minutes);
+        let at = known.unwrap_or_else(|| {
+            self.zones.push(minutes);
+            self.zones.len() - 1
+        });
+        at as u16
     }
 
     fn with_room(commits: usize) -> Track {
@@ -240,42 +281,6 @@ impl Track {
         self.slot.reserve(commits);
         self.zone.reserve(commits);
         self.landed.reserve(commits);
-    }
-
-    fn append(&mut self, part: Track) {
-        let base = self.at.len() as u32;
-        self.at.extend_from_slice(&part.at);
-        self.time.extend_from_slice(&part.time);
-        self.who.extend_from_slice(&part.who);
-        self.flags.extend_from_slice(&part.flags);
-        self.start.extend_from_slice(&part.start);
-        self.size.extend_from_slice(&part.size);
-        self.kind.extend_from_slice(&part.kind);
-        self.slot.extend_from_slice(&part.slot);
-        self.landed.extend_from_slice(&part.landed);
-        self.merges.extend_from_slice(&part.merges);
-        self.off.extend_from_slice(&part.off);
-        self.off_mergers.extend_from_slice(&part.off_mergers);
-        self.co
-            .extend(part.co.iter().map(|&(p, who)| (p + base, who)));
-        let zones: Vec<u16> = part
-            .zones
-            .iter()
-            .map(
-                |&minutes| match self.zones.iter().position(|&z| z == minutes) {
-                    Some(z) => z as u16,
-                    None => {
-                        self.zones.push(minutes);
-                        (self.zones.len() - 1) as u16
-                    }
-                },
-            )
-            .collect();
-        self.zone.extend(
-            part.zone
-                .iter()
-                .map(|&z| zones.get(usize::from(z)).copied().unwrap_or(0)),
-        );
     }
 
     fn days_at(&self, minutes: i32) -> Vec<(i64, u32)> {

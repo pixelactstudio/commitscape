@@ -5,7 +5,7 @@ use commitscape_core::{read_subject, Index, KindBy};
 use super::postings::pieces;
 use super::track::Track;
 use crate::quick::QuickMap;
-use crate::spread::spread;
+use crate::spread::{joined, spread};
 
 /// What each commit's subject says, by position: which step gave its Commit Kind, as a place in `STEPS`, and its scope as a place in `scopes` counted from 1 (0 for none).
 #[derive(Debug, Default)]
@@ -59,22 +59,20 @@ impl Subjects {
     ];
 
     pub(super) fn read(index: &Index, track: &Track) -> Subjects {
-        let mut parts = spread(pieces(track.len()), |span| part(index, track, span)).into_iter();
-        let (mut out, mut scopes) = parts.next().unwrap_or_default();
-        let left = track.len().saturating_sub(out.by.len());
-        out.by.reserve_exact(left);
-        out.scope.reserve_exact(left);
-        for (own, theirs) in parts {
-            let numbers: Vec<u32> = theirs.named.iter().map(|s| scopes.number(s)).collect();
-            out.by.extend_from_slice(&own.by);
-            out.scope.extend(own.scope.iter().map(|&n| {
-                n.checked_sub(1)
-                    .and_then(|n| numbers.get(n as usize).copied())
-                    .unwrap_or(0)
-            }));
+        let parts = spread(pieces(track.len()), |span| part(index, track, span));
+        let mut scopes = Scopes::default();
+        let numbered = parts.iter().map(|(own, theirs)| {
+            let mut numbers = vec![0];
+            numbers.extend(theirs.named.iter().map(|s| scopes.number(s)));
+            (own.scope.as_slice(), numbers)
+        });
+        Subjects {
+            scope: joined(numbered, |&n, numbers| {
+                numbers.get(n as usize).copied().unwrap_or(0)
+            }),
+            by: joined(parts.iter().map(|(p, _)| (p.by.as_slice(), ())), |&n, ()| n),
+            scopes: scopes.named,
         }
-        out.scopes = scopes.named;
-        out
     }
 
     pub fn scope_named(&self, n: u32) -> Option<&str> {

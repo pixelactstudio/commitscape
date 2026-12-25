@@ -7,7 +7,7 @@ use super::files::Files;
 use super::postings::pieces;
 use super::track::Track;
 use crate::pulse::Work;
-use crate::spread::spread;
+use crate::spread::{joined, spread};
 
 const CLEANUP_LINES: u64 = 500;
 
@@ -50,6 +50,21 @@ fn marked(files: &Files) -> Vec<u16> {
             u16::from(Shape::mark(role)) | skipped | (u16::from(language) << 8)
         })
         .collect()
+}
+
+fn running<'p>(parts: impl Iterator<Item = &'p [u64]>) -> Vec<u64> {
+    let mut before = 0;
+    let mut pieces = Vec::new();
+    let mut parts = parts.peekable();
+    while let Some(part) = parts.next() {
+        let Some((all, rest)) = part.split_last() else {
+            continue;
+        };
+        let own = if parts.peek().is_some() { rest } else { part };
+        pieces.push((own, before));
+        before += all;
+    }
+    joined(pieces.into_iter(), |sum, before| sum + before)
 }
 
 impl Reader<'_> {
@@ -176,20 +191,16 @@ impl Shape {
             track,
             files: &files,
         };
-        let mut parts = spread(pieces(track.len()), |span| reader.part(span)).into_iter();
-        let mut out = parts.next().unwrap_or_default();
-        let left = track.len().saturating_sub(out.work.len());
-        out.work.reserve_exact(left);
-        out.marks.reserve_exact(left);
-        out.added.reserve_exact(left);
-        out.removed.reserve_exact(left);
+        let parts = spread(pieces(track.len()), |span| reader.part(span));
+        let mut out = Shape {
+            work: joined(parts.iter().map(|p| (p.work.as_slice(), ())), |&n, ()| n),
+            marks: joined(parts.iter().map(|p| (p.marks.as_slice(), ())), |&n, ()| n),
+            added: running(parts.iter().map(|p| p.added.as_slice())),
+            removed: running(parts.iter().map(|p| p.removed.as_slice())),
+            ..Shape::default()
+        };
         for part in parts {
-            let (added, removed) = (out.added.pop().unwrap_or(0), out.removed.pop().unwrap_or(0));
-            out.work.extend_from_slice(&part.work);
-            out.marks.extend_from_slice(&part.marks);
             out.cleanups.extend_from_slice(&part.cleanups);
-            out.added.extend(part.added.iter().map(|n| n + added));
-            out.removed.extend(part.removed.iter().map(|n| n + removed));
             for (at, lines) in part.spoken {
                 *out.spoken.entry(at).or_default() += lines;
             }

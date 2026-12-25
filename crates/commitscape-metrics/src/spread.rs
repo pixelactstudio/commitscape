@@ -3,6 +3,8 @@ use std::ops::Range;
 
 const MOST: usize = 16;
 
+const COPIED_ALONE: usize = 256 * 1024;
+
 /// Splits `0..len` into even spans, one per thread of the pool, none shorter than `least`.
 pub fn spans(len: usize, least: usize) -> Vec<Range<usize>> {
     let threads = rayon::current_num_threads().clamp(1, MOST);
@@ -41,6 +43,34 @@ pub fn spread<P: Send, T: Send>(pieces: Vec<P>, work: impl Fn(P) -> T + Sync) ->
         }
         out
     })
+}
+
+/// Pieces one after another, each item as `each` makes it from what goes with its piece, on a thread for each when there is much of it.
+pub fn joined<'p, T: Sync + 'p, W: Sync + Send, U: Copy + Default + Send>(
+    pieces: impl Iterator<Item = (&'p [T], W)>,
+    each: impl Fn(&T, &W) -> U + Sync,
+) -> Vec<U> {
+    let pieces: Vec<(&[T], W)> = pieces.collect();
+    let mut out = vec![U::default(); pieces.iter().map(|(piece, _)| piece.len()).sum()];
+    let is_little = size_of_val(out.as_slice()) < COPIED_ALONE;
+    let mut places = Vec::with_capacity(pieces.len());
+    let mut rest = out.as_mut_slice();
+    for (piece, with) in pieces {
+        let (own, after) = rest.split_at_mut(piece.len());
+        places.push((own, piece, with));
+        rest = after;
+    }
+    let copy = |(own, piece, with): (&mut [U], &[T], W)| {
+        for (slot, item) in own.iter_mut().zip(piece) {
+            *slot = each(item, &with);
+        }
+    };
+    if is_little {
+        places.into_iter().for_each(copy);
+    } else {
+        spread(places, copy);
+    }
+    out
 }
 
 /// Sorts on every thread there is, equal things kept in their order: each piece alone, then all of it, which a stable sort of sorted pieces only has to merge.
@@ -82,6 +112,19 @@ mod tests {
     fn results_come_back_in_order() {
         assert_eq!(spread(vec![3, 1, 2], |n| n * 10), vec![30, 10, 20]);
         assert_eq!(spread(Vec::<u32>::new(), |n| n), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn joined_pieces_keep_their_order_and_what_goes_with_them() {
+        for len in [0usize, 1, 40, COPIED_ALONE] {
+            let whole: Vec<u64> = (0..len as u64).collect();
+            let (some, others) = whole.split_at(len / 3);
+            let pieces: [(&[u64], u64); 3] = [(some, 1), (&[], 5), (others, 2)];
+            let found = joined(pieces.into_iter(), |n, times| n * times);
+            let twice = whole.iter().skip(len / 3).map(|n| n * 2);
+            let expected: Vec<u64> = some.iter().copied().chain(twice).collect();
+            assert_eq!(found, expected);
+        }
     }
 
     #[test]
