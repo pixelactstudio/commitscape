@@ -91,7 +91,11 @@ struct After<'a> {
 fn pairs_of(changed: &[Changed], met: &mut Met, part: usize, mut each: impl FnMut(Pair)) {
     let mut lists: Vec<After<'_>> = Vec::new();
     for changed in changed {
-        let mut rest = changed.after.get(part).map(Vec::as_slice).unwrap_or_default();
+        let mut rest = changed
+            .after
+            .get(part)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
         while let Some((&[file, commit, many], after)) = rest.split_first_chunk() {
             let (others, next) = after.split_at_checked(many as usize).unwrap_or_default();
             lists.push(After {
