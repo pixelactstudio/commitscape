@@ -86,8 +86,10 @@ impl Lists {
             churn: vec![0; files],
         };
         let pieces = track.pieces(COMMITS);
-        let (by_commit, readings) =
-            Postings::listed(pieces.clone(), reading, |Reading { here, churn }, at, out| {
+        let (by_commit, readings) = Postings::listed(
+            pieces.clone(),
+            reading,
+            |Reading { here, churn }, at, out| {
                 if !track.is_counted(at) {
                     return;
                 }
@@ -104,7 +106,8 @@ impl Lists {
                 if (2..=COUPLED_FILES).contains(&here.len()) {
                     out.extend_from_slice(here);
                 }
-            });
+            },
+        );
         let mut churn = vec![0; files];
         for reading in &readings {
             for (all, own) in churn.iter_mut().zip(&reading.churn) {

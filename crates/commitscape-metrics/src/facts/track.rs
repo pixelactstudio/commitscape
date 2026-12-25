@@ -406,7 +406,11 @@ impl Track {
     /// The positions in one span for each thread, fewer when that leaves less than `least` commits for each: spans that take about as long to go through with the changes in them, however many commits that is.
     pub fn pieces(&self, least: usize) -> Vec<Range<usize>> {
         let many = spans(self.len(), least).len();
-        let before = |p: usize| self.start.get(p).map_or(0, |&s| s as usize + p * COMMIT_COST);
+        let before = |p: usize| {
+            self.start
+                .get(p)
+                .map_or(0, |&s| s as usize + p * COMMIT_COST)
+        };
         let first = before(0);
         let whole = before(self.len().saturating_sub(1)).saturating_sub(first);
         let mut from = 0;
@@ -495,7 +499,9 @@ mod tests {
             for least in [1, 10, 5_000] {
                 let pieces = track.pieces(least);
                 assert_eq!(pieces.len(), spans(len, least).len());
-                let costs = pieces.iter().map(|piece| piece.clone().map(cost).sum::<usize>());
+                let costs = pieces
+                    .iter()
+                    .map(|piece| piece.clone().map(cost).sum::<usize>());
                 assert!(costs.max().unwrap_or(0) <= whole / pieces.len() + 2 * 13);
                 let all: Vec<usize> = pieces.into_iter().flatten().collect();
                 assert_eq!(all, (0..len).collect::<Vec<_>>());
