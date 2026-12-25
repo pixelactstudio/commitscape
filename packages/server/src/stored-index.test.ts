@@ -12,6 +12,7 @@ import * as schema from "./db/schema";
 import {
   indexCommitLines,
   indexCommits,
+  indexFilePaths,
   indexFiles,
   indexFolders,
   indexPeople,
@@ -52,6 +53,11 @@ type Extra = {
   mainline?: { n: number; flags: number; arrival: number | null }[];
   lines?: { n: number; added: (number | null)[] }[];
   releases?: Record<string, string>;
+  tree?: {
+    folders: (string | number)[][];
+    files: (string | number)[][];
+    paths: (string | number)[][];
+  };
 };
 
 function writeExport(
@@ -117,11 +123,14 @@ function writeExport(
   );
   writeFileSync(
     join(dir, "files.tsv"),
-    tsv([
-      [0, "src/a.ts", "src", 0, 10, "t", 0, "TypeScript", "f", "f"],
-      [1, "b.md", "", 0, 10, "t", 3, "\\N", "f", "f"],
-    ]),
+    tsv(
+      extra.tree?.files ?? [
+        [0, "src/a.ts", "src", 0, 10, "t", 0, "TypeScript", "f", "f"],
+        [1, "b.md", "", 0, 10, "t", 3, "\\N", "f", "f"],
+      ],
+    ),
   );
+  if (extra.tree) writeFileSync(join(dir, "file_paths.tsv"), tsv(extra.tree.paths));
   writeFileSync(
     join(dir, "persons.tsv"),
     tsv([
@@ -131,10 +140,12 @@ function writeExport(
   );
   writeFileSync(
     join(dir, "folders.tsv"),
-    tsv([
-      ["", "\\N", 0],
-      ["src", "", 1],
-    ]),
+    tsv(
+      extra.tree?.folders ?? [
+        ["", "\\N", 0],
+        ["src", "", 1],
+      ],
+    ),
   );
   writeFileSync(
     join(dir, "people.tsv"),
@@ -534,6 +545,65 @@ describe.skipIf(!url)("loading an export into Postgres", async () => {
     await expect(loadExport(pool, repo, dir)).rejects.toThrow();
     expect(await db.select().from(storedIndexes).where(eq(storedIndexes.repoId, repo))).toEqual([]);
     expect(await rows()).toBe(before);
+  });
+
+  test("a whole export gives each folder its parent and each file its folder, whatever they are called, and an old path once", async () => {
+    const file = (n: number, path: string, folder: string) =>
+      [n, path, folder, 0, 10, "t", 0, "\\N", "f", "f"] as (string | number)[];
+    const loaded = await loadExport(
+      pool,
+      repo,
+      writeExport({ lineage: "tree" }, [], {
+        tree: {
+          folders: [
+            ["", "\\N", 0],
+            ["a", "", 1],
+            ["a/b", "a", 2],
+            ["tab\\there", "", 1],
+            ["ünï", "", 1],
+          ],
+          files: [
+            file(0, "top", ""),
+            file(1, "a/b/c", "a/b"),
+            file(2, "tab\\there/x", "tab\\there"),
+            file(3, "ünï/é", "ünï"),
+          ],
+          paths: [
+            [1, "old"],
+            [1, "older"],
+            [1, "old"],
+          ],
+        },
+      }),
+    );
+    const folders = await db
+      .select({ id: indexFolders.id, path: indexFolders.path, parent: indexFolders.parent })
+      .from(indexFolders)
+      .where(eq(indexFolders.si, loaded.si));
+    const pathOf = new Map(folders.map((f) => [f.id, f.path]));
+    expect(
+      Object.fromEntries(
+        folders.map((f) => [f.path, f.parent === null ? null : pathOf.get(f.parent)]),
+      ),
+    ).toEqual({ "": null, a: "", "a/b": "a", "tab\there": "", ünï: "" });
+    const files = await db
+      .select({ path: indexFiles.path, folder: indexFiles.folder })
+      .from(indexFiles)
+      .where(eq(indexFiles.si, loaded.si))
+      .orderBy(asc(indexFiles.file));
+    expect(files.map((f) => [f.path, pathOf.get(f.folder)])).toEqual([
+      ["top", ""],
+      ["a/b/c", "a/b"],
+      ["tab\there/x", "tab\there"],
+      ["ünï/é", "ünï"],
+    ]);
+    const paths = await db
+      .select({ path: indexFilePaths.path })
+      .from(indexFilePaths)
+      .where(eq(indexFilePaths.si, loaded.si))
+      .orderBy(asc(indexFilePaths.path));
+    expect(paths.map((p) => p.path)).toEqual(["old", "older"]);
+    await deleteIndexes(db, [loaded.si]);
   });
 
   test("a whole export of many commits goes in once each, over several connections", async () => {

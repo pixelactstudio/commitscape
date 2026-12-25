@@ -77,7 +77,23 @@ export function locked<T>(key: string, fn: () => Promise<T>): Promise<T> {
 
 const lastLine = (text: string) => text.trim().split("\n").at(-1);
 
-/** Brings a kept clone up to date, or clones the repository afresh beside `dir` and moves it there once whole; `blobless` leaves file contents on GitHub, and `checkout: false` writes no files out, only moving the branch, so a blobless clone fetches none. */
+const TAIL = 100;
+
+/** Reads what `git clone --progress` says as it comes and calls `received` once every object is in, while git still works out the deltas; never when the server said it ignores the filter. */
+export function untilReceived(received: () => void): (text: string) => void {
+  let tail = "";
+  let told = false;
+  return (text) => {
+    if (told) return;
+    const said = tail + text;
+    tail = said.slice(-TAIL);
+    const ignored = said.includes("filtering not recognized");
+    told = ignored || said.includes("Receiving objects: 100%");
+    if (told && !ignored) received();
+  };
+}
+
+/** Brings a kept clone up to date, or clones the repository afresh beside `dir` and moves it there once whole; `blobless` leaves file contents on GitHub, and `checkout: false` writes no files out, only moving the branch, so a blobless clone fetches none. `onReceived` is told when a new clone needs the network no more. */
 export async function ensureClone(
   run: typeof runCommand,
   how: {
@@ -89,6 +105,7 @@ export async function ensureClone(
     checkout?: boolean;
     sizeKb?: number;
     opts?: Pick<RunOptions, "nice" | "lane">;
+    onReceived?: () => void;
   },
 ): Promise<Cloned> {
   const checkout = how.checkout ?? true;
@@ -130,15 +147,17 @@ export async function ensureClone(
   await rm(temp, { recursive: true, force: true });
   const args = [
     "clone",
-    "--quiet",
+    how.onReceived ? "--progress" : "--quiet",
     ...(how.blobless ? ["--filter=blob:none"] : []),
     ...(checkout ? [] : ["--no-checkout"]),
     "--",
     how.url,
     temp,
   ];
-  const ran = await run("git", args, { ...how.env, GIT_CEILING_DIRECTORIES: parent }, left(), {
+  const env = { ...how.env, GIT_CEILING_DIRECTORIES: parent };
+  const ran = await run("git", args, how.onReceived ? { ...env, LC_ALL: "C" } : env, left(), {
     ...how.opts,
+    ...(how.onReceived ? { onStderr: untilReceived(how.onReceived) } : {}),
     memoryMb: peakMb(how.blobless ? "blobless" : "clone", sized),
   });
   if (ran.timedOut || ran.code !== 0) {

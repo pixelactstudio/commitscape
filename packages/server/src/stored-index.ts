@@ -196,7 +196,7 @@ export async function loadExport(pool: pg.Pool, repoId: string, dir: string): Pr
       await client.query("SELECT pg_notify($1, $2)", [LOADED, String(si)]);
       return { si, ...rows };
     });
-    if (manifest.full) void pool.query("ANALYZE index_commits").catch(() => undefined);
+    if (manifest.full) void pool.query("ANALYZE index_commits, index_folders").catch(() => undefined);
     return {
       ...done,
       full: manifest.full,
@@ -260,6 +260,22 @@ function linesRow(si: number, sha: string, added: string, removed: string): stri
   return Array.isArray(total) ? `${si}\t${sha}\t${total.join("\t")}` : null;
 }
 
+async function folderIds(dir: string): Promise<Map<string, number>> {
+  const path = join(dir, "folders.tsv");
+  const text = existsSync(path) ? await readFile(path, "latin1") : "";
+  const lines = text.split("\n").filter(Boolean);
+  return new Map(lines.map((line, id) => [line.slice(0, line.indexOf("\t")), id]));
+}
+
+function once(rewrite: Rewrite): Rewrite {
+  const seen = new Set<string>();
+  return (line) => {
+    if (seen.has(line)) return null;
+    seen.add(line);
+    return rewrite(line);
+  };
+}
+
 async function loadWhole(
   pool: pg.Pool,
   si: number,
@@ -276,6 +292,7 @@ async function loadWhole(
       return work(client);
     });
   const path = join(dir, "commits.tsv");
+  const folders = await folderIds(dir);
   const ranges = await rangesOf(path, COMMITS_AT_ONCE, COMMITS_LEAST);
   const commits = ranges.map((range) =>
     holding((client) =>
@@ -305,17 +322,37 @@ async function loadWhole(
       ),
     ),
   );
-  const beside = [
-    holding((client) => mergeFiles(client, drizzle(client, { schema }) as unknown as Db, si, dir)),
-    holding(async (client) => {
-      for (const { name, cells } of REPLACED) {
-        const file = join(dir, `${name}.tsv`);
-        if (!existsSync(file)) continue;
-        const columns = cells.map(([cell]) => cell).join(", ");
-        await copyRows(client, `index_${name} (si, ${columns})`, file, (line) => `${si}\t${line}`);
-      }
-    }),
-  ];
+  const tables: Record<string, [columns: string, rewrite: Rewrite]> = {
+    folders: [
+      "id, path, parent, depth",
+      (line) => {
+        const [path = "", parent = "", depth] = line.split("\t");
+        return [si, folders.get(path), path, folders.get(parent) ?? "\\N", depth].join("\t");
+      },
+    ],
+    files: [
+      "file, path, folder, born, last, alive, role, language, guessed_generated, lockfile",
+      (line) => {
+        const [file, path, folder = "", ...facts] = line.split("\t");
+        const id = folders.get(folder);
+        return id === undefined ? null : [si, file, path, id, ...facts].join("\t");
+      },
+    ],
+    file_paths: ["file, path", once((line) => `${si}\t${line}`)],
+  };
+  for (const { name, cells } of REPLACED)
+    tables[name] = [cells.map(([cell]) => cell).join(", "), (line) => `${si}\t${line}`];
+  const beside = [["folders", "persons", "people"], ["files"], ["file_paths", "head_files"]].map(
+    (names) =>
+      holding(async (client) => {
+        for (const name of names) {
+          const file = join(dir, `${name}.tsv`);
+          const table = tables[name];
+          if (table && existsSync(file))
+            await copyRows(client, `index_${name} (si, ${table[0]})`, file, table[1]);
+        }
+      }),
+  );
   const all = await Promise.allSettled([...commits, ...lines, ...beside]);
   const failed = all.find((r) => r.status === "rejected");
   if (failed) throw failed.reason;

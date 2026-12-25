@@ -148,6 +148,7 @@ export async function fetchBlobs(g: Git, oids: string[]): Promise<void> {
           "--quiet",
           "--no-tags",
           "--no-write-fetch-head",
+          "--no-write-commit-graph",
           "--recurse-submodules=no",
           "--filter=blob:none",
           "--stdin",

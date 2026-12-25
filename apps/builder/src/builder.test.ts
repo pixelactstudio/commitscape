@@ -610,6 +610,27 @@ test("a Build that died between its two clones is gone on from: the blobless clo
   expect(s.holds(join(s.home, "lean"), newer)).toBe(true);
 });
 
+test("the full clone starts once the quick one's bytes are in, while git still works on them", async () => {
+  const work = await mkdtemp(join(tmpdir(), "builder-"));
+  const order: string[] = [];
+  const f = fake(async (c) => {
+    if (c.args[0] !== "clone") return ok;
+    const name = c.args.includes("--filter=blob:none") ? "quick" : "full";
+    order.push(`${name} starts`);
+    c.opts.onStderr?.("Receiving objects:  99% (99/100)\rReceiving obj");
+    c.opts.onStderr?.("ects: 100% (100/100), done.\nResolving deltas:   0% (0/9)");
+    await pause(name === "quick" ? 100 : 200);
+    order.push(`${name} ends`);
+    return ok;
+  });
+  expect(await build(req(), cfg(work), f.deps)).toMatchObject({ published: "full" });
+  expect(order).toEqual(["quick starts", "full starts", "quick ends", "full ends"]);
+  const clones = f.calls.filter((c) => c.args[0] === "clone");
+  expect(clones.map((c) => c.opts.nice)).toEqual([undefined, 15]);
+  expect(clones.map((c) => c.args.includes("--progress"))).toEqual([true, false]);
+  expect(f.published).toEqual(["quick", "full"]);
+});
+
 test("two Builds of one repository run one after the other, and what one makes of its pack ends before its folder goes", async () => {
   const work = await mkdtemp(join(tmpdir(), "builder-"));
   const order: string[] = [];

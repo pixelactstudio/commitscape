@@ -103,6 +103,7 @@ export type RunOptions = {
   maxStdout?: number;
   memoryMb?: number;
   lane?: Lane;
+  onStderr?: (text: string) => void;
 };
 
 const PASSED = [
@@ -176,6 +177,7 @@ export function run(
       resolve({ code, stderr, timedOut, stdout: Buffer.concat(chunks).toString() });
     };
     child.stderr?.on("data", (d: Buffer) => {
+      opts.onStderr?.(d.toString());
       stderr = (stderr + d.toString()).slice(-4000);
     });
     const timer = setTimeout(() => {
@@ -233,7 +235,7 @@ const lastLine = (text: string) => text.trim().split("\n").at(-1);
 const failed = (c: Cloned): Step =>
   c.ok ? { ok: true } : { ok: false, reason: c.reason, ...(c.detail ? { detail: c.detail } : {}) };
 
-/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one, gives a Stored Index without Lines Changed to publish at once, and only once that clone is in does the full clone that fills its lines in start, so the two do not share the network and the cores; a server that leaves nothing out has sent the full clone already, and no second one is made. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the full clone beside it. A Build with no quick phase publishes in a few seconds, so its git data comes after its Report. The logins are asked from what git says of the authors of new commits while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
+/** Reads a repository with as little work as it needs. Cold, with no clone kept and no Stored Index with lines: a clone without old file contents, kept as the repository's lean one, gives a Stored Index without Lines Changed to publish at once, and only once that clone's bytes are in does the full clone that fills its lines in start, at a lower priority, so the first has the network to itself and the cores when it wants them; a server that leaves nothing out has sent the full clone already, and no second one is made. Warm, the kept clone is brought up to date and built once. The full build's line pass stops at the lines budget, and git data is read from the full clone beside it. A Build with no quick phase publishes in a few seconds, so its git data comes after its Report. The logins are asked from what git says of the authors of new commits while the engine walks the history. What a run wrote is handed to `written` while it is loaded, for what is made of its pack alone. */
 export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<Outcome> {
   const phases = deps.phases ?? new Phases();
   if (!NAME.test(req.owner) || !NAME.test(req.name) || req.name === "." || req.name === "..") {
@@ -281,6 +283,11 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
   let quickMade: Made | null = null;
   let fullMade: Made | null = null;
   let fullCloned = false;
+  let fullBegun = false;
+  let bytesIn = () => {};
+  const received = new Promise<undefined>((resolve) => {
+    bytesIn = () => resolve(undefined);
+  });
   const beside: Promise<unknown>[] = [];
 
   const engine = async (
@@ -444,10 +451,14 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
       timeoutMs: cloneLimit,
       sizeKb: req.sizeKb,
       opts: { lane: "first" },
+      onReceived: () => {
+        fullBegun = true;
+        bytesIn();
+      },
     });
     if (!c.ok) return c;
     const head = await fetchHead(deps.run, blobless, env, cloneLimit);
-    if (!(c.fresh && head.whole) && !isUnfiltered(blobless)) return c;
+    if (fullBegun || (!(c.fresh && head.whole) && !isUnfiltered(blobless))) return c;
     await makeOrdinary(deps.run, blobless, env, CHECK_MS);
     await rm(full, { recursive: true, force: true });
     await rename(blobless, full);
@@ -535,10 +546,11 @@ export async function build(req: BuildTarget, cfg: Config, deps: Deps): Promise<
         ? cloned("clone quick", quickClone)
         : Promise.resolve(null);
       const whole = () => quickWanted && isUnfiltered(full);
-      const fullDone = quickDone.then((c) =>
-        cloned("clone full", async () =>
-          c?.ok && whole() ? c : fullClone(c?.ok ? { nice: BEHIND_READING } : {}),
-        ),
+      const fullDone = Promise.race([received, quickDone]).then((c) =>
+        cloned("clone full", async () => {
+          if (c?.ok && whole()) return c;
+          return fullClone(c === undefined || c?.ok ? { nice: BEHIND_READING } : {});
+        }),
       );
       void fullDone.then(() => {
         fullCloned = true;
