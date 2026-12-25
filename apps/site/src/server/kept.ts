@@ -125,7 +125,7 @@ function passedOn(
   });
 }
 
-/** Answers a request and keeps the answer with all it was made from: a page is passed on as it is drawn, anything else once it is whole. One is made at a time for a key, and shared with those who waited for it even when it is not kept. A request that changed something is answered when the change is heard, so the one who made it never reads what was kept before it. */
+/** Answers a request and keeps the answer with all it was made from: a page is passed on as it is drawn, anything else once it is whole. One is made at a time for a key, and shared with those who waited for it even when it is not kept. A redirect is decided by what was waited for, so what is still being read beside it does not stop it being kept. A request that changed something is answered when the change is heard, so the one who made it never reads what was kept before it. */
 export async function keeping(
   request: Request,
   fnBase: string,
@@ -142,6 +142,7 @@ export async function keeping(
     const response = await within(own, answer);
     if (own.wrote) await changes()?.caughtUp();
     takesIn(own);
+    if (response.status >= 300) own.open = 0;
     if (!key || !KEPT_STATUS.has(response.status) || response.headers.has("set-cookie"))
       return response;
     const headers = [...response.headers];

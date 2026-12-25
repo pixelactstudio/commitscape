@@ -328,6 +328,29 @@ describe("what is kept", () => {
     expect([one.drawn(), most]).toEqual([4, 1]);
   });
 
+  test("a redirect is kept though something beside it was still being read", async () => {
+    let go = () => undefined as void;
+    const late = new Promise<void>((done) => (go = done));
+    let drawn = 0;
+    const how = async (request: Request) => {
+      drawn += 1;
+      void keptResult(request, "beside", null, async () => {
+        await late;
+        return { result: 1 };
+      });
+      return new Response(null, { status: 307, headers: { location: "/gh/a/b?window=1y" } });
+    };
+    await send("/gh/a/b", as("x"), how);
+    go();
+    await heard();
+    const again = await send("/gh/a/b", as("x"), how);
+    expect([again.status, again.headers.get("location"), drawn]).toEqual([
+      307,
+      "/gh/a/b?window=1y",
+      1,
+    ]);
+  });
+
   test("one with a cookie to set, a failure, a write and an address never kept are made each time", async () => {
     const cookie = page("a", { "set-cookie": "a=b" });
     await send("/me", {}, cookie.draw);
