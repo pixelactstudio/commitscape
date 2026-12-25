@@ -1,9 +1,12 @@
 mod blame_store;
 pub mod cols;
 mod format;
+mod hunk_store;
 mod identity_store;
 mod line_store;
 mod location;
+mod log;
+mod rename_store;
 
 use std::collections::HashSet;
 use std::ops::ControlFlow;
@@ -18,13 +21,17 @@ use crate::identity::IdentityRules;
 use crate::reresolve_authors;
 use crate::source::{CommitSink, RawChange, RawCommit, RepoSource};
 use crate::threads::threads;
+use crate::trail::{Scribe, Trail};
 use format::{BlockEntry, Head, Previous, SortedIds, Unusable};
 
 pub use blame_store::{BlameStore, Known, Moved};
+pub(crate) use hunk_store::{HunkBlock, HunkStore, KeptHunks};
 pub use identity_store::IdentityStore;
-pub(crate) use line_store::Counted;
+pub(crate) use line_store::{leb128, pack_lines, read_leb128, Counted};
 pub use line_store::{LineStore, LogMark};
 pub use location::default_cache_root;
+pub(crate) use log::{Blocks, Fresh, Log};
+pub(crate) use rename_store::{Came, RenameStore};
 
 const LOAD_LOCK: &str = "index.load";
 
@@ -89,9 +96,28 @@ pub struct Loaded {
     pub lineage: u64,
     pub kept: bool,
     pub columns: Columns,
+    pub trail: Option<Arc<Trail>>,
     /// The parents of the commits read just now, when the walk told them.
     pub parents: Option<WalkedParents>,
     held: Option<Arc<LoadLock>>,
+}
+
+impl Loaded {
+    /// The Trail of the Index: the one kept with its cache, or the one its walk left in memory.
+    pub fn trail<S: RepoSource>(
+        &mut self,
+        source: &S,
+        options: &CacheOptions,
+    ) -> Result<Arc<Trail>, S::Error> {
+        let trail = match self.trail.take() {
+            Some(trail) => trail,
+            None => {
+                let dir = repo_dir(options, &self.index.repo);
+                Arc::new(Trail::of(source, dir.as_deref(), &self.index)?)
+            }
+        };
+        Ok(Arc::clone(self.trail.insert(trail)))
+    }
 }
 
 /// Where the Index's columns are kept beside the cache: the folder and the generation they belong to, and the kept columns when the Index was read from them.
@@ -200,8 +226,9 @@ fn uncached<S: RepoSource>(
     progress: &mut dyn FnMut(Progress),
 ) -> Result<Loaded, S::Error> {
     let rules = IdentityRules::from_mailmap(source.mailmap()?);
-    let built = build(source, identity, rules, progress)?;
+    let built = build(source, identity, rules, progress, None)?;
     Ok(Loaded {
+        trail: Some(Arc::new(Trail::in_memory(built.scribe, &built.index.paths))),
         index: built.index,
         freshness: Freshness::Built {
             reason: RebuildReason::Disabled,
@@ -317,6 +344,7 @@ struct Built {
     index: Index,
     classify: ClassifyContext,
     parents: Option<WalkedParents>,
+    scribe: Scribe,
 }
 
 fn build<S: RepoSource>(
@@ -324,6 +352,7 @@ fn build<S: RepoSource>(
     identity: RepoIdentity,
     rules: IdentityRules,
     progress: &mut dyn FnMut(Progress),
+    dir: Option<&Path>,
 ) -> Result<Built, S::Error> {
     let others = threads(usize::MAX) - 1;
     let opener = source.opener().filter(|_| others > 0);
@@ -339,15 +368,18 @@ fn build<S: RepoSource>(
             }
         };
         let mut builder = IndexBuilder::new(rules);
+        let mut scribe = Trail::begun(dir);
         let walking = tracing::info_span!("walk").entered();
         let stats = source.walk_history(
             &HashSet::new(),
             &mut Reporting {
                 builder: &mut builder,
+                scribe: &mut scribe,
                 progress,
                 at_many: Some(&mut begin),
             },
         )?;
+        scribe.end(&builder.names());
         drop(walking);
         let tips = {
             let _span = tracing::info_span!("tips").entered();
@@ -376,6 +408,7 @@ fn build<S: RepoSource>(
             index,
             classify: head.context,
             parents: parents.filter(|_| !truncated),
+            scribe,
         })
     })
 }
@@ -390,7 +423,14 @@ fn rebuild<S: RepoSource>(
         index,
         classify,
         parents,
-    } = build(source, ctx.identity.clone(), ctx.rules(source)?, progress)?;
+        scribe,
+    } = build(
+        source,
+        ctx.identity.clone(),
+        ctx.rules(source)?,
+        progress,
+        Some(ctx.dir),
+    )?;
     let lineage = format::new_generation();
     let _writing = tracing::info_span!("cache_write").entered();
     let head = format::head_of(
@@ -409,7 +449,11 @@ fn rebuild<S: RepoSource>(
         dir: ctx.dir,
     })
     .ok();
+    if written.is_some() {
+        Trail::keep(ctx.dir, scribe, true);
+    }
     Ok(Loaded {
+        trail: None,
         index,
         freshness: Freshness::Built { reason },
         lineage,
@@ -515,6 +559,7 @@ fn warm(
         lineage,
         kept: true,
         columns: Columns { at, kept },
+        trail: None,
         parents: None,
         held: None,
     })
@@ -569,15 +614,18 @@ fn resume<S: RepoSource>(
     let resuming = tracing::info_span!("resume").entered();
     let mut builder = IndexBuilder::resume(base, ctx.rules(source)?);
     drop(resuming);
+    let mut scribe = Trail::begun(None);
     let walking = tracing::info_span!("walk").entered();
     let stats = source.walk_history(
         &indexed,
         &mut Reporting {
             builder: &mut builder,
+            scribe: &mut scribe,
             progress,
             at_many: None,
         },
     )?;
+    scribe.end(&builder.names());
     drop(walking);
     let reached: HashSet<Oid> = builder.stopped_at().collect();
     let unsure: Vec<Oid> = frontier
@@ -675,7 +723,11 @@ fn resume<S: RepoSource>(
             merged = None;
         }
     }
+    if written.is_some() && added > 0 {
+        Trail::keep(ctx.dir, scribe, false);
+    }
     Ok(Loaded {
+        trail: None,
         index,
         freshness: Freshness::Updated { added },
         lineage,
@@ -691,6 +743,7 @@ fn resume<S: RepoSource>(
 
 struct Reporting<'a> {
     builder: &'a mut IndexBuilder,
+    scribe: &'a mut Scribe,
     progress: &'a mut dyn FnMut(Progress),
     at_many: Option<&'a mut dyn FnMut()>,
 }
@@ -706,7 +759,9 @@ impl CommitSink for Reporting<'_> {
                 begin();
             }
         }
-        self.builder.on_commit(commit, changes)
+        let flow = self.builder.on_commit(commit, changes);
+        self.scribe.commit(commit, changes, &self.builder.names());
+        flow
     }
 
     fn on_progress(&mut self, done: u64, total: u64) {

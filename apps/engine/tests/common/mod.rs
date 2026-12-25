@@ -99,6 +99,7 @@ pub fn read(repo: &Path, lines: bool, budget: Option<Duration>, anchor: i64) -> 
             skip_files: commitscape_metrics::skipped_files(&loaded.index),
             mainline: Some(mainline.bits.clone()),
             budget,
+            ..LinePlan::default()
         };
         let store = LineStore::for_repo(&options, &loaded.index.repo);
         let mut pass = line_pass(

@@ -25,6 +25,7 @@ const SKIPPED = new Set([
   "graph",
   "graph.writing",
   "blame",
+  "standing",
   "merging.part",
   "kept",
   LOCAL,

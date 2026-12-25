@@ -4,10 +4,11 @@ use std::sync::{Arc, OnceLock};
 use commitscape_core::{Oid, RepoIdentity};
 use gix::objs::TreeRefIter;
 
+use crate::hunks::{Compared, Pair, Tag};
 use crate::mailmap::Mailmap;
 use crate::source::{
-    BlameCommit, BlameSource, BlameThreads, BlobSink, CommitSink, HeadChange, HeadEntry, InParent,
-    Indexed, LineSink, LineWork, Moves, Opener, Parents, RepoSource, WalkStats,
+    BlameCommit, BlameSource, BlameThreads, BlobSink, CommitSink, Comparing, Files, HeadChange,
+    HeadEntry, InParent, Indexed, Moves, Opener, Parents, RepoSource, TextSink, WalkStats,
 };
 
 macro_rules! git_ctx {
@@ -24,13 +25,14 @@ mod blobs;
 mod commits;
 mod entries;
 mod folders;
-mod lines;
 #[cfg(test)]
-mod made;
+pub(crate) mod made;
 mod objects;
+mod on_demand;
 mod review;
 mod state;
 mod tree_diff;
+mod versions;
 mod walk;
 
 pub use entries::{Held, Lookup};
@@ -76,6 +78,7 @@ pub struct GixRepo {
     sync: gix::ThreadSafeRepository,
     path: PathBuf,
     packs: Arc<OnceLock<Packs>>,
+    outside: Arc<OnceLock<Vec<Oid>>>,
     is_local: bool,
 }
 
@@ -93,12 +96,21 @@ impl GixRepo {
             sync,
             path: path.to_path_buf(),
             packs: Arc::default(),
+            outside: Arc::default(),
             is_local: false,
         })
     }
 
     fn packs(&self) -> &Packs {
         self.packs.get_or_init(|| Packs::open(&self.sync.objects))
+    }
+
+    fn outside(&self) -> Result<&[Oid], GixError> {
+        if let Some(outside) = self.outside.get() {
+            return Ok(outside);
+        }
+        let outside = versions::outside(&self.repo, self.packs())?;
+        Ok(self.outside.get_or_init(|| outside))
     }
 
     fn to_oid(id: &gix::hash::oid) -> Result<Oid, GixError> {
@@ -525,13 +537,60 @@ impl RepoSource for GixRepo {
         Some(Box::new(move || threads.local()))
     }
 
-    fn count_lines(
+    fn compare_versions(
         &self,
-        work: &[LineWork<'_>],
+        runs: &[&[Pair]],
         until: Option<std::time::Instant>,
-        sink: LineSink<'_>,
+    ) -> Result<Vec<Option<Compared>>, Self::Error> {
+        versions::compare(self, runs, until)
+    }
+
+    fn compare_at(
+        &self,
+        before: Option<(Oid, &[u8])>,
+        after: Option<(Oid, &[u8])>,
+    ) -> Result<Compared, Self::Error> {
+        versions::compare_at(self, before, after)
+    }
+
+    fn with_versions(
+        &self,
+        parts: usize,
+        work: Comparing<'_, Self::Error>,
     ) -> Result<(), Self::Error> {
-        lines::count(self, work, until, sink)
+        on_demand::with_versions(self, parts, work)
+    }
+
+    fn read_versions(&self, versions: &[Tag], sink: TextSink<'_>) -> Result<(), Self::Error> {
+        versions::read(self, versions, sink)
+    }
+
+    fn sizes_of(&self, versions: &[Tag]) -> Result<Vec<Option<u64>>, Self::Error> {
+        versions::sizes(self, versions)
+    }
+
+    fn blob_at(&self, commit: Oid, path: &[u8]) -> Result<Option<Oid>, Self::Error> {
+        versions::blob_at(&self.repo, commit, path)
+    }
+
+    fn files_lost(&self, commit: Oid, parent: Oid) -> Result<Files, Self::Error> {
+        Ok(blame::moves(self, commit, parent)?.deleted)
+    }
+
+    fn text_of(&self, blob: Oid) -> Result<Option<Vec<u8>>, Self::Error> {
+        versions::text_of(&self.repo, blob)
+    }
+
+    fn blobs_at(&self, wanted: &[(Oid, &[u8])]) -> Result<Vec<Option<Oid>>, Self::Error> {
+        versions::blobs_at(self, wanted)
+    }
+
+    fn read_texts(&self, blobs: &[Oid], sink: TextSink<'_>) -> Result<(), Self::Error> {
+        versions::read_texts(self, blobs, sink)
+    }
+
+    fn blob_sizes(&self, blobs: &[Oid]) -> Result<Vec<Option<u64>>, Self::Error> {
+        versions::blob_sizes(self, blobs)
     }
 
     fn head_history(
@@ -653,6 +712,7 @@ pub struct GixThreads {
     sync: gix::ThreadSafeRepository,
     path: PathBuf,
     packs: Arc<OnceLock<Packs>>,
+    outside: Arc<OnceLock<Vec<Oid>>>,
 }
 
 impl GixRepo {
@@ -661,6 +721,7 @@ impl GixRepo {
             sync: self.sync.clone(),
             path: self.path.clone(),
             packs: self.packs.clone(),
+            outside: self.outside.clone(),
         }
     }
 }
@@ -677,6 +738,7 @@ impl BlameThreads for GixThreads {
             sync: self.sync.clone(),
             path: self.path.clone(),
             packs: self.packs.clone(),
+            outside: self.outside.clone(),
             is_local: true,
         }
     }

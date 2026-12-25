@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { ensureClone } from "./clone";
 import { repo } from "./gitdata/fixture";
-import { fetchBlobs, historyBlobs, missingBlobs, neededBlobs } from "./lean";
+import { fetchBlobs, missingBlobs, neededBlobs } from "./lean";
 import { run } from "./run";
 
 const env = {
@@ -64,9 +64,4 @@ test("a blobless clone without files fetches only the versions a Build reads: HE
   await fetchBlobs(g, needed);
   expect(await missingBlobs(g, needed)).toEqual([]);
   expect(await neededBlobs(g, [at("HEAD")], 50)).toEqual([]);
-
-  const history = await historyBlobs(g, first);
-  expect(history).toEqual([at(`${first}~1:a.rs`)]);
-  await fetchBlobs(g, history);
-  expect(await historyBlobs(g, first)).toEqual([]);
 });

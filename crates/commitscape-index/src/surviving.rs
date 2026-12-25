@@ -1,26 +1,53 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use commitscape_core::{AuthorId, ChangeKind, CommitFlags, FileClass, FileId, Index, Month, Oid};
+use commitscape_core::{
+    AuthorId, ChangeKind, CommitFlags, CommitMeta, FileClass, FileId, HeadFile, Index, Month, Oid,
+    ParentTable,
+};
 
 use crate::blame::{blame_in_threads, spans_at, BlameFile, Gone, Walked, BATCH_BYTES};
 use crate::cache::{repo_dir, BlameStore, CacheOptions, Known, Moved};
 use crate::commit_at::CommitAt;
 use crate::lines::MAX_BYTES;
-use crate::ownership::{own_in_threads, Known as Owners, Ownership, Writer};
+use crate::ownership::{Contents, Flows, History, Ownership, SomeLines, Writer};
 use crate::similarity::rename_source;
-use crate::source::{BlameSource, BlameThreads};
+use crate::source::{BlameSource, BlameThreads, RepoSource};
+use crate::threads::of_each;
+use crate::trail::Trail;
+
+pub use self::standing::{Standing, Standings};
+
+mod standing;
 
 const ENGINE: u64 = 4;
+const FILES_TOGETHER: usize = 256;
+const PEOPLE_TOGETHER: usize = 256;
+const COMMITS_TOGETHER: usize = 4096;
 
-/// Why working out the Ownership stopped: the repository could not be read, or the Ownership could not be kept.
+/// Why working out the Ownership stopped: the repository could not be read, a clone without old contents lacks some, or the Ownership could not be kept.
 #[derive(Debug, thiserror::Error)]
 pub enum OwnError<E: std::error::Error + 'static> {
     #[error(transparent)]
     Source(E),
+    #[error("{}", lacking(.0))]
+    Missing(Vec<Oid>),
     #[error("could not keep the ownership of lines")]
     Kept(#[source] std::io::Error),
+}
+
+fn lacking(blobs: &[Oid]) -> String {
+    let each = |id: &Oid| format!("could not fetch file contents {}", id.to_hex());
+    blobs.iter().map(each).collect::<Vec<_>>().join("\n")
+}
+
+/// What is known of the history behind an Index: what each commit did to each file, and which commits it was made from.
+#[derive(Clone, Copy)]
+pub struct Past<'a> {
+    pub trail: &'a Trail,
+    pub parents: &'a ParentTable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,7 +62,11 @@ pub enum Survived {
     },
 }
 
+/// Who owns the lines of a head's files, and everyone's Surviving Lines when all are known.
+pub type Counted = (Ownership, Option<Vec<Everyones>>);
+
 /// One person's Surviving Lines, and the same lines by the year they were written.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Everyones {
     pub person: AuthorId,
     pub survived: Survived,
@@ -63,20 +94,84 @@ impl Named {
     }
 }
 
+/// How many of some lines of files at a commit each commit wrote, as blame says when no commit's lines are passed on to the one before it. None when the Index does not hold the commit, or the commit one of the files, or the clone only the newest commits.
+pub fn who_wrote<S: RepoSource>(
+    source: &S,
+    index: &Index,
+    options: &CacheOptions,
+    past: Past<'_>,
+    at: Oid,
+    files: &[SomeLines],
+) -> Result<Option<HashMap<Oid, u32>>, OwnError<S::Error>> {
+    if index.history_truncated {
+        return Ok(None);
+    }
+    let dir = repo_dir(options, &index.repo);
+    let wrote = History::of(index, past, dir.as_deref()).wrote(source, at, files)?;
+    let id = |commit: u32| index.commits.get(commit as usize).map(|c| c.id);
+    let by_id = |wrote: foldhash::HashMap<u32, u32>| {
+        let wrote = wrote.into_iter();
+        wrote
+            .filter_map(|(c, lines)| Some((id(c)?, lines)))
+            .collect()
+    };
+    Ok(wrote.map(by_id))
+}
+
+struct Share {
+    person: AuthorId,
+    file: FileId,
+    year: i64,
+    oldest: i64,
+    lines: u64,
+}
+
+struct Seen<'a> {
+    by: Vec<u32>,
+    at_head: &'a [bool],
+    flows: &'a Flows,
+    queue: Vec<FileId>,
+}
+
+impl Seen<'_> {
+    fn follow(&mut self, person: u32, changed: impl Iterator<Item = FileId>) -> u32 {
+        let mut files = 0;
+        let mut reach = |file: FileId, queue: &mut Vec<FileId>| {
+            let slot = self.by.get_mut(file.idx());
+            if let Some(slot) = slot.filter(|by| **by != person) {
+                *slot = person;
+                files += u32::from(self.at_head.get(file.idx()) == Some(&true));
+                queue.push(file);
+            }
+        };
+        for file in changed {
+            reach(file, &mut self.queue);
+        }
+        while let Some(file) = self.queue.pop() {
+            for &to in self.flows.of_file(file) {
+                reach(to, &mut self.queue);
+            }
+        }
+        files
+    }
+}
+
 pub struct Survival<'i> {
     index: &'i Index,
     head: Oid,
-    pass_through: HashSet<Oid>,
+    ignored: Vec<Oid>,
+    max_changeset_size: u32,
+    pass_through: OnceLock<HashSet<Oid>>,
     known: Known,
     store: Option<BlameStore>,
-    deletions: HashMap<FileId, Vec<usize>>,
+    deletions: Option<HashMap<FileId, Vec<usize>>>,
     flows: HashMap<usize, Vec<(FileId, FileId)>>,
     paths: Option<HashMap<FileId, Vec<Vec<u8>>>>,
-    commit_at: CommitAt,
+    commit_at: OnceLock<CommitAt>,
     files_at: HashMap<&'i [u8], Named>,
     batch_bytes: usize,
     settings: u64,
-    kept: Option<PathBuf>,
+    dir: Option<PathBuf>,
 }
 
 impl<'i> Survival<'i> {
@@ -88,16 +183,6 @@ impl<'i> Survival<'i> {
         options: &CacheOptions,
     ) -> Option<Self> {
         let head = index.head_commit?;
-        let mut pass_through: HashSet<Oid> = index
-            .commits
-            .iter()
-            .filter(|c| {
-                !c.is_merge()
-                    && (c.changes_len > max_changeset_size || c.flags.contains(CommitFlags::BULK))
-            })
-            .map(|c| c.id)
-            .collect();
-        pass_through.extend(ignored.iter().copied());
         let store = BlameStore::for_head(
             options,
             &index.repo,
@@ -105,36 +190,42 @@ impl<'i> Survival<'i> {
             settings(max_changeset_size, ignored),
         );
         let known = store.as_ref().map(BlameStore::read).unwrap_or_default();
-        let mut deletions: HashMap<FileId, Vec<usize>> = HashMap::new();
-        for (i, c) in index.commits.iter().enumerate() {
-            if c.is_merge() {
-                continue;
-            }
-            for change in index.changes_of(c) {
-                if change.kind == ChangeKind::Deleted {
-                    deletions.entry(change.file).or_default().push(i);
-                }
-            }
-        }
         Some(Survival {
             index,
             head,
-            pass_through,
+            ignored: ignored.to_vec(),
+            max_changeset_size,
+            pass_through: OnceLock::new(),
             known,
             store,
-            deletions,
+            deletions: None,
             flows: HashMap::new(),
             paths: None,
-            commit_at: CommitAt::of(index),
+            commit_at: OnceLock::new(),
             files_at: HashMap::new(),
             batch_bytes: BATCH_BYTES,
             settings: settings(max_changeset_size, ignored),
-            kept: repo_dir(options, &index.repo).map(|d| d.join("ownership")),
+            dir: repo_dir(options, &index.repo),
         })
     }
 
     pub fn head(&self) -> Oid {
         self.head
+    }
+
+    fn pass_through(&self) -> &HashSet<Oid> {
+        self.pass_through.get_or_init(|| {
+            let bulk = |c: &&CommitMeta| {
+                let large = c.changes_len > self.max_changeset_size;
+                !c.is_merge() && (large || c.flags.contains(CommitFlags::BULK))
+            };
+            let bulk = self.index.commits.iter().filter(bulk).map(|c| c.id);
+            bulk.chain(self.ignored.iter().copied()).collect()
+        })
+    }
+
+    fn commit_at(&self) -> &CommitAt {
+        self.commit_at.get_or_init(|| CommitAt::of(self.index))
     }
 
     fn name_files(&mut self) {
@@ -152,14 +243,18 @@ impl<'i> Survival<'i> {
         }
     }
 
+    fn kept(&self) -> Option<PathBuf> {
+        self.dir.as_deref().map(|d| d.join("ownership"))
+    }
+
     /// The Ownership kept in the cache from the last count, when there is one.
     pub fn previous(&self) -> Option<Ownership> {
-        self.kept.as_deref().and_then(Ownership::open)
+        Ownership::open(&self.kept()?)
     }
 
     fn author(&self, commit: &Oid) -> Option<(AuthorId, i64)> {
-        let c = self.commit_at.get(self.index, commit)?;
-        Some((self.index.author_of(c)?, c.time + i64::from(c.author_delta)))
+        let c = self.commit_at().get(self.index, commit)?;
+        Some((self.index.author_of(c)?, authored(c)))
     }
 
     /// Counts one person's Surviving Lines over the files at the head they ever changed, or says they are over budget.
@@ -178,60 +273,8 @@ impl<'i> Survival<'i> {
             return Ok(Survived::OverBudget { files: 0 });
         };
         let count = files.len() as u32;
-        let todo: Vec<BlameFile> = files
-            .iter()
-            .filter(|f| !self.known.files.contains_key(&f.path))
-            .cloned()
-            .collect();
-        if !todo.is_empty() {
-            self.name_files();
-            let Survival {
-                index,
-                head,
-                pass_through,
-                known,
-                store,
-                commit_at,
-                files_at,
-                batch_bytes,
-                ..
-            } = self;
-            let index: &Index = index;
-            let may_change = |commit: Oid, path: &[u8]| -> bool {
-                let Some(c) = commit_at.get(index, &commit) else {
-                    return true;
-                };
-                if c.is_merge() || c.flags.contains(CommitFlags::BULK) {
-                    return true;
-                }
-                let Some(files) = files_at.get(path) else {
-                    return true;
-                };
-                index
-                    .changes_of(c)
-                    .iter()
-                    .any(|change| files.has(change.file))
-            };
-            let walked = blame_in_threads(
-                threads,
-                *head,
-                &todo,
-                pass_through,
-                &may_change,
-                Some(deadline),
-                *batch_bytes,
-                &mut |i, blamed| {
-                    if let Some(file) = todo.get(i) {
-                        if let Some(store) = store.as_ref() {
-                            let _ = store.append_file(&file.path, &blamed);
-                        }
-                        known.files.insert(file.path.clone(), blamed);
-                    }
-                },
-            )?;
-            if walked == Walked::OutOfTime {
-                return Ok(Survived::OverBudget { files: count });
-            }
+        if self.blame(threads, &files, Some(deadline))? == Walked::OutOfTime {
+            return Ok(Survived::OverBudget { files: count });
         }
         let theirs: Vec<(u64, i64)> = files
             .iter()
@@ -250,106 +293,31 @@ impl<'i> Survival<'i> {
         })
     }
 
-    fn head_files(&self) -> Vec<BlameFile> {
-        let index = self.index;
-        index
-            .head
-            .iter()
-            .filter(|h| h.class == FileClass::Source && h.bytes <= MAX_BYTES as u64)
-            .filter_map(|h| {
-                Some(BlameFile {
-                    path: index.paths.path_name(h.path)?.to_vec(),
-                    blob: h.blob,
-                })
-            })
-            .collect()
-    }
-
-    fn first_parent_line<S: BlameSource>(
-        &self,
-        source: &S,
-        to: Oid,
-    ) -> Result<Option<Vec<(Oid, Oid)>>, S::Error> {
-        let mut edges = Vec::new();
-        let mut at = self.head;
-        for _ in 0..=self.index.commits.len() {
-            if at == to {
-                return Ok(Some(edges));
-            }
-            let Some(parent) = source
-                .blame_commit(at)?
-                .and_then(|c| c.parents.first().copied())
-            else {
-                return Ok(None);
-            };
-            edges.push((at, parent));
-            at = parent;
-        }
-        Ok(None)
-    }
-
-    /// Works out who owns each line of the head's Source files, as blame would, carrying over from `previous` every file whose path no first-parent commit since its head changed, and stopping every other walk where it reaches that head with a file whose owners are known there. Past `deadline` it keeps what it finished, and says it is not complete.
-    pub fn own<T: BlameThreads>(
+    fn blame<T: BlameThreads>(
         &mut self,
         threads: &T,
-        previous: Option<Ownership>,
+        files: &[BlameFile],
         deadline: Option<Instant>,
-    ) -> Result<Ownership, OwnError<<T::Local as BlameSource>::Error>> {
-        let source = threads.local();
-        let files = self.head_files();
-        let previous = previous.filter(|p| p.settings == self.settings && p.head.is_some());
-        let mut out = Writer::create(
-            self.kept.as_deref(),
-            previous.as_ref(),
-            Some(self.head),
-            self.settings,
-        )
-        .map_err(OwnError::Kept)?;
-        let mut carried: HashSet<Vec<u8>> = HashSet::new();
-        if let Some(prev) = previous.as_ref() {
-            let candidates: Vec<&BlameFile> = files
-                .iter()
-                .filter(|f| prev.get(&f.path).is_some_and(|o| o.blob == f.blob))
-                .collect();
-            let line = match prev.head {
-                Some(h) => self
-                    .first_parent_line(&source, h)
-                    .map_err(OwnError::Source)?,
-                None => None,
-            };
-            if let Some(edges) = line {
-                let paths: Vec<&[u8]> = candidates.iter().map(|f| f.path.as_slice()).collect();
-                let mut changed = vec![false; paths.len()];
-                for (commit, parent) in edges {
-                    let states = source
-                        .blame_compare(commit, parent, &paths)
-                        .map_err(OwnError::Source)?;
-                    for (c, s) in changed.iter_mut().zip(states) {
-                        *c |= s != crate::source::InParent::Same;
-                    }
-                }
-                for (f, changed) in candidates.iter().zip(changed) {
-                    if !changed && out.carry(&f.path).map_err(OwnError::Kept)? {
-                        carried.insert(f.path.clone());
-                    }
-                }
-            }
-        }
+    ) -> Result<Walked, <T::Local as BlameSource>::Error> {
         let todo: Vec<BlameFile> = files
-            .into_iter()
-            .filter(|f| !carried.contains(&f.path))
+            .iter()
+            .filter(|f| !self.known.files.contains_key(&f.path))
+            .cloned()
             .collect();
-        drop(carried);
+        if todo.is_empty() {
+            return Ok(Walked::Finished);
+        }
         self.name_files();
+        let mut known = std::mem::take(&mut self.known);
+        let (pass_through, commit_at) = (self.pass_through(), self.commit_at());
         let Survival {
             index,
-            pass_through,
-            commit_at,
+            head,
+            store,
             files_at,
             batch_bytes,
-            head,
             ..
-        } = self;
+        } = &*self;
         let index: &Index = index;
         let may_change = |commit: Oid, path: &[u8]| -> bool {
             let Some(c) = commit_at.get(index, &commit) else {
@@ -366,87 +334,163 @@ impl<'i> Survival<'i> {
                 .iter()
                 .any(|change| files.has(change.file))
         };
-        let known = previous.as_ref().and_then(|p| {
-            Some(Owners {
-                head: p.head?,
-                ownership: p,
-            })
-        });
-        let mut failed: Option<std::io::Error> = None;
-        let walked = own_in_threads(
+        let walked = blame_in_threads(
             threads,
             *head,
             &todo,
             pass_through,
             &may_change,
-            known.as_ref(),
             deadline,
             *batch_bytes,
-            &mut |i, owners| {
-                if let (Some(f), None) = (todo.get(i), failed.as_ref()) {
-                    if let Err(e) = out.add(f.path.clone(), f.blob, &owners) {
-                        failed = Some(e);
+            &mut |i, blamed| {
+                if let Some(file) = todo.get(i) {
+                    if let Some(store) = store.as_ref() {
+                        let _ = store.append_file(&file.path, &blamed);
                     }
+                    known.files.insert(file.path.clone(), blamed);
                 }
             },
-        )
-        .map_err(OwnError::Source)?;
-        commitscape_map::release_free_memory();
-        if let Some(e) = failed {
-            return Err(OwnError::Kept(e));
-        }
-        let moves = previous
-            .as_ref()
-            .map(|p| p.moves.clone())
-            .unwrap_or_default();
-        out.finish(walked == Walked::Finished, moves)
-            .map_err(OwnError::Kept)
+        );
+        self.known = known;
+        walked
     }
 
-    /// Every person's Surviving Lines from the head's Ownership, as `person` counts them one by one: their lines in the head files they or the files they changed flowed into, with how many such files when their oldest surviving line was written and how many were written in each year. None when the Ownership is not complete, or not of this head; the moves found on the way are kept in it.
-    pub fn everyone<S: BlameSource>(
+    /// Blames every file `everyone` counts, as far as `deadline` lets it, which `everyone` goes by in a clone that holds only the newest commits: the Index has the oldest of them made from nothing, and blame follows their lines on to the parents the clone does hold.
+    pub fn blame_all<T: BlameThreads>(
         &mut self,
-        source: &S,
-        ownership: &mut Ownership,
-    ) -> Result<Option<Vec<Everyones>>, S::Error> {
-        if !ownership.complete || ownership.head != Some(self.head) {
-            return Ok(None);
-        }
-        self.known
-            .moves
-            .extend(std::mem::take(&mut ownership.moves));
-        let index = self.index;
-        let head_files = self.head_files();
-        let file_of_path: HashMap<&[u8], FileId> = index
-            .head
-            .iter()
-            .filter_map(|h| Some((index.paths.path_name(h.path)?, h.file)))
+        threads: &T,
+        deadline: Option<Instant>,
+    ) -> Result<(), <T::Local as BlameSource>::Error> {
+        let files = self.head_files().into_iter();
+        let files: Vec<BlameFile> = files
+            .map(|(h, path)| BlameFile {
+                path: path.to_vec(),
+                blob: h.blob,
+            })
             .collect();
-        let mut owned: HashMap<AuthorId, Vec<(FileId, i64, u64, i64)>> = HashMap::new();
-        for f in &head_files {
-            let Some(&file) = file_of_path.get(f.path.as_slice()) else {
+        self.blame(threads, &files, deadline)?;
+        Ok(())
+    }
+
+    fn by_blame(&self, files: &[(&HeadFile, &[u8])]) -> std::io::Result<Ownership> {
+        let mut out = Writer::create(None, None, self.index, self.settings)?;
+        let mut whole = true;
+        for (h, path) in files {
+            let Some(blamed) = self.known.files.get(*path) else {
+                whole = false;
                 continue;
             };
-            let mut by: HashMap<(AuthorId, i64), (u64, i64)> = HashMap::new();
-            for (commit, n) in ownership.counts(&f.path) {
-                if n == 0 {
-                    continue;
-                }
-                if let Some((author, time)) = self.author(&commit) {
-                    let e = by
-                        .entry((author, Month::of(time).year()))
-                        .or_insert((0, i64::MAX));
-                    e.0 += u64::from(n);
-                    e.1 = e.1.min(time);
-                }
-            }
-            for ((author, year), (n, oldest)) in by {
-                owned
-                    .entry(author)
-                    .or_default()
-                    .push((file, year, n, oldest));
-            }
+            let place = |&(commit, lines): &(Oid, u32)| {
+                let place = self.commit_at().position(self.index, &commit)?;
+                Some((place, lines))
+            };
+            let runs: Vec<(u32, u32)> = blamed.iter().filter_map(place).collect();
+            out.add(path, h.blob, &runs)?;
         }
+        out.finish(whole)
+    }
+
+    fn head_files(&self) -> Vec<(&'i HeadFile, &'i [u8])> {
+        let index = self.index;
+        index
+            .head
+            .iter()
+            .filter(|h| h.class == FileClass::Source && h.bytes <= MAX_BYTES as u64)
+            .filter_map(|h| Some((h, index.paths.path_name(h.path)?)))
+            .collect()
+    }
+
+    /// Everyone's Surviving Lines, each person's as `person` counts them, and the Ownership they are counted from: who owns each line of the head's Source files as blame would say, worked out from what each commit did to each file and the hunks the line pass kept, comparing versions only where it kept none. Files whose version is the one at the head of `previous` are carried over from it. Past `deadline` the Ownership keeps what was finished, says it is not complete, and no one is counted. Where the clone holds only the newest commits, lines belong to whom `blame_all` found. Where it lacks old contents, `fetch` is asked for those needed next, again and again, and opens the clone anew with them: time spent there puts the deadline off, and when it says None the error names them.
+    pub fn everyone<S: RepoSource>(
+        &self,
+        source: &S,
+        past: Past<'_>,
+        previous: Option<Ownership>,
+        deadline: Option<Instant>,
+        fetch: &mut dyn FnMut(&[Oid]) -> Option<S>,
+    ) -> Result<Counted, OwnError<S::Error>> {
+        let files = self.head_files();
+        let previous = previous.filter(|p| p.settings == self.settings && p.head.is_some());
+        let mut history = History::of(self.index, past, self.dir.as_deref());
+        let contents = &mut Contents::of(source, fetch);
+        let found = history.find_renames(contents, deadline)?;
+        let whole = |kept: &Ownership| {
+            let same = |f: &(&HeadFile, &[u8])| kept.get(f.1).is_some_and(|o| o.blob == f.0.blob);
+            kept.complete
+                && kept.head == Some(self.head)
+                && kept.len() == files.len()
+                && files.iter().all(same)
+        };
+        let ownership = match previous {
+            _ if self.index.history_truncated => self.by_blame(&files).map_err(OwnError::Kept)?,
+            Some(kept) if whole(&kept) => kept,
+            Some(kept) if !found => kept,
+            previous => {
+                let pass_through = self.pass_through();
+                let passes = |c: u32| {
+                    let commit = self.index.commits.get(c as usize);
+                    commit.is_some_and(|c| !c.is_merge() && pass_through.contains(&c.id))
+                };
+                history.own(
+                    contents,
+                    &files,
+                    previous.as_ref(),
+                    (self.kept().as_deref(), self.settings),
+                    &passes,
+                    deadline,
+                )?
+            }
+        };
+        let counted = ownership.complete && found;
+        let everyone = counted.then(|| self.count(&files, &ownership, &history.flows()));
+        Ok((ownership, everyone))
+    }
+
+    fn count(
+        &self,
+        files: &[(&HeadFile, &[u8])],
+        ownership: &Ownership,
+        flows: &Flows,
+    ) -> Vec<Everyones> {
+        let span = tracing::info_span!("everyone");
+        let _entered = span.enter();
+        let index = self.index;
+        let writers = self.each_commit(ownership, |c| Some((index.author_of(c)?, authored(c))));
+        let shares = of_each(files.chunks(FILES_TOGETHER).collect(), |files| {
+            let mut out: Vec<Share> = Vec::new();
+            let mut theirs: Vec<(AuthorId, i64, i64, u32)> = Vec::new();
+            for (h, path) in files {
+                let Some(owned) = ownership.get(path) else {
+                    continue;
+                };
+                theirs.clear();
+                theirs.extend(
+                    owned
+                        .runs()
+                        .filter(|run| run.1 > 0)
+                        .filter_map(|(c, lines)| {
+                            let &(author, time) = writers.get(c as usize)?.as_ref()?;
+                            Some((author, Month::of(time).year(), time, lines))
+                        }),
+                );
+                theirs.sort_unstable();
+                let shares = theirs.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1));
+                out.extend(shares.filter_map(|share| {
+                    let &(person, year, oldest, _) = share.first()?;
+                    Some(Share {
+                        person,
+                        file: h.file,
+                        year,
+                        oldest,
+                        lines: share.iter().map(|s| u64::from(s.3)).sum(),
+                    })
+                }));
+            }
+            out
+        });
+        let mut shares: Vec<Share> = shares.into_iter().flatten().collect();
+        shares.sort_unstable_by_key(|s| s.person);
+
         let mut by_author: Vec<(AuthorId, u32)> = index
             .commits
             .iter()
@@ -454,65 +498,63 @@ impl<'i> Survival<'i> {
             .filter_map(|(c, i)| Some((index.author_of(c)?, i)))
             .collect();
         by_author.sort_unstable();
-        let head_ids: HashSet<FileId> = head_files
-            .iter()
-            .filter_map(|f| file_of_path.get(f.path.as_slice()).copied())
-            .collect();
-        let far = Instant::now()
-            .checked_add(Duration::from_secs(365 * 24 * 3600))
-            .unwrap_or_else(Instant::now);
-        let mut out = Vec::new();
-        for theirs in by_author.chunk_by(|a, b| a.0 == b.0) {
-            let Some(&(person, _)) = theirs.first() else {
-                continue;
-            };
-            let touched: HashSet<FileId> = theirs
-                .iter()
-                .filter_map(|&(_, i)| index.commits.get(i as usize))
-                .flat_map(|c| index.changes_of(c).iter().map(|ch| ch.file))
-                .collect();
-            let Some(seen) = self.closure(source, touched, far)? else {
-                continue;
-            };
-            let files = seen.iter().filter(|f| head_ids.contains(f)).count() as u32;
-            let mut years: BTreeMap<i64, u64> = BTreeMap::new();
-            let mut oldest: Option<i64> = None;
-            for &(file, year, n, first) in owned.get(&person).into_iter().flatten() {
-                if seen.contains(&file) {
-                    *years.entry(year).or_default() += n;
-                    oldest = Some(oldest.map_or(first, |o| o.min(first)));
-                }
+        let mut at_head = vec![false; index.paths.len()];
+        for (h, _) in files {
+            if let Some(slot) = at_head.get_mut(h.file.idx()) {
+                *slot = true;
             }
-            out.push(Everyones {
-                person,
-                survived: Survived::Counted {
-                    lines: years.values().sum(),
-                    files,
-                    oldest,
-                },
-                years: years.into_iter().collect(),
-            });
         }
-        ownership.moves = std::mem::take(&mut self.known.moves);
-        Ok(Some(out))
+        let people: Vec<&[(AuthorId, u32)]> = by_author.chunk_by(|a, b| a.0 == b.0).collect();
+        let counted = of_each(people.chunks(PEOPLE_TOGETHER).collect(), |people| {
+            let mut seen = Seen {
+                by: vec![u32::MAX; at_head.len()],
+                at_head: &at_head,
+                flows,
+                queue: Vec::new(),
+            };
+            let one = |(n, theirs): (u32, &&[(AuthorId, u32)])| {
+                let person = theirs.first()?.0;
+                let commits = theirs
+                    .iter()
+                    .filter_map(|c| index.commits.get(c.1 as usize));
+                let changed = commits.flat_map(|c| index.changes_of(c));
+                let files = seen.follow(n, changed.map(|change| change.file));
+                let from = shares.partition_point(|s| s.person < person);
+                let shares = shares.get(from..).unwrap_or_default().iter();
+                let mut years: BTreeMap<i64, u64> = BTreeMap::new();
+                let mut oldest: Option<i64> = None;
+                for s in shares.take_while(|s| s.person == person) {
+                    if seen.by.get(s.file.idx()) == Some(&n) {
+                        *years.entry(s.year).or_default() += s.lines;
+                        oldest = Some(oldest.map_or(s.oldest, |o| o.min(s.oldest)));
+                    }
+                }
+                Some(Everyones {
+                    person,
+                    survived: Survived::Counted {
+                        lines: years.values().sum(),
+                        files,
+                        oldest,
+                    },
+                    years: years.into_iter().collect(),
+                })
+            };
+            (0u32..).zip(people).filter_map(one).collect::<Vec<_>>()
+        });
+        counted.into_iter().flatten().collect()
     }
 
-    /// Hands every run of lines the head's Ownership holds to `seen`: the file, when the commit that last wrote them was made, and how many. False, with nothing handed over, when the Ownership is not complete or not of this head.
-    pub fn written(&self, ownership: &Ownership, seen: &mut dyn FnMut(FileId, i64, u32)) -> bool {
-        if !ownership.complete || ownership.head != Some(self.head) {
-            return false;
-        }
-        for h in &self.index.head {
-            let Some(path) = self.index.paths.path_name(h.path) else {
-                continue;
-            };
-            for (commit, lines) in ownership.counts(path) {
-                if let Some(c) = self.commit_at.get(self.index, &commit) {
-                    seen(h.file, c.time, lines);
-                }
-            }
-        }
-        true
+    fn each_commit<T: Send>(
+        &self,
+        ownership: &Ownership,
+        say: impl Fn(&CommitMeta) -> Option<T> + Sync,
+    ) -> Vec<Option<T>> {
+        let (commits, commit_at) = (ownership.commits(), self.commit_at());
+        let parts = of_each(commits.chunks(COMMITS_TOGETHER).collect(), |commits| {
+            let one = |c| say(commit_at.get(self.index, c)?);
+            commits.iter().map(one).collect::<Vec<_>>()
+        });
+        parts.into_iter().flatten().collect()
     }
 
     fn closure<S: BlameSource>(
@@ -521,9 +563,22 @@ impl<'i> Survival<'i> {
         mut seen: HashSet<FileId>,
         deadline: Instant,
     ) -> Result<Option<HashSet<FileId>>, S::Error> {
+        let index = self.index;
+        self.deletions.get_or_insert_with(|| {
+            let mut deletions: HashMap<FileId, Vec<usize>> = HashMap::new();
+            for (i, c) in index.commits.iter().enumerate().filter(|c| !c.1.is_merge()) {
+                for change in index.changes_of(c) {
+                    if change.kind == ChangeKind::Deleted {
+                        deletions.entry(change.file).or_default().push(i);
+                    }
+                }
+            }
+            deletions
+        });
         let mut queue: Vec<FileId> = seen.iter().copied().collect();
         while let Some(file) = queue.pop() {
-            let commits = self.deletions.get(&file).cloned().unwrap_or_default();
+            let commits = self.deletions.as_ref().and_then(|d| d.get(&file));
+            let commits = commits.cloned().unwrap_or_default();
             for commit in commits {
                 let Some(flows) = self.flows_at(source, commit, deadline)? else {
                     return Ok(None);
@@ -632,6 +687,10 @@ impl<'i> Survival<'i> {
     }
 }
 
+fn authored(c: &CommitMeta) -> i64 {
+    c.time + i64::from(c.author_delta)
+}
+
 fn moves_in<S: BlameSource>(source: &S, commit: Oid) -> Result<Moved, S::Error> {
     let parents = source
         .blame_commit(commit)?
@@ -674,11 +733,14 @@ fn settings(max_changeset_size: u32, ignored: &[Oid]) -> u64 {
 }
 
 #[cfg(test)]
+mod against_blame;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::index_from_scratch;
     use crate::scripted::{synthetic_oid, ScriptedRepo};
     use crate::source::RawChangeKind::{Added, Deleted, Modified};
+    use crate::{index_from_scratch, parent_table};
 
     const ALICE: (&str, &str) = ("Alice Example", "alice@example.com");
     const BOB: (&str, &str) = ("Bob Example", "bob@example.com");
@@ -980,14 +1042,29 @@ mod tests {
             .unwrap_or_default()
     }
 
+    fn count_all(
+        survival: &Survival<'_>,
+        repo: &ScriptedRepo,
+        previous: Option<Ownership>,
+        deadline: Option<Instant>,
+    ) -> Counted {
+        let trail = Trail::of(repo, None, survival.index).unwrap();
+        let parents = parent_table(repo, survival.index).unwrap();
+        let past = Past {
+            trail: &trail,
+            parents: &parents,
+        };
+        let counted = survival.everyone(repo, past, previous, deadline, &mut |_| None);
+        counted.unwrap()
+    }
+
     fn same_as_blame(repo: &ScriptedRepo, max: u32) -> Ownership {
         let index = index_from_scratch(repo).unwrap();
         let ignored = repo.blame_ignore_revs().unwrap();
-        let mut survival = Survival::new(&index, &ignored, max, &CacheOptions::default()).unwrap();
-        let mut ownership = survival.own(repo, None, None).unwrap();
+        let survival = Survival::new(&index, &ignored, max, &CacheOptions::default()).unwrap();
+        let (ownership, everyone) = count_all(&survival, repo, None, None);
         assert!(ownership.complete);
-        let kept = ownership.clone();
-        let everyone = survival.everyone(repo, &mut ownership).unwrap().unwrap();
+        let everyone = everyone.unwrap();
         let mut oracle = Survival::new(&index, &ignored, max, &CacheOptions::default()).unwrap();
         assert!(!everyone.is_empty());
         for e in everyone {
@@ -1006,7 +1083,7 @@ mod tests {
                 oldest.map(|t| Month::of(t).year())
             );
         }
-        kept
+        ownership
     }
 
     #[test]
@@ -1096,14 +1173,12 @@ mod tests {
         for steps in [1, 2, 4, 5, 6, 7] {
             let repo = grown(steps);
             let index = index_from_scratch(&repo).unwrap();
-            let mut survival = Survival::new(&index, &[], 50, &options).unwrap();
+            let survival = Survival::new(&index, &[], 50, &options).unwrap();
             let fresh = same_as_blame(&repo, 50);
             let previous = survival.previous();
             assert_eq!(previous.is_some(), steps > 1, "step {steps}");
-            let mut carried = survival.own(&repo, previous, None).unwrap();
-            assert!(carried.complete);
-            assert!(survival.everyone(&repo, &mut carried).unwrap().is_some());
-            carried.keep_moves().unwrap();
+            let (carried, everyone) = count_all(&survival, &repo, previous, None);
+            assert!(carried.complete && everyone.is_some());
             assert_eq!(
                 carried.paths().collect::<Vec<_>>(),
                 fresh.paths().collect::<Vec<_>>()
@@ -1123,12 +1198,11 @@ mod tests {
     fn ownership_cut_short_keeps_what_it_finished_and_the_next_run_finishes_it() {
         let repo = grown(6);
         let index = index_from_scratch(&repo).unwrap();
-        let mut survival = Survival::new(&index, &[], 50, &CacheOptions::default()).unwrap();
-        let cut = survival.own(&repo, None, Some(Instant::now())).unwrap();
-        assert!(!cut.complete);
-        let mut ownership = survival.own(&repo, Some(cut), None).unwrap();
-        assert!(ownership.complete);
-        assert!(survival.everyone(&repo, &mut ownership).unwrap().is_some());
+        let survival = Survival::new(&index, &[], 50, &CacheOptions::default()).unwrap();
+        let (cut, none) = count_all(&survival, &repo, None, Some(Instant::now()));
+        assert!(!cut.complete && none.is_none());
+        let (ownership, everyone) = count_all(&survival, &repo, Some(cut), None);
+        assert!(ownership.complete && everyone.is_some());
         let fresh = same_as_blame(&repo, 50);
         for path in fresh.paths() {
             assert_eq!(lines_of(&ownership, path), lines_of(&fresh, path));

@@ -18,6 +18,13 @@ pub(super) struct Changed {
     pub before: Option<ObjectId>,
 }
 
+#[derive(Debug, Clone)]
+pub(super) struct Side {
+    pub path: Vec<u8>,
+    pub folder: bool,
+    pub from: Option<usize>,
+}
+
 #[derive(Clone, Copy)]
 struct Entry<'a> {
     name: &'a [u8],
@@ -35,6 +42,7 @@ pub(super) struct TreeDiffer {
     buffers: Vec<Vec<Vec<u8>>>,
     prefix: Vec<u8>,
     empty_tree: ObjectId,
+    pub taken: Vec<Side>,
 }
 
 impl TreeDiffer {
@@ -43,6 +51,7 @@ impl TreeDiffer {
             buffers: Vec::new(),
             prefix: Vec::new(),
             empty_tree: ObjectId::empty_tree(hash),
+            taken: Vec::new(),
         }
     }
 
@@ -53,7 +62,15 @@ impl TreeDiffer {
         parents: &[Option<ObjectId>],
         out: &mut Vec<Changed>,
     ) -> Result<(), DiffError> {
-        if parents.contains(&Some(tree)) {
+        self.taken.clear();
+        if let Some(from) = parents.iter().position(|p| *p == Some(tree)) {
+            if from > 0 {
+                self.taken.push(Side {
+                    path: Vec::new(),
+                    folder: true,
+                    from: Some(from),
+                });
+            }
             return Ok(());
         }
         self.prefix.clear();
@@ -93,7 +110,7 @@ impl TreeDiffer {
                 }
             }
             if failure.is_none() {
-                compare(&lists, &self.prefix, &mut descend, out);
+                compare(&lists, &self.prefix, &mut descend, out, &mut self.taken);
             }
         }
         if let Some(slot) = self.buffers.get_mut(depth) {
@@ -144,6 +161,7 @@ fn compare(
     prefix: &[u8],
     descend: &mut Vec<Descend>,
     out: &mut Vec<Changed>,
+    taken: &mut Vec<Side>,
 ) {
     let mut cursors = vec![0usize; lists.len()];
     let mut at: Vec<Option<Entry<'_>>> = vec![None; lists.len()];
@@ -173,7 +191,17 @@ fn compare(
         let Some((this, parents)) = at.split_first() else {
             break;
         };
-        if parents.iter().any(|p| same(p, this)) {
+        let side = |from: Option<usize>| Side {
+            path: [prefix, key.name].concat(),
+            folder: key.mode.is_tree(),
+            from,
+        };
+        let first = parents.first().copied().flatten();
+        let submodule = |e: &Option<Entry<'_>>| e.is_some_and(|e| e.mode.is_commit());
+        if let Some(from) = parents.iter().position(|p| same(p, this)) {
+            if from > 0 && !(submodule(this) && submodule(&first)) {
+                taken.push(side(Some(from)));
+            }
             continue;
         }
 
@@ -188,6 +216,8 @@ fn compare(
             });
         } else if let Some(change) = file_change(prefix, key.name, this, parents) {
             out.push(change);
+        } else if submodule(this) != submodule(&first) {
+            taken.push(side(None));
         }
     }
 }

@@ -10,7 +10,6 @@ import type { RunOptions, Runner } from "./run";
 
 const ZERO = /^0+$/;
 const FETCHED_AT_ONCE = 20_000;
-const PATHS_AT_ONCE = 500;
 
 export const blobOf = (mode: string, oid: string) =>
   mode !== "160000" && mode !== "000000" && !ZERO.test(oid) ? oid : null;
@@ -20,13 +19,12 @@ export async function eachLine(
   g: Git,
   args: string[],
   onLine: (line: string) => void,
-  opts: { input?: string; separator?: string } = {},
+  opts: { input?: string } = {},
 ): Promise<void> {
-  const separator = opts.separator ?? "\n";
   const decoder = new StringDecoder("utf8");
   let rest = "";
   const take = (text: string) => {
-    const parts = (rest + text).split(separator);
+    const parts = (rest + text).split("\n");
     rest = parts.pop() ?? "";
     for (const part of parts) if (part) onLine(part);
   };
@@ -100,40 +98,6 @@ export async function neededBlobs(
       { input: `${commits.join("\n")}\n` },
     );
     settle();
-  }
-  return missingBlobs(g, [...wanted]);
-}
-
-/** Every version the history holds of the paths HEAD changed since `since`, which blame reads when it walks those files back, that the clone does not hold. */
-export async function historyBlobs(g: Git, since: string): Promise<string[]> {
-  const paths: string[] = [];
-  await eachLine(
-    g,
-    ["diff", "--name-only", "--no-renames", "-z", since, "HEAD"],
-    (p) => paths.push(p),
-    { separator: "\0" },
-  );
-  const wanted = new Set<string>();
-  for (let i = 0; i < paths.length; i += PATHS_AT_ONCE) {
-    await eachLine(
-      g,
-      [
-        "log",
-        "--all",
-        "--format=",
-        "--raw",
-        "--no-renames",
-        "--no-abbrev",
-        "--",
-        ...paths.slice(i, i + PATHS_AT_ONCE),
-      ],
-      (l) => {
-        if (!l.startsWith(":")) return;
-        const [oldMode = "", newMode = "", oldOid = "", newOid = ""] =
-          l.slice(1).split("\t")[0]?.split(" ") ?? [];
-        for (const b of [blobOf(oldMode, oldOid), blobOf(newMode, newOid)]) if (b) wanted.add(b);
-      },
-    );
   }
   return missingBlobs(g, [...wanted]);
 }

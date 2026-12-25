@@ -1,14 +1,11 @@
-use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use commitscape_core::{Column, Oid};
+use commitscape_core::{Column, Index, Oid};
 use commitscape_map::Records;
 use xxhash_rust::xxh3::{xxh3_64, Xxh3};
-
-use crate::cache::Moved;
 
 const MAGIC: &[u8; 8] = b"CSOWNS\x00\x02";
 const ID: usize = 20;
@@ -30,13 +27,11 @@ pub struct Ownership {
     pub head: Option<Oid>,
     pub settings: u64,
     pub complete: bool,
-    pub moves: HashMap<Oid, Moved>,
     bytes: Column<u8>,
     commits: Span,
     runs: Span,
     paths: Span,
     files: Span,
-    kept: Option<PathBuf>,
 }
 
 /// One file at a head: its blob, and its owners as runs of (commit, lines), the commit a position in the Ownership's commits.
@@ -113,30 +108,17 @@ fn oid(bytes: &[u8], at: usize) -> Option<Oid> {
     Some(Oid(b))
 }
 
-fn moves_of(path: &Path) -> PathBuf {
-    path.with_extension("moves")
-}
-
 impl Ownership {
-    /// Maps an Ownership written by `Writer`, with the moves kept beside it; None when there is none or it is not whole.
+    /// Maps an Ownership written by `Writer`; None when there is none or it is not whole.
     pub fn open(path: &Path) -> Option<Ownership> {
         let file = File::open(path).ok()?;
         let size = usize::try_from(file.metadata().ok()?.len()).ok()?;
         if size < MAGIC.len() + FOOTER + SUM {
             return None;
         }
-        let bytes = Column::mapped(Box::new(Records::<u8>::open(&file, 0, size).ok()?));
-        let mut ownership = Ownership::parse(bytes)?;
-        ownership.moves = std::fs::read(moves_of(path))
-            .ok()
-            .and_then(|b| {
-                bincode::serde::decode_from_slice(&b, bincode::config::standard())
-                    .ok()
-                    .map(|(m, _)| m)
-            })
-            .unwrap_or_default();
-        ownership.kept = Some(path.to_path_buf());
-        Some(ownership)
+        Ownership::parse(Column::mapped(Box::new(
+            Records::<u8>::open(&file, 0, size).ok()?,
+        )))
     }
 
     fn parse(bytes: Column<u8>) -> Option<Ownership> {
@@ -169,27 +151,12 @@ impl Ownership {
             head: has_head.then_some(head),
             settings,
             complete,
-            moves: HashMap::new(),
             bytes,
             commits,
             runs,
             paths,
             files,
-            kept: None,
         })
-    }
-
-    /// Keeps the moves beside the Ownership's file, when it has one.
-    pub fn keep_moves(&self) -> io::Result<()> {
-        let Some(path) = self.kept.as_deref() else {
-            return Ok(());
-        };
-        let to = moves_of(path);
-        let temp = to.with_extension("moves.writing");
-        let bytes = bincode::serde::encode_to_vec(&self.moves, bincode::config::standard())
-            .map_err(io::Error::other)?;
-        std::fs::write(&temp, bytes)?;
-        std::fs::rename(temp, to)
     }
 
     pub fn len(&self) -> usize {
@@ -209,6 +176,14 @@ impl Ownership {
 
     fn commits_len(&self) -> usize {
         self.commits.len
+    }
+
+    /// The commits files' owners are told by, each at the number its runs give.
+    pub(crate) fn commits(&self) -> Vec<Oid> {
+        let commits = 0..self.commits.len as u32;
+        commits
+            .map(|i| self.commit(i).unwrap_or(Oid([0; ID])))
+            .collect()
     }
 
     fn position(&self, id: &Oid) -> Option<u32> {
@@ -272,22 +247,6 @@ impl Ownership {
         (0..self.files.len).filter_map(|i| self.path(i))
     }
 
-    /// Each owner of a file's lines with how many lines it owns.
-    pub fn counts(&self, path: &[u8]) -> Vec<(Oid, u32)> {
-        let Some(owned) = self.get(path) else {
-            return Vec::new();
-        };
-        let mut counts: HashMap<Oid, u32> = HashMap::new();
-        for (c, n) in owned.runs() {
-            if let Some(id) = self.commit(c) {
-                *counts.entry(id).or_default() += n;
-            }
-        }
-        let mut out: Vec<(Oid, u32)> = counts.into_iter().collect();
-        out.sort_unstable();
-        out
-    }
-
     /// The owner of each line of a file at `blob`.
     pub fn lines(&self, path: &[u8], blob: Oid) -> Option<Vec<Oid>> {
         let owned = self.get(path).filter(|o| o.blob == blob)?;
@@ -305,6 +264,8 @@ struct Entry {
     len: u32,
 }
 
+const UNSAID: u64 = u64::MAX;
+
 /// Writes a new Ownership file by file, owners going to disk as they come, then lays the file out whole and maps it.
 pub(crate) struct Writer<'p> {
     to: PathBuf,
@@ -313,8 +274,9 @@ pub(crate) struct Writer<'p> {
     runs: BufWriter<File>,
     previous: Option<&'p Ownership>,
     used: Vec<bool>,
+    index: &'p Index,
+    codes: Vec<u64>,
     fresh: Vec<Oid>,
-    fresh_at: HashMap<Oid, u32>,
     entries: Vec<Entry>,
     head: Option<Oid>,
     settings: u64,
@@ -322,11 +284,11 @@ pub(crate) struct Writer<'p> {
 }
 
 impl<'p> Writer<'p> {
-    /// A writer for the Ownership of `head` at `to`, or in a temporary file when there is nowhere to keep it, numbering owners the previous Ownership knows by its numbers.
+    /// A writer for the Ownership of the Index's head at `to`, or in a temporary file when there is nowhere to keep it, numbering owners the previous Ownership knows by its numbers.
     pub(crate) fn create(
         to: Option<&Path>,
         previous: Option<&'p Ownership>,
-        head: Option<Oid>,
+        index: &'p Index,
         settings: u64,
     ) -> io::Result<Writer<'p>> {
         let (to, temporary) = match to {
@@ -352,10 +314,11 @@ impl<'p> Writer<'p> {
             runs_path,
             runs,
             previous,
+            index,
+            codes: vec![UNSAID; index.commits.len()],
             fresh: Vec::new(),
-            fresh_at: HashMap::new(),
             entries: Vec::new(),
-            head,
+            head: index.head_commit,
             settings,
             buf: Vec::new(),
         })
@@ -391,49 +354,45 @@ impl<'p> Writer<'p> {
         Ok(true)
     }
 
-    /// Adds a file with the owner of each of its lines.
-    pub(crate) fn add(&mut self, path: Vec<u8>, blob: Oid, owners: &[Oid]) -> io::Result<()> {
-        self.buf.clear();
-        let mut at = 0;
-        while let Some(&id) = owners.get(at) {
-            let n = owners
-                .get(at..)
-                .unwrap_or(&[])
-                .iter()
-                .take_while(|&&o| o == id)
-                .count();
-            at += n;
-            let known = self.previous.and_then(|p| p.position(&id));
-            let code = match known {
+    fn code_of(&mut self, commit: u32) -> io::Result<u64> {
+        let unknown = || io::Error::other("a line belongs to a commit the Index does not hold");
+        let slot = self.codes.get_mut(commit as usize).ok_or_else(unknown)?;
+        if *slot == UNSAID {
+            let id = self
+                .index
+                .commits
+                .get(commit as usize)
+                .ok_or_else(unknown)?;
+            *slot = match self.previous.and_then(|p| p.position(&id.id)) {
                 Some(c) => {
-                    if let Some(u) = self.used.get_mut(c as usize) {
-                        *u = true;
+                    if let Some(used) = self.used.get_mut(c as usize) {
+                        *used = true;
                     }
                     u64::from(c) << 1
                 }
                 None => {
-                    let next = self.fresh.len() as u32;
-                    let f = *self.fresh_at.entry(id).or_insert(next);
-                    if f == next {
-                        self.fresh.push(id);
-                    }
-                    (u64::from(f) << 1) | 1
+                    self.fresh.push(id.id);
+                    (self.fresh.len() as u64 - 1) << 1 | 1
                 }
             };
-            put_varint(&mut self.buf, code);
-            put_varint(&mut self.buf, n as u64);
         }
-        self.push(path, blob)
+        Ok(*slot)
+    }
+
+    /// Adds a file with its owners from the first line on, as runs of commits by their places in the Index and how many lines each wrote.
+    pub(crate) fn add(&mut self, path: &[u8], blob: Oid, runs: &[(u32, u32)]) -> io::Result<()> {
+        self.buf.clear();
+        for &(commit, lines) in runs {
+            let code = self.code_of(commit)?;
+            put_varint(&mut self.buf, code);
+            put_varint(&mut self.buf, u64::from(lines));
+        }
+        self.push(path.to_vec(), blob)
     }
 
     /// Lays the Ownership out in its file, the owners numbered by their place among the commits it keeps, then maps it.
-    pub(crate) fn finish(
-        mut self,
-        complete: bool,
-        moves: HashMap<Oid, Moved>,
-    ) -> io::Result<Ownership> {
+    pub(crate) fn finish(mut self, complete: bool) -> io::Result<Ownership> {
         self.runs.flush()?;
-        drop(std::mem::take(&mut self.fresh_at));
         let mut fresh: Vec<(Oid, u32)> = std::mem::take(&mut self.fresh)
             .into_iter()
             .zip(0u32..)
@@ -560,18 +519,14 @@ impl<'p> Writer<'p> {
         file.sync_data()?;
         drop(file);
         std::fs::rename(&writing, &self.to)?;
-        let _ = std::fs::remove_file(&self.runs_path);
+        for old in [self.runs_path.clone(), self.to.with_extension("moves")] {
+            let _ = std::fs::remove_file(old);
+        }
         let opened = Ownership::open(&self.to);
         if self.temporary {
             let _ = std::fs::remove_file(&self.to);
         }
-        let mut ownership =
-            opened.ok_or_else(|| io::Error::other("the ownership just written does not read"))?;
-        ownership.moves = moves;
-        if self.temporary {
-            ownership.kept = None;
-        }
-        Ok(ownership)
+        opened.ok_or_else(|| io::Error::other("the ownership just written does not read"))
     }
 }
 
