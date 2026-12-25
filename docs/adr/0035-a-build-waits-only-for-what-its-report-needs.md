@@ -12,7 +12,7 @@ Measured in the audit of 2026-12-24 on four cores: 100 new commits of rust-lang/
 
 ## Decision
 
-- **Only a Build holds a repository while it works.** A count of Surviving Lines, a gather and a repack hold it only to take their own view and to put back what they made. A view of a clone is hard links to its objects, which git never writes to again, with a copy of its refs and its settings. A copy of the engine cache is a real copy, as the engine adds to some files in place. A count puts back the whole cache when no Build changed it since, and otherwise only the Ownership of lines, which names commits by id and files by path and so holds for any later Index.
+- **Only a Build holds a repository while it works.** A count of Surviving Lines, a gather and a repack hold it only to take their own view and to put back what they made. A view of a clone is hard links to its objects, which git never writes to again, with a copy of its refs and its settings. A copy of the engine cache is a real copy, as the engine adds to some files in place. Each puts back all it wrote when no Build changed the cache since, and otherwise only what holds for any later Index, as it is named by commits, paths and file versions: the Ownership of lines, what the manifests declared and what the registries answered.
 - **A newer Build does not stop a count.** The Ownership it finishes at the older head is what the next count goes on from; stopped, a repository with many pushes would never be counted. It runs at the lowest priority instead, and what it counted for a Report that was replaced is not recorded.
 - **Memory is given in three lanes.** The first Report of a repository, then Builds, then runs no one waits for. A run never waits for one in a later lane, so runs together may take more than `ENGINE_MEMORY_MB` by what the later lanes hold.
 - **One clone, then the other.** The blobless clone is made with no files checked out. The files at HEAD come from a shallow clone made beside it, whose packs are linked into it, and any it still lacks, as after a push in between, are fetched by id in one request. The full one starts, at a lower priority, once `git clone` says every object of the first is in, while git still works out its deltas. It is made where the lean clone is kept. A server that does not filter has sent every file version by then, so that clone becomes the full one and no second clone is made.
@@ -32,6 +32,6 @@ Measured in the audit of 2026-12-24 on four cores: 100 new commits of rust-lang/
 
 ## Consequences
 
-- A count of Surviving Lines needs disk for a copy of the repository's engine cache while it runs, and for the packs a Build or a repack replaces meanwhile.
+- A count of Surviving Lines and a gather each need disk for a copy of the repository's engine cache while they run, and for the packs a Build or a repack replaces meanwhile.
 - A cold Build's full clone ends later than when both started at once; its first Report comes sooner.
 - The two questions about which commits touched some of a branch's files read all of a repository's commits, as the question beside them always has.

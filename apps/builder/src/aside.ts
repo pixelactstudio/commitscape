@@ -6,7 +6,7 @@ const PASSING = /^tmp_|\.lock$/;
 const BESIDE_OBJECTS = ["HEAD", "config", "packed-refs", "shallow", "refs", "info"];
 const PACK_PARTS = [".pack", ".rev", ".promisor", ".idx"];
 const POINTER = "index.current";
-const OWNERSHIP = /^ownership(\.moves)?$/;
+const LASTING = /^(ownership(\.moves)?|manifests|registries)$/;
 
 const packDir = (clone: string) => join(clone, ".git", "objects", "pack");
 
@@ -107,14 +107,15 @@ export async function copyCache(of: string, into: string): Promise<CacheCopy> {
   return { root: into, of, kept, taken: await stampsOf(into) };
 }
 
-/** Moves what a job wrote in its copy of an engine cache back into the kept one, while holding the repository: every file when no other job has changed the kept one since, the one naming the current Index last, else only who owns each line, which is named by commits and paths and so holds for any later Index. Says whether it was every file. */
+/** Moves what a job wrote in its copy of an engine cache back into the kept one, while holding the repository: every file when no Build has changed the kept one since, the one naming the current Index last, else only what holds for any later Index as it is named by commits, paths and file versions: who owns each line, what the manifests declared and what the registries answered. A file of those another job kept meanwhile stays. Says whether the Index's files went back too. */
 export async function returnCache(copy: CacheCopy): Promise<boolean> {
   const [now, kept] = [await stampsOf(copy.root), await stampsOf(copy.of)];
   const left = (path: string) => kept.get(path) === copy.kept.get(path);
-  const whole = kept.size === copy.kept.size && [...copy.kept.keys()].every(left);
+  const lasting = (path: string) => LASTING.test(basename(path));
+  const whole = [...copy.kept.keys(), ...kept.keys()].every((path) => lasting(path) || left(path));
   const back = [...now.keys()]
     .filter((path) => now.get(path) !== copy.taken.get(path))
-    .filter((path) => whole || (OWNERSHIP.test(basename(path)) && left(path)))
+    .filter((path) => (lasting(path) ? left(path) : whole))
     .sort((a, b) => Number(basename(a) === POINTER) - Number(basename(b) === POINTER));
   for (const path of back) {
     await mkdir(dirname(join(copy.of, path)), { recursive: true });
@@ -122,6 +123,6 @@ export async function returnCache(copy: CacheCopy): Promise<boolean> {
   }
   if (whole)
     for (const path of copy.taken.keys())
-      if (!now.has(path)) await rm(join(copy.of, path), { force: true });
+      if (!now.has(path) && left(path)) await rm(join(copy.of, path), { force: true });
   return whole;
 }

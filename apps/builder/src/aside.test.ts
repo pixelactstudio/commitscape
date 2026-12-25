@@ -116,7 +116,20 @@ test("a kept cache no one changed takes all a job wrote and lets go of what it d
   expect(await readFile(c.inKept("index.current"), "utf8")).toBe("after");
 });
 
-test("a kept cache changed meanwhile takes only who owns each line, and not even that when it has a newer one or is gone", async () => {
+test("a gather and a count of one repository at once each leave what they kept, and neither passes for a Build", async () => {
+  const c = await caches();
+  const gather = join(c.kept, "..", "gather");
+  const taken = await copyCache(c.kept, gather);
+  await writeFile(join(gather, "key", "manifests"), "what was read");
+  await writeFile(c.inOwn("ownership"), "who owns each line");
+  await writeFile(c.inOwn("1.data"), "lines counted");
+  expect(await returnCache(taken)).toBe(true);
+  expect(await returnCache(c.copy)).toBe(true);
+  const kept = ["manifests", "ownership", "1.data"].map((name) => readFile(c.inKept(name), "utf8"));
+  expect(await Promise.all(kept)).toEqual(["what was read", "who owns each line", "lines counted"]);
+});
+
+test("a kept cache changed meanwhile takes only what holds for any Index, and not even that when it has a newer one or is gone", async () => {
   const changed = await caches();
   await writeFile(changed.inKept("index.current"), "a Build's");
   await writeFile(changed.inOwn("index.current"), "the job's");
@@ -128,7 +141,7 @@ test("a kept cache changed meanwhile takes only who owns each line, and not even
   const newer = await caches();
   await writeFile(newer.inKept("ownership"), "a newer count's");
   await writeFile(newer.inOwn("ownership"), "the job's");
-  expect(await returnCache(newer.copy)).toBe(false);
+  expect(await returnCache(newer.copy)).toBe(true);
   expect(await readFile(newer.inKept("ownership"), "utf8")).toBe("a newer count's");
 
   const gone = await caches();

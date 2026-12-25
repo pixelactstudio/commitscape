@@ -227,8 +227,12 @@ pub fn whole(r: &Report, path: &str, asked: &Asked) -> Option<Value> {
 
 /// One answer as the Site gives it: worked out whole, then each list cut to the page the params ask for, with its total.
 pub fn answer(r: &Report, path: &str, asked: &Asked) -> Option<Value> {
+    let ask = ask_of(asked);
+    if sections::pages(path, &ask) {
+        return value(sections::page(&Input::of_report(r), path, asked, &ask)?);
+    }
     let mut found = whole(r, path, asked)?;
-    lists::cut(path, &mut found, &ask_of(asked), false);
+    lists::cut(path, &mut found, &ask, false);
     Some(found)
 }
 
