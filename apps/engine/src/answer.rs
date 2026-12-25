@@ -73,7 +73,7 @@ fn told<F: Form>(form: &F, held: &LoadedPack, path: &str, asked: &Asked) -> Opti
         "/api/file" => {
             let at = asked.get("path").filter(|p| p.is_truthy())?.text();
             let mut file = api::File::of(&a, &cx, &held.coupling(&a), &at)?;
-            sections::releases::fill_released(&held.section_input(), &mut file.commits);
+            sections::releases::fill_released(&held.section_input(), held, &mut file.commits);
             form.cut(file)
         }
         _ => None,

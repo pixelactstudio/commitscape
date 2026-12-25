@@ -180,7 +180,11 @@ pub trait Held {
 }
 
 fn kept<T: Any + Send + Sync>(held: &impl Held, make: impl FnOnce() -> T) -> Arc<T> {
-    match held.store() {
+    kept_in(held.store(), make)
+}
+
+fn kept_in<T: Any + Send + Sync>(store: Option<&Store>, make: impl FnOnce() -> T) -> Arc<T> {
+    match store {
         Some(store) => store.keep(make),
         None => Arc::new(make()),
     }
@@ -232,13 +236,18 @@ pub trait Form {
     }
 }
 
-pub struct ToValue;
+/// An answer as JSON, with its lists cut when there is what cuts them.
+pub struct ToValue<'c>(pub Option<Cutter<'c>>);
 
-impl Form for ToValue {
+impl Form for ToValue<'_> {
     type Out = Value;
 
     fn write(&self, answer: impl Serialize) -> Option<Value> {
         serde_json::to_value(answer).ok()
+    }
+
+    fn cutter(&self) -> Option<&Cutter<'_>> {
+        self.0.as_ref()
     }
 }
 
@@ -258,7 +267,7 @@ impl Form for ToBytes<'_> {
 }
 
 fn value(answer: impl Serialize) -> Option<Value> {
-    ToValue.write(answer)
+    serde_json::to_value(answer).ok()
 }
 
 fn number(text: &str) -> Option<f64> {
@@ -395,7 +404,7 @@ pub const ON_DEMAND: &[&str] = &[
 
 /// One Section's answer: a Window Section for the Window `asked` names, an unwindowed one for the whole history to the anchor; None for any other path.
 pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) -> Option<Value> {
-    answer_in(&ToValue, input, held, path, asked)
+    answer_in(&ToValue(None), input, held, path, asked)
 }
 
 /// As `answer`, written into the form asked for.
@@ -408,10 +417,15 @@ pub fn answer_in<F: Form>(
 ) -> Option<F::Out> {
     match path {
         vitals::PATH => form.write(vitals::Vitals::of(input)),
-        releases::LIST_PATH => form.cut_written(releases::Releases::of(input)),
-        releases::PATH => form.cut_written(releases::answer(input, asked)),
-        releases::RELEASED_PATH => form.write(releases::released_answer(input, asked)),
-        releases::COMMITS_PATH => form.cut_written(releases::commits_answer(input, asked)),
+        releases::LIST_PATH => form.cut_written(releases::Releases::of(input, held)),
+        releases::PATH => form.cut(releases::answer(input, held, asked)),
+        releases::RELEASED_PATH => form.write(releases::released_answer(input, held, asked)),
+        releases::COMMITS_PATH => form.write(releases::commits_answer(
+            input,
+            held,
+            asked,
+            form.cutter(),
+        )),
         risk::TREND_PATH => form.write(risk::RiskTrend::of(input)),
         outline::PATH => form.write(outline::Outline::of(input, held)),
         ages::PATH => form.write(ages::Ages::of(input)),

@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use commitscape_core::{is_breaking, is_merge_subject, read_subject, word_kind};
+use commitscape_core::{is_breaking, is_merge_subject, read_subject, scope_in, word_kind};
 
 mod plain {
     use commitscape_core::{CommitKind, KindBy, Reading};
@@ -580,6 +580,8 @@ fn same(subject: &str) {
         plain::is_merge_subject(subject),
         "{subject:?}"
     );
+    let scope = plain::read_subject(subject).scope;
+    assert_eq!(scope_in(subject), scope, "{subject:?}");
 }
 
 #[test]

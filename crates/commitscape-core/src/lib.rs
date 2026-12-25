@@ -24,7 +24,7 @@ pub use index::{
 };
 pub use kinds::{
     classify, is_breaking, is_merge_subject, kind_by, kind_of_roles, read_subject,
-    reverted_subject, scope_of, word_kind, KindBy, Reading,
+    reverted_subject, scope_in, scope_of, word_kind, KindBy, Reading,
 };
 pub use names::Names;
 pub use oid::Oid;

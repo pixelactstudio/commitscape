@@ -112,7 +112,7 @@ pub fn key(path: &str, params: &[(&str, &str)]) -> String {
 
 /// The standard screens of a pack's head, as the engine answers them before `top` cuts their lists: its stats and Vitals, and the overview, activity, people top of the map, and the answers each page draws first, for the whole history, the last year and the last 90 days.
 pub fn standard(pack: &Pack) -> Vec<(String, Value)> {
-    standard_in(&ToValue, pack)
+    standard_in(&ToValue(None), pack)
 }
 
 /// As `standard`, written into the form asked for. The answers are worked out side by side, on every core.

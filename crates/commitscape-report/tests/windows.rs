@@ -329,7 +329,7 @@ fn nothing_after_the_report_ends_changes_an_answer() {
                     continue;
                 }
                 let told = |pack: &Pack| {
-                    let mut found = answer(&ToValue, pack, window, &question).unwrap_or_default();
+                    let mut found = answer(&ToValue(None), pack, window, &question).unwrap_or_default();
                     without_what_came_later(question.0, partial, &mut found);
                     found
                 };
@@ -469,7 +469,7 @@ fn nothing_before_a_window_starts_changes_what_is_counted_in_it() {
                     continue;
                 };
                 let told = |pack: &Pack| {
-                    let mut found = answer(&ToValue, pack, window, &question)?;
+                    let mut found = answer(&ToValue(None), pack, window, &question)?;
                     if let (Some(found), false) = (found.as_object_mut(), fields.is_empty()) {
                         found.retain(|k, _| fields.contains(&k.as_str()));
                     }
@@ -525,7 +525,7 @@ fn an_answer_cut_before_it_is_written_is_the_one_cut_in_its_json() {
         let window = Window::all(pack.anchor);
         for question in questions(seed, &pack.made.index) {
             let path = question.0;
-            let whole = answer(&ToValue, &pack, window, &question);
+            let whole = answer(&ToValue(None), &pack, window, &question);
             for ask in asks(seed, path) {
                 let mut want = whole.clone();
                 if let Some(want) = &mut want {
@@ -567,7 +567,7 @@ fn an_answer_is_the_same_whatever_was_asked_before() {
             };
             for question in questions(seed ^ n as u64, &pack.made.index) {
                 let told =
-                    |pack: &Pack| answer(&ToValue, pack, window, &question).unwrap_or_default();
+                    |pack: &Pack| answer(&ToValue(None), pack, window, &question).unwrap_or_default();
                 let at = format!("seed {seed}, {window:?}, {question:?}");
                 compare(&told(&pack), &told(&fresh), question.0, &at, &mut differ);
             }

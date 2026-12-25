@@ -184,7 +184,7 @@ pub struct KindsRead {
     pub scoped_commits: u32,
 }
 
-const SCOPES_LISTED: usize = 30;
+pub(crate) const SCOPES_LISTED: usize = 30;
 
 /// How the Commit Kinds of some commits (merges left out) were found, by conventional prefix, first word, files or not at all, and their scopes, the 30 most used first with how many there are and how many commits have one.
 pub fn kinds_read<'c>(

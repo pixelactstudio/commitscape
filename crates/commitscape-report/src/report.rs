@@ -244,7 +244,7 @@ fn files_written(input: &Input<'_>, span: Span) -> Vec<(String, serde_json::Valu
         .filter_map(|c| {
             let path = String::from_utf8_lossy(input.index.paths.path(c.file)?).into_owned();
             let mut file = api::File::of(&a, &cx, &coupling, &path)?;
-            sections::releases::fill_released(input, &mut file.commits);
+            sections::releases::fill_released(input, &sections::Fresh, &mut file.commits);
             Some((
                 key("/api/file", &[("path", &path), ("window", span.label())]),
                 value(file)?,

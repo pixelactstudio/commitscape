@@ -633,6 +633,14 @@ pub trait Cut {
     fn cut(&mut self, cutter: &Cutter<'_>);
 }
 
+impl<T: Cut> Cut for Option<T> {
+    fn cut(&mut self, cutter: &Cutter<'_>) {
+        if let Some(answer) = self {
+            answer.cut(cutter);
+        }
+    }
+}
+
 /// Reads a row's paths and Roles from the fields that hold them.
 macro_rules! reads_rows {
     ($($of:ty: [$($path:ident),*], [$($role:ident),*];)+) => {

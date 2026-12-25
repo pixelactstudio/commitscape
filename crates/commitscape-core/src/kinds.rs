@@ -447,6 +447,10 @@ pub fn is_merge_subject(subject: &str) -> bool {
     subject.starts_with(['M', 'R', 'A']) && MERGES.iter().any(|m| subject.starts_with(m))
 }
 
+fn is_revert_subject(subject: &str) -> bool {
+    subject.starts_with("Revert \"") || subject.starts_with("Revert '")
+}
+
 /// What a commit subject says about its Commit Kind and scope, first match wins: a conventional prefix (`fix(parser):`), `Revert "…"`, then a leading scope (`[DevTools]`, `mm/slab:`) is taken off and kept and the first word of what is left (Fix, Add, Remove, Bump…) names the kind. A merge's subject says nothing.
 pub fn read_subject(subject: &str) -> Reading<'_> {
     let subject = subject.trim();
@@ -463,7 +467,7 @@ pub fn read_subject(subject: &str) -> Reading<'_> {
     if is_merge_subject(subject) {
         return nothing;
     }
-    if subject.starts_with("Revert \"") || subject.starts_with("Revert '") {
+    if is_revert_subject(subject) {
         return Reading {
             kind: Some(CommitKind::Revert),
             by: KindBy::Word,
@@ -487,6 +491,19 @@ pub fn read_subject(subject: &str) -> Reading<'_> {
 /// A commit's scope as it is counted and searched: the conventional scope or leading scope of its subject, lowercased.
 pub fn scope_of(subject: &str) -> Option<String> {
     read_subject(subject).scope.map(str::to_lowercase)
+}
+
+/// The scope `read_subject` finds in a subject, as it is written there, without reading its Commit Kind.
+pub fn scope_in(subject: &str) -> Option<&str> {
+    let subject = subject.trim();
+    let cut = at_colon(subject);
+    if let Some(r) = cut.and_then(conventional) {
+        return r.scope;
+    }
+    if is_revert_subject(subject) || is_merge_subject(subject) {
+        return None;
+    }
+    scoped(subject, cut).0
 }
 
 /// The Commit Kind the Roles of a commit's files say: only tests is test, only docs is docs, only CI or dependency files is build; None when they say nothing or there are none.
@@ -549,10 +566,15 @@ impl Reading<'_> {
 /// Whether a subject announces a breaking change: a conventional prefix marked with `!` (`feat!:`, `fix(api)!:`), or the word `BREAKING` in capitals.
 pub fn is_breaking(subject: &str) -> bool {
     let subject = subject.trim();
-    if subject.contains("BREAKING") {
-        return true;
-    }
-    at_colon(subject).is_some_and(|cut| cut.0.ends_with('!') && conventional(cut).is_some())
+    let is_marked = |cut: (&str, &str)| cut.0.ends_with('!') && conventional(cut).is_some();
+    shouts(subject)
+        || subject.as_bytes().contains(&b'!') && at_colon(subject).is_some_and(is_marked)
+}
+
+fn shouts(text: &str) -> bool {
+    const WORD: &str = "BREAKING";
+    let mut one_in_each = text.bytes().skip(WORD.len() - 1).step_by(WORD.len());
+    one_in_each.any(|b| WORD.as_bytes().contains(&b)) && text.contains(WORD)
 }
 
 /// The subject a revert's subject names (`Revert "Add a cache"` reverts `Add a cache`); None for a subject that is not git's revert subject.
@@ -570,6 +592,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_scope_read_alone_is_the_one_the_whole_reading_finds() {
+        for subject in [
+            "feat(Parser)!: a",
+            "fix[ui]: b",
+            "[DevTools] Fix c",
+            "drm/i915: gem: Fix d",
+            "Fix: e",
+            "note: f",
+            "Merge branch 'x': y",
+            "Revert \"mm: g\"",
+            "  net: ipv4: h  ",
+            "Deduplicate: i",
+            "a-word-longer-than-any-kind: j",
+            "",
+        ] {
+            assert_eq!(scope_in(subject), read_subject(subject).scope, "{subject}");
+        }
+    }
+
+    #[test]
     fn breaking_changes_and_reverts_are_read_from_subjects() {
         assert!(is_breaking("feat!: drop the old API"));
         assert!(is_breaking("fix(api)!: rename a field"));
@@ -577,6 +619,11 @@ mod tests {
         assert!(!is_breaking("feat: a thing!"));
         assert!(!is_breaking("Wow!: not a prefix"));
         assert!(!is_breaking("Breaking news"));
+        for at in 0..20 {
+            let (before, after) = ("é ".repeat(at), "x".repeat(20 - at));
+            assert!(is_breaking(&format!("{before}BREAKING{after}")), "{at}");
+            assert!(!is_breaking(&format!("{before}BREAK{after}")), "{at}");
+        }
         assert_eq!(
             reverted_subject("Revert \"Add a cache\""),
             Some("Add a cache")
