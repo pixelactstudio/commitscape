@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::{xxh3_64, Xxh3};
 
 use crate::head_pass::ClassifyContext;
+use crate::id_search::place_of_id;
 use crate::threads::{of_each, sort_on_threads};
 
 const HEAD_MAGIC: [u8; 8] = *b"CSCAPEH\x02";
@@ -330,23 +331,12 @@ impl SortedIds {
     }
 }
 
-fn run_contains(run: &[u8], id: &[u8; 20]) -> bool {
-    let (mut lo, mut hi) = (0usize, run.len() / 20);
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2;
-        match run.get(mid * 20..mid * 20 + 20) {
-            Some(probe) if probe < id.as_slice() => lo = mid + 1,
-            Some(probe) if probe > id.as_slice() => hi = mid,
-            Some(_) => return true,
-            None => return false,
-        }
-    }
-    false
-}
-
 impl crate::source::Indexed for SortedIds {
     fn contains(&self, id: &Oid) -> bool {
-        self.runs.iter().any(|run| run_contains(run, &id.0))
+        self.runs.iter().any(|run| {
+            let id_at = |at: usize| run.get(at * 20..at * 20 + 20);
+            place_of_id(&id.0, run.len() / 20, id_at).is_some()
+        })
     }
 
     fn is_empty(&self) -> bool {

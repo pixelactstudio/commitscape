@@ -377,7 +377,7 @@ impl IndexBuilder {
                         base.changes = ch;
                         base.subjects = s;
                     }
-                    None => merge_history(&mut base, commits, changes, subjects),
+                    None => merge_history(&mut base, &commits, &changes, &subjects),
                 }
                 base.span = base.span.joined(added);
                 base
@@ -426,15 +426,14 @@ fn placed(walked: &ParentTable, order: &[u32]) -> ParentTable {
 
 fn merge_history(
     index: &mut Index,
-    new_commits: Vec<CommitMeta>,
-    new_changes: Vec<FileChange>,
-    new_subjects: Vec<u8>,
+    new_commits: &[CommitMeta],
+    new_changes: &[FileChange],
+    new_subjects: &[u8],
 ) {
-    let Some(first_new) = new_commits.first().copied() else {
+    if new_commits.is_empty() {
         return;
-    };
+    }
     let key = |c: &CommitMeta| (c.time, c.id.0);
-    let split = index.commits.partition_point(|c| key(c) <= key(&first_new));
     let _copied =
         (index.commits.is_mapped() || index.changes.is_mapped() || index.subjects.is_mapped())
             .then(|| {
@@ -449,54 +448,51 @@ fn merge_history(
     let commits = index.commits.vec_mut();
     let changes = index.changes.vec_mut();
     let subjects = index.subjects.vec_mut();
-    let tail: Vec<CommitMeta> = commits.split_off(split);
-    let arena_split = tail
-        .first()
-        .map(|c| c.changes_start as usize)
-        .unwrap_or(changes.len());
-    let old_changes = changes.split_off(arena_split);
-    let subject_split = tail
-        .first()
-        .map(|c| c.subject_start as usize)
-        .unwrap_or(subjects.len());
-    let old_subjects = subjects.split_off(subject_split);
+    let mut left = commits.len();
+    let mut changes_left = changes.len();
+    let mut subjects_left = subjects.len();
+    lengthen(commits, new_commits);
+    lengthen(changes, new_changes);
+    lengthen(subjects, new_subjects);
+    for (before, new) in new_commits.iter().enumerate().rev() {
+        let old = commits.get(..left).unwrap_or(&[]);
+        let from = old.partition_point(|c| key(c) <= key(new));
+        let (changes_from, subjects_from) = old
+            .get(from)
+            .map_or((changes_left, subjects_left), |c| {
+                (c.changes().start, c.subject().start)
+            });
+        let (changes_on, subjects_on) = (new.changes().end, new.subject().end);
+        commits.copy_within(from..left, from + before + 1);
+        let moved = commits.iter_mut().skip(from + before + 1).take(left - from);
+        for commit in moved {
+            commit.changes_start += changes_on as u32;
+            commit.subject_start += subjects_on as u32;
+        }
+        changes.copy_within(changes_from..changes_left, changes_from + changes_on);
+        subjects.copy_within(subjects_from..subjects_left, subjects_from + subjects_on);
+        let placed = CommitMeta {
+            changes_start: changes_from as u32 + new.changes_start,
+            subject_start: subjects_from as u32 + new.subject_start,
+            ..*new
+        };
+        put(commits, from + before, &[placed]);
+        let own = new_changes.get(new.changes()).unwrap_or(&[]);
+        put(changes, placed.changes().start, own);
+        let own = new_subjects.get(new.subject()).unwrap_or(&[]);
+        put(subjects, placed.subject().start, own);
+        (left, changes_left, subjects_left) = (from, changes_from, subjects_from);
+    }
+}
 
-    let mut a = tail.into_iter().peekable();
-    let mut b = new_commits.into_iter().peekable();
-    loop {
-        let from_old = match (a.peek(), b.peek()) {
-            (Some(x), Some(y)) => key(x) <= key(y),
-            (Some(_), None) => true,
-            (None, Some(_)) => false,
-            (None, None) => break,
-        };
-        let (commit, arena, base, texts, text_base) = if from_old {
-            (
-                a.next(),
-                &old_changes,
-                arena_split,
-                &old_subjects,
-                subject_split,
-            )
-        } else {
-            (b.next(), &new_changes, 0, &new_subjects, 0)
-        };
-        let Some(mut commit) = commit else {
-            break;
-        };
-        let start = commit.changes_start as usize - base;
-        let slice = arena
-            .get(start..start + commit.changes_len as usize)
-            .unwrap_or(&[]);
-        commit.changes_start = changes.len() as u32;
-        changes.extend_from_slice(slice);
-        let from = commit.subject_start as usize - text_base;
-        let text = texts
-            .get(from..from + commit.subject_len as usize)
-            .unwrap_or(&[]);
-        commit.subject_start = subjects.len() as u32;
-        subjects.extend_from_slice(text);
-        commits.push(commit);
+fn lengthen<T: Copy>(column: &mut Vec<T>, by: &[T]) {
+    column.reserve_exact(by.len());
+    column.extend_from_slice(by);
+}
+
+fn put<T: Copy>(column: &mut [T], at: usize, records: &[T]) {
+    if let Some(place) = column.get_mut(at..at + records.len()) {
+        place.copy_from_slice(records);
     }
 }
 
@@ -694,6 +690,8 @@ fn plain_kind(kind: RawChangeKind) -> ChangeKind {
 
 #[cfg(test)]
 mod tests {
+    use commitscape_core::FileId;
+
     use super::*;
 
     fn oid(n: u8) -> Oid {
@@ -757,6 +755,72 @@ mod tests {
         assert!(resolved
             .iter()
             .all(|r| matches!(r, Resolved::Rename { .. })));
+    }
+
+    fn laid_out(made: &[(CommitMeta, Vec<FileChange>, Vec<u8>)]) -> Index {
+        let mut index = Index::empty(RepoIdentity {
+            git_dir: String::new(),
+        });
+        for (commit, changes, subject) in made {
+            index.commits.vec_mut().push(CommitMeta {
+                changes_start: index.changes.len() as u32,
+                changes_len: changes.len() as u32,
+                subject_start: index.subjects.len() as u32,
+                subject_len: subject.len() as u8,
+                ..*commit
+            });
+            index.changes.vec_mut().extend_from_slice(changes);
+            index.subjects.vec_mut().extend_from_slice(subject);
+        }
+        index
+    }
+
+    #[test]
+    fn new_commits_land_where_laying_all_out_anew_puts_them() {
+        let mut roll = 9u64;
+        let mut up_to = |most: u64| {
+            roll = roll
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (roll >> 33) % most
+        };
+        for round in 0..300u64 {
+            let mut all: Vec<_> = (0..up_to(40) as u8)
+                .map(|n| {
+                    let commit = CommitMeta {
+                        id: oid(n),
+                        time: up_to(15) as i64,
+                        signature: SignatureId(0),
+                        flags: CommitFlags::EMPTY,
+                        changes_start: 0,
+                        changes_len: 0,
+                        offset_minutes: 0,
+                        author_delta: 0,
+                        kind: CommitKind::Other,
+                        subject_start: 0,
+                        subject_len: 0,
+                    };
+                    let file = FileId(u32::from(n));
+                    let change = FileChange::new(file, ChangeKind::Modified, None);
+                    let changes = vec![change; up_to(4) as usize];
+                    (commit, changes, vec![n; up_to(5) as usize])
+                })
+                .collect();
+            all.sort_by_key(|(c, _, _)| (c.time, c.id.0));
+            let (old, new): (Vec<_>, Vec<_>) = all.iter().cloned().partition(|_| match round % 4 {
+                0 => up_to(2) == 0,
+                1 => up_to(12) == 0,
+                2 => up_to(12) != 0,
+                _ => round % 8 == 3,
+            });
+            let mut merged = laid_out(&old);
+            let new = laid_out(&new);
+            merge_history(&mut merged, &new.commits, &new.changes, &new.subjects);
+            let anew = laid_out(&all);
+            assert_eq!(merged.commits, anew.commits);
+            assert_eq!(merged.changes, anew.changes);
+            assert_eq!(merged.subjects, anew.subjects);
+        }
     }
 
     #[test]

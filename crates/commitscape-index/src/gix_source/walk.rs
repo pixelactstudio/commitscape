@@ -30,8 +30,6 @@ const FOLDER_BYTES_OF_AN_UPDATE: usize = 16 << 20;
 
 const FILLS_THE_ROOM: usize = 1 << 13;
 
-const OBJECTS_A_NEW_COMMIT: usize = 64;
-
 const PROGRESS_EVERY: usize = 4096;
 
 pub(super) fn walk(
@@ -68,7 +66,7 @@ fn walk_in(
         History::read(source, &tips, indexed, few)?
     };
     let packs = source.packs();
-    if history.len() * OBJECTS_A_NEW_COMMIT > packs.objects() {
+    if packs.is_many(history.len()) {
         packs.ready_for_many();
     }
     let count = threads(history.len().div_ceil(FEWEST_TOGETHER));

@@ -7,6 +7,7 @@ use foldhash::HashMap;
 use gix::odb::pack;
 use gix::zlib::{Inflate, Status};
 
+use crate::id_search::{first_guess, place_of_id};
 use crate::threads::of_each;
 
 const MOST_EXPANSION: usize = 1032;
@@ -18,6 +19,8 @@ const IDS_A_BUCKET: usize = 64;
 const FEWEST_BUCKETS: usize = 1 << 16;
 
 const BUCKETS_A_PART: usize = 1 << 13;
+
+const OBJECTS_A_COMMIT: usize = 64;
 
 const IDS_A_PART: usize = 1 << 16;
 
@@ -192,8 +195,23 @@ impl Pack {
         if let Some(table) = self.table.get() {
             return table.offset(id);
         }
-        let id = gix::hash::oid::try_from_bytes(&id.0).ok()?;
-        Some(self.index.pack_offset_at_index(self.index.lookup(id)?))
+        let at = place_of_id(&id.0, self.count(), |at| Some(self.id(at as u32)))?;
+        Some(self.index.pack_offset_at_index(at as u32))
+    }
+
+    fn near(&self, id: &Oid) -> u64 {
+        match self.table.get() {
+            Some(table) => table.near(id),
+            None if self.count() == 0 => 0,
+            None => {
+                let guess = first_guess(&id.0, self.count());
+                self.id(guess as u32).first().copied().map_or(0, u64::from)
+            }
+        }
+    }
+
+    fn count(&self) -> usize {
+        self.index.num_objects() as usize
     }
 
     fn stretches(&self, every: u64) -> Vec<Option<u64>> {
@@ -274,11 +292,13 @@ impl Packs {
         }
     }
 
+    /// Whether finding what so many commits name takes longer than readying the packs for it.
+    pub fn is_many(&self, commits: usize) -> bool {
+        commits * OBJECTS_A_COMMIT > self.objects()
+    }
+
     pub fn objects(&self) -> usize {
-        self.packs
-            .iter()
-            .map(|p| p.index.num_objects() as usize)
-            .sum()
+        self.packs.iter().map(Pack::count).sum()
     }
 
     pub fn find(&self, id: &Oid) -> Option<At> {
@@ -288,11 +308,10 @@ impl Packs {
 
     /// Finds many ids. Where they likely lie is read for a few of them at once first: waiting for memory is most of what finding one takes, and it answers many reads in about the time of one.
     pub fn find_all(&self, ids: &[Oid], found: &mut Vec<Option<At>>) {
-        let table = self.packs.first().and_then(|pack| pack.table.get());
         let mut last: Option<(&Oid, Option<At>)> = None;
         for ids in ids.chunks(LOOKED_UP_TOGETHER) {
-            if let Some(table) = table {
-                std::hint::black_box(ids.iter().fold(0, |all, id| all ^ table.near(id)));
+            if let Some(pack) = self.packs.first() {
+                std::hint::black_box(ids.iter().fold(0, |all, id| all ^ pack.near(id)));
             }
             for id in ids {
                 let at = match last {

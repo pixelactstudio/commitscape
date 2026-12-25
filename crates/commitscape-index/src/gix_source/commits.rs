@@ -635,7 +635,8 @@ impl Walk<'_> {
     }
 
     fn read_ahead(&mut self, from: usize) {
-        if self.run >= MANY_STRETCHES {
+        let is_first = self.few == 0;
+        if self.run >= MANY_STRETCHES && (is_first || self.packs.is_many(self.history.len())) {
             self.packs.ready_for_many();
         }
         let entries = &self.history.entries;

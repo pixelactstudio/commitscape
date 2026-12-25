@@ -7,6 +7,7 @@ pub mod gix_source;
 pub mod graph;
 mod hash_index;
 mod head_pass;
+mod id_search;
 pub mod identity;
 pub mod lines;
 pub mod mailmap;
