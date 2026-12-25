@@ -334,7 +334,10 @@ function Shell({
         >
           {shown.screen === "overview" && slots.hero}
           {notice}
-          <div className={wide ? "px-4 pt-3 empty:hidden sm:px-9" : "px-4 empty:hidden sm:px-9"}>
+          <div
+            data-report
+            className={wide ? "px-4 pt-3 empty:hidden sm:px-9" : "px-4 empty:hidden sm:px-9"}
+          >
             {shown.screen !== "universe" && <FocusBar route={shown} go={go} />}
           </div>
           <StaleContext value={deferredParams !== params || shown !== asked}>
