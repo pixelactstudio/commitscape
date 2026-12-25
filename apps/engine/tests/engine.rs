@@ -104,15 +104,18 @@ fn put(dir: &Path, key: &str, pack: &Pack) {
 }
 
 async fn settled(cache: &Path) -> Vec<String> {
+    let mut before = None;
     loop {
-        let names: Vec<String> = std::fs::read_dir(cache)
+        let mut names: Vec<String> = std::fs::read_dir(cache)
             .unwrap()
             .flatten()
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
-        if !names.iter().any(|n| n.ends_with(".part")) {
+        names.sort();
+        if !names.iter().any(|n| n.ends_with(".part")) && before.as_ref() == Some(&names) {
             return names;
         }
+        before = Some(names);
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
 }
