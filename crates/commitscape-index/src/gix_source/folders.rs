@@ -13,7 +13,21 @@ const LONGEST_CHAIN: usize = 1 << 16;
 
 const FINDS: usize = 1 << 15;
 
+const SHORTEST_LINE: usize = 28;
+
 const LISTED_BYTES: usize = 1 << 20;
+
+/// So many deltas between two versions and it takes less to compare them than to put together what each delta changed.
+const FAR: usize = 6;
+
+/// So many lines in a row are compared by the chunk before they are one by one.
+const MANY_LINES: u32 = 4;
+
+/// The part of the room one folder may take before it starts anew.
+const LARGEST_SHARE: usize = 8;
+
+/// The number of no line and of no version.
+const NONE: u32 = u32::MAX;
 
 const EMPTY: Oid = Oid([
     0x4b, 0x82, 0x5d, 0xc6, 0x42, 0xcb, 0x6e, 0xb9, 0xa0, 0x60, 0xe5, 0x4b, 0xf8, 0xd6, 0x92, 0x88,
@@ -36,15 +50,22 @@ impl Held {
     }
 }
 
+/// A line of a folder: a mode, a name and an id.
 #[derive(Clone, Copy)]
 struct Line<'a> {
     name: &'a [u8],
     mode: EntryKind,
     id: &'a [u8; 20],
-    end: usize,
 }
 
-impl Line<'_> {
+impl<'a> Line<'a> {
+    fn of(text: &'a [u8]) -> Option<Line<'a>> {
+        let (named, id) = text.split_last_chunk::<20>()?;
+        let (mode, from) = mode_of(named)?;
+        let name = named.get(from..named.len().checked_sub(1)?)?;
+        Some(Line { name, mode, id })
+    }
+
     fn is_folder(&self) -> bool {
         self.mode == EntryKind::Tree
     }
@@ -61,27 +82,37 @@ impl Line<'_> {
     }
 }
 
-fn line_at(bytes: &[u8], at: usize) -> Option<Line<'_>> {
-    let rest = bytes.get(at..)?;
-    let (mode, named) = match rest {
-        [b'1', b'0', b'0', b'6', b'4', b'4', b' ', ..] => (EntryKind::Blob, 7),
-        [b'4', b'0', b'0', b'0', b'0', b' ', ..] => (EntryKind::Tree, 6),
-        _ => {
-            let space = rest.iter().take(8).position(|&b| b == b' ')?;
-            (EntryMode::from_bytes(rest)?.kind(), space + 1)
-        }
-    };
-    let after = rest.get(named..)?;
-    let len = after.find_byte(0)?;
-    Some(Line {
-        name: after.get(..len)?,
-        mode,
-        id: after.get(len + 1..)?.first_chunk::<20>()?,
-        end: at + named + len + 21,
-    })
+/// How the names of two lines lie, one that is missing after every other. None when both are missing.
+fn order_of(one: Option<&Line<'_>>, other: Option<&Line<'_>>) -> Option<Ordering> {
+    match (one, other) {
+        (None, None) => None,
+        (Some(_), None) => Some(Ordering::Less),
+        (None, Some(_)) => Some(Ordering::Greater),
+        (Some(one), Some(other)) => Some(one.order(other)),
+    }
 }
 
-/// The names two versions of a folder were seen to differ in, with what the first and the last of them hold under each.
+/// What a line is of, and where its name starts.
+fn mode_of(line: &[u8]) -> Option<(EntryKind, usize)> {
+    match line {
+        [b'1', b'0', b'0', b'6', b'4', b'4', b' ', ..] => Some((EntryKind::Blob, 7)),
+        [b'4', b'0', b'0', b'0', b'0', b' ', ..] => Some((EntryKind::Tree, 6)),
+        _ => {
+            let space = line.iter().take(8).position(|&b| b == b' ')?;
+            Some((EntryMode::from_bytes(line)?.kind(), space + 1))
+        }
+    }
+}
+
+/// Where the line that starts at a byte ends, None when it breaks off.
+fn end_of(bytes: &[u8], at: usize) -> Option<usize> {
+    let line = bytes.get(at..)?;
+    let (_, from) = mode_of(line)?;
+    let end = at + from + line.get(from..)?.find_byte(0)? + 21;
+    (end <= bytes.len()).then_some(end)
+}
+
+/// Names under which two folders hold something else, and what the first and the last of them hold there.
 #[derive(Default)]
 struct Log {
     names: Vec<u8>,
@@ -101,263 +132,627 @@ impl Log {
         self.seen.clear();
     }
 
-    fn note(&mut self, line: &Line<'_>, first: Option<Held>, last: Option<Held>) {
-        let from = self.names.len();
-        self.names.extend_from_slice(line.name);
-        self.seen.push(Seen {
-            name: from..self.names.len(),
-            folder: line.is_folder(),
-            first,
-            last,
-        });
-    }
-
     fn name(&self, seen: &Seen) -> &[u8] {
         self.names.get(seen.name.clone()).unwrap_or_default()
     }
 
-    /// Notes what differs between a few lines and those put in their place, both in order.
-    fn compare<'a>(
-        &mut self,
-        mut first: impl Iterator<Item = Line<'a>>,
-        mut last: impl Iterator<Item = Line<'a>>,
-    ) {
-        let (mut a, mut b) = (first.next(), last.next());
-        loop {
-            let order = match (&a, &b) {
-                (None, None) => return,
-                (Some(_), None) => Ordering::Less,
-                (None, Some(_)) => Ordering::Greater,
-                (Some(x), Some(y)) => x.order(y),
-            };
-            match order {
-                Ordering::Less => {
-                    if let Some(x) = &a {
-                        self.note(x, Some(x.held()), None);
-                    }
-                    a = first.next();
-                }
-                Ordering::Greater => {
-                    if let Some(y) = &b {
-                        self.note(y, None, Some(y.held()));
-                    }
-                    b = last.next();
-                }
-                Ordering::Equal => {
-                    if let (Some(x), Some(y)) = (&a, &b) {
-                        if x.id != y.id || x.mode != y.mode {
-                            self.note(x, Some(x.held()), Some(y.held()));
-                        }
-                    }
-                    (a, b) = (first.next(), last.next());
-                }
-            }
+    /// Notes the lines both hold under one name.
+    fn note(&mut self, first: Option<&Line<'_>>, last: Option<&Line<'_>>) {
+        if let Some(line) = first.or(last) {
+            let from = self.names.len();
+            self.names.extend_from_slice(line.name);
+            self.seen.push(Seen {
+                name: from..self.names.len(),
+                folder: line.is_folder(),
+                first: first.map(Line::held),
+                last: last.map(Line::held),
+            });
         }
-    }
-
-    /// Puts what was noted in the order folders keep their names, one difference a name, and leaves out the names under which the last holds what the first held.
-    fn settle(&mut self) {
-        let Log { names, seen } = self;
-        let name = |s: &Seen| names.get(s.name.clone()).unwrap_or_default();
-        seen.sort_by(|a, b| name_order(name(a), a.folder, name(b), b.folder));
-        seen.dedup_by(|next, kept| {
-            let one = next.folder == kept.folder && name(next) == name(kept);
-            if one {
-                kept.last = next.last;
-            }
-            one
-        });
-        seen.retain(|s| s.first != s.last);
     }
 }
 
-/// One version of a folder: its bytes as git keeps them, and where each of its lines starts. Its lines are in the order folders keep them, no two under one name.
+#[derive(Debug, Clone, Copy, Default)]
+struct Span {
+    from: u32,
+    upto: u32,
+}
+
+impl Span {
+    fn range(self) -> Range<usize> {
+        self.from as usize..self.upto as usize
+    }
+}
+
+/// Lines in a row: where the first of them starts in a version, and which of the lines kept they are.
+#[derive(Debug, Clone, Copy)]
+struct Piece {
+    at: u32,
+    from: u32,
+    upto: u32,
+}
+
+/// The line one version holds under a name and the line another does, `NONE` for none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Note {
+    was: u32,
+    now: u32,
+}
+
+/// A version of a folder: which other its delta is made against, how many deltas it is from the whole one, its pieces, how long it is, and what its delta changed.
+#[derive(Debug, Clone, Copy)]
+struct Version {
+    at: At,
+    base: u32,
+    depth: u32,
+    pieces: Span,
+    len: u32,
+    notes: Span,
+}
+
+/// The versions of one folder that deltas make of a whole one. A version is a list of pieces: a delta makes a few lines anew and leaves the others where they are kept, so each version that was made stays at hand for little. The lines of a version are in the order folders keep them, no two under one name.
 #[derive(Default)]
-struct Page {
+struct Folder {
     bytes: Vec<u8>,
     starts: Vec<u32>,
+    pieces: Vec<Piece>,
+    notes: Vec<Note>,
+    versions: Vec<Version>,
+    gone: Vec<u32>,
+    weight: usize,
+    used: bool,
 }
 
-#[derive(Default)]
-struct Work {
-    before: Vec<u8>,
-    starts: Vec<u32>,
+/// How far the making of a version is: the line of the old one that is next and where in that it starts, which piece it is in and which is the last, how long the new one is, which piece it starts with, and whether its last line was not yet seen to come before the next.
+struct Making {
+    line: u32,
+    upto: u32,
+    at: u32,
+    piece: u32,
+    end: u32,
+    len: u32,
+    first: u32,
+    loose: bool,
 }
 
-impl Page {
-    fn of(bytes: Vec<u8>) -> Option<Page> {
-        u32::try_from(bytes.len()).ok()?;
-        let mut starts = Vec::with_capacity(bytes.len() / 32);
-        let mut at = 0;
+impl Folder {
+    /// A folder with its whole version. None when that breaks off or is not in order.
+    fn of(at: At, bytes: Vec<u8>) -> Option<Folder> {
+        let len = u32::try_from(bytes.len()).ok()?;
+        let mut starts = Vec::with_capacity(bytes.len() / SHORTEST_LINE + 1);
+        starts.push(0);
+        let mut from = 0;
         let mut before: Option<Line<'_>> = None;
-        while at < bytes.len() {
-            let line = line_at(&bytes, at)?;
-            if before.is_some_and(|b| b.order(&line) != Ordering::Less) {
+        while from < bytes.len() {
+            let end = end_of(&bytes, from)?;
+            let line = Line::of(bytes.get(from..end)?)?;
+            if before.is_some_and(|b| b.order(&line).is_ge()) {
                 return None;
             }
-            starts.push(at as u32);
-            at = line.end;
+            starts.push(end as u32);
             before = Some(line);
+            from = end;
         }
-        Some(Page { bytes, starts })
+        let upto = starts.len() as u32 - 1;
+        let whole = Piece {
+            at: 0,
+            from: 0,
+            upto,
+        };
+        let pieces: Vec<Piece> = (len > 0).then_some(whole).into_iter().collect();
+        let version = Version {
+            at,
+            base: NONE,
+            depth: 0,
+            pieces: Span {
+                from: 0,
+                upto: pieces.len() as u32,
+            },
+            len,
+            notes: Span::default(),
+        };
+        Some(Folder {
+            bytes,
+            starts,
+            pieces,
+            versions: vec![version],
+            ..Folder::default()
+        })
     }
 
-    fn line(&self, n: usize) -> Option<Line<'_>> {
-        line_at(&self.bytes, *self.starts.get(n)? as usize)
+    fn weighs(&self) -> usize {
+        self.bytes.capacity()
+            + self.starts.capacity() * size_of::<u32>()
+            + self.pieces.capacity() * size_of::<Piece>()
+            + self.notes.capacity() * size_of::<Note>()
+            + self.versions.capacity() * size_of::<(Version, At, u64)>()
+            + size_of::<Folder>()
     }
 
-    fn rest(&self, n: usize) -> &[u8] {
-        let from = self.starts.get(n).map_or(self.bytes.len(), |&s| s as usize);
-        self.bytes.get(from..).unwrap_or_default()
+    fn start(&self, line: u32) -> u32 {
+        self.starts.get(line as usize).copied().unwrap_or_default()
     }
 
-    fn lines(&self) -> impl Iterator<Item = Line<'_>> {
-        self.starts
-            .iter()
-            .filter_map(|&s| line_at(&self.bytes, s as usize))
+    fn text(&self, lines: Range<u32>) -> &[u8] {
+        let range = self.start(lines.start) as usize..self.start(lines.end) as usize;
+        self.bytes.get(range).unwrap_or_default()
     }
 
-    fn find(&self, name: &[u8], folder: bool) -> Option<Held> {
-        let (mut low, mut high) = (0, self.starts.len());
+    /// The line of a number, None for `NONE`.
+    fn line(&self, line: u32) -> Option<Line<'_>> {
+        Line::of(self.text(line..line.checked_add(1)?))
+    }
+
+    fn held(&self, line: u32) -> Option<Held> {
+        self.line(line).map(|line| line.held())
+    }
+
+    fn page(&self, version: u32) -> Option<Page<'_>> {
+        let version = self.versions.get(version as usize)?;
+        Some(Page {
+            folder: self,
+            pieces: self.pieces.get(version.pieces.range())?,
+            len: version.len as usize,
+        })
+    }
+
+    /// Makes the version that edits make of another, and says which it is. None when that breaks off or is not in order; nothing of it is kept then.
+    fn make(&mut self, at: At, base: u32, edits: &Edits) -> Option<u32> {
+        let (bytes, starts) = (self.bytes.len(), self.starts.len());
+        let (pieces, notes) = (self.pieces.len(), self.notes.len());
+        match self.written(at, base, edits) {
+            Some(version) => {
+                self.versions.push(version);
+                Some(self.versions.len() as u32 - 1)
+            }
+            None => {
+                self.bytes.truncate(bytes);
+                self.starts.truncate(starts);
+                self.pieces.truncate(pieces);
+                self.notes.truncate(notes);
+                None
+            }
+        }
+    }
+
+    fn written(&mut self, at: At, base: u32, edits: &Edits) -> Option<Version> {
+        let old = *self.versions.get(base as usize)?;
+        let notes = self.notes.len() as u32;
+        let mut making = Making {
+            line: 0,
+            upto: 0,
+            at: 0,
+            piece: old.pieces.from,
+            end: old.pieces.upto,
+            len: 0,
+            first: self.pieces.len() as u32,
+            loose: false,
+        };
+        self.enter(&mut making);
+        let mut left = edits.list.iter().peekable();
+        while let Some((range, _)) = left.peek() {
+            self.take_over(&mut making, range.start as u32)?;
+            self.rewrite(&mut making, edits, &mut left)?;
+        }
+        self.take_over(&mut making, old.len)?;
+        Some(Version {
+            at,
+            base,
+            depth: old.depth + 1,
+            pieces: Span {
+                from: making.first,
+                upto: self.pieces.len() as u32,
+            },
+            len: making.len,
+            notes: Span {
+                from: notes,
+                upto: self.notes.len() as u32,
+            },
+        })
+    }
+
+    fn enter(&self, making: &mut Making) {
+        if making.piece < making.end {
+            if let Some(piece) = self.pieces.get(making.piece as usize) {
+                (making.line, making.upto) = (piece.from, piece.upto);
+            }
+        }
+    }
+
+    /// Goes on by so many lines of the old version, none of them past its piece.
+    fn go_on(&self, making: &mut Making, lines: u32) {
+        making.at += self.start(making.line + lines) - self.start(making.line);
+        making.line += lines;
+        if making.line == making.upto {
+            making.piece += 1;
+            self.enter(making);
+        }
+    }
+
+    /// Where the line that is next ends in the old version, or where that one ends.
+    fn end_of_next(&self, making: &Making) -> u32 {
+        if making.piece == making.end {
+            return making.at;
+        }
+        making.at + (self.start(making.line + 1) - self.start(making.line))
+    }
+
+    /// Whether an edit begins in the line that is next.
+    fn is_next(&self, making: &Making, (range, _): &Edit) -> bool {
+        making.piece == making.end || (range.start as u32) < self.end_of_next(making)
+    }
+
+    /// Takes the lines from the next one on over, up to the one that holds a byte of the old version.
+    fn take_over(&mut self, making: &mut Making, byte: u32) -> Option<()> {
+        while making.piece < making.end {
+            let start = self.start(making.line);
+            let ahead = start.checked_add(byte.checked_sub(making.at)?)?;
+            let after = self
+                .starts
+                .get(making.line as usize + 1..=making.upto as usize)?;
+            let lines = match after.last() {
+                Some(&end) if end <= ahead => after.len(),
+                _ => after.partition_point(|&s| s <= ahead),
+            } as u32;
+            if lines > 0 {
+                self.put(making, making.line..making.line + lines)?;
+            }
+            let is_there = lines < making.upto - making.line;
+            self.go_on(making, lines);
+            if is_there {
+                break;
+            }
+        }
+        Some(())
+    }
+
+    /// Puts lines after those the new version has. None when they do not come after them.
+    fn put(&mut self, making: &mut Making, lines: Range<u32>) -> Option<()> {
+        let own = self.pieces.get(making.first as usize..)?;
+        if let Some(last) = own.last().filter(|_| making.loose) {
+            if self.line(last.upto - 1)?.order(&self.line(lines.start)?).is_ge() {
+                return None;
+            }
+        }
+        self.pieces.push(Piece {
+            at: making.len,
+            from: lines.start,
+            upto: lines.end,
+        });
+        making.len += self.start(lines.end) - self.start(lines.start);
+        making.loose = false;
+        Some(())
+    }
+
+    /// Passes over the lines from the next one on, up to the one that holds a byte of the old version: they are gone.
+    fn pass(&mut self, making: &mut Making, byte: u32) {
+        while making.piece < making.end && byte >= self.end_of_next(making) {
+            self.gone.push(making.line);
+            self.go_on(making, 1);
+        }
+    }
+
+    /// Copies a part of the line that is next.
+    fn copy(&mut self, making: &Making, from: u32, upto: u32) -> Option<()> {
+        if from < upto {
+            let start = self.start(making.line);
+            let of = |byte: u32| Some((start + byte.checked_sub(making.at)?) as usize);
+            let range = of(from)?..of(upto)?;
+            self.bytes.get(range.clone())?;
+            self.bytes.extend_from_within(range);
+        }
+        Some(())
+    }
+
+    /// Makes the lines that the next edits touch anew, as far as they lie side by side, and notes what changes under their names. The line after them stays as it is: a name is then never gone in one run of edits and back in the next.
+    fn rewrite<'e>(
+        &mut self,
+        making: &mut Making,
+        edits: &'e Edits,
+        left: &mut std::iter::Peekable<std::slice::Iter<'e, Edit>>,
+    ) -> Option<()> {
+        self.gone.clear();
+        let first = self.starts.len() as u32 - 1;
+        let (mut read, mut told, mut one_more) = (self.bytes.len(), making.at, false);
+        loop {
+            while let Some((range, fresh)) = left.next_if(|edit| self.is_next(making, edit)) {
+                self.copy(making, told, range.start as u32)?;
+                self.bytes
+                    .extend_from_slice(edits.fresh.get(fresh.clone())?);
+                told = range.end as u32;
+                self.pass(making, told);
+            }
+            if told > making.at || one_more {
+                let end = self.end_of_next(making);
+                self.copy(making, told, end)?;
+                told = end;
+                self.pass(making, told);
+            }
+            u32::try_from(self.bytes.len()).ok()?;
+            while let Some(end) = end_of(&self.bytes, read) {
+                self.starts.push(end as u32);
+                read = end;
+            }
+            let goes_on = left.peek().is_some_and(|edit| self.is_next(making, edit));
+            one_more = read < self.bytes.len() && !goes_on;
+            if one_more && making.piece == making.end {
+                return None;
+            }
+            if !one_more && !goes_on {
+                break;
+            }
+        }
+        let upto = self.starts.len() as u32 - 1;
+        let same_names = self.note(first..upto)?;
+        if upto > first {
+            making.loose |= !same_names;
+            self.put(making, first..upto)?;
+            making.loose = !same_names;
+        }
+        Some(())
+    }
+
+    /// Notes what new lines change in those that are gone, and says whether they are under the same names. None when they are not in order.
+    fn note(&mut self, new: Range<u32>) -> Option<bool> {
+        let mut same_names = true;
+        let (mut n, mut now) = (0, new.start);
+        loop {
+            let was = self.gone.get(n).copied().unwrap_or(NONE);
+            let new_one = if now < new.end { now } else { NONE };
+            let (a, b) = (self.line(was), self.line(new_one));
+            let Some(order) = order_of(a.as_ref(), b.as_ref()) else {
+                return Some(same_names);
+            };
+            if order.is_ge() && now > new.start && self.line(now - 1)?.order(&b?).is_ge() {
+                return None;
+            }
+            let changed = order.is_ne() || a?.held() != b?.held();
+            if changed {
+                self.notes.push(Note {
+                    was: if order.is_le() { was } else { NONE },
+                    now: if order.is_ge() { now } else { NONE },
+                });
+            }
+            same_names &= order.is_eq();
+            n += usize::from(order.is_le());
+            now += u32::from(order.is_ge());
+        }
+    }
+
+    /// Puts together what the deltas between two versions change on the way from one to the other, in the order of the names. None when so many lie between them that comparing the two takes less.
+    fn way(&self, from: u32, to: u32, way: &mut Way) -> Option<()> {
+        way.notes.clear();
+        way.down.clear();
+        let (mut one, mut other, mut deltas) = (from, to, 0);
+        while one != other {
+            deltas += 1;
+            if deltas > FAR {
+                return None;
+            }
+            let a = self.versions.get(one as usize)?;
+            let b = self.versions.get(other as usize)?;
+            if a.depth >= b.depth {
+                self.join(way, a.notes, true);
+                one = a.base;
+            } else {
+                way.down.push(b.notes);
+                other = b.base;
+            }
+        }
+        while let Some(notes) = way.down.pop() {
+            self.join(way, notes, false);
+        }
+        Some(())
+    }
+
+    /// Joins what one more delta changes, or takes back, to what those before it do.
+    fn join(&self, way: &mut Way, notes: Span, back: bool) {
+        let notes = self.notes.get(notes.range()).unwrap_or_default();
+        let turned = |note: &Note| match back {
+            true => Note {
+                was: note.now,
+                now: note.was,
+            },
+            false => *note,
+        };
+        if way.notes.is_empty() {
+            way.notes.extend(notes.iter().map(turned));
+            return;
+        }
+        let name_of = |note: &Note| self.line(note.was).or_else(|| self.line(note.now));
+        way.joined.clear();
+        let mut before = way.notes.iter().copied().peekable();
+        let mut more = notes.iter().map(turned).peekable();
+        loop {
+            let (a, b) = (before.peek().copied(), more.peek().copied());
+            let names = (a.as_ref().and_then(name_of), b.as_ref().and_then(name_of));
+            let Some(order) = order_of(names.0.as_ref(), names.1.as_ref()) else {
+                break;
+            };
+            let a = before.next_if(|_| order.is_le());
+            let b = more.next_if(|_| order.is_ge());
+            match (a, b) {
+                (Some(a), Some(b)) => {
+                    let note = Note {
+                        was: a.was,
+                        now: b.now,
+                    };
+                    if self.held(note.was) != self.held(note.now) {
+                        way.joined.push(note);
+                    }
+                }
+                (one, other) => way.joined.extend(one.or(other)),
+            }
+        }
+        std::mem::swap(&mut way.notes, &mut way.joined);
+    }
+}
+
+/// What changes on the way from one version to another, and room to put it together in.
+#[derive(Default)]
+struct Way {
+    notes: Vec<Note>,
+    joined: Vec<Note>,
+    down: Vec<Span>,
+}
+
+/// One version of a folder, to read.
+#[derive(Clone, Copy)]
+struct Page<'f> {
+    folder: &'f Folder,
+    pieces: &'f [Piece],
+    len: usize,
+}
+
+impl<'f> Page<'f> {
+    fn held(self, name: &[u8], is_folder: bool) -> Option<Held> {
+        let order = |line: u32| {
+            self.folder.line(line).map_or(Ordering::Less, |line| {
+                name_order(line.name, line.is_folder(), name, is_folder)
+            })
+        };
+        let after = self.pieces.partition_point(|p| order(p.from).is_le());
+        let piece = self.pieces.get(after.checked_sub(1)?)?;
+        let (mut low, mut high) = (piece.from, piece.upto);
         while low < high {
             let middle = low + (high - low) / 2;
-            let line = self.line(middle)?;
-            match name_order(line.name, line.is_folder(), name, folder) {
+            match order(middle) {
                 Ordering::Less => low = middle + 1,
                 Ordering::Greater => high = middle,
-                Ordering::Equal => return Some(line.held()),
+                Ordering::Equal => return self.folder.held(middle),
             }
         }
         None
     }
 
-    /// Puts `fresh` where the bytes of `range` are, and notes the lines this changed. None when what comes out is no folder with its lines in order, and the page is then of no more use.
-    fn splice(
-        &mut self,
-        range: Range<usize>,
-        fresh: &[u8],
-        work: &mut Work,
-        log: Option<&mut Log>,
-    ) -> Option<()> {
-        let len = self.bytes.len();
-        if range.start > range.end || range.end > len {
-            return None;
+    /// Hands over the text of a range, one part after the other. None when it goes past the end.
+    fn text(self, range: Range<usize>, mut found: impl FnMut(&'f [u8])) -> Option<()> {
+        let after = self.pieces.partition_point(|p| p.at as usize <= range.start);
+        let mut at = range.start;
+        for piece in self.pieces.get(after.saturating_sub(1)..)? {
+            if at >= range.end {
+                break;
+            }
+            let text = self.folder.text(piece.from..piece.upto);
+            let text = text.get(at.checked_sub(piece.at as usize)?..)?;
+            let part = text.get(..range.end - at).unwrap_or(text);
+            found(part);
+            at += part.len();
         }
-        u32::try_from(len - range.len() + fresh.len()).ok()?;
-        let first = self
-            .starts
-            .partition_point(|&s| s as usize <= range.start)
-            .saturating_sub(1);
-        let mut last = self
-            .starts
-            .partition_point(|&s| (s as usize) < range.end)
-            .max(first);
-        let start_of =
-            |starts: &[u32], n: usize| -> usize { starts.get(n).map_or(len, |&s| s as usize) };
-        let from = start_of(&self.starts, first);
-        let mut upto = start_of(&self.starts, last);
-        work.before.clear();
-        work.before
-            .extend_from_slice(self.bytes.get(from..upto.max(from))?);
-        let moved = |old: usize| old - range.len() + fresh.len();
+        (at >= range.end).then_some(())
+    }
+}
 
-        replace(&mut self.bytes, range.clone(), fresh)?;
+/// The lines of a version from one on.
+struct Lines<'f> {
+    folder: &'f Folder,
+    pieces: &'f [Piece],
+    line: u32,
+    upto: u32,
+}
 
-        work.starts.clear();
-        let mut at = from;
-        while at != moved(upto) {
-            if at < moved(upto) {
-                work.starts.push(at as u32);
-                at = line_at(&self.bytes, at)?.end;
-                continue;
-            }
-            if last >= self.starts.len() {
-                return None;
-            }
-            last += 1;
-            let next = start_of(&self.starts, last);
-            work.before
-                .extend_from_slice(self.bytes.get(moved(upto)..moved(next))?);
-            upto = next;
-        }
-
-        let old_starts = self.starts.get(first..last)?;
-        let kept_name = match (old_starts, work.starts.as_slice()) {
-            ([_], [_]) => {
-                let (was, now) = (line_at(&work.before, 0)?, line_at(&self.bytes, from)?);
-                was.name == now.name && was.is_folder() == now.is_folder()
-            }
-            _ => false,
+impl<'f> Lines<'f> {
+    fn of(page: Page<'f>) -> Lines<'f> {
+        let mut lines = Lines {
+            folder: page.folder,
+            pieces: page.pieces,
+            line: 0,
+            upto: 0,
         };
-        if let Some(log) = log {
-            let was = old_starts
-                .iter()
-                .filter_map(|&s| line_at(&work.before, s as usize - from));
-            let now = work
-                .starts
-                .iter()
-                .filter_map(|&s| line_at(&self.bytes, s as usize));
-            log.compare(was, now);
-        }
+        lines.pass(0);
+        lines
+    }
 
-        if range.len() != fresh.len() {
-            for start in self.starts.get_mut(last..)? {
-                *start = moved(*start as usize) as u32;
+    fn peek(&self) -> Option<Line<'f>> {
+        let folder: &'f Folder = self.folder;
+        folder.line(self.line).filter(|_| self.line < self.upto)
+    }
+
+    /// Passes over so many lines, none of them past the piece it is in.
+    fn pass(&mut self, lines: u32) {
+        self.line += lines;
+        while self.line == self.upto {
+            let Some((piece, rest)) = self.pieces.split_first() else {
+                return;
+            };
+            (self.line, self.upto, self.pieces) = (piece.from, piece.upto, rest);
+        }
+    }
+
+    /// Passes over the lines that both go on with alike.
+    fn pass_shared(&mut self, other: &mut Lines<'f>) {
+        loop {
+            let left = (self.upto - self.line).min(other.upto - other.line);
+            let alike = match std::ptr::eq(self.folder, other.folder) && self.line == other.line {
+                true => left,
+                false => self.alike(other, left),
+            };
+            if alike == 0 {
+                return;
             }
+            self.pass(alike);
+            other.pass(alike);
         }
-        if work.starts.len() == last - first {
-            self.starts
-                .get_mut(first..last)?
-                .copy_from_slice(&work.starts);
-        } else {
-            drop(
-                self.starts
-                    .splice(first..last, work.starts.iter().copied()),
-            );
+    }
+
+    /// How many of the next `left` lines are surely the same as the other's: none only when the first is not.
+    fn alike(&self, other: &Lines<'f>, left: u32) -> u32 {
+        let text = |lines: &Lines<'f>, count: u32| {
+            let folder: &'f Folder = lines.folder;
+            folder.text(lines.line..lines.line + count)
+        };
+        if left == 0 || text(self, 1) != text(other, 1) {
+            return 0;
         }
-        if kept_name {
-            return Some(());
+        if left < MANY_LINES {
+            return 1;
         }
-        let around = first.saturating_sub(1)..(first + work.starts.len() + 1).min(self.starts.len());
-        let mut before: Option<Line<'_>> = None;
-        for n in around {
-            let line = self.line(n)?;
-            if before.is_some_and(|b| b.order(&line) != Ordering::Less) {
-                return None;
-            }
-            before = Some(line);
-        }
-        Some(())
+        let same = shared(text(self, left), text(other, left)) as u32;
+        let upto = self.folder.start(self.line) + same;
+        let ends = self.line as usize + 1..=(self.line + left) as usize;
+        let ends = self.folder.starts.get(ends).unwrap_or_default();
+        (ends.partition_point(|&end| end <= upto) as u32).max(1)
     }
 }
 
-fn replace(bytes: &mut Vec<u8>, range: Range<usize>, fresh: &[u8]) -> Option<()> {
-    let len = bytes.len();
-    if fresh.len() > range.len() {
-        let more = fresh.len() - range.len();
-        bytes.resize(len + more, 0);
-        bytes.copy_within(range.end..len, range.end + more);
-    } else if fresh.len() < range.len() {
-        let less = range.len() - fresh.len();
-        bytes.copy_within(range.end..len, range.end - less);
-        bytes.truncate(len - less);
-    }
-    bytes
-        .get_mut(range.start..range.start + fresh.len())?
-        .copy_from_slice(fresh);
-    Some(())
+/// How many bytes, in whole chunks, two texts start with alike.
+fn shared(a: &[u8], b: &[u8]) -> usize {
+    const CHUNK: usize = 32;
+    let (a, b) = (a.as_chunks::<CHUNK>().0, b.as_chunks::<CHUNK>().0);
+    a.iter().zip(b).take_while(|(a, b)| a == b).count() * CHUNK
 }
 
-/// What a delta changes in the folder it is made against: which bytes it replaces, in order, and by what.
+/// Notes what differs between two versions, of one folder or of two, in the order of the names.
+fn compare(first: Page<'_>, last: Page<'_>, log: &mut Log) {
+    let (mut one, mut other) = (Lines::of(first), Lines::of(last));
+    loop {
+        one.pass_shared(&mut other);
+        let (a, b) = (one.peek(), other.peek());
+        let Some(order) = order_of(a.as_ref(), b.as_ref()) else {
+            return;
+        };
+        let a = a.filter(|_| order.is_le());
+        let b = b.filter(|_| order.is_ge());
+        if a.as_ref().map(Line::held) != b.as_ref().map(Line::held) {
+            log.note(a.as_ref(), b.as_ref());
+        }
+        one.pass(u32::from(order.is_le()));
+        other.pass(u32::from(order.is_ge()));
+    }
+}
+
+/// Which bytes of a version are replaced, and which of the fresh ones take their place.
+type Edit = (Range<usize>, Range<usize>);
+
+/// What a delta changes in the version it is made against, in order.
 #[derive(Default)]
 struct Edits {
-    list: Vec<(Range<usize>, Range<usize>)>,
+    list: Vec<Edit>,
     fresh: Vec<u8>,
 }
 
 impl Edits {
-    fn read(&mut self, mut delta: Delta<'_>, base: &[u8]) -> Option<()> {
-        if delta.from != base.len() {
+    fn read(&mut self, mut delta: Delta<'_>, base: Page<'_>) -> Option<()> {
+        if delta.from != base.len || u32::try_from(delta.to).is_err() {
             return None;
         }
         self.list.clear();
@@ -372,7 +767,7 @@ impl Edits {
                 Step::Copy(range) => {
                     made += range.len();
                     if range.start < upto || is_from_elsewhere(&range, delta) {
-                        self.fresh.extend_from_slice(base.get(range)?);
+                        base.text(range, |part| self.fresh.extend_from_slice(part))?;
                     } else {
                         self.replaced(upto..range.start, from);
                         from = self.fresh.len();
@@ -381,7 +776,7 @@ impl Edits {
                 }
             }
         }
-        self.replaced(upto..base.len(), from);
+        self.replaced(upto..base.len, from);
         (made == delta.to).then_some(())
     }
 
@@ -406,46 +801,13 @@ fn is_from_elsewhere(range: &Range<usize>, mut after: Delta<'_>) -> bool {
     false
 }
 
-struct Version {
-    at: At,
-    splices: usize,
-}
-
-struct Splice {
-    at: usize,
-    len: usize,
-    was: usize,
-}
-
-/// One folder of a delta family: the version it is at, the versions its deltas went through from the whole one to it, and the bytes each of them replaced, so it goes back without reading anything.
-#[derive(Default)]
-struct Folder {
-    page: Page,
-    versions: Vec<Version>,
-    splices: Vec<Splice>,
-    replaced: Vec<u8>,
-    weight: usize,
-    used: bool,
-}
-
-impl Folder {
-    fn weighs(&self) -> usize {
-        self.page.bytes.capacity()
-            + self.page.starts.capacity() * size_of::<u32>()
-            + self.versions.capacity() * size_of::<(Version, At, u64)>()
-            + self.splices.capacity() * size_of::<Splice>()
-            + self.replaced.capacity()
-            + size_of::<Folder>()
-    }
-}
-
 #[derive(Default)]
 struct Level {
     log: Log,
     others: Vec<Option<Held>>,
 }
 
-/// Tells what each commit of a history changed, from the packs its folders are in. A pack keeps most versions of a folder as a delta of another one, and a commit compares two versions that are near in that: so of each family of versions one is held, moved from version to version by the deltas between them, and what those replace says what changed. Folders are neither made whole nor read through for each commit.
+/// Tells what each commit of a history changed, from the packs its folders are in. A pack keeps most versions of a folder as a delta of another one, and a commit compares two versions that are near in that. So the versions of one family are made of one another by those deltas, and what a delta replaces says what changed. Folders are neither made whole nor read through for each commit.
 pub(super) struct Folders<'p> {
     packs: &'p Packs,
     inflater: Inflater,
@@ -458,7 +820,7 @@ pub(super) struct Folders<'p> {
     held: usize,
     room: usize,
     edits: Edits,
-    work: Work,
+    way: Way,
     log: Log,
     finds: Vec<(Oid, Option<At>)>,
     levels: Vec<Level>,
@@ -480,7 +842,7 @@ impl<'p> Folders<'p> {
             held: 0,
             room,
             edits: Edits::default(),
-            work: Work::default(),
+            way: Way::default(),
             log: Log::default(),
             finds: vec![(Oid::ZERO, None); FINDS],
             levels: Vec::new(),
@@ -585,15 +947,15 @@ impl<'p> Folders<'p> {
                 level.log.seen.clear();
                 return Some(());
             }
-            let slot = match self.find(*parent)? {
-                Some(at) => Some(self.reach(at, None)?),
+            let place = match self.find(*parent)? {
+                Some(at) => Some(self.reach(at)?),
                 None => None,
             };
-            let page = slot.and_then(|s| self.folders.get(s)).map(|f| &f.page);
+            let page = place.and_then(|(slot, version)| self.folders.get(slot)?.page(version));
             let Log { names, seen } = &mut level.log;
             for s in seen.iter_mut() {
                 let name = names.get(s.name.clone()).unwrap_or_default();
-                let there = page.and_then(|p| p.find(name, s.folder));
+                let there = page.and_then(|p| p.held(name, s.folder));
                 level.others.push(there);
                 if there == s.first {
                     s.last = s.first;
@@ -603,36 +965,39 @@ impl<'p> Folders<'p> {
         Some(())
     }
 
-    /// Fills the log with what differs between two folders: what the first holds, and what the second does.
+    /// Fills the log with what differs between two folders: what the first holds, and what the last does.
     fn differences(&mut self, first: Option<Oid>, last: Option<Oid>) -> Option<()> {
         self.log.clear();
-        let (first, last) = (self.find(first)?, self.find(last)?);
-        match (first, last) {
+        let (first, last) = match (self.find(first)?, self.find(last)?) {
             (None, None) => return Some(()),
-            (Some(one), None) | (None, Some(one)) => {
-                let slot = self.reach(one, None)?;
-                let page = &self.folders.get(slot)?.page;
-                for line in page.lines() {
-                    let held = Some(line.held());
-                    if last.is_none() {
-                        self.log.note(&line, held, None);
-                    } else {
-                        self.log.note(&line, None, held);
-                    }
+            (Some(first), Some(last)) => (first, last),
+            (one, other) => {
+                let (slot, version) = self.reach(one.or(other)?)?;
+                let mut lines = Lines::of(self.folders.get(slot)?.page(version)?);
+                while let Some(line) = lines.peek() {
+                    let of = |at: Option<At>| at.map(|_| &line);
+                    self.log.note(of(one), of(other));
+                    lines.pass(1);
                 }
                 return Some(());
             }
-            (Some(first), Some(last)) if first == last => return Some(()),
-            (Some(first), Some(last)) => {
-                let beside = self.reach(first, None)?;
-                let slot = self.reach(last, Some(beside))?;
-                if slot != beside {
-                    let (a, b) = (self.folders.get(beside)?, self.folders.get(slot)?);
-                    compare(&a.page, &b.page, &mut self.log);
-                }
-            }
+        };
+        if first == last {
+            return Some(());
         }
-        self.log.settle();
+        let (slot, one) = self.reach(first)?;
+        let (beside, met) = self.nearest(last, Some(slot))?;
+        let other = self.go_on(beside, met)?;
+        let folder = self.folders.get(slot)?;
+        if slot == beside && folder.way(one, other, &mut self.way).is_some() {
+            for note in &self.way.notes {
+                let (was, now) = (folder.line(note.was), folder.line(note.now));
+                self.log.note(was.as_ref(), now.as_ref());
+            }
+        } else {
+            let last = self.folders.get(beside)?.page(other)?;
+            compare(folder.page(one)?, last, &mut self.log);
+        }
         Some(())
     }
 
@@ -652,48 +1017,30 @@ impl<'p> Folders<'p> {
         Some(slot.1)
     }
 
-    /// Moves a folder to a version, taking the nearest version held or the family's whole one from the pack, and says where that folder is held. What changes on the way is noted when that is the folder `beside`.
-    fn reach(&mut self, at: At, beside: Option<usize>) -> Option<usize> {
-        let mut slot = None;
-        let reached = self.reach_from(at, beside, &mut slot);
-        match (reached, slot) {
-            (Some(()), Some(slot)) => {
-                let folder = self.folders.get_mut(slot)?;
-                folder.used = true;
-                let weight = folder.weighs();
-                self.held = self.held + weight - std::mem::replace(&mut folder.weight, weight);
-                Some(slot)
-            }
-            (_, slot) => {
-                if let Some(slot) = slot {
-                    self.let_go(slot);
-                }
-                None
-            }
-        }
+    /// Brings a version at hand, and says which folder it is of and which number it has there.
+    fn reach(&mut self, at: At) -> Option<(usize, u32)> {
+        let (slot, met) = self.nearest(at, None)?;
+        Some((slot, self.go_on(slot, met)?))
     }
 
-    fn reach_from(
-        &mut self,
-        at: At,
-        beside: Option<usize>,
-        reached: &mut Option<usize>,
-    ) -> Option<()> {
+    /// Finds the version at hand that is nearest to one, opening the whole one its family starts from when none is, and leaves the deltas from there on in the chain. The folder `beside` stays.
+    fn nearest(&mut self, at: At, beside: Option<usize>) -> Option<(usize, u32)> {
         self.chain.clear();
         let mut next = at;
-        let slot = loop {
-            if let Some(&(slot, depth)) = self.place.get(&next) {
+        loop {
+            if let Some(&(slot, version)) = self.place.get(&next) {
                 let slot = slot as usize;
-                *reached = Some(slot);
-                self.back_to(slot, depth as usize, beside == Some(slot))?;
-                break slot;
+                let weight = self.folders.get(slot).map_or(0, |f| f.weight);
+                let is_large = weight > self.room / LARGEST_SHARE;
+                if self.chain.is_empty() || !is_large || beside == Some(slot) {
+                    return Some((slot, version));
+                }
+                self.let_go(slot);
             }
             let entry = self.packs.entry(next)?;
             match entry.stored {
                 Stored::Whole(Kind::Tree) => {
-                    let slot = self.open(next, &entry, beside)?;
-                    *reached = Some(slot);
-                    break slot;
+                    return self.open(next, &entry, beside).map(|slot| (slot, 0));
                 }
                 Stored::Whole(_) => return None,
                 Stored::Delta(base) => {
@@ -704,19 +1051,30 @@ impl<'p> Folders<'p> {
                     next = base;
                 }
             }
-        };
-        while let Some((at, entry)) = self.chain.pop() {
-            self.forward(slot, at, &entry, beside == Some(slot))?;
         }
-        Some(())
+    }
+
+    /// Goes on from a version through the deltas in the chain, and says which the last one is.
+    fn go_on(&mut self, slot: usize, mut version: u32) -> Option<u32> {
+        let folder = self.folders.get_mut(slot)?;
+        folder.used = true;
+        while let Some((at, entry)) = self.chain.pop() {
+            self.inflater
+                .inflate(&entry, self.inflated.room(entry.size))?;
+            let delta = Delta::of(self.inflated.held())?;
+            self.edits.read(delta, folder.page(version)?)?;
+            version = folder.make(at, version, &self.edits)?;
+            self.place.insert(at, (slot as u32, version));
+        }
+        let weight = folder.weighs();
+        self.held = self.held + weight - std::mem::replace(&mut folder.weight, weight);
+        Some(version)
     }
 
     fn open(&mut self, at: At, entry: &Entry<'_>, beside: Option<usize>) -> Option<usize> {
         while self.held > self.room && self.folders.len() > self.free.len() + 2 {
-            self.hand = (self.hand + 1) % self.folders.len().max(1);
-            let Some(folder) = self.folders.get_mut(self.hand) else {
-                break;
-            };
+            self.hand = (self.hand + 1) % self.folders.len();
+            let folder = self.folders.get_mut(self.hand)?;
             if folder.versions.is_empty()
                 || Some(self.hand) == beside
                 || std::mem::take(&mut folder.used)
@@ -727,21 +1085,14 @@ impl<'p> Folders<'p> {
         }
         let mut bytes = vec![0u8; entry.size];
         self.inflater.inflate(entry, &mut bytes)?;
-        let folder = Folder {
-            page: Page::of(bytes)?,
-            versions: vec![Version { at, splices: 0 }],
-            ..Folder::default()
-        };
-        let slot = match self.free.pop() {
-            Some(slot) => {
-                *self.folders.get_mut(slot)? = folder;
-                slot
-            }
-            None => {
-                self.folders.push(folder);
-                self.folders.len() - 1
-            }
-        };
+        let mut folder = Folder::of(at, bytes)?;
+        folder.weight = folder.weighs();
+        self.held += folder.weight;
+        let slot = self.free.pop().unwrap_or(self.folders.len());
+        match self.folders.get_mut(slot) {
+            Some(free) => *free = folder,
+            None => self.folders.push(folder),
+        }
         self.place.insert(at, (slot as u32, 0));
         Some(slot)
     }
@@ -755,58 +1106,6 @@ impl<'p> Folders<'p> {
             }
             self.free.push(slot);
         }
-    }
-
-    fn back_to(&mut self, slot: usize, depth: usize, noting: bool) -> Option<()> {
-        let folder = self.folders.get_mut(slot)?;
-        while folder.versions.len() > depth + 1 {
-            let version = folder.versions.pop()?;
-            self.place.remove(&version.at);
-            while folder.splices.len() > version.splices {
-                let splice = folder.splices.pop()?;
-                let from = folder.replaced.len().checked_sub(splice.was)?;
-                folder.page.splice(
-                    splice.at..splice.at + splice.len,
-                    folder.replaced.get(from..)?,
-                    &mut self.work,
-                    noting.then_some(&mut self.log),
-                )?;
-                folder.replaced.truncate(from);
-            }
-        }
-        Some(())
-    }
-
-    fn forward(&mut self, slot: usize, at: At, entry: &Entry<'_>, noting: bool) -> Option<()> {
-        self.inflater
-            .inflate(entry, self.inflated.room(entry.size))?;
-        let folder = self.folders.get_mut(slot)?;
-        self.edits
-            .read(Delta::of(self.inflated.held())?, &folder.page.bytes)?;
-        let depth = folder.versions.len();
-        folder.versions.push(Version {
-            at,
-            splices: folder.splices.len(),
-        });
-        self.place.insert(at, (slot as u32, depth as u32));
-        for (range, fresh) in self.edits.list.iter().rev() {
-            let fresh = self.edits.fresh.get(fresh.clone())?;
-            folder
-                .replaced
-                .extend_from_slice(folder.page.bytes.get(range.clone())?);
-            folder.splices.push(Splice {
-                at: range.start,
-                len: fresh.len(),
-                was: range.len(),
-            });
-            folder.page.splice(
-                range.clone(),
-                fresh,
-                &mut self.work,
-                noting.then_some(&mut self.log),
-            )?;
-        }
-        Some(())
     }
 }
 
@@ -824,8 +1123,9 @@ pub(super) fn files_of(packs: &Packs, tree: Oid) -> Option<Vec<HeadEntry>> {
         };
         let mut at = 0;
         while at < bytes.len() {
-            let line = line_at(bytes, at)?;
-            at = line.end;
+            let end = end_of(bytes, at)?;
+            let line = Line::of(bytes.get(at..end)?)?;
+            at = end;
             let mut path = Vec::with_capacity(prefix.len() + line.name.len() + 1);
             path.extend_from_slice(&prefix);
             path.extend_from_slice(line.name);
@@ -845,50 +1145,6 @@ pub(super) fn files_of(packs: &Packs, tree: Oid) -> Option<Vec<HeadEntry>> {
         }
     }
     Some(files)
-}
-
-/// Notes what differs between two folders, passing over the lines they share without reading them.
-fn compare(first: &Page, last: &Page, log: &mut Log) {
-    let (mut a, mut b) = (0, 0);
-    loop {
-        let (rest, other) = (first.rest(a), last.rest(b));
-        let same = shared(rest, other);
-        if same > 0 {
-            let from = first.bytes.len() - rest.len();
-            let passed = first
-                .starts
-                .get(a..)
-                .unwrap_or_default()
-                .partition_point(|&s| s as usize <= from + same)
-                .saturating_sub(1);
-            a += passed;
-            b += passed;
-        }
-        let (x, y) = (first.line(a), last.line(b));
-        let order = match (&x, &y) {
-            (None, None) => return,
-            (Some(_), None) => Ordering::Less,
-            (None, Some(_)) => Ordering::Greater,
-            (Some(x), Some(y)) => x.order(y),
-        };
-        match (order, &x, &y) {
-            (Ordering::Less, Some(x), _) => log.note(x, Some(x.held()), None),
-            (Ordering::Greater, _, Some(y)) => log.note(y, None, Some(y.held())),
-            (_, Some(x), Some(y)) if x.id != y.id || x.mode != y.mode => {
-                log.note(x, Some(x.held()), Some(y.held()));
-            }
-            _ => {}
-        }
-        a += usize::from(order != Ordering::Greater);
-        b += usize::from(order != Ordering::Less);
-    }
-}
-
-/// How many bytes, in whole chunks, two folders start with alike.
-fn shared(a: &[u8], b: &[u8]) -> usize {
-    const CHUNK: usize = 32;
-    let (a, b) = (a.as_chunks::<CHUNK>().0, b.as_chunks::<CHUNK>().0);
-    a.iter().zip(b).take_while(|(a, b)| a == b).count() * CHUNK
 }
 
 #[cfg(test)]
@@ -1062,84 +1318,209 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn a_page_changed_in_place_is_the_page_read_anew_and_notes_what_changed() {
-        let mut random = Random::new(21);
-        let mut work = Work::default();
-        for _ in 0..4000 {
-            let (a, b) = (made_up(&mut random), made_up(&mut random));
-            let (from, to) = (written(&a), written(&b));
-            let mut page = Page::of(from.clone()).expect("a folder in order");
-            assert_eq!(page.lines().count(), a.len());
-            for (name, folder, held) in &a {
-                assert_eq!(page.find(name, *folder), Some(*held));
+    fn told_as_a_delta(from: &[u8], to: &[u8], random: &mut Random) -> Vec<u8> {
+        let sized = |mut n: usize| {
+            let mut out = Vec::new();
+            while n > 0x7f {
+                out.push(n as u8 | 0x80);
+                n >>= 7;
             }
-            assert_eq!(page.find(b"a1", false), None);
-
-            let start = from.iter().zip(&to).take_while(|(x, y)| x == y).count();
-            let most = from.len().min(to.len()) - start;
-            let end = from
-                .iter()
-                .rev()
-                .zip(to.iter().rev())
-                .take(most)
-                .take_while(|(x, y)| x == y)
-                .count();
-            let start = start - random.below(start.min(30) + 1);
-            let end = end - random.below(end.min(30) + 1);
-            let mut log = Log::default();
-            page.splice(
-                start..from.len() - end,
-                &to[start..to.len() - end],
-                &mut work,
-                Some(&mut log),
-            )
-            .expect("a folder in order");
-            log.settle();
-            let anew = Page::of(to.clone()).expect("a folder in order");
-            assert_eq!(page.bytes, to);
-            assert_eq!(page.starts, anew.starts);
-            assert_eq!(noted(&log), differing(&a, &b));
-
-            let mut log = Log::default();
-            compare(
-                &Page::of(from.clone()).expect("a folder in order"),
-                &anew,
-                &mut log,
-            );
-            assert_eq!(noted(&log), differing(&a, &b));
-
-            page.splice(
-                start..to.len() - end,
-                &from[start..from.len() - end],
-                &mut work,
-                None,
-            )
-            .expect("a folder in order");
-            assert_eq!(page.bytes, from);
+            out.push(n as u8);
+            out
+        };
+        let mut delta = [sized(from.len()), sized(to.len())].concat();
+        let mut at = 0;
+        let mut fresh: Vec<u8> = Vec::new();
+        let told = |fresh: &mut Vec<u8>, delta: &mut Vec<u8>| {
+            for part in fresh.chunks(100) {
+                delta.push(part.len() as u8);
+                delta.extend_from_slice(part);
+            }
+            fresh.clear();
+        };
+        while at < to.len() {
+            let alike = |s: usize| {
+                let pairs = from[s..].iter().zip(&to[at..]);
+                pairs.take_while(|(a, b)| a == b).count().min(0xffff)
+            };
+            let least = 3 + random.below(6);
+            let copied = (0..from.len()).map(|s| (alike(s), s)).max();
+            match copied.filter(|(len, _)| *len >= least) {
+                Some((len, start)) => {
+                    told(&mut fresh, &mut delta);
+                    delta.extend([0x80 | 0x0f | 0x30]);
+                    delta.extend((start as u32).to_le_bytes());
+                    delta.extend((len as u16).to_le_bytes());
+                    at += len;
+                }
+                None => {
+                    fresh.push(to[at]);
+                    at += 1;
+                }
+            }
         }
+        told(&mut fresh, &mut delta);
+        delta
+    }
+
+    fn somewhere() -> At {
+        At::new(0, 12).expect("a place")
+    }
+
+    fn read(page: Page<'_>) -> Vec<Named> {
+        let mut lines = Lines::of(page);
+        std::iter::from_fn(|| {
+            let line = lines.peek()?;
+            lines.pass(1);
+            Some((line.name.to_vec(), line.is_folder(), line.held()))
+        })
+        .collect()
+    }
+
+    fn compared(one: Page<'_>, other: Page<'_>) -> Differences {
+        let mut log = Log::default();
+        compare(one, other, &mut log);
+        noted(&log)
+    }
+
+    fn told(folder: &Folder, notes: &[Note]) -> Differences {
+        let mut log = Log::default();
+        for note in notes {
+            log.note(folder.line(note.was).as_ref(), folder.line(note.now).as_ref());
+        }
+        noted(&log)
+    }
+
+    fn deltas_between(folder: &Folder, mut one: u32, mut other: u32) -> usize {
+        let mut deltas = 0;
+        while one != other {
+            let version = |n: u32| folder.versions[n as usize];
+            if version(one).depth >= version(other).depth {
+                one = version(one).base;
+            } else {
+                other = version(other).base;
+            }
+            deltas += 1;
+        }
+        deltas
+    }
+
+    fn changed_a_bit(lines: &[Named], random: &mut Random) -> Vec<Named> {
+        let mut out = lines.to_vec();
+        for line in made_up(random) {
+            let place = out.binary_search_by(|l| name_order(&l.0, l.1, &line.0, line.1));
+            match (random.below(9), place) {
+                (0, Ok(at)) => out[at] = line,
+                (1, Ok(at)) => drop(out.remove(at)),
+                (0..=2, Err(at)) => out.insert(at, line),
+                _ => {}
+            }
+        }
+        out
     }
 
     #[test]
-    fn a_folder_out_of_order_or_broken_off_is_no_page() {
+    fn a_folder_has_every_version_that_deltas_make_of_it_at_hand() {
+        let mut random = Random::new(21);
+        let mut edits = Edits::default();
+        let mut way = Way::default();
+        let (mut several, mut near) = (0, 0);
+        for _ in 0..60 {
+            let mut versions = vec![made_up(&mut random)];
+            let mut folder =
+                Folder::of(somewhere(), written(&versions[0])).expect("a folder in order");
+            for n in 1..50 {
+                let base = match random.below(3) {
+                    0 => random.below(n),
+                    _ => n - 1 - random.below(n.min(3)),
+                };
+                let was = &versions[base];
+                let now = match random.below(12) {
+                    0 => made_up(&mut random),
+                    1 => Vec::new(),
+                    _ => changed_a_bit(was, &mut random),
+                };
+                let (from, to) = (written(was), written(&now));
+                let delta = told_as_a_delta(&from, &to, &mut random);
+                let delta = Delta::of(&delta).expect("a delta");
+                assert_eq!(delta.apply(&from).as_deref(), Some(to.as_slice()));
+                let page = folder.page(base as u32).expect("a version");
+                edits.read(delta, page).expect("its edits");
+                several += usize::from(edits.list.len() > 1);
+                let made = folder.make(somewhere(), base as u32, &edits);
+                assert_eq!(made, Some(n as u32));
+                let notes = &folder.notes[folder.versions[n].notes.range()];
+                assert_eq!(told(&folder, notes), differing(was, &now));
+                versions.push(now);
+
+                let (one, other) = (random.below(n + 1), random.below(n + 1));
+                for number in [one, n] {
+                    let page = folder.page(number as u32).expect("a version");
+                    assert_eq!(read(page), versions[number]);
+                    let text = written(&versions[number]);
+                    assert_eq!(page.len, text.len());
+                    let from = random.below(text.len() + 1);
+                    let upto = from + random.below(text.len() - from + 1);
+                    let mut part = Vec::new();
+                    page.text(from..upto, |more| part.extend_from_slice(more))
+                        .expect("text it has");
+                    assert_eq!(part, text[from..upto]);
+                    for (name, is_folder, _) in made_up(&mut random) {
+                        let held = versions[number]
+                            .iter()
+                            .find(|l| l.0 == name && l.1 == is_folder)
+                            .map(|l| l.2);
+                        assert_eq!(page.held(&name, is_folder), held);
+                    }
+                }
+                let expected = differing(&versions[one], &versions[other]);
+                let anew =
+                    Folder::of(somewhere(), written(&versions[other])).expect("a folder in order");
+                let (one, other) = (one as u32, other as u32);
+                let page = |n: u32| folder.page(n).expect("a version");
+                assert_eq!(compared(page(one), page(other)), expected);
+                let apart = compared(page(one), anew.page(0).expect("a version"));
+                assert_eq!(apart, expected);
+                let found = folder.way(one, other, &mut way);
+                assert_eq!(found.is_some(), deltas_between(&folder, one, other) <= FAR);
+                if found.is_some() {
+                    assert_eq!(told(&folder, &way.notes), expected);
+                    near += 1;
+                }
+            }
+        }
+        assert!(several > 500 && near > 500, "{several} {near}");
+    }
+
+    #[test]
+    fn a_folder_that_breaks_off_or_is_not_in_order_is_none() {
         let mut random = Random::new(22);
         let lines = made_up(&mut random);
         let whole = written(&lines);
-        let whole_lines: Vec<usize> = Page::of(whole.clone())
-            .expect("a folder in order")
-            .starts
-            .iter()
-            .map(|&s| s as usize)
+        let ends: Vec<usize> = (0..=lines.len())
+            .map(|n| written(&lines[..n]).len())
             .collect();
-        for cut in 0..whole.len() {
-            let page = Page::of(whole[..cut].to_vec());
-            assert_eq!(page.is_some(), whole_lines.contains(&cut), "{cut}");
-        }
         let mut turned = lines.clone();
         turned.swap(3, 4);
-        assert!(Page::of(written(&turned)).is_none());
         let mut twice = lines.clone();
         twice.insert(3, lines[3].clone());
-        assert!(Page::of(written(&twice)).is_none());
+        let mut folder = Folder::of(somewhere(), whole.clone()).expect("a folder in order");
+        let mut edits = Edits::default();
+        let cut = (0..whole.len()).map(|n| (whole[..n].to_vec(), ends.contains(&n)));
+        let others = [&turned, &twice].map(|lines| (written(lines), false));
+        for (to, is_folder) in cut.chain(others) {
+            assert_eq!(Folder::of(somewhere(), to.clone()).is_some(), is_folder);
+            let delta = told_as_a_delta(&whole, &to, &mut random);
+            let delta = Delta::of(&delta).expect("a delta");
+            let page = folder.page(0).expect("a version");
+            edits.read(delta, page).expect("its edits");
+            let kept = |f: &Folder| (f.bytes.len(), f.starts.len(), f.pieces.len(), f.notes.len());
+            let before = kept(&folder);
+            assert_eq!(folder.make(somewhere(), 0, &edits).is_some(), is_folder);
+            if !is_folder {
+                assert_eq!(kept(&folder), before);
+            }
+            assert_eq!(read(folder.page(0).expect("a version")), lines);
+        }
     }
 }

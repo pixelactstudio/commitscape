@@ -270,31 +270,41 @@ pub(super) fn read_blocks(
 ) -> Result<Decoded, Unusable> {
     let extents: Vec<Extent> = entries.iter().map(|e| e.extent).collect();
     let raw = read_extents(dir, data_file, &extents)?;
-    let mut out = Decoded::default();
-    for (entry, bytes) in entries.iter().zip(raw) {
-        let (block, _): (Block, usize) =
-            bincode::serde::decode_from_slice(&bytes, config()).map_err(|_| Unusable::Damaged)?;
-        if block.commits.len() != entry.commits as usize
-            || block.changes.len() != entry.changes as usize
-        {
-            return Err(Unusable::Damaged);
-        }
+    let blocks = of_each(entries.iter().zip(raw).collect(), |(entry, bytes)| {
+        read_block(entry, &bytes)
+    });
+    let total =
+        |count: fn(&BlockEntry) -> u32| entries.iter().map(|e| count(e) as usize).sum::<usize>();
+    let mut out = Decoded {
+        commits: Vec::with_capacity(total(|e| e.commits)),
+        changes: Vec::with_capacity(total(|e| e.changes)),
+        subjects: Vec::new(),
+    };
+    for block in blocks {
+        let block = block?;
         let base = out.changes.len() as u32;
         let subject_base = out.subjects.len() as u32;
-        for mut c in block.commits {
-            if c.changes_start as u64 + c.changes_len as u64 > entry.changes as u64
-                || c.subject_start as u64 + c.subject_len as u64 > block.subjects.len() as u64
-            {
-                return Err(Unusable::Damaged);
-            }
+        out.commits.extend(block.commits.into_iter().map(|mut c| {
             c.changes_start += base;
             c.subject_start += subject_base;
-            out.commits.push(c);
-        }
+            c
+        }));
         out.changes.extend(block.changes);
         out.subjects.extend(block.subjects);
     }
     Ok(out)
+}
+
+fn read_block(entry: &BlockEntry, bytes: &[u8]) -> Result<Block, Unusable> {
+    let block: Block = decode(bytes)?;
+    let (changes, subjects) = (u64::from(entry.changes), block.subjects.len() as u64);
+    let whole = block.commits.len() == entry.commits as usize
+        && block.changes.len() == entry.changes as usize
+        && block.commits.iter().all(|c| {
+            c.changes_start as u64 + c.changes_len as u64 <= changes
+                && c.subject_start as u64 + c.subject_len as u64 <= subjects
+        });
+    whole.then_some(block).ok_or(Unusable::Damaged)
 }
 
 pub(super) struct SortedIds {

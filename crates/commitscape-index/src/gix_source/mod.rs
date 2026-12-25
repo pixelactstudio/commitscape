@@ -7,7 +7,7 @@ use gix::objs::TreeRefIter;
 use crate::mailmap::Mailmap;
 use crate::source::{
     BlameCommit, BlameSource, BlameThreads, BlobSink, CommitSink, HeadChange, HeadEntry, InParent,
-    Indexed, LineSink, LineWork, Moves, Parents, RepoSource, WalkStats,
+    Indexed, LineSink, LineWork, Moves, Opener, Parents, RepoSource, WalkStats,
 };
 
 macro_rules! git_ctx {
@@ -491,6 +491,18 @@ impl RepoSource for GixRepo {
 
     fn read_blobs(&self, blobs: &[Oid], sink: BlobSink<'_>) -> Result<(), Self::Error> {
         blobs::read(self, blobs, sink)
+    }
+
+    fn reading_order(&self, blobs: &[Oid]) -> Vec<usize> {
+        blobs::in_pack_order(self.packs(), blobs)
+            .into_iter()
+            .map(|(_, place)| place)
+            .collect()
+    }
+
+    fn opener(&self) -> Option<Opener<Self>> {
+        let threads = self.threads();
+        Some(Box::new(move || threads.local()))
     }
 
     fn count_lines(

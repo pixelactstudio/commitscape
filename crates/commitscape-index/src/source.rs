@@ -92,6 +92,9 @@ pub struct LineWork<'a> {
     pub skip: &'a [bool],
 }
 
+/// Opens a repository once more, on whichever thread asks.
+pub type Opener<S> = Box<dyn Fn() -> S + Send + Sync>;
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct WalkStats {
     pub commits_visited: u64,
@@ -130,6 +133,19 @@ pub trait RepoSource {
     fn head_changes(&self, since: Oid) -> Result<Option<Vec<HeadChange>>, Self::Error>;
 
     fn read_blobs(&self, blobs: &[Oid], sink: BlobSink<'_>) -> Result<(), Self::Error>;
+
+    /// Which of the blobs to read first, second and so on for the least work.
+    fn reading_order(&self, blobs: &[Oid]) -> Vec<usize> {
+        (0..blobs.len()).collect()
+    }
+
+    /// What opens this repository on other threads beside this one, None for a source that is read on one only.
+    fn opener(&self) -> Option<Opener<Self>>
+    where
+        Self: Sized,
+    {
+        None
+    }
 
     fn count_lines(
         &self,

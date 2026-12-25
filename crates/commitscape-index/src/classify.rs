@@ -137,6 +137,9 @@ const MINIFIED_LINE_LENGTH: usize = 300;
 
 const MACHINE_SIZED_LINES: usize = 100_000;
 
+/// The most bytes in whole vectors whose lines a byte can count.
+const COUNTED_AT_ONCE: usize = 240;
+
 const DEFINE_TABLE_MIN_LINES: usize = 1_000;
 const DEFINE_TABLE_SHARE: f64 = 0.9;
 
@@ -391,16 +394,25 @@ fn is_prose(name: &str) -> bool {
 }
 
 fn line_count(contents: &[u8]) -> usize {
-    contents.iter().filter(|&&b| b == b'\n').count()
+    contents
+        .chunks(COUNTED_AT_ONCE)
+        .map(|part| part.iter().map(|&b| u8::from(b == b'\n')).sum::<u8>())
+        .map(usize::from)
+        .sum()
 }
 
 fn is_define_table(name: &str, contents: &[u8]) -> bool {
     let header = [".h", ".hh", ".hpp", ".hxx"]
         .iter()
         .any(|ext| name.ends_with(ext));
-    if !header || line_count(contents) + 1 < DEFINE_TABLE_MIN_LINES {
+    if !header {
         return false;
     }
+    let most = line_count(contents) + 1;
+    if most < DEFINE_TABLE_MIN_LINES {
+        return false;
+    }
+    let most_others = (1.0 - DEFINE_TABLE_SHARE) * most as f64 + 1.0;
     let mut lines = 0usize;
     let mut defines = 0usize;
     let mut left = contents;
@@ -418,6 +430,8 @@ fn is_define_table(name: &str, contents: &[u8]) -> bool {
         lines += 1;
         if trimmed.starts_with(b"#define") {
             defines += 1;
+        } else if (lines - defines) as f64 > most_others {
+            return false;
         }
     }
     lines >= DEFINE_TABLE_MIN_LINES && defines as f64 >= DEFINE_TABLE_SHARE * lines as f64
@@ -443,7 +457,7 @@ fn is_minified(name: &str, contents: &[u8]) -> bool {
     if !script || contents.is_empty() {
         return false;
     }
-    let lines = contents.iter().filter(|&&b| b == b'\n').count().max(1);
+    let lines = line_count(contents).max(1);
     contents.len() / lines > MINIFIED_LINE_LENGTH
 }
 
@@ -801,5 +815,48 @@ mod tests {
         );
         assert_eq!(class(&c, "data/x.json", "{}\n"), FileClass::Generated);
         assert_eq!(class(&c, "config/app.json", "{}\n"), FileClass::Source);
+    }
+
+    #[test]
+    fn lines_are_counted_whatever_the_length() {
+        let text: Vec<u8> = (0..2000u32)
+            .map(|n| if n % 7 < 4 { b'\n' } else { n as u8 })
+            .collect();
+        for from in [0, 1, 9, 250] {
+            for text in (0..text.len()).filter_map(|to| text.get(from..to)) {
+                let expected = text.iter().filter(|&&b| b == b'\n').count();
+                assert_eq!(line_count(text), expected);
+            }
+        }
+        assert_eq!(line_count(&[b'\n'; 5000]), 5000);
+    }
+
+    #[test]
+    fn a_header_is_a_table_when_nine_lines_in_ten_define_something() {
+        for (defines, others, blanks, is_table) in [
+            (900, 100, 0, true),
+            (899, 101, 0, false),
+            (1800, 200, 0, true),
+            (1799, 201, 0, false),
+            (999, 0, 50, false),
+            (1000, 0, 50, true),
+            (900, 101, 50, false),
+            (0, 2000, 0, false),
+        ] {
+            let define = "#define A 1\n".repeat(defines);
+            let other = "int a;\n".repeat(others);
+            let blank = "\n// note\n".repeat(blanks);
+            for text in [
+                format!("{blank}{define}{other}"),
+                format!("{other}{blank}{define}"),
+            ] {
+                assert_eq!(
+                    is_define_table("regs.h", text.as_bytes()),
+                    is_table,
+                    "{defines} {others} {blanks}"
+                );
+                assert!(!is_define_table("regs.c", text.as_bytes()));
+            }
+        }
     }
 }

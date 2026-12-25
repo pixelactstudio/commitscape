@@ -46,7 +46,7 @@ use commitscape_core::Index;
 /// Builds an Index by walking a repository's whole history.
 pub fn index_from_scratch<S: RepoSource>(source: &S) -> Result<Index, S::Error> {
     let mut index = index_incremental(source, &Frontier::default())?;
-    index.head = head_pass::head_pass(source, &index.paths, None)?.files;
+    index.head = head_pass::head_pass(source, &index.paths, None, || None)?.files;
     index.head_commit = source.head_commit()?;
     Ok(index)
 }

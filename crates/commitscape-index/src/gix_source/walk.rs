@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use commitscape_core::{kind_of_roles, role_of, CommitKind, Oid, Role, NO_PARENT};
@@ -9,14 +10,14 @@ use super::commits::History;
 use super::folders::Folders;
 use super::objects::Packs;
 use super::tree_diff::{Changed, TreeDiffer};
-use super::{with_delta_cache, GixError, GixRepo};
+use super::{with_delta_cache, GixError, GixRepo, OBJECT_CACHE_BYTES};
 use crate::hash_index::HashIndex;
 use crate::source::{
     CommitSink, Indexed, Numbers, RawChange, RawChangeKind, RawCommit, WalkStats,
 };
-use crate::threads::{on_each, threads};
+use crate::threads::{on_each_beside, threads};
 
-const WINDOW: usize = 1 << 18;
+const WINDOW: usize = 1 << 22;
 
 const BATCH: usize = 32;
 
@@ -67,7 +68,7 @@ fn walk_in(
         {
             let span = tracing::info_span!("walk_trees", apart = tracing::field::Empty);
             let _entered = span.enter();
-            tell(source, &history, &tellers, from..upto)?;
+            tell(source, &history, &tellers, from..upto, sink)?;
             let apart = tellers.iter().filter_map(|t| t.lock().ok()).map(|t| t.apart);
             span.record("apart", apart.sum::<u64>());
         }
@@ -79,18 +80,20 @@ fn walk_in(
     Ok(stats)
 }
 
-/// Tells what each commit of a window changed.
+/// Tells what each commit of a window changed, and the sink how far that is.
 fn tell(
     source: &GixRepo,
     history: &History,
     tellers: &[Mutex<Teller<'_>>],
     window: Range<usize>,
+    sink: &mut dyn CommitSink,
 ) -> Result<(), GixError> {
+    let done = AtomicUsize::new(window.start);
     let order = history.line_by_line(window);
     let shares = Shares::of(order.len(), tellers.len());
     let failed: Mutex<Option<GixError>> = Mutex::new(None);
     let sync = &source.sync;
-    on_each(tellers.len(), |number| {
+    let take_part = |number: usize, so_far: &mut dyn FnMut(usize)| {
         let Some(Ok(mut teller)) = tellers.get(number).map(|t| t.lock()) else {
             return;
         };
@@ -98,6 +101,7 @@ fn tell(
         teller.told.clear();
         let mut gix = ThroughGix { sync, open: None };
         while let Some(batch) = shares.next(number) {
+            let count = batch.len();
             for &walked in order.get(batch).unwrap_or_default() {
                 if let Err(e) = teller.tell(history, walked, &mut gix) {
                     shares.end();
@@ -107,8 +111,21 @@ fn tell(
                     return;
                 }
             }
+            so_far(done.fetch_add(count, Ordering::Relaxed) + count);
         }
-    });
+    };
+    let mut shown = 0;
+    let mut show = |done: usize| {
+        if done >= shown + PROGRESS_EVERY {
+            shown = done;
+            sink.on_progress(done as u64, history.len() as u64);
+        }
+    };
+    on_each_beside(
+        tellers.len(),
+        || take_part(0, &mut show),
+        |number| take_part(number, &mut |_| {}),
+    );
     match failed.into_inner().ok().flatten() {
         Some(e) => Err(e),
         None => Ok(()),
@@ -297,6 +314,7 @@ impl ThroughGix<'_> {
     fn open(&mut self) -> &mut (gix::Repository, TreeDiffer) {
         self.open.get_or_insert_with(|| {
             let mut repo = self.sync.to_thread_local();
+            repo.object_cache_size_if_unset(OBJECT_CACHE_BYTES);
             with_delta_cache(&mut repo);
             let differ = TreeDiffer::new(repo.object_hash());
             (repo, differ)
@@ -411,9 +429,8 @@ fn hand_over(
             }),
         };
         stats.commits_visited += 1;
-        let done = walked + 1;
-        if done.is_multiple_of(PROGRESS_EVERY) || done == total {
-            sink.on_progress(done as u64, total as u64);
+        if walked + 1 == total {
+            sink.on_progress(total as u64, total as u64);
         }
         if sink.on_commit(&raw, &changes).is_break() {
             return false;
@@ -877,6 +894,13 @@ mod tests {
     #[test]
     fn the_graph_of_a_history_that_grew_is_the_graph_git_tells() {
         let made = history(801, 250);
+        let line = |n: usize| {
+            let tip = format!("refs/made/{n}");
+            let line = git(made.path(), &["rev-list", "--first-parent", "--reverse", &tip]);
+            line.lines().map(str::to_string).collect::<Vec<_>>()
+        };
+        let line = (200..250).map(line).max_by_key(Vec::len).expect("a line");
+        assert!(line.len() > 12, "{}", line.len());
         let whole = tempfile::tempdir().expect("a folder");
         let clone = whole.path().join("clone");
         let at = clone.to_str().expect("a path");
@@ -887,10 +911,12 @@ mod tests {
             root: Some(whole.path().join("cache")),
             key: None,
         };
-        for (step, n) in [120, 150, 151, 249].into_iter().enumerate() {
-            let fetched = format!("+refs/made/{n}:refs/heads/main");
-            let side = format!("+refs/made/{}:refs/heads/b{n}", n - 7);
-            git(&clone, &["fetch", "-q", &url, &fetched, &side]);
+        for (step, before) in [8, 5, 4, 0].into_iter().enumerate() {
+            let tip = &line[line.len() - 1 - before];
+            git(made.path(), &["update-ref", "refs/line/tip", tip]);
+            let fetched = "+refs/line/tip:refs/heads/main";
+            let side = format!("refs/made/{}:refs/heads/b{step}", step * 60);
+            git(&clone, &["fetch", "-q", &url, fetched, &side]);
             let source = GixRepo::open(&clone).expect("a repository");
             let mut loaded = load(&source, &options, &mut |_| {}).expect("loaded");
             assert!(loaded.parents.is_some());

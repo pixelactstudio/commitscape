@@ -13,10 +13,11 @@ use std::sync::{Arc, Mutex, Weak};
 use commitscape_core::{Index, Month, Oid, RepoIdentity};
 
 use crate::build::{IndexBuilder, WalkedParents};
-use crate::head_pass::{head_pass, ClassifyContext, Previous as PreviousHead};
+use crate::head_pass::{head_pass, Ahead, ClassifyContext, Previous as PreviousHead};
 use crate::identity::IdentityRules;
 use crate::reresolve_authors;
 use crate::source::{CommitSink, RawChange, RawCommit, RepoSource};
+use crate::threads::threads;
 use format::{BlockEntry, Head, Previous, SortedIds, Unusable};
 
 pub use blame_store::{BlameStore, Known, Moved};
@@ -26,6 +27,9 @@ pub use line_store::{LineStore, LogMark};
 pub use location::default_cache_root;
 
 const LOAD_LOCK: &str = "index.load";
+
+/// So many commits take long enough to put together for the files at HEAD to be measured beside it.
+const MANY_COMMITS: usize = 1000;
 
 /// The folder a repository's cache lives in: named by the cache key when one is given, so every clone of one repository shares it, or else by the clone's path.
 /// The generations a repository's cache passed through, oldest first, the current one last: a generation in it was made from each before it, so the cache's ids extend that generation's. Empty without a cache.
@@ -269,39 +273,63 @@ struct Built {
     parents: Option<WalkedParents>,
 }
 
+/// Builds the Index of a whole history. Its commits are read on every thread and then put together on this one: the others measure the files at HEAD from there on, and this one takes part when it is done.
 fn build<S: RepoSource>(
     source: &S,
     identity: RepoIdentity,
     rules: IdentityRules,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<Built, S::Error> {
-    let mut builder = IndexBuilder::new(rules);
-    let walking = tracing::info_span!("walk").entered();
-    let stats = source.walk_history(
-        &HashSet::new(),
-        &mut Reporting {
-            builder: &mut builder,
-            progress,
-        },
-    )?;
-    drop(walking);
-    let tips = {
-        let _span = tracing::info_span!("tips").entered();
-        source.tips()?
-    };
-    let finishing = tracing::info_span!("finish").entered();
-    let truncated = stats.history_truncated;
-    let (mut index, parents) =
-        builder.finish_merging(identity, tips, truncated, &mut |_, _, _, _| None);
-    drop(finishing);
-    progress(Progress::HeadFiles);
-    let head = head_pass(source, &index.paths, None)?;
-    index.head = head.files;
-    index.head_commit = source.head_commit()?;
-    Ok(Built {
-        index,
-        classify: head.context,
-        parents: parents.filter(|_| !truncated),
+    let others = threads(usize::MAX) - 1;
+    let opener = source.opener().filter(|_| others > 0);
+    let ahead = opener.map(|open| Arc::new(Ahead::new(open)));
+    std::thread::scope(|scope| -> Result<Built, S::Error> {
+        let mut at_work = Vec::new();
+        let mut begin = || {
+            if let Some(ahead) = &ahead {
+                at_work.extend((0..others).map(|_| {
+                    let ahead = ahead.clone();
+                    scope.spawn(move || ahead.work())
+                }));
+            }
+        };
+        let mut builder = IndexBuilder::new(rules);
+        let walking = tracing::info_span!("walk").entered();
+        let stats = source.walk_history(
+            &HashSet::new(),
+            &mut Reporting {
+                builder: &mut builder,
+                progress,
+                at_many: Some(&mut begin),
+            },
+        )?;
+        drop(walking);
+        let tips = {
+            let _span = tracing::info_span!("tips").entered();
+            source.tips()?
+        };
+        let finishing = tracing::info_span!("finish").entered();
+        let truncated = stats.history_truncated;
+        let (mut index, parents) =
+            builder.finish_merging(identity, tips, truncated, &mut |_, _, _, _| None);
+        drop(finishing);
+        progress(Progress::HeadFiles);
+        let measured = || {
+            let ahead = ahead.filter(|_| !at_work.is_empty())?;
+            ahead.work();
+            for other in at_work {
+                other.join().ok()?;
+            }
+            Arc::into_inner(ahead)
+        };
+        let head = head_pass(source, &index.paths, None, measured)?;
+        index.head = head.files;
+        index.head_commit = source.head_commit()?;
+        Ok(Built {
+            index,
+            classify: head.context,
+            parents: parents.filter(|_| !truncated),
+        })
     })
 }
 
@@ -497,6 +525,7 @@ fn resume<S: RepoSource>(
         &mut Reporting {
             builder: &mut builder,
             progress,
+            at_many: None,
         },
     )?;
     drop(walking);
@@ -557,6 +586,7 @@ fn resume<S: RepoSource>(
                 context: &classify,
                 commit: index.head_commit,
             }),
+            || None,
         )?;
         index.head = table.files;
         index.head_commit = head_commit;
@@ -623,10 +653,16 @@ fn resume<S: RepoSource>(
 struct Reporting<'a> {
     builder: &'a mut IndexBuilder,
     progress: &'a mut dyn FnMut(Progress),
+    at_many: Option<&'a mut dyn FnMut()>,
 }
 
 impl CommitSink for Reporting<'_> {
     fn on_commit(&mut self, commit: &RawCommit<'_>, changes: &[RawChange<'_>]) -> ControlFlow<()> {
+        if self.builder.commit_count() == MANY_COMMITS {
+            if let Some(begin) = self.at_many.take() {
+                begin();
+            }
+        }
         self.builder.on_commit(commit, changes)
     }
 

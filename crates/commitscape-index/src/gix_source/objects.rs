@@ -34,7 +34,7 @@ pub(super) struct At(u64);
 impl At {
     const OFFSET_BITS: u32 = 48;
 
-    fn new(pack: usize, offset: u64) -> Option<At> {
+    pub fn new(pack: usize, offset: u64) -> Option<At> {
         let pack = u64::from(u16::try_from(pack).ok()?);
         (offset >> Self::OFFSET_BITS == 0).then_some(At((pack << Self::OFFSET_BITS) | offset))
     }
@@ -684,7 +684,7 @@ mod tests {
 
     #[test]
     fn every_object_is_read_as_gix_reads_it_however_it_is_packed() {
-        let made = history(11, 160);
+        let made = history(11, 400);
         let dir = made.path();
         same_as_gix(dir);
         git(dir, &["repack", "-q", "-a", "-d", "-f", "--depth=250"]);

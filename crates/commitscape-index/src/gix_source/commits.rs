@@ -161,10 +161,12 @@ fn trimmed(text: &[u8]) -> &[u8] {
     }
 }
 
+type Person = (Box<[u8]>, Box<[u8]>);
+
 /// The names and addresses commits are signed with, each numbered when it was first met.
 #[derive(Default)]
 pub(super) struct People {
-    list: Vec<(Box<[u8]>, Box<[u8]>)>,
+    list: Vec<Person>,
     numbers: HashIndex,
 }
 

@@ -70,17 +70,6 @@ fn place_of(index: &Index, id: Oid, time: i64) -> Option<u32> {
     (c.id == id).then_some(at as u32)
 }
 
-fn places_of(index: &Index, ids: &[Oid]) -> Vec<Option<u32>> {
-    let wanted: HashSet<Oid> = ids.iter().copied().collect();
-    let mut found: HashMap<Oid, u32> = HashMap::with_capacity(ids.len());
-    for (i, c) in index.commits.iter().enumerate() {
-        if wanted.contains(&c.id) {
-            found.insert(c.id, i as u32);
-        }
-    }
-    ids.iter().map(|id| found.get(id).copied()).collect()
-}
-
 impl CommitGraph {
     /// The graph of `index` from the cache when it still lines up with the Index, brought up to date from the commits added since, or made again by walking git. A cut-short history is always walked again.
     pub fn of<S: RepoSource>(
@@ -200,6 +189,20 @@ impl CommitGraph {
         }
     }
 
+    /// The place of each commit in the Index, told by its short hash and then by its whole id.
+    fn places_of(&self, index: &Index, ids: &[Oid]) -> Vec<Option<u32>> {
+        let wanted: HashSet<u32> = ids.iter().map(short).collect();
+        let mut found: HashMap<Oid, u32> = HashMap::with_capacity(ids.len());
+        for (place, hash) in (0u32..).zip(self.hashes.iter()) {
+            if wanted.contains(hash) {
+                if let Some(c) = index.commits.get(place as usize) {
+                    found.insert(c.id, place);
+                }
+            }
+        }
+        ids.iter().map(|id| found.get(id).copied()).collect()
+    }
+
     fn parents(&self, i: u32) -> &[u32] {
         let i = i as usize;
         let start = if i == 0 {
@@ -260,12 +263,45 @@ impl CommitGraph {
         stop.is_none().then_some(line)
     }
 
+    /// Which commits `head` reaches and which are on its first-parent line, and the first commit of that line each came in with. From the last commit to the first, each hands its parents the earliest one of the line it leads to; a parent that lies after its child hands on what it is given late.
     fn whole_line(&self, head: u32) -> (Vec<u8>, Vec<u32>) {
-        let n = self.hashes.len();
-        let mut bits = vec![0u8; n];
-        let mut by = vec![NONE; n];
-        let line = self.line_from(head, None).unwrap_or_default();
-        self.extend(&line, &mut bits, &mut by, &mut Vec::new());
+        let mut line = self.line_from(head, None).unwrap_or_default();
+        line.reverse();
+        let mut first = vec![NONE; self.hashes.len()];
+        for (n, &at) in (0u32..).zip(&line) {
+            if let Some(slot) = first.get_mut(at as usize) {
+                *slot = n;
+            }
+        }
+        let mut late: Vec<u32> = Vec::new();
+        for at in (0..self.hashes.len() as u32).rev() {
+            let mut next = Some(at);
+            while let Some(c) = next {
+                let came = first.get(c as usize).copied().unwrap_or(NONE);
+                for &p in self.parents(c) {
+                    if let Some(slot) = first.get_mut(p as usize).filter(|slot| came < **slot) {
+                        *slot = came;
+                        if p > at {
+                            late.push(p);
+                        }
+                    }
+                }
+                next = late.pop();
+            }
+        }
+        let by: Vec<u32> = first
+            .iter()
+            .map(|&n| line.get(n as usize).copied().unwrap_or(NONE))
+            .collect();
+        let mut bits: Vec<u8> = by
+            .iter()
+            .map(|&f| if f == NONE { 0 } else { REACHABLE })
+            .collect();
+        for &at in &line {
+            if let Some(b) = bits.get_mut(at as usize) {
+                *b |= FIRST_PARENT;
+            }
+        }
         (bits, by)
     }
 
@@ -312,7 +348,7 @@ impl CommitGraph {
         let places: HashMap<Oid, Option<u32>> = wanted
             .iter()
             .copied()
-            .zip(places_of(index, &wanted))
+            .zip(self.places_of(index, &wanted))
             .collect();
         let at = |id: Oid| places.get(&id).copied().flatten();
         let Some(h) = at(head) else {
@@ -395,7 +431,7 @@ impl CommitGraph {
         let _entered = span.enter();
         let mut reached = vec![false; self.hashes.len()];
         let mut stack: Vec<u32> = Vec::with_capacity(from.len());
-        for p in places_of(index, from) {
+        for p in self.places_of(index, from) {
             stack.push(p?);
         }
         let mut count = 0usize;
@@ -752,4 +788,61 @@ fn write(path: &Path, graph: &CommitGraph, index: &Index) -> std::io::Result<()>
     file.set_len(end.max(PAGE))?;
     drop(file);
     std::fs::rename(&temp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::indexing_slicing)]
+
+    use super::*;
+
+    #[test]
+    fn a_line_worked_out_in_one_pass_is_the_line_followed_commit_by_commit() {
+        let mut roll = 5u64;
+        let mut below = |n: usize| {
+            roll = roll
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (roll >> 33) as usize % n
+        };
+        for count in (1..400).step_by(3) {
+            let mut places: Vec<u32> = (0..count as u32).collect();
+            for _ in 0..count / 8 {
+                let at = below(count);
+                places.swap(at, (at + 1 + below(9)).min(count - 1));
+            }
+            let mut parents_at: Vec<Vec<u32>> = vec![Vec::new(); count];
+            for (n, &place) in places.iter().enumerate().skip(1) {
+                let many = [0, 1, 1, 1, 1, 1, 2, 2, 3][below(9)];
+                parents_at[place as usize] = (0..many)
+                    .map(|_| places[n - 1 - below(n.min(7))])
+                    .collect();
+                if below(40) == 0 {
+                    parents_at[place as usize] = vec![NONE];
+                }
+            }
+            let mut table = ParentTable::default();
+            for parents in parents_at {
+                table.parents.extend(parents);
+                table.ends.push(table.parents.len() as u32);
+            }
+            let graph = CommitGraph {
+                lineage: 0,
+                hashes: vec![0; count].into(),
+                ends: table.ends.into(),
+                parents: table.parents.into(),
+                line: None,
+                path: None,
+                changed: false,
+                kept: Kept::Made,
+            };
+            for head in [places[count - 1], places[count / 2], places[0]] {
+                let line = graph.line_from(head, None).expect("a line");
+                let mut bits = vec![0; count];
+                let mut by = vec![NONE; count];
+                graph.extend(&line, &mut bits, &mut by, &mut Vec::new());
+                assert_eq!(graph.whole_line(head), (bits, by));
+            }
+        }
+    }
 }

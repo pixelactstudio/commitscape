@@ -17,10 +17,19 @@ pub fn threads(work: usize) -> usize {
 
 /// Runs `work` once on each of `threads` threads, the calling one among them, giving each its number, and returns what each made in the order of those numbers.
 pub(crate) fn on_each<T: Send>(threads: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    on_each_beside(threads, || work(0), &work)
+}
+
+/// Runs `own` on the calling thread, and beside it `work` on the others of `threads` threads, giving each its number from 1 on.
+pub(crate) fn on_each_beside<T: Send>(
+    threads: usize,
+    own: impl FnOnce() -> T,
+    work: impl Fn(usize) -> T + Sync,
+) -> Vec<T> {
     let work = &work;
     std::thread::scope(|scope| {
         let others: Vec<_> = (1..threads).map(|n| scope.spawn(move || work(n))).collect();
-        let mut made = vec![work(0)];
+        let mut made = vec![own()];
         for other in others {
             match other.join() {
                 Ok(one) => made.push(one),
@@ -72,6 +81,7 @@ mod tests {
     #[test]
     fn work_done_on_several_threads_comes_back_in_order() {
         assert_eq!(on_each(5, |n| n * n), vec![0, 1, 4, 9, 16]);
+        assert_eq!(on_each_beside(3, || 7, |n| n), vec![7, 1, 2]);
         let parts: Vec<usize> = (0..1000).collect();
         let doubled: Vec<usize> = parts.iter().map(|n| n * 2).collect();
         assert_eq!(of_each(parts, |n| n * 2), doubled);

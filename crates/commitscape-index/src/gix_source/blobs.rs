@@ -80,7 +80,7 @@ pub(super) fn read(source: &GixRepo, blobs: &[Oid], sink: BlobSink<'_>) -> Resul
     }
 }
 
-fn in_pack_order(packs: &Packs, blobs: &[Oid]) -> Vec<(Option<At>, usize)> {
+pub(super) fn in_pack_order(packs: &Packs, blobs: &[Oid]) -> Vec<(Option<At>, usize)> {
     let parts: Vec<(usize, &[Oid])> = blobs
         .chunks(FINDS)
         .enumerate()
