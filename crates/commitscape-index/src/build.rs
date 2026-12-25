@@ -1,17 +1,19 @@
+use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 
 use commitscape_core::{
     ChangeKind, CoAuthor, Column, CommitFlags, CommitKind, CommitMeta, FileChange, FileHistory,
-    HistorySpan, Index, Oid, ParentTable, PathEvent, PathId, PathTable, RepoIdentity, Signature,
-    SignatureId, NO_PARENT,
+    HistorySpan, Index, Month, Oid, ParentTable, PathEvent, PathId, PathTable, RepoIdentity,
+    Signature, SignatureId, NO_PARENT,
 };
+use commitscape_map::in_large_pages;
 
 use crate::graph::ids_hash;
 use crate::hash_index::HashIndex;
 use crate::identity::resolve_authors;
 use crate::identity::IdentityRules;
 use crate::source::{CommitSink, Numbers, RawChange, RawChangeKind, RawCommit};
-use crate::threads::sort_on_threads;
+use crate::threads::{both, sort_on_threads};
 
 #[derive(Debug, Clone, Copy)]
 struct PendingChange {
@@ -46,7 +48,6 @@ pub struct WalkedParents {
 
 pub const OUTSIDE: u32 = 1 << 31;
 
-/// The ids of what the threads of a walk numbered, by thread and number.
 #[derive(Default)]
 struct Ids(Vec<Vec<Option<u32>>>);
 
@@ -126,12 +127,12 @@ impl IndexBuilder {
 
     pub fn resume(mut index: Index, rules: IdentityRules) -> Self {
         let paths = std::mem::take(&mut index.paths);
-        let mut path_ids = HashIndex::default();
+        let mut path_ids = HashIndex::with_room(paths.len());
         for (id, name) in paths.path_names() {
             path_ids.insert(xxhash_rust::xxh3::xxh3_64(name), id.0);
         }
         let (signatures, used) = std::mem::take(&mut index.authors).into_signatures();
-        let mut signature_ids = HashIndex::default();
+        let mut signature_ids = HashIndex::with_room(signatures.len());
         for (i, s) in signatures.iter().enumerate() {
             signature_ids.insert(
                 signature_hash(s.name.as_bytes(), s.email.as_bytes()),
@@ -149,6 +150,11 @@ impl IndexBuilder {
         }
     }
 
+    /// Takes the ids of the paths by the hash of each, to find them by name once the Index is there.
+    pub(crate) fn take_path_ids(&mut self) -> HashIndex {
+        std::mem::take(&mut self.path_ids)
+    }
+
     pub fn commit_count(&self) -> usize {
         self.commits.len()
     }
@@ -157,8 +163,9 @@ impl IndexBuilder {
         self.commits.iter().map(|c| c.id).collect()
     }
 
-    pub fn oldest_pending_time(&self) -> Option<i64> {
-        self.commits.iter().map(|c| c.time).min()
+    /// The months the commits added so far are of.
+    pub fn added_months(&self) -> BTreeSet<Month> {
+        self.commits.iter().map(|c| Month::of(c.time)).collect()
     }
 
     fn path_id(&mut self, path: &[u8]) -> PathId {
@@ -245,20 +252,39 @@ impl IndexBuilder {
         merge: &mut Merge<'_>,
     ) -> (Index, Option<WalkedParents>) {
         let order = self.in_index_order();
+        let commits = std::mem::take(&mut self.commits);
         let mut walked = std::mem::take(&mut self.walked);
-        let parents = walked.table.known(order.len()).then(|| {
-            walked.table = placed(&walked.table, &order);
-            if self.base.is_some() {
-                let commits = order.iter().filter_map(|&n| self.commits.get(n as usize));
-                walked.ids = ids_hash(commits.map(|c| &c.id));
+        let (signatures, mut used) = (
+            std::mem::take(&mut self.signatures),
+            std::mem::take(&mut self.used),
+        );
+        let rules = std::mem::take(&mut self.rules);
+        let is_added = self.base.is_some();
+        let beside = || {
+            let _span = tracing::info_span!("resolve_authors").entered();
+            for c in &commits {
+                if let Some(n) = used.get_mut(c.signature.idx()) {
+                    *n += 1;
+                }
             }
-            walked
-        });
-        let index = self.finished(&order, repo, frontier, history_truncated, merge);
+            let authors = resolve_authors(signatures, used, &rules);
+            let parents = walked.table.known(order.len()).then(|| {
+                walked.table = placed(&walked.table, &order);
+                if is_added {
+                    let commits = order.iter().filter_map(|&n| commits.get(n as usize));
+                    walked.ids = ids_hash(commits.map(|c| &c.id));
+                }
+                walked
+            });
+            (authors, parents)
+        };
+        let laid_out =
+            || self.finished(&commits, &order, repo, frontier, history_truncated, merge);
+        let ((authors, parents), mut index) = both(beside, laid_out);
+        index.authors = authors;
         (index, parents)
     }
 
-    /// Which commit comes in each place of an Index, where they lie by time and then by id.
     fn in_index_order(&self) -> Vec<u32> {
         let mut keys: Vec<(i64, [u8; 20], u32)> = self
             .commits
@@ -272,6 +298,7 @@ impl IndexBuilder {
 
     fn finished(
         mut self,
+        pending: &[PendingCommit],
         order: &[u32],
         repo: RepoIdentity,
         frontier: Vec<Oid>,
@@ -279,8 +306,11 @@ impl IndexBuilder {
         merge: &mut Merge<'_>,
     ) -> Index {
         let mut changes: Vec<FileChange> = Vec::with_capacity(self.pending.len());
-        let mut commits: Vec<CommitMeta> = Vec::with_capacity(self.commits.len());
+        let mut commits: Vec<CommitMeta> = Vec::with_capacity(pending.len());
         let mut subjects: Vec<u8> = Vec::with_capacity(self.subjects.len());
+        in_large_pages(&mut changes);
+        in_large_pages(&mut commits);
+        in_large_pages(&mut subjects);
         let mut history: Vec<FileHistory> = self
             .base
             .as_mut()
@@ -288,7 +318,7 @@ impl IndexBuilder {
             .unwrap_or_default();
         let mut merges = 0;
 
-        for c in order.iter().filter_map(|&n| self.commits.get(n as usize)) {
+        for c in order.iter().filter_map(|&n| pending.get(n as usize)) {
             let start = changes.len() as u32;
             let range = c.changes_start as usize..(c.changes_start + c.changes_len) as usize;
             for p in self.pending.get(range).unwrap_or(&[]) {
@@ -313,9 +343,6 @@ impl IndexBuilder {
                     }
                 }
                 changes.push(FileChange::new(file, p.kind, None));
-            }
-            if let Some(n) = self.used.get_mut(c.signature.idx()) {
-                *n += 1;
             }
             let subject_start = subjects.len() as u32;
             let from = c.subject_start as usize;
@@ -371,18 +398,13 @@ impl IndexBuilder {
         index.frontier = frontier;
         index.schema_version = commitscape_core::SCHEMA_VERSION;
         index.paths = self.paths;
-        index.authors = {
-            let _span = tracing::info_span!("resolve_authors").entered();
-            resolve_authors(self.signatures, self.used, &self.rules)
-        };
         index.co_authors.append(&mut self.co_authors);
-        index.co_authors.sort_unstable();
+        index.co_authors.sort();
         index.co_authors.dedup();
         index
     }
 }
 
-/// The parents of each commit in the order given, from those in the order of the walk, each by its place in the one instead of the other.
 fn placed(walked: &ParentTable, order: &[u32]) -> ParentTable {
     let mut places = vec![NO_PARENT; order.len()];
     for (place, &n) in (0u32..).zip(order) {
@@ -480,6 +502,13 @@ fn merge_history(
 }
 
 impl CommitSink for IndexBuilder {
+    fn on_start(&mut self, commits: usize, changes: usize) {
+        self.commits.reserve_exact(commits);
+        self.pending.reserve_exact(changes);
+        in_large_pages(&mut self.commits);
+        in_large_pages(&mut self.pending);
+    }
+
     fn on_commit(&mut self, commit: &RawCommit<'_>, changes: &[RawChange<'_>]) -> ControlFlow<()> {
         let numbers = commit.numbers;
         let author = numbers.map(|n| (n.read_by, n.author));

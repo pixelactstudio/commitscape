@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use commitscape_core::{Column, Index, Oid, ParentTable, Record};
+use commitscape_core::{Column, CommitMeta, Index, Oid, ParentTable, Record, Slab};
 use commitscape_map::Records;
 use foldhash::{HashMap, HashMapExt, HashSet};
 use tracing::field::Empty;
@@ -11,14 +11,17 @@ use crate::cache::{repo_dir, CacheOptions, Freshness, Loaded};
 use crate::commit_at::CommitAt;
 use crate::mainline::{Mainline, FIRST_PARENT, REACHABLE};
 use crate::source::RepoSource;
+use crate::threads::of_each;
 
 const FILE: &str = "graph";
-const MAGIC: [u8; 8] = *b"CSGRAPH\x02";
+const MAGIC: [u8; 8] = *b"CSGRAPH\x03";
 const PAGE: u64 = 4096;
-const HEADER: usize = 69;
+const HEADER: usize = 77;
 const NONE: u32 = u32::MAX;
 const UPDATE_MAX: usize = 50_000;
 const HASHED_AT_ONCE: usize = 64 * 1024;
+
+const TIMED_AT_ONCE: usize = 1 << 16;
 
 struct Line {
     head: Oid,
@@ -35,6 +38,7 @@ pub enum Kept {
 
 pub struct CommitGraph {
     lineage: u64,
+    generation: Option<u64>,
     hashes: Column<u32>,
     ends: Column<u32>,
     parents: Column<u32>,
@@ -42,6 +46,24 @@ pub struct CommitGraph {
     path: Option<PathBuf>,
     changed: bool,
     pub kept: Kept,
+}
+
+#[derive(Clone, Copy)]
+struct Edges<'g> {
+    ends: &'g [u32],
+    parents: &'g [u32],
+}
+
+impl<'g> Edges<'g> {
+    fn of(self, i: u32) -> &'g [u32] {
+        let i = i as usize;
+        let before = i.checked_sub(1).and_then(|before| self.ends.get(before));
+        let start = before.copied().unwrap_or(0);
+        let end = self.ends.get(i).copied().unwrap_or(0);
+        self.parents
+            .get(start as usize..end as usize)
+            .unwrap_or_default()
+    }
 }
 
 fn short(id: &Oid) -> u32 {
@@ -78,7 +100,7 @@ impl CommitGraph {
         index: &Index,
         lineage: u64,
     ) -> Result<CommitGraph, S::Error> {
-        Self::found(source, options, index, lineage, None)
+        Self::found(source, options, index, (lineage, None), None)
     }
 
     /// The graph of an Index as it was loaded, as `of` finds it, but with the parents the walk told in place of asking git: all of them when the whole history was just read, those of the new commits when it grew.
@@ -89,14 +111,19 @@ impl CommitGraph {
     ) -> Result<CommitGraph, S::Error> {
         let told = loaded.parents.take();
         let index = &loaded.index;
+        let generation = loaded.columns.at.as_ref().map(|(_, generation)| *generation);
         match (told, loaded.freshness) {
             (Some(told), Freshness::Built { .. }) if told.outside.is_empty() => {
                 let _span = tracing::info_span!("graph", kept = "made").entered();
                 let mut graph = Self::from_table(index, loaded.lineage, told.table);
+                graph.generation = generation;
                 graph.path = repo_dir(options, &index.repo).map(|d| d.join(FILE));
                 Ok(graph)
             }
-            (told, _) => Self::found(source, options, index, loaded.lineage, told.as_ref()),
+            (told, _) => {
+                let made_for = (loaded.lineage, generation);
+                Self::found(source, options, index, made_for, told.as_ref())
+            }
         }
     }
 
@@ -104,7 +131,7 @@ impl CommitGraph {
         source: &S,
         options: &CacheOptions,
         index: &Index,
-        lineage: u64,
+        (lineage, generation): (u64, Option<u64>),
         told: Option<&WalkedParents>,
     ) -> Result<CommitGraph, S::Error> {
         let span = tracing::info_span!("graph", kept = Empty, added = Empty);
@@ -116,6 +143,9 @@ impl CommitGraph {
             .and_then(read)
             .filter(|g| g.lineage == lineage);
         let lined = match read {
+            Some(stored) if generation.is_some() && stored.generation == generation => {
+                Some(stored.into_graph())
+            }
             Some(stored) => stored.lined_up(source, index, told)?,
             None => None,
         };
@@ -123,6 +153,9 @@ impl CommitGraph {
             Some(g) => g,
             None => Self::made(source, index, lineage)?,
         };
+        if generation.is_some() && graph.generation != generation {
+            (graph.generation, graph.changed) = (generation, true);
+        }
         graph.path = path.filter(|_| !index.history_truncated);
         match graph.kept {
             Kept::Same => span.record("kept", "same"),
@@ -174,6 +207,7 @@ impl CommitGraph {
     fn from_table(index: &Index, lineage: u64, table: ParentTable) -> CommitGraph {
         CommitGraph {
             lineage,
+            generation: None,
             hashes: index
                 .commits
                 .iter()
@@ -189,8 +223,10 @@ impl CommitGraph {
         }
     }
 
-    /// The place of each commit in the Index, told by its short hash and then by its whole id.
     fn places_of(&self, index: &Index, ids: &[Oid]) -> Vec<Option<u32>> {
+        if ids.is_empty() {
+            return Vec::new();
+        }
         let wanted: HashSet<u32> = ids.iter().map(short).collect();
         let mut found: HashMap<Oid, u32> = HashMap::with_capacity(ids.len());
         for (place, hash) in (0u32..).zip(self.hashes.iter()) {
@@ -203,22 +239,15 @@ impl CommitGraph {
         ids.iter().map(|id| found.get(id).copied()).collect()
     }
 
-    fn parents(&self, i: u32) -> &[u32] {
-        let i = i as usize;
-        let start = if i == 0 {
-            0
-        } else {
-            self.ends.get(i - 1).copied().unwrap_or(0) as usize
-        };
-        let end = self.ends.get(i).copied().unwrap_or(0) as usize;
-        self.parents.get(start..end).unwrap_or(&[])
-    }
-
-    fn first_parent(&self, i: u32) -> Option<u32> {
-        self.parents(i).first().copied().filter(|&p| p != NONE)
+    fn edges(&self) -> Edges<'_> {
+        Edges {
+            ends: &self.ends,
+            parents: &self.parents,
+        }
     }
 
     fn extend(&self, line: &[u32], bits: &mut [u8], by: &mut [u32], touched: &mut Vec<u32>) {
+        let edges = self.edges();
         let mut stack: Vec<u32> = Vec::new();
         for &f in line.iter().rev() {
             if let (Some(b), Some(w)) = (bits.get_mut(f as usize), by.get_mut(f as usize)) {
@@ -226,7 +255,7 @@ impl CommitGraph {
                 *w = f;
                 touched.push(f);
             }
-            stack.extend(self.parents(f).iter().filter(|&&p| p != NONE).skip(1));
+            stack.extend(edges.of(f).iter().filter(|&&p| p != NONE).skip(1));
             while let Some(c) = stack.pop() {
                 match bits.get_mut(c as usize) {
                     Some(b) if *b & REACHABLE == 0 => *b |= REACHABLE,
@@ -236,7 +265,7 @@ impl CommitGraph {
                     *w = f;
                 }
                 touched.push(c);
-                for &p in self.parents(c) {
+                for &p in edges.of(c) {
                     if p != NONE && bits.get(p as usize).is_some_and(|b| b & REACHABLE == 0) {
                         stack.push(p);
                     }
@@ -246,6 +275,7 @@ impl CommitGraph {
     }
 
     fn line_from(&self, head: u32, stop: Option<u32>) -> Option<Vec<u32>> {
+        let edges = self.edges();
         let mut line = Vec::new();
         let mut seen = vec![false; self.hashes.len()];
         let mut next = Some(head);
@@ -258,12 +288,11 @@ impl CommitGraph {
                 _ => break,
             }
             line.push(i);
-            next = self.first_parent(i);
+            next = edges.of(i).first().copied().filter(|&p| p != NONE);
         }
         stop.is_none().then_some(line)
     }
 
-    /// Which commits `head` reaches and which are on its first-parent line, and the first commit of that line each came in with. From the last commit to the first, each hands its parents the earliest one of the line it leads to; a parent that lies after its child hands on what it is given late.
     fn whole_line(&self, head: u32) -> (Vec<u8>, Vec<u32>) {
         let mut line = self.line_from(head, None).unwrap_or_default();
         line.reverse();
@@ -273,12 +302,13 @@ impl CommitGraph {
                 *slot = n;
             }
         }
+        let edges = self.edges();
         let mut late: Vec<u32> = Vec::new();
         for at in (0..self.hashes.len() as u32).rev() {
             let mut next = Some(at);
             while let Some(c) = next {
                 let came = first.get(c as usize).copied().unwrap_or(NONE);
-                for &p in self.parents(c) {
+                for &p in edges.of(c) {
                     if let Some(slot) = first.get_mut(p as usize).filter(|slot| came < **slot) {
                         *slot = came;
                         if p > at {
@@ -306,16 +336,17 @@ impl CommitGraph {
     }
 
     fn mainline_of(index: &Index, bits: &[u8], by: &[u32]) -> Mainline {
+        let commits: &[CommitMeta] = &index.commits;
+        let mut arrival = vec![None; by.len()];
+        let parts = arrival.chunks_mut(TIMED_AT_ONCE).zip(by.chunks(TIMED_AT_ONCE));
+        of_each(parts.collect(), |(arrival, by): (&mut [Option<i64>], &[u32])| {
+            for (slot, &at) in arrival.iter_mut().zip(by) {
+                *slot = commits.get(at as usize).map(|c| c.time);
+            }
+        });
         Mainline {
             bits: bits.to_vec(),
-            arrival: by
-                .iter()
-                .map(|&f| {
-                    (f != NONE)
-                        .then(|| index.commits.get(f as usize).map(|c| c.time))
-                        .flatten()
-                })
-                .collect(),
+            arrival,
         }
     }
 
@@ -341,9 +372,12 @@ impl CommitGraph {
             return (empty(), None);
         };
         let kept = self.line.take();
-        let wanted: Vec<Oid> = [Some(head), before, kept.as_ref().map(|l| l.head)]
+        let was = kept.as_ref().map(|l| l.head);
+        let moves = was != Some(head);
+        let wanted: Vec<Oid> = [Some(head), was, before]
             .into_iter()
             .flatten()
+            .filter(|&id| moves || id != head)
             .collect();
         let places: HashMap<Oid, Option<u32>> = wanted
             .iter()
@@ -351,31 +385,21 @@ impl CommitGraph {
             .zip(self.places_of(index, &wanted))
             .collect();
         let at = |id: Oid| places.get(&id).copied().flatten();
-        let Some(h) = at(head) else {
-            return (empty(), None);
-        };
         let mut touched = Vec::new();
-        let forward = kept.and_then(|l| {
-            if l.head == head {
-                return Some(l);
-            }
-            let line = self.line_from(h, Some(at(l.head)?))?;
-            let Line {
-                head: was,
-                mut bits,
-                mut by,
-            } = l;
-            self.extend(&line, &mut bits, &mut by, &mut touched);
-            Some(Line {
-                head: was,
-                bits,
-                by,
-            })
-        });
+        let forward = match kept {
+            Some(l) if !moves => Some(l),
+            kept => kept.and_then(|mut l| {
+                let line = self.line_from(at(head)?, Some(at(l.head)?))?;
+                self.extend(&line, &mut l.bits, &mut l.by, &mut touched);
+                Some(l)
+            }),
+        };
         let (bits, by, from) = match forward {
             Some(l) => (l.bits, l.by, Some(l.head)),
             None => {
-                touched.clear();
+                let Some(h) = at(head) else {
+                    return (empty(), None);
+                };
                 let (bits, by) = self.whole_line(h);
                 (bits.into(), by.into(), None)
             }
@@ -434,6 +458,7 @@ impl CommitGraph {
         for p in self.places_of(index, from) {
             stack.push(p?);
         }
+        let edges = self.edges();
         let mut count = 0usize;
         while let Some(i) = stack.pop() {
             match reached.get_mut(i as usize) {
@@ -442,7 +467,8 @@ impl CommitGraph {
             }
             count += 1;
             stack.extend(
-                self.parents(i)
+                edges
+                    .of(i)
                     .iter()
                     .filter(|&&p| p != NONE && !reached.get(p as usize).copied().unwrap_or(true)),
             );
@@ -480,6 +506,7 @@ pub fn parent_table<S: RepoSource>(source: &S, index: &Index) -> Result<ParentTa
 
 struct Stored {
     lineage: u64,
+    generation: Option<u64>,
     ids: u64,
     hashes: Column<u32>,
     ends: Column<u32>,
@@ -487,7 +514,6 @@ struct Stored {
     line: Option<Line>,
 }
 
-/// The parents the walk told of the commits at `added`, by place in the Index; None when it told those of others.
 fn told_places(index: &Index, added: &[u32], told: &WalkedParents) -> Option<ParentTable> {
     let id_at = |p: &u32| index.commits.get(*p as usize).map(|c| &c.id);
     if told.table.ends.len() != added.len() || ids_hash(added.iter().filter_map(id_at)) != told.ids
@@ -509,7 +535,6 @@ fn told_places(index: &Index, added: &[u32], told: &WalkedParents) -> Option<Par
     })
 }
 
-/// The parents git tells of the commits at `added`, by place in the Index; None when it, or the Index, does not hold one of them.
 fn asked_places<S: RepoSource>(
     source: &S,
     index: &Index,
@@ -536,6 +561,20 @@ fn asked_places<S: RepoSource>(
 }
 
 impl Stored {
+    fn into_graph(self) -> CommitGraph {
+        CommitGraph {
+            lineage: self.lineage,
+            generation: self.generation,
+            hashes: self.hashes,
+            ends: self.ends,
+            parents: self.parents,
+            line: self.line,
+            path: None,
+            changed: false,
+            kept: Kept::Same,
+        }
+    }
+
     fn lined_up<S: RepoSource>(
         self,
         source: &S,
@@ -566,16 +605,7 @@ impl Stored {
             return Ok(None);
         }
         if added.is_empty() {
-            return Ok(Some(CommitGraph {
-                lineage: self.lineage,
-                hashes: self.hashes,
-                ends: self.ends,
-                parents: self.parents,
-                line: self.line,
-                path: None,
-                changed: false,
-                kept: Kept::Same,
-            }));
+            return Ok(Some(self.into_graph()));
         }
         let places = match told.and_then(|told| told_places(index, &added, told)) {
             Some(places) => places,
@@ -640,6 +670,7 @@ impl Stored {
         });
         Ok(Some(CommitGraph {
             lineage: self.lineage,
+            generation: None,
             hashes: hashes.into(),
             ends: ends.into(),
             parents: parents.into(),
@@ -655,7 +686,9 @@ fn aligned(at: u64) -> u64 {
     at.div_ceil(PAGE) * PAGE
 }
 
-fn layout(n: u64, m: u64, line: bool) -> [(u64, u64, u64); 5] {
+type Section = (u64, u64, u64);
+
+fn layout(n: u64, m: u64, line: bool) -> [Section; 5] {
     let mut at = PAGE;
     let mut out = [(0, 0, 0); 5];
     let line = u64::from(line);
@@ -669,31 +702,16 @@ fn layout(n: u64, m: u64, line: bool) -> [(u64, u64, u64); 5] {
     out
 }
 
-fn summed<T: Record>(h: &mut Xxh3, values: &[T]) {
-    let mut buf = vec![0u8; T::SIZE * 16_384];
-    for chunk in values.chunks(16_384) {
-        for (v, slot) in chunk.iter().zip(buf.chunks_mut(T::SIZE)) {
-            v.write_to(slot);
-        }
-        h.update(buf.get(..chunk.len() * T::SIZE).unwrap_or(&[]));
-    }
-}
-
-fn checksum(hashes: &[u32], ends: &[u32], parents: &[u32], line: Option<&Line>) -> u64 {
-    let mut h = Xxh3::new();
-    summed(&mut h, hashes);
-    summed(&mut h, ends);
-    summed(&mut h, parents);
-    if let Some(l) = line {
-        h.update(&l.head.0);
-        h.update(&l.bits);
-        summed(&mut h, &l.by);
-    }
-    h.digest()
+fn end_of([.., (at, count, size)]: [Section; 5]) -> u64 {
+    aligned(at + count * size)
 }
 
 fn header_u64(header: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_le_bytes(header.get(at..at + 8)?.try_into().ok()?))
+}
+
+fn column<T: Record>(file: &std::fs::File, (at, count, _): Section) -> Option<Records<T>> {
+    Records::open(file, at, usize::try_from(count).ok()?).ok()
 }
 
 fn read(path: &Path) -> Option<Stored> {
@@ -705,36 +723,49 @@ fn read(path: &Path) -> Option<Stored> {
         return None;
     }
     let lineage = header_u64(&header, 8)?;
-    let ids = header_u64(&header, 16)?;
-    let n = header_u64(&header, 24)?;
-    let m = header_u64(&header, 32)?;
-    let sum = header_u64(&header, 40)?;
-    let has_line = *header.get(48)? == 1;
-    let head = Oid::from_bytes(header.get(49..69)?)?;
-    let [h, e, p, b, y] = layout(n, m, has_line);
-    let size = |x: u64| usize::try_from(x).ok();
-    let hashes = Column::mapped(Box::new(Records::<u32>::open(&file, h.0, size(h.1)?).ok()?));
-    let ends = Column::mapped(Box::new(Records::<u32>::open(&file, e.0, size(e.1)?).ok()?));
-    let parents = Column::mapped(Box::new(Records::<u32>::open(&file, p.0, size(p.1)?).ok()?));
-    let line = has_line
-        .then(|| {
-            Some(Line {
-                head,
-                bits: Column::mapped(Box::new(Records::<u8>::open(&file, b.0, size(b.1)?).ok()?)),
-                by: Column::mapped(Box::new(Records::<u32>::open(&file, y.0, size(y.1)?).ok()?)),
-            })
-        })
-        .flatten();
-    if has_line && line.is_none() {
+    let generation = Some(header_u64(&header, 16)?).filter(|&generation| generation != 0);
+    let ids = header_u64(&header, 24)?;
+    let n = header_u64(&header, 32)?;
+    let m = header_u64(&header, 40)?;
+    let sum = header_u64(&header, 48)?;
+    let has_line = *header.get(56)? == 1;
+    let head = Oid::from_bytes(header.get(57..77)?)?;
+    let written = file.metadata().ok()?.len();
+    if n.max(m) > written {
         return None;
     }
-    if ends.last().is_some_and(|&x| u64::from(x) != m)
-        || checksum(&hashes, &ends, &parents, line.as_ref()) != sum
-    {
+    let sections = layout(n, m, has_line);
+    if end_of(sections) > written {
+        return None;
+    }
+    let mut found = Xxh3::new();
+    if has_line {
+        found.update(&head.0);
+    }
+    for (at, count, size) in sections {
+        found.update(column::<u8>(&file, (at, count * size, 1))?.get());
+    }
+    if found.digest() != sum {
+        return None;
+    }
+    let [h, e, p, b, y] = sections;
+    let hashes = Column::mapped(Box::new(column::<u32>(&file, h)?));
+    let ends = Column::mapped(Box::new(column::<u32>(&file, e)?));
+    let parents = Column::mapped(Box::new(column::<u32>(&file, p)?));
+    let line = match has_line {
+        true => Some(Line {
+            head,
+            bits: Column::mapped(Box::new(column::<u8>(&file, b)?)),
+            by: Column::mapped(Box::new(column::<u32>(&file, y)?)),
+        }),
+        false => None,
+    };
+    if ends.last().is_some_and(|&x| u64::from(x) != m) {
         return None;
     }
     Some(Stored {
         lineage,
+        generation,
         ids,
         hashes,
         ends,
@@ -743,7 +774,12 @@ fn read(path: &Path) -> Option<Stored> {
     })
 }
 
-fn put<T: Record>(file: &std::fs::File, at: u64, values: &[T]) -> std::io::Result<()> {
+fn put<T: Record>(
+    file: &std::fs::File,
+    (at, ..): Section,
+    values: &[T],
+    sum: &mut Xxh3,
+) -> std::io::Result<()> {
     let mut buf = vec![0u8; T::SIZE * 65_536];
     let mut offset = at;
     for chunk in values.chunks(65_536) {
@@ -751,6 +787,7 @@ fn put<T: Record>(file: &std::fs::File, at: u64, values: &[T]) -> std::io::Resul
             v.write_to(slot);
         }
         let bytes = buf.get(..chunk.len() * T::SIZE).unwrap_or(&[]);
+        sum.update(bytes);
         commitscape_map::write_all_at(file, bytes, offset)?;
         offset += bytes.len() as u64;
     }
@@ -761,31 +798,33 @@ fn write(path: &Path, graph: &CommitGraph, index: &Index) -> std::io::Result<()>
     let n = graph.hashes.len() as u64;
     let m = graph.parents.len() as u64;
     let line = graph.line.as_ref();
-    let [h, e, p, b, y] = layout(n, m, line.is_some());
+    let sections = layout(n, m, line.is_some());
+    let [h, e, p, b, y] = sections;
     let temp = path.with_extension("writing");
     let file = std::fs::File::create(&temp)?;
-    put(&file, h.0, &graph.hashes)?;
-    put(&file, e.0, &graph.ends)?;
-    put(&file, p.0, &graph.parents)?;
-    let mut end = aligned(p.0 + m * 4);
+    let mut sum = Xxh3::new();
     if let Some(l) = line {
-        put(&file, b.0, &l.bits)?;
-        put(&file, y.0, &l.by)?;
-        end = aligned(y.0 + n * 4);
+        sum.update(&l.head.0);
+    }
+    put(&file, h, &graph.hashes, &mut sum)?;
+    put(&file, e, &graph.ends, &mut sum)?;
+    put(&file, p, &graph.parents, &mut sum)?;
+    if let Some(l) = line {
+        put(&file, b, &l.bits, &mut sum)?;
+        put(&file, y, &l.by, &mut sum)?;
     }
     let mut header = Vec::with_capacity(HEADER);
     header.extend_from_slice(&MAGIC);
     header.extend_from_slice(&graph.lineage.to_le_bytes());
+    header.extend_from_slice(&graph.generation.unwrap_or(0).to_le_bytes());
     header.extend_from_slice(&ids_hash(index.commits.iter().map(|c| &c.id)).to_le_bytes());
     header.extend_from_slice(&n.to_le_bytes());
     header.extend_from_slice(&m.to_le_bytes());
-    header.extend_from_slice(
-        &checksum(&graph.hashes, &graph.ends, &graph.parents, line).to_le_bytes(),
-    );
+    header.extend_from_slice(&sum.digest().to_le_bytes());
     header.push(u8::from(line.is_some()));
     header.extend_from_slice(&line.map_or([0; 20], |l| l.head.0));
     commitscape_map::write_all_at(&file, &header, 0)?;
-    file.set_len(end.max(PAGE))?;
+    file.set_len(end_of(sections))?;
     drop(file);
     std::fs::rename(&temp, path)
 }
@@ -828,6 +867,7 @@ mod tests {
             }
             let graph = CommitGraph {
                 lineage: 0,
+                generation: None,
                 hashes: vec![0; count].into(),
                 ends: table.ends.into(),
                 parents: table.parents.into(),

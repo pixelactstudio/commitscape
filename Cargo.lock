@@ -570,6 +570,7 @@ dependencies = [
  "globset",
  "imara-diff",
  "serde",
+ "serde_bytes",
  "tempfile",
  "thiserror",
  "tracing",

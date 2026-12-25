@@ -10,10 +10,10 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
-use commitscape_core::{Index, Month, Oid, RepoIdentity};
+use commitscape_core::{Index, Oid, RepoIdentity};
 
 use crate::build::{IndexBuilder, WalkedParents};
-use crate::head_pass::{head_pass, Ahead, ClassifyContext, Previous as PreviousHead};
+use crate::head_pass::{head_pass, Ahead, ClassifyContext, Paths, Previous as PreviousHead};
 use crate::identity::IdentityRules;
 use crate::reresolve_authors;
 use crate::source::{CommitSink, RawChange, RawCommit, RepoSource};
@@ -28,7 +28,6 @@ pub use location::default_cache_root;
 
 const LOAD_LOCK: &str = "index.load";
 
-/// So many commits take long enough to put together for the files at HEAD to be measured beside it.
 const MANY_COMMITS: usize = 1000;
 
 /// The folder a repository's cache lives in: named by the cache key when one is given, so every clone of one repository shares it, or else by the clone's path.
@@ -273,7 +272,6 @@ struct Built {
     parents: Option<WalkedParents>,
 }
 
-/// Builds the Index of a whole history. Its commits are read on every thread and then put together on this one: the others measure the files at HEAD from there on, and this one takes part when it is done.
 fn build<S: RepoSource>(
     source: &S,
     identity: RepoIdentity,
@@ -310,6 +308,7 @@ fn build<S: RepoSource>(
         };
         let finishing = tracing::info_span!("finish").entered();
         let truncated = stats.history_truncated;
+        let path_ids = builder.take_path_ids();
         let (mut index, parents) =
             builder.finish_merging(identity, tips, truncated, &mut |_, _, _, _| None);
         drop(finishing);
@@ -322,7 +321,8 @@ fn build<S: RepoSource>(
             }
             Arc::into_inner(ahead)
         };
-        let head = head_pass(source, &index.paths, None, measured)?;
+        let paths = Paths::new(&index.paths, path_ids);
+        let head = head_pass(source, &paths, None, measured)?;
         index.head = head.files;
         index.head_commit = source.head_commit()?;
         Ok(Built {
@@ -355,8 +355,9 @@ fn rebuild<S: RepoSource>(
     );
     let written = format::write(format::Writing {
         head,
+        index: &index,
         previous: None,
-        fresh: format::encode_blocks(&index.commits, &index.changes, &index.subjects),
+        fresh: format::encode_blocks(&index, |_| true),
         new_ids: SortedIds::run_of(index.commits.iter().map(|c| c.id)),
         dir: ctx.dir,
     })
@@ -441,6 +442,7 @@ fn warm(
                     ctx.mailmap_fingerprint,
                     classify,
                 ),
+                index: &index,
                 previous: Some(format::Previous {
                     data_file: previous.data_file,
                     blocks: previous.blocks,
@@ -538,9 +540,10 @@ fn resume<S: RepoSource>(
         return rebuild(source, ctx, RebuildReason::HistoryRewritten, progress);
     }
     let added = builder.commit_count() as u64;
-    let changed_from = builder.oldest_pending_time().map(Month::of);
+    let grown = builder.added_months();
 
     let new_ids = SortedIds::run_of(builder.added_ids().into_iter());
+    let path_ids = builder.take_path_ids();
     let mut merged: Option<cols::Kept> = None;
     let finishing = tracing::info_span!("finish").entered();
     let (mut index, parents) = match kept.take() {
@@ -580,7 +583,7 @@ fn resume<S: RepoSource>(
         progress(Progress::HeadFiles);
         let table = head_pass(
             source,
-            &index.paths,
+            &Paths::new(&index.paths, path_ids),
             Some(PreviousHead {
                 files: &index.head,
                 context: &classify,
@@ -594,24 +597,11 @@ fn resume<S: RepoSource>(
     }
 
     let _writing = tracing::info_span!("cache_write").entered();
-    let (fresh, unchanged) = match changed_from {
-        Some(month) => {
-            let split = index.commits.partition_point(|c| Month::of(c.time) < month);
-            (
-                format::encode_blocks(
-                    index.commits.get(split..).unwrap_or(&[]),
-                    &index.changes,
-                    &index.subjects,
-                ),
-                old_blocks
-                    .iter()
-                    .filter(|b| b.month < month)
-                    .copied()
-                    .collect(),
-            )
-        }
-        None => (Vec::new(), old_blocks.clone()),
-    };
+    let fresh = format::encode_blocks(&index, |month| grown.contains(&month));
+    let unchanged = old_blocks
+        .into_iter()
+        .filter(|b| !grown.contains(&b.month))
+        .collect();
     let written = format::write(format::Writing {
         head: format::head_of(
             &index,
@@ -620,6 +610,7 @@ fn resume<S: RepoSource>(
             ctx.mailmap_fingerprint,
             classify,
         ),
+        index: &index,
         previous: Some(Previous {
             data_file: data_file.clone(),
             blocks: unchanged,
@@ -657,6 +648,10 @@ struct Reporting<'a> {
 }
 
 impl CommitSink for Reporting<'_> {
+    fn on_start(&mut self, commits: usize, changes: usize) {
+        self.builder.on_start(commits, changes);
+    }
+
     fn on_commit(&mut self, commit: &RawCommit<'_>, changes: &[RawChange<'_>]) -> ControlFlow<()> {
         if self.builder.commit_count() == MANY_COMMITS {
             if let Some(begin) = self.at_many.take() {
@@ -713,17 +708,23 @@ mod tests {
             }
             .cache_key(),
         );
-        let mut head = format::read_head(&cache).expect("a cache");
+        let head = format::read_head(&cache).expect("a cache");
         let lineage = head.lineage;
-        head.classify.version = 0;
+        let (refs, mailmap) = (head.refs_fingerprint, head.mailmap_fingerprint);
+        let classify = ClassifyContext {
+            version: 0,
+            ..head.classify.clone()
+        };
         let previous = Previous {
             data_file: head.data_file.clone(),
             blocks: head.blocks.clone(),
             id_runs: head.id_runs.clone(),
             ids: format::read_ids(&cache, &head).expect("ids"),
         };
+        let index = index_from(head, format::Decoded::default());
         format::write(format::Writing {
-            head,
+            head: format::head_of(&index, lineage, refs, mailmap, classify),
+            index: &index,
             previous: Some(previous),
             fresh: Vec::new(),
             new_ids: Vec::new(),

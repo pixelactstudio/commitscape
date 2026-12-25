@@ -404,6 +404,13 @@ fn a_late_merge_of_old_commits_is_stored_among_the_months_it_landed_in() {
     assert!(updated.index.is_time_ordered());
     assert_eq!(observe(&updated.index), observe(&scratch(&full())));
 
+    let data = std::fs::read(data_file(dir.path())).expect("data");
+    let written = ["january", "february", "march", "april"].map(|subject| {
+        let places = data.windows(subject.len());
+        places.filter(|text| *text == subject.as_bytes()).count()
+    });
+    assert_eq!(written, [2, 1, 1, 2], "only months that grew are written again");
+
     let again = load_all(&full(), dir.path());
     assert_eq!(again.freshness, Freshness::Warm);
     assert_eq!(observe(&again.index), observe(&scratch(&full())));
