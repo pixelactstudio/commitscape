@@ -515,8 +515,7 @@ pub fn dependencies(
     let ((registered, repositories, (osv, vulns)), changes) = std::thread::scope(|scope| {
         let asking = scope.spawn(|| {
             std::thread::scope(|scope| {
-                let advisories =
-                    scope.spawn(|| advisories_of(registries, &used));
+                let advisories = scope.spawn(|| advisories_of(registries, &used));
                 let registered = registered_of(registries, &asked, &before, &mut remotes);
                 let repositories = repositories_of(github, registries, remotes, now);
                 (registered, repositories, finished(advisories))
