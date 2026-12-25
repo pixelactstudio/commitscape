@@ -1,6 +1,6 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { createIsomorphicFn } from "@tanstack/react-start";
-import { notAgain } from "@commitscape/server";
+import { aside, notAgain } from "@commitscape/server";
 
 const tooLate = createIsomorphicFn()
   .server(() => notAgain())
@@ -25,6 +25,9 @@ export const LOOKED_FOR = 800;
 /** How long a page waits for what is kept of the rest of it, in milliseconds. */
 export const SETTLE = 300;
 
+/** How long a page the server draws waits for a read that may end at once, in milliseconds: less than SETTLE, so that what is read so far still comes in time. */
+export const QUICK = 200;
+
 export type Asked = { queryKey: QueryKey; answer: Promise<unknown> };
 
 /** Waits for what a page asked for up to `ms` milliseconds. On the server what has not come by then is left for the browser to ask, so that the page is sent and done without it. */
@@ -39,3 +42,10 @@ export async function within(
     if (client.getQueryState(queryKey)?.status === "pending")
       client.removeQueries({ queryKey, exact: true });
 }
+
+/** Asks on the server for what a page takes along but is not kept by, as it changes too often for that: waited for briefly, and left for the browser to ask when it is late. */
+export const alongside = createIsomorphicFn()
+  .server((client: QueryClient, queryKey: QueryKey, ask: () => Promise<unknown>) =>
+    aside(() => within(client, QUICK, [{ queryKey, answer: ask() }])),
+  )
+  .client(async () => undefined);

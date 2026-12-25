@@ -726,6 +726,35 @@ test("somebody new is told of at once by who they are, is read once behind it wh
   expect(whole).toMatchObject(one);
 }, 20_000);
 
+test("a page that waits briefly has somebody new whole when GitHub answers quickly, and is sent without them when it does not", async () => {
+  const gh = fakeGitHub();
+  const quick = { db: await testDb(), github: { api: "http://github.test", fetcher: gh.fetcher } };
+  const whole = { full: true, wait: false };
+  const first = await profileNow(quick, member, "alice", { ...whole, soon: 10_000 });
+  expect(first.read).toMatchObject({ complete: true });
+  expect([first.read.reading, first.read.waiting]).toEqual([undefined, undefined]);
+  expect(first.totals.commits).toBeGreaterThan(0);
+
+  let answer = () => undefined as void;
+  const held = new Promise<void>((go) => (answer = go));
+  const slow = {
+    db: await testDb(),
+    github: {
+      api: "http://github.test",
+      fetcher: (async (url: string, init: RequestInit) => {
+        if (!String(init.body).includes("repositoryOwner")) await held;
+        return gh.fetcher(url, init);
+      }) as unknown as typeof fetch,
+    },
+  };
+  const look = (soon?: number) => profileNow(slow, member, "alice", { ...whole, soon });
+  expect((await look(20)).read).toMatchObject({ waiting: true, reading: true });
+  answer();
+  await expect
+    .poll(async () => (await look()).read, { timeout: 15_000 })
+    .toMatchObject({ complete: true });
+}, 40_000);
+
 test("what is not read yet, or was read with the person's own token, tells nobody else of their private work", async () => {
   const gh = fakeGitHub();
   const db = await testDb();
