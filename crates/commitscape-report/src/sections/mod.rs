@@ -674,7 +674,15 @@ mod tests {
     #[test]
     fn the_bytes_of_an_answer_are_those_serde_json_writes() {
         let numbers: Vec<u32> = (0..1_100).chain([9_999, 10_000, u32::MAX]).collect();
-        let answer = (numbers, "a \"b\"", -7, 1.5, u64::MAX, None::<u32>, [[0u32; 3]; 2]);
+        let answer = (
+            numbers,
+            "a \"b\"",
+            -7,
+            1.5,
+            u64::MAX,
+            None::<u32>,
+            [[0u32; 3]; 2],
+        );
         let written = ToBytes(None).write(&answer);
         assert!(written.is_some());
         assert_eq!(written, serde_json::to_vec(&answer).ok());
