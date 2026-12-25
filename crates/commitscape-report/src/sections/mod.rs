@@ -1,6 +1,7 @@
 use std::any::Any;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::Write;
 use std::sync::Arc;
 
 use commitscape_core::{AuthorId, Index, ParentTable};
@@ -8,6 +9,7 @@ use commitscape_metrics::facts::Store;
 use commitscape_metrics::{Analysis, Coupling, Options, Span, Window};
 use rayon::prelude::*;
 use serde::Serialize;
+use serde_json::ser::{CompactFormatter, Formatter, Serializer};
 use serde_json::Value;
 
 use crate::api;
@@ -251,6 +253,19 @@ impl Form for ToValue<'_> {
     }
 }
 
+struct ShortNumbers;
+
+impl Formatter for ShortNumbers {
+    fn write_u32<W: ?Sized + Write>(&mut self, out: &mut W, n: u32) -> std::io::Result<()> {
+        let digit = |n: u32| b'0' + (n % 10) as u8;
+        match n {
+            0..10 => out.write_all(&[digit(n)]),
+            10..100 => out.write_all(&[digit(n / 10), digit(n)]),
+            _ => CompactFormatter.write_u32(out, n),
+        }
+    }
+}
+
 /// The bytes of an answer's JSON, with its lists cut when there is what cuts them.
 pub struct ToBytes<'c>(pub Option<Cutter<'c>>);
 
@@ -258,7 +273,10 @@ impl Form for ToBytes<'_> {
     type Out = Vec<u8>;
 
     fn write(&self, answer: impl Serialize) -> Option<Vec<u8>> {
-        serde_json::to_vec(&answer).ok()
+        let mut out = Vec::with_capacity(1_024);
+        let mut to = Serializer::with_formatter(&mut out, ShortNumbers);
+        answer.serialize(&mut to).ok()?;
+        Some(out)
     }
 
     fn cutter(&self) -> Option<&Cutter<'_>> {
@@ -651,6 +669,15 @@ mod tests {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
+    }
+
+    #[test]
+    fn the_bytes_of_an_answer_are_those_serde_json_writes() {
+        let numbers: Vec<u32> = (0..1_100).chain([9_999, 10_000, u32::MAX]).collect();
+        let answer = (numbers, "a \"b\"", -7, 1.5, u64::MAX, None::<u32>, [[0u32; 3]; 2]);
+        let written = ToBytes(None).write(&answer);
+        assert!(written.is_some());
+        assert_eq!(written, serde_json::to_vec(&answer).ok());
     }
 
     #[test]

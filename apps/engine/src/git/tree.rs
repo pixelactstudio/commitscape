@@ -20,6 +20,8 @@ const OWNERS_KEPT: usize = 3;
 
 const PIECE: usize = 1_024;
 
+const LEAVES: usize = 64;
+
 const SOMEONE: u32 = 0;
 
 type Owners = [(u32, u32); OWNERS_KEPT];
@@ -221,7 +223,7 @@ fn commits_of(held: &LoadedPack, folders: &HeadFolders, makers: &[u32]) -> Vec<C
     let people = held.pack.index.authors.len() + 1;
     (0..folders.len())
         .into_par_iter()
-        .with_min_len(16)
+        .with_max_len(folders.len().div_ceil(LEAVES))
         .map_init(
             || Tally::new(people),
             |tally, folder| {
@@ -376,13 +378,14 @@ pub fn tree(
         owners.for_each(|own| people.meet(&own.owners));
         people
     };
-    let (stored, (people, languages)) = rayon::join(
-        || {
-            let mut stored: HashSet<&Oid, Seeded> = HashSet::default();
-            stored.reserve(index.head.len());
-            files.iter().for_each(|said| stored.extend(&said.stored));
-            stored.len()
-        },
+    let stored = || {
+        let mut stored: HashSet<&Oid, Seeded> = HashSet::default();
+        stored.reserve(index.head.len());
+        files.iter().for_each(|said| stored.extend(&said.stored));
+        stored.len()
+    };
+    let ((stored, holds), (people, languages)) = rayon::join(
+        || rayon::join(stored, || folders.holds(&index.head)),
         || rayon::join(meet, || languages_in(&files)),
     );
     let (langs, lang) = languages?;
@@ -404,7 +407,6 @@ pub fn tree(
         })
         .collect::<serde_json::Result<Vec<Vec<u8>>>>()?;
 
-    let holds = folders.holds(&index.head);
     let lists = files.iter_mut().map(|said| std::mem::take(&mut said.lists));
     let [paths, size, sha, flags, lines, churn, first, last] = side_by_side(lists.collect());
     let mut out = Object::default();

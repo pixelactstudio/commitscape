@@ -10,6 +10,8 @@ use crate::quick::QuickMap;
 
 const BUS_FACTOR_LINE: f64 = 0.8;
 
+const VOTES: usize = 1_024;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Owner {
     pub author: AuthorId,
@@ -154,7 +156,7 @@ impl Analysis<'_> {
         let mut out: Vec<HeldAlone> = tree
             .folders()
             .par_iter()
-            .with_min_len(64)
+            .with_max_len(16)
             .filter_map(|&node| {
                 let touched = by_node.within(node, span);
                 if touched.len() < least as usize {
@@ -303,32 +305,27 @@ pub(crate) fn count(track: &Track, positions: &[u32], tally: &mut Tally) {
 }
 
 fn holder_of(track: &Track, node: u32, positions: &[u32]) -> Option<HeldAlone> {
-    let makers = positions.iter().map(|&p| track.maker.get(p as usize));
-    let counted = || {
-        makers
-            .clone()
-            .filter_map(|m| m.copied().filter(|&m| m != NONE))
-    };
-    let (mut leader, mut votes, mut total) = (NONE, 0u32, 0u32);
-    for who in counted() {
-        total += 1;
-        if votes == 0 {
-            leader = who;
-            votes = 1;
-        } else if who == leader {
-            votes += 1;
-        } else {
-            votes -= 1;
+    let others_at_most = (1.0 - BUS_FACTOR_LINE) * positions.len() as f64;
+    let (mut leader, mut votes, mut total) = (AuthorId(NONE), 0u32, 0u32);
+    for some in positions.chunks(VOTES) {
+        for who in some.iter().filter_map(|&p| track.maker_of(p as usize)) {
+            leader = if votes == 0 { who } else { leader };
+            votes = if who == leader { votes + 1 } else { votes - 1 };
+            total += 1;
+        }
+        let others_at_least = f64::from(total - votes) / 2.0;
+        if others_at_least > others_at_most {
+            return None;
         }
     }
     if f64::from(votes) <= (2.0 * BUS_FACTOR_LINE - 1.0) * f64::from(total) {
         return None;
     }
-    let person = Track::person(leader)?;
-    let theirs = counted().filter(|&who| who == leader).count() as u32;
+    let makers = positions.iter().filter_map(|&p| track.maker_of(p as usize));
+    let theirs = makers.filter(|&who| who == leader).count() as u32;
     (f64::from(theirs) > BUS_FACTOR_LINE * f64::from(total)).then_some(HeldAlone {
         node,
-        person,
+        person: leader,
         theirs,
         commits: total,
     })
