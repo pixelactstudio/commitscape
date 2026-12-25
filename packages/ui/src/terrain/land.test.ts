@@ -47,7 +47,7 @@ const shown = (heights: number[]): Shown => ({
   there: Uint8Array.from([1]),
 });
 
-function stood(laid = true) {
+function stood({ laid = true, calm = true } = {}) {
   const orders: Order[] = [];
   const pictures: { picture: Picture; done: () => void }[] = [];
   const press: Press = {
@@ -61,7 +61,7 @@ function stood(laid = true) {
   const wake = vi.fn();
   const land = new Land({
     press,
-    calm: true,
+    calm,
     hooks: { wake, drawn, pixels: (w, h, most) => [w * most, h * most] },
   });
   land.setLook(look);
@@ -112,8 +112,18 @@ test("a picture waits for the one before it, and is asked for as soon as that is
   expect(pictures).toHaveLength(2);
 });
 
+test("a land rises in the time it takes, however long each picture is on its way", () => {
+  const { land, pictures } = stood({ calm: false });
+  [0, 500, 1000].forEach((now, i) => {
+    expect(land.travelling).toBe(true);
+    land.frame(now);
+    pictures[i]!.done();
+  });
+  expect(land.travelling).toBe(false);
+});
+
 test("a picture says whether land was in it when it was asked for", () => {
-  const { land, pictures, drawn } = stood(false);
+  const { land, pictures, drawn } = stood({ laid: false });
   land.frame(0, 0);
   land.lay(place, shown([3, EMPTY]));
   pictures[0]!.done();

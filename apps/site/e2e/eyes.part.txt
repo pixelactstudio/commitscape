@@ -130,7 +130,7 @@ for (const k of process.env.EYES_CLICKS ? known : []) {
     }
   await context.close();
 }
-for (const [name, url] of process.env.EYES_CLICKS ? [] : list) {
+for (const [name, url] of process.env.EYES_CLICKS && !only ? [] : list) {
   if (!picked(name)) continue;
   const file = name.replaceAll(/[^a-z0-9]+/gi, "-");
   const got = await ask(url.startsWith(site) ? url.slice(site.length) : "/", {
@@ -192,11 +192,25 @@ for (const [name, url] of process.env.EYES_CLICKS ? [] : list) {
         }),
       );
     }
+    const risen = await page
+      .waitForFunction(
+        () => {
+          const near = (e: Element) => {
+            const { top, bottom, width } = e.getBoundingClientRect();
+            return width > 0 && bottom > 0 && top < innerHeight;
+          };
+          const lands = [...document.querySelectorAll("[role=application], [data-land]:not([data-land=still])")].filter(near);
+          return lands.length === 0 || [...document.querySelectorAll("[data-shown]")].some(near);
+        },
+        undefined,
+        { timeout: 15_000, polling: 16 },
+      )
+      .then(() => round(performance.now() - from), () => null);
     await page.waitForTimeout(look === "light" ? 1500 : 1000);
     const nodes = await page.evaluate(() => document.querySelectorAll("*").length);
     await page.screenshot({ path: join(out, "png", `${file}.${look}.png`), animations: "disabled" }).catch((e: unknown) => said.push(`no picture: ${String(e).slice(0, 200)}`));
-    appendFileSync(join(out, "eyes.jsonl"), `${JSON.stringify({ name, look, ok, ready, nodes, html: got.bytes, said })}\n`);
-    console.log(name, look, ok, ready, nodes, got.bytes, said.join(" | ").slice(0, 300));
+    appendFileSync(join(out, "eyes.jsonl"), `${JSON.stringify({ name, look, ok, ready, risen, nodes, html: got.bytes, said })}\n`);
+    console.log(name, look, ok, ready, risen, nodes, got.bytes, said.join(" | ").slice(0, 300));
     await context.close();
   }
 }

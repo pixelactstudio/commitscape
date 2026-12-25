@@ -251,10 +251,7 @@ function Shell({
   );
   const heldControl = useDeferredValue(windowControl);
 
-  const links = useMemo(
-    () => ({ route: shown, go, link: slots.link }),
-    [shown, go, slots.link],
-  );
+  const links = useMemo(() => ({ route: shown, go, link: slots.link }), [shown, go, slots.link]);
   useSearchSource(
     useReportSearch({
       data: source,

@@ -81,6 +81,7 @@ const CALMS_IN = 1.6;
 const CALM_FRAME = 1 / 30;
 const DIM = 0.13;
 const OPEN = 0.95;
+const STEP_AT_MOST = 0.5;
 const TALL = 2;
 const COLUMN_AT_MOST = 27;
 const SOUTH = 2.6;
@@ -652,7 +653,7 @@ export class Land {
 
   private step(dt: number): boolean {
     const time = performance.now() / 1000;
-    const step = Math.min(dt, 0.2);
+    const step = Math.min(dt, STEP_AT_MOST);
     const moved = this.travel.step(step);
     const opened = this.opening(step);
     let grew = false;
