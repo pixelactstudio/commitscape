@@ -152,6 +152,7 @@ export const repositories = pgTable(
     index("repositories_installation").on(t.installationId),
     index("repositories_seed").on(t.seed, t.reportAt),
     index("repositories_github_id").on(t.githubId),
+    index("repositories_index").on(t.indexId),
   ],
 );
 
@@ -886,6 +887,19 @@ export const indexCommitLines = pgTable(
     removed: integer("removed").notNull(),
   },
   (t) => [primaryKey({ columns: [t.si, t.sha] })],
+);
+
+export const indexDays = pgTable(
+  "index_days",
+  {
+    si: si(),
+    day: integer("day").notNull(),
+    commits: integer("commits").notNull(),
+    signatures: integer("signatures").array().notNull(),
+    counts: integer("counts").array().notNull(),
+    lasts: seconds("lasts").array().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.si, t.day] })],
 );
 
 export const indexFiles = pgTable(

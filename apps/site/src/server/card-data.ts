@@ -36,14 +36,15 @@ import {
 import { repoId, schema } from "@commitscape/server";
 import { engineOf, survivingTotal } from "./engine";
 import { SiteError } from "./http";
+import { keptProfile } from "./kept-profiles";
 import { isBot, isHidden, unlistedAmong } from "./people";
 import { personDaysOf } from "./person-days";
-import { asShown, NotRead, publicOnly, STORED_ONLY, upgraded } from "./profiles";
+import { asShown, NotRead, STORED_ONLY } from "./profiles";
 import { reportEntry, type Deps } from "./repos";
 import { standingsOf } from "./standings";
 import { versusOf } from "./versus";
 
-const { profiles, repositories } = schema;
+const { repositories } = schema;
 
 export const HIDDEN = "This person has chosen to stay out, so they have no Cards.";
 export const NO_CARDS = "This repository has no Cards.";
@@ -60,13 +61,8 @@ async function refuseHidden(deps: Deps, login: string): Promise<void> {
 }
 
 export async function storedProfile(deps: Deps, login: string): Promise<Profile | null> {
-  const [row] = await deps.db
-    .select({ data: profiles.data, raw: profiles.raw })
-    .from(profiles)
-    .where(and(eq(profiles.login, login.toLowerCase()), eq(profiles.scope, "public")));
-  return row?.data && publicOnly(row)
-    ? asShown(deps.db, upgraded(JSON.parse(row.data) as Profile))
-    : null;
+  const kept = await keptProfile(deps.db, login, "public");
+  return kept?.profile ? asShown(deps.db, kept.profile) : null;
 }
 
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);

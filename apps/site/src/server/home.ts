@@ -9,7 +9,7 @@ import type {
   NeedItem,
   Needs,
 } from "@commitscape/data";
-import { closedAmong, now, schema, type Db } from "@commitscape/server";
+import { about, aside, closedAmong, notAgain, now, schema, type Db } from "@commitscape/server";
 import { repositoriesOf, type DashboardRepo } from "./dashboard";
 import type { Mine } from "./me";
 import { KEPT_FOR, needsOf } from "./needs";
@@ -115,10 +115,12 @@ export async function visitOf(
   const [row] = await db.select().from(personHomes).where(eq(personHomes.userId, userId));
   const back = row?.seenAt && row.seenAt < at - VISIT_GAP ? row.seenAt : (row?.since ?? null);
   if (!row?.seenAt || row.seenAt < at - 60)
-    await db
-      .insert(personHomes)
-      .values({ userId, seenAt: at, since: back })
-      .onConflictDoUpdate({ target: personHomes.userId, set: { seenAt: at, since: back } });
+    await aside(() =>
+      db
+        .insert(personHomes)
+        .values({ userId, seenAt: at, since: back })
+        .onConflictDoUpdate({ target: personHomes.userId, set: { seenAt: at, since: back } }),
+    );
   return { since: back ?? at - FIRST_LOOK, first: back === null };
 }
 
@@ -172,10 +174,14 @@ export async function latelyIn(
     select kind, repo_id, at, actor, null, title, url, count, null
       from ${repoEvents} where repo_id = any(${repos}) and kind in ('push', 'first_commit') and ${inside("at")} and ${human("actor")}
   )`;
-  const [rows, counts] = await Promise.all([
-    db.execute(sql`select * from ${events} e order by at desc, repo, number limit ${EVENTS_SHOWN}`),
-    db.execute(sql`select kind, count(*)::int as n from ${events} e group by kind`),
-  ]);
+  const [rows, counts] = await about(ids, [], () =>
+    Promise.all([
+      db.execute(
+        sql`select * from ${events} e order by at desc, repo, number limit ${EVENTS_SHOWN}`,
+      ),
+      db.execute(sql`select kind, count(*)::int as n from ${events} e group by kind`),
+    ]),
+  );
   let all = 0;
   for (const c of rowsOf<{ kind: string; n: number }>(counts)) {
     all += c.n;
@@ -213,7 +219,13 @@ export async function withCommits(
   within = COUNTED_WITHIN,
 ): Promise<LatelyFeed> {
   const me = login?.toLowerCase();
-  const late = new Promise<null>((done) => setTimeout(done, within, null).unref());
+  let waited = false;
+  const late = new Promise<null>((done) =>
+    setTimeout(() => {
+      waited = true;
+      done(null);
+    }, within).unref(),
+  );
   const events = await Promise.all(
     feed.events.map(async (e, i) => {
       if (e.kind !== "release" || e.tag === null || i >= COUNTED) return e;
@@ -221,6 +233,7 @@ export async function withCommits(
         | Held
         | null
         | undefined;
+      if (held === null && waited) notAgain();
       if (!held?.commits) return e;
       const mine = held.people.find((p) => me && p.person.login?.toLowerCase() === me);
       return { ...e, count: held.commits, yourCommits: mine?.commits ?? null };

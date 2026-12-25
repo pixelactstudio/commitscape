@@ -9,6 +9,7 @@ import { from as copyFrom } from "pg-copy-streams";
 import type { Db } from "./db/client";
 import * as schema from "./db/schema";
 import { indexCommits, repositories, storedIndexes, type IndexSnapshot } from "./db/schema";
+import { fillIndexDays } from "./index-days";
 import { now } from "./time";
 
 export const EXPORT_FORMAT = 5;
@@ -155,6 +156,7 @@ export async function loadExport(pool: pg.Pool, repoId: string, dir: string): Pr
       await client.query(`ANALYZE ${table}`);
     }
     const merged = await merge(db, si, manifest);
+    await fillIndexDays(db, si, manifest.full);
     const [counted] = await db
       .select({ commits: count() })
       .from(indexCommits)

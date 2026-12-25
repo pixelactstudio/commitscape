@@ -45,7 +45,8 @@ import { jobLimitOf, run } from "./run";
 import { readIssues } from "./issues";
 import { GitHubError, limited, passing } from "./github";
 import { runAgain, STALLED_RUNS } from "./pulls-again";
-import { pullsToken, readPulls } from "./pulls";
+import { paced } from "./pace";
+import { pullsToken, readPulls, type PullsOutcome } from "./pulls";
 import { readReviewComments } from "./review-comments";
 import { readReleases } from "./releases";
 import { repackClones } from "./repack";
@@ -320,18 +321,27 @@ async function work() {
         retry.in = Math.max(retry.in ?? 0, (e as GitHubError).wait ?? PULLS_AGAIN_SECONDS);
     };
     const deadline = Date.now() + env.PULLS_TIME_LIMIT_SECONDS * 1000;
-    const read = await readPulls(
-      db,
-      { ...github, token },
-      repo.id,
-      repo.owner,
-      repo.name,
-      deadline,
-    ).catch((e: unknown) => {
-      log(`pulls ${repo.id}: ${(e as Error).message}`);
-      slow(e);
+    const { first: gh, later } = paced({ ...github, token });
+    const failed = (what: string) => (e: unknown) => {
+      log(`${what} ${repo.id}: ${(e as Error).message}`);
+      if (what !== "releases") slow(e);
       return null;
+    };
+    const { id, owner, name } = repo;
+    let reading: Promise<PullsOutcome | null> = Promise.resolve(null);
+    const others = await new Promise<boolean>((resolve) => {
+      const opened = () => resolve(true);
+      reading = readPulls(db, gh, id, owner, name, deadline, { opened }).catch(failed("pulls"));
+      void reading.then((r) => resolve(!(r?.closed || r?.missing)));
     });
+    const [read, releases, issues, comments] = await Promise.all([
+      reading,
+      others ? readReleases(db, gh, id, owner, name).catch(failed("releases")) : null,
+      others ? readIssues(db, later, id, owner, name, deadline).catch(failed("issues")) : null,
+      others
+        ? readReviewComments(db, gh, id, owner, name, deadline).catch(failed("review comments"))
+        : null,
+    ]);
     if (read?.wait) retry.in = Math.max(retry.in ?? 0, read.wait);
     if (read?.closed || read?.missing) {
       log(
@@ -341,58 +351,28 @@ async function work() {
       );
       if (read.closed) retry.in = Math.max(retry.in ?? 0, PULLS_AGAIN_SECONDS);
     }
-    const stopped = !!read && (read.closed || read.missing);
     if (read)
       log(
-        `pulls ${repo.id}: ${read.pulls} pull requests in ${read.pages} pages, ${read.seconds.toFixed(1)} s${read.whole ? ", all of them" : ""}${read.done ? "" : read.wait ? `, GitHub asked to wait ${read.wait} s` : ", stopped at the time limit"}`,
+        `pulls ${repo.id}: ${read.pulls} pull requests in ${read.pages} pages, ${read.seconds.toFixed(1)} s${read.late > 0 ? `, the rest of ${read.late} after them` : ""}${read.whole ? ", all of them" : ""}${read.done ? "" : read.wait ? `, GitHub asked to wait ${read.wait} s` : ", stopped at the time limit"}`,
       );
-    const releases = stopped
-      ? null
-      : await readReleases(db, { ...github, token }, repo.id, repo.owner, repo.name).catch(
-          (e: unknown) => {
-            log(`releases ${repo.id}: ${(e as Error).message}`);
-            return null;
-          },
-        );
     if (releases !== null) log(`releases ${repo.id}: ${releases} GitHub releases`);
-    const issues = stopped
-      ? null
-      : await readIssues(db, { ...github, token }, repo.id, repo.owner, repo.name, deadline).catch(
-          (e: unknown) => {
-            log(`issues ${repo.id}: ${(e as Error).message}`);
-            slow(e);
-            return null;
-          },
-        );
     if (issues)
       log(
         `issues ${repo.id}: ${issues.issues} issues in ${issues.pages} pages, ${issues.seconds.toFixed(1)} s${issues.spent ? ", stopped to spare the token's allowance" : issues.done ? "" : ", stopped at the time limit"}`,
       );
-    const comments = stopped
-      ? null
-      : await readReviewComments(
-          db,
-          { ...github, token },
-          repo.id,
-          repo.owner,
-          repo.name,
-          deadline,
-        ).catch((e: unknown) => {
-          log(`review comments ${repo.id}: ${(e as Error).message}`);
-          slow(e);
-          return null;
-        });
     if (comments)
       log(
         `review comments ${repo.id}: ${comments.comments} in ${comments.pages} pages${comments.spent ? ", stopped to spare the token's allowance" : comments.done ? "" : ", more to read"}`,
       );
     const more =
-      (read && !read.done && read.pages > 0) ||
+      (read && !read.done && read.pages + read.late > 0) ||
       (issues && !issues.done && !issues.spent && read?.done === true) ||
       (comments && !comments.done && !comments.spent && comments.pages > 0);
     if (more || retry.in !== null) {
       const progress =
-        (read?.pulls ?? 0) > 0 || (issues?.issues ?? 0) > 0 || (comments?.comments ?? 0) > 0;
+        (read?.pulls ?? 0) + (read?.late ?? 0) > 0 ||
+        (issues?.issues ?? 0) > 0 ||
+        (comments?.comments ?? 0) > 0;
       const next = runAgain({
         attempt: job.data.attempt ?? 0,
         progress,

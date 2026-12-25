@@ -9,6 +9,7 @@ import { db, engine, reports, siteTokenOf } from "./server/context";
 import { env } from "./server/env";
 import { gate, unkept } from "./server/gate";
 import { workDigestHooks } from "./server/hook-worker";
+import { isCall, keeping, keptCall, keptResponse, listenForChanges } from "./server/kept";
 import { keepReportsPlain, nameRequest } from "./server/telemetry";
 import { warmSite } from "./server/warm";
 
@@ -28,21 +29,31 @@ const tokenHolder = async (request: Request) => {
   return bearer !== null && (await holderOf(db(), bearer).catch(() => null)) !== null;
 };
 
-export default createServerEntry(
-  wrapFetchWithSentry({
-    async fetch(request: Request) {
-      nameRequest(request, fnBase);
-      await siteTokenOf().ready();
-      warmSite(env.DATABASE_URL, () => ({ db: db(), storage: reports(), engine: engine() }));
-      workDigestHooks(env.DATABASE_URL);
-      const stopped = await gate(request, {
-        fnBase,
-        openFns,
-        landing: env.PUBLIC_LANDING_URL,
-        signedIn: () => signedIn(request),
-        tokenHolder: () => tokenHolder(request),
-      });
-      return stopped ?? unkept(request, await handler.fetch(request), fnBase);
-    },
-  }),
-);
+const answered = async (request: Request) => {
+  const stopped = await gate(request, {
+    fnBase,
+    openFns,
+    landing: env.PUBLIC_LANDING_URL,
+    signedIn: () => signedIn(request),
+    tokenHolder: () => tokenHolder(request),
+  });
+  return stopped ?? unkept(request, await handler.fetch(request), fnBase);
+};
+
+const site = wrapFetchWithSentry({
+  async fetch(request: Request) {
+    await siteTokenOf().ready();
+    warmSite(env.DATABASE_URL, () => ({ db: db(), storage: reports(), engine: engine() }));
+    workDigestHooks(env.DATABASE_URL);
+    listenForChanges(env.DATABASE_URL);
+    return keeping(request, fnBase, () => answered(request));
+  },
+});
+
+export default createServerEntry({
+  async fetch(request: Request) {
+    nameRequest(request, fnBase);
+    if (isCall(request)) return keptCall(request, async () => site.fetch(request));
+    return (await keptResponse(request, fnBase)) ?? site.fetch(request);
+  },
+});
