@@ -8,7 +8,9 @@ use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use commitscape_core::{AuthorId, CommitFlags, CommitKind, CommitMeta, Index, KindBy, Oid, Reading};
+use commitscape_core::{
+    AuthorId, CommitFlags, CommitKind, CommitMeta, Index, KindBy, Oid, Reading,
+};
 use commitscape_metrics::{report_offset, Mainline};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -750,10 +752,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
     }
 
     /// How the Release range of each tag is read from its default base: what arrived on the Mainline after the base and up to the tag when both are on it in that order, else the commits the tag reaches that the base does not; or why there is none.
-    fn plans<'t>(
-        &'t self,
-        asked: &[&'t Tag<'i>],
-    ) -> Vec<Result<Plan<'t, 'i>, String>> {
+    fn plans<'t>(&'t self, asked: &[&'t Tag<'i>]) -> Vec<Result<Plan<'t, 'i>, String>> {
         let bases = self.bases(None);
         let reaches = self.history.as_ref().map(|h| {
             let from: Vec<Option<usize>> = asked.iter().map(|t| t.at).collect();
@@ -841,10 +840,8 @@ impl<'i, 'a> Releasing<'i, 'a> {
             RangeBy::Ancestry => {
                 let from = plan.base.and_then(|b| b.at).zip(self.history.as_ref());
                 let reach = reach?.into_inner();
-                let (all, before) = rayon::join(
-                    || reach.whole(),
-                    || from.map(|(at, h)| h.reach(at).whole()),
-                );
+                let (all, before) =
+                    rayon::join(|| reach.whole(), || from.map(|(at, h)| h.reach(at).whole()));
                 let had = |i: usize| before.as_ref().and_then(|b| b.get(i)) == Some(&true);
                 let commits = all
                     .iter()
@@ -1579,11 +1576,7 @@ fn grouped<'s, 'c: 's>(
             .add(s.c, line);
     }
     let mut groups: Vec<Group<'c>> = named.into_values().collect();
-    groups.sort_by(|x, y| {
-        y.total
-            .cmp(&x.total)
-            .then_with(|| x.title.cmp(&y.title))
-    });
+    groups.sort_by(|x, y| y.total.cmp(&x.total).then_with(|| x.title.cmp(&y.title)));
     groups.push(rest);
     groups
 }

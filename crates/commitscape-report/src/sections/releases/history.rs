@@ -118,10 +118,7 @@ impl<'i> History<'i> {
         let words = many
             .par_chunks(WORD)
             .flat_map_iter(|chunk| {
-                let given = chunk
-                    .iter()
-                    .enumerate()
-                    .map(|(bit, &at)| (at, 1u64 << bit));
+                let given = chunk.iter().enumerate().map(|(bit, &at)| (at, 1u64 << bit));
                 let marks = if down {
                     self.carried(given)
                 } else {
