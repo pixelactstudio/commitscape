@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use serde::{Deserialize, Serialize};
 
 use crate::roles::Role;
@@ -64,73 +66,298 @@ const MERGES: &[&str] = &[
     "Auto merge of ",
 ];
 
-const WORD_MAX: usize = 16;
+const WORD_MAX: usize = 15;
 
-struct Word {
-    bytes: [u8; WORD_MAX],
-    len: usize,
-}
+const MIX: u64 = 0x9e37_79b9_7f4a_7c15;
+
+/// A short word in lower case with its length, so that two are compared at once; one longer than any that says something reads as none.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+struct Word(u128);
 
 impl Word {
     fn of(text: &str) -> Word {
-        let mut bytes = [0; WORD_MAX];
-        let len = match bytes.get_mut(..text.len()) {
-            Some(kept) => {
-                kept.copy_from_slice(text.as_bytes());
-                kept.make_ascii_lowercase();
-                text.len()
+        let mut word = [0; WORD_MAX + 1];
+        if text.len() > WORD_MAX {
+            return Word::default();
+        }
+        for (slot, b) in word.iter_mut().zip(text.bytes()) {
+            *slot = b.to_ascii_lowercase();
+        }
+        Word(u128::from_le_bytes(word) | (text.len() as u128) << 120)
+    }
+
+    fn without_marks(text: &str) -> Word {
+        Word::of(text.trim_end_matches([':', ',', '.', ';', '!']))
+    }
+}
+
+/// Words with what each says, found in a step or two however many there are.
+struct Words<T>(Vec<(Word, Option<T>)>);
+
+impl<T: Copy> Words<T> {
+    fn of(lists: &[(T, &[&str])]) -> Words<T> {
+        let words: usize = lists.iter().map(|(_, words)| words.len()).sum();
+        let room = (words * 4).next_power_of_two();
+        let mut out = Words(vec![(Word::default(), None); room]);
+        for (says, words) in lists {
+            for word in *words {
+                let word = Word::of(word);
+                let place = out.place(word);
+                if let Some(slot) = out.0.get_mut(place).filter(|slot| slot.1.is_none()) {
+                    *slot = (word, Some(*says));
+                }
             }
-            None => 0,
-        };
-        Word { bytes, len }
+        }
+        out
     }
 
-    fn as_str(&self) -> &str {
-        self.bytes
-            .get(..self.len)
-            .and_then(|b| std::str::from_utf8(b).ok())
-            .unwrap_or_default()
+    fn place(&self, word: Word) -> usize {
+        let last = self.0.len() - 1;
+        let folded = word.0 as u64 ^ (word.0 >> 64) as u64;
+        let mut at = (folded.wrapping_mul(MIX) >> 32) as usize & last;
+        while matches!(self.0.get(at), Some((other, Some(_))) if *other != word) {
+            at = (at + 1) & last;
+        }
+        at
+    }
+
+    fn get(&self, word: Word) -> Option<T> {
+        self.0.get(self.place(word))?.1
     }
 }
 
-fn conventional_kind(word: &str) -> Option<CommitKind> {
-    Some(match Word::of(word).as_str() {
-        "feat" | "feature" => CommitKind::Feature,
-        "fix" | "bugfix" | "hotfix" => CommitKind::Fix,
-        "docs" | "doc" => CommitKind::Docs,
-        "refactor" => CommitKind::Refactor,
-        "test" | "tests" => CommitKind::Test,
-        "perf" => CommitKind::Performance,
-        "style" => CommitKind::Style,
-        "build" | "ci" | "deps" => CommitKind::Build,
-        "chore" => CommitKind::Chore,
-        "revert" => CommitKind::Revert,
-        _ => return None,
-    })
+/// What the first word of a subject says: a Commit Kind, or one that the words after it decide.
+#[derive(Clone, Copy)]
+enum Says {
+    Kind(CommitKind),
+    Add,
+    More,
+    Update,
+    Speed,
+    Improve,
 }
 
-fn conventional(subject: &str) -> Option<Reading<'_>> {
-    let (head, rest) = subject.split_once(": ")?;
-    let head = head.strip_suffix('!').unwrap_or(head);
-    let (word, scope) = match head.split_once(['(', '[']) {
-        Some((word, scope)) => (
-            word,
-            Some(
-                scope
-                    .strip_suffix(')')
-                    .or_else(|| scope.strip_suffix(']'))?,
-            ),
+static CONVENTIONAL: LazyLock<Words<CommitKind>> = LazyLock::new(|| {
+    Words::of(&[
+        (CommitKind::Feature, &["feat", "feature"]),
+        (CommitKind::Fix, &["fix", "bugfix", "hotfix"]),
+        (CommitKind::Docs, &["docs", "doc"]),
+        (CommitKind::Refactor, &["refactor"]),
+        (CommitKind::Test, &["test", "tests"]),
+        (CommitKind::Performance, &["perf"]),
+        (CommitKind::Style, &["style"]),
+        (CommitKind::Build, &["build", "ci", "deps"]),
+        (CommitKind::Chore, &["chore"]),
+        (CommitKind::Revert, &["revert"]),
+    ])
+});
+
+static FIRST: LazyLock<Words<Says>> = LazyLock::new(|| {
+    Words::of(&[
+        (
+            Says::Kind(CommitKind::Fix),
+            &[
+                "fix",
+                "fixes",
+                "fixed",
+                "fixing",
+                "bugfix",
+                "bugfixes",
+                "hotfix",
+                "correct",
+                "corrects",
+                "resolve",
+                "resolves",
+                "resolved",
+                "repair",
+                "prevent",
+                "prevents",
+                "avoid",
+                "avoids",
+                "handle",
+                "handles",
+                "ensure",
+                "ensures",
+                "don't",
+                "dont",
+                "guard",
+                "workaround",
+                "stop",
+                "stops",
+                "preserve",
+                "preserves",
+                "restore",
+                "restores",
+                "keep",
+                "keeps",
+            ],
         ),
-        None => (head, None),
-    };
-    if word.is_empty() || !word.chars().all(|c| c.is_ascii_alphabetic()) {
-        return None;
+        (Says::Add, &["add", "adds", "added", "adding"]),
+        (Says::More, &["more"]),
+        (
+            Says::Kind(CommitKind::Feature),
+            &[
+                "implement",
+                "implements",
+                "implemented",
+                "support",
+                "supports",
+                "introduce",
+                "introduces",
+                "introduced",
+                "allow",
+                "allows",
+                "enable",
+                "enables",
+                "new",
+                "create",
+                "creates",
+                "expose",
+                "exposes",
+                "provide",
+                "provides",
+            ],
+        ),
+        (
+            Says::Kind(CommitKind::Refactor),
+            &[
+                "remove",
+                "removes",
+                "removed",
+                "removing",
+                "delete",
+                "deletes",
+                "deleted",
+                "drop",
+                "drops",
+                "dropped",
+                "clean",
+                "cleans",
+                "cleanup",
+                "rename",
+                "renames",
+                "renamed",
+                "move",
+                "moves",
+                "moved",
+                "refactor",
+                "refactors",
+                "refactored",
+                "refactoring",
+                "simplify",
+                "simplifies",
+                "simplified",
+                "extract",
+                "extracts",
+                "inline",
+                "inlines",
+                "restructure",
+                "reorganize",
+                "reorganise",
+                "replace",
+                "replaces",
+                "migrate",
+                "migrates",
+                "convert",
+                "converts",
+                "rm",
+                "deduplicate",
+                "dedupe",
+                "consolidate",
+                "unify",
+                "split",
+                "tidy",
+                "port",
+                "ports",
+            ],
+        ),
+        (
+            Says::Kind(CommitKind::Build),
+            &[
+                "bump", "bumps", "bumped", "upgrade", "upgrades", "upgraded", "pin", "pins",
+            ],
+        ),
+        (Says::Update, &["update", "updates", "updated"]),
+        (
+            Says::Kind(CommitKind::Docs),
+            &[
+                "doc",
+                "docs",
+                "readme",
+                "typo",
+                "typos",
+                "document",
+                "documents",
+                "documented",
+                "documentation",
+            ],
+        ),
+        (Says::Kind(CommitKind::Test), &["test", "tests"]),
+        (
+            Says::Kind(CommitKind::Performance),
+            &[
+                "perf",
+                "optimize",
+                "optimizes",
+                "optimise",
+                "optimises",
+                "optimized",
+                "optimised",
+                "faster",
+            ],
+        ),
+        (Says::Speed, &["speed", "speeds"]),
+        (Says::Improve, &["improve", "improves"]),
+        (
+            Says::Kind(CommitKind::Revert),
+            &["revert", "reverts", "reverted"],
+        ),
+    ])
+});
+
+static ADDED: LazyLock<Words<CommitKind>> = LazyLock::new(|| {
+    Words::of(&[
+        (CommitKind::Test, &["test", "tests", "testing", "unit"]),
+        (CommitKind::Docs, &["doc", "docs", "documentation"]),
+    ])
+});
+
+static IMPROVED: LazyLock<Words<CommitKind>> = LazyLock::new(|| {
+    Words::of(&[(
+        CommitKind::Performance,
+        &["perf", "performance", "speed"],
+    )])
+});
+
+static UNNAMED: LazyLock<Words<()>> = LazyLock::new(|| Words::of(&[((), NOT_SCOPES)]));
+
+/// A text up to its first ": " and what follows that.
+fn at_colon(text: &str) -> Option<(&str, &str)> {
+    let mut from = 0;
+    loop {
+        let at = from + text.get(from..)?.find(':')?;
+        if text.as_bytes().get(at + 1) == Some(&b' ') {
+            return text.get(..at).zip(text.get(at + 2..));
+        }
+        from = at + 1;
     }
-    let kind = conventional_kind(word)?;
+}
+
+fn conventional<'s>((head, rest): (&'s str, &'s str)) -> Option<Reading<'s>> {
+    let head = head.strip_suffix('!').unwrap_or(head);
+    let letters = head.bytes().take_while(u8::is_ascii_alphabetic).count();
+    let (word, scope) = head.split_at(letters);
+    let kind = CONVENTIONAL.get(Word::of(word))?;
+    let scope = if scope.is_empty() {
+        None
+    } else {
+        let scope = scope.strip_prefix(['(', '['])?;
+        Some(scope.strip_suffix([')', ']'])?.trim())
+    };
     Some(Reading {
         kind: Some(kind),
         by: KindBy::Prefix,
-        scope: scope.map(str::trim).filter(|s| !s.is_empty()),
+        scope: scope.filter(|s| !s.is_empty()),
         rest: rest.trim_start(),
     })
 }
@@ -139,8 +366,7 @@ fn first_word(text: &str) -> (Word, &str) {
     let text = text.trim_start();
     let end = text.find(char::is_whitespace).unwrap_or(text.len());
     let (word, after) = text.split_at(end);
-    let word = Word::of(word.trim_end_matches([':', ',', '.', ';', '!']));
-    (word, after.trim_start())
+    (Word::without_marks(word), after)
 }
 
 fn says_new_version(text: &str) -> bool {
@@ -152,61 +378,26 @@ fn says_new_version(text: &str) -> bool {
     })
 }
 
+fn kind_said(word: Word, after: &str) -> Option<CommitKind> {
+    let next = || first_word(after).0;
+    match FIRST.get(word)? {
+        Says::Kind(kind) => Some(kind),
+        Says::Add => ADDED.get(next()).or(Some(CommitKind::Feature)),
+        Says::More => ADDED.get(next()),
+        Says::Update => says_new_version(after.trim_start()).then_some(CommitKind::Build),
+        Says::Speed => (next() == Word::of("up")).then_some(CommitKind::Performance),
+        Says::Improve => IMPROVED.get(next()),
+    }
+}
+
 /// The Commit Kind the first word of a subject (its scope taken off) says, as in "Fix …", "Add …", "Bump … to 1.2", or None.
 pub fn word_kind(text: &str) -> Option<CommitKind> {
     let (word, after) = first_word(text);
-    let next = first_word(after).0;
-    let adding = matches!(word.as_str(), "add" | "adds" | "added" | "adding" | "more");
-    Some(match word.as_str() {
-        _ if adding && matches!(next.as_str(), "test" | "tests" | "testing" | "unit") => {
-            CommitKind::Test
-        }
-        _ if adding && matches!(next.as_str(), "doc" | "docs" | "documentation") => {
-            CommitKind::Docs
-        }
-        "fix" | "fixes" | "fixed" | "fixing" | "bugfix" | "bugfixes" | "hotfix" | "correct"
-        | "corrects" | "resolve" | "resolves" | "resolved" | "repair" | "prevent" | "prevents"
-        | "avoid" | "avoids" | "handle" | "handles" | "ensure" | "ensures" | "don't" | "dont"
-        | "guard" | "workaround" | "stop" | "stops" | "preserve" | "preserves" | "restore"
-        | "restores" | "keep" | "keeps" => CommitKind::Fix,
-        "add" | "adds" | "added" | "adding" | "implement" | "implements" | "implemented"
-        | "support" | "supports" | "introduce" | "introduces" | "introduced" | "allow"
-        | "allows" | "enable" | "enables" | "new" | "create" | "creates" | "expose" | "exposes"
-        | "provide" | "provides" => CommitKind::Feature,
-        "remove" | "removes" | "removed" | "removing" | "delete" | "deletes" | "deleted"
-        | "drop" | "drops" | "dropped" | "clean" | "cleans" | "cleanup" | "rename" | "renames"
-        | "renamed" | "move" | "moves" | "moved" | "refactor" | "refactors" | "refactored"
-        | "refactoring" | "simplify" | "simplifies" | "simplified" | "extract" | "extracts"
-        | "inline" | "inlines" | "restructure" | "reorganize" | "reorganise" | "replace"
-        | "replaces" | "migrate" | "migrates" | "convert" | "converts" | "rm" | "deduplicate"
-        | "dedupe" | "consolidate" | "unify" | "split" | "tidy" | "port" | "ports" => {
-            CommitKind::Refactor
-        }
-        "bump" | "bumps" | "bumped" | "upgrade" | "upgrades" | "upgraded" | "pin" | "pins" => {
-            CommitKind::Build
-        }
-        "update" | "updates" | "updated" if says_new_version(after) => CommitKind::Build,
-        "doc" | "docs" | "readme" | "typo" | "typos" | "document" | "documents" | "documented"
-        | "documentation" => CommitKind::Docs,
-        "test" | "tests" => CommitKind::Test,
-        "perf" | "optimize" | "optimizes" | "optimise" | "optimises" | "optimized"
-        | "optimised" | "faster" => CommitKind::Performance,
-        "speed" | "speeds" if next.as_str() == "up" => CommitKind::Performance,
-        "improve" | "improves" if matches!(next.as_str(), "perf" | "performance" | "speed") => {
-            CommitKind::Performance
-        }
-        "revert" | "reverts" | "reverted" => CommitKind::Revert,
-        _ => return None,
-    })
-}
-
-fn is_word(text: &str) -> bool {
-    word_kind(text).is_some()
+    kind_said(word, after)
 }
 
 fn named(text: &str) -> bool {
-    text.chars().any(|c| c.is_alphabetic())
-        && !NOT_SCOPES.iter().any(|n| text.eq_ignore_ascii_case(n))
+    text.chars().any(char::is_alphabetic) && UNNAMED.get(Word::of(text)).is_none()
 }
 
 fn bracketed(text: &str) -> Option<(&str, &str)> {
@@ -227,48 +418,51 @@ fn token(head: &str) -> bool {
     let version = head
         .strip_prefix(['v', 'V'])
         .is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()));
-    !head.is_empty()
-        && head.len() <= SCOPE_MAX
-        && head.starts_with(|c: char| c.is_alphanumeric() || c == '.' || c == '_')
-        && head
-            .chars()
-            .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | '+' | ',' | '*'))
-        && head.chars().any(|c| c.is_alphabetic())
-        && !version
-        && !head.ends_with('/')
+    let begins = head.starts_with(|c: char| c.is_alphanumeric() || c == '.' || c == '_');
+    if head.len() > SCOPE_MAX || !begins || version || head.ends_with('/') {
+        return false;
+    }
+    let mut lettered = false;
+    let joined = head.chars().all(|c| {
+        let letter = c.is_alphabetic();
+        lettered |= letter;
+        letter || c.is_numeric() || matches!(c, '-' | '_' | '.' | '/' | '+' | ',' | '*')
+    });
+    joined && lettered
 }
 
-fn colon(text: &str) -> Option<(&str, &str)> {
-    let (head, rest) = text.split_once(": ")?;
+fn colon<'s>((head, rest): (&'s str, &'s str)) -> Option<(&'s str, &'s str)> {
     let rest = rest.trim_start();
-    (token(head) && !rest.is_empty() && !is_word(head)).then_some((head, rest))
+    let says = || kind_said(Word::without_marks(head), "").is_some();
+    (token(head) && !rest.is_empty() && !says()).then_some((head, rest))
 }
 
-fn scoped(subject: &str) -> (Option<&str>, &str) {
+fn scoped<'s>(
+    subject: &'s str,
+    mut cut: Option<(&'s str, &'s str)>,
+) -> (Option<&'s str>, &'s str) {
     let mut scope = None;
     let mut rest = subject;
-    loop {
-        let next = bracketed(rest).or_else(|| colon(rest));
-        let Some((found, after)) = next else {
-            break;
-        };
+    while let Some((found, after)) = bracketed(rest).or_else(|| cut.and_then(colon)) {
         if scope.is_none() && named(found) {
             scope = Some(found);
         }
         rest = after;
+        cut = at_colon(rest);
     }
     (scope, rest)
 }
 
 /// Whether a subject is git's or a merge bot's for a merge ("Merge pull request …", "Merge tag …", "Rollup merge of …").
 pub fn is_merge_subject(subject: &str) -> bool {
-    MERGES.iter().any(|m| subject.starts_with(m))
+    subject.starts_with(['M', 'R', 'A']) && MERGES.iter().any(|m| subject.starts_with(m))
 }
 
 /// What a commit subject says about its Commit Kind and scope, first match wins: a conventional prefix (`fix(parser):`), `Revert "…"`, then a leading scope (`[DevTools]`, `mm/slab:`) is taken off and kept and the first word of what is left (Fix, Add, Remove, Bump…) names the kind. A merge's subject says nothing.
 pub fn read_subject(subject: &str) -> Reading<'_> {
     let subject = subject.trim();
-    if let Some(r) = conventional(subject) {
+    let cut = at_colon(subject);
+    if let Some(r) = cut.and_then(conventional) {
         return r;
     }
     let nothing = Reading {
@@ -287,7 +481,7 @@ pub fn read_subject(subject: &str) -> Reading<'_> {
             ..nothing
         };
     }
-    let (scope, rest) = scoped(subject);
+    let (scope, rest) = scoped(subject, cut);
     let kind = word_kind(rest);
     Reading {
         kind,
@@ -369,9 +563,7 @@ pub fn is_breaking(subject: &str) -> bool {
     if subject.contains("BREAKING") {
         return true;
     }
-    subject
-        .split_once(": ")
-        .is_some_and(|(head, _)| head.ends_with('!') && conventional(subject).is_some())
+    at_colon(subject).is_some_and(|cut| cut.0.ends_with('!') && conventional(cut).is_some())
 }
 
 /// The subject a revert's subject names (`Revert "Add a cache"` reverts `Add a cache`); None for a subject that is not git's revert subject.

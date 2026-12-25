@@ -19,6 +19,7 @@ pub struct Subjects {
 struct Scopes {
     named: Vec<String>,
     numbered: QuickMap<String, u32>,
+    lower: String,
 }
 
 impl Scopes {
@@ -33,14 +34,19 @@ impl Scopes {
     }
 
     fn lowered(&mut self, scope: &str) -> u32 {
-        let plain = scope
-            .bytes()
-            .all(|b| b.is_ascii() && !b.is_ascii_uppercase());
-        if plain {
-            self.number(scope)
-        } else {
-            self.number(&scope.to_lowercase())
+        if !scope.is_ascii() {
+            return self.number(&scope.to_lowercase());
         }
+        if !scope.bytes().any(|b| b.is_ascii_uppercase()) {
+            return self.number(scope);
+        }
+        let mut lower = std::mem::take(&mut self.lower);
+        lower.clear();
+        lower.push_str(scope);
+        lower.make_ascii_lowercase();
+        let n = self.number(&lower);
+        self.lower = lower;
+        n
     }
 }
 
