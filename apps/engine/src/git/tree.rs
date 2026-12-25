@@ -5,7 +5,6 @@ use commitscape_core::{AuthorId, FileClass, FileId, HeadFile, Oid};
 use commitscape_metrics::compare_text;
 use commitscape_metrics::facts::{Named, Nested, Postings, Reach, Renumbered, Tally, Track, NONE};
 use commitscape_metrics::quick::QuickMap;
-use commitscape_metrics::spread::spans;
 use rayon::prelude::*;
 use serde::Serialize;
 
@@ -205,7 +204,7 @@ impl HeadFolders {
                 },
             )
         };
-        let pieces = spans(track.len(), 6_000).into_par_iter();
+        let pieces = track.pieces(6_000).into_par_iter();
         pieces.map(read).collect()
     }
 }

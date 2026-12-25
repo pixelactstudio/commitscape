@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use commitscape_core::{FileId, HeadFile, Index};
 use commitscape_metrics::facts::{Named, Nested, Postings, Reach, Renumbered, NONE};
-use commitscape_metrics::spread::{apart, spans};
+use commitscape_metrics::spread::apart;
 use commitscape_metrics::{first_letters, Analysis};
 
 /// What the files people wrote at HEAD in a folder, at any depth, come to: their code lines, how many they are and when one last changed.
@@ -168,7 +168,7 @@ impl Dirs {
         };
         Postings::gather(
             self.key(Touch::Bulk, self.len() as u32),
-            spans(track.len(), 6_000),
+            track.pieces(6_000),
             || Reach::new(&nested),
             |reach, p, given| {
                 let changes = track.changes(index, p).iter();

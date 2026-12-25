@@ -278,7 +278,7 @@ impl Facts {
         self.touched.get_or_init(|| {
             let (track, order) = (self.track(index), self.order(index));
             Postings::listed(
-                postings::pieces(track.len()),
+                track.pieces(postings::PIECE),
                 Vec::new,
                 |here: &mut Vec<u32>, at, out| {
                     if !track.is_counted(at) {
@@ -306,7 +306,7 @@ impl Facts {
             let track = self.track(index);
             Postings::gather(
                 index.paths.len(),
-                postings::pieces(track.len()),
+                track.pieces(postings::PIECE),
                 || (),
                 |(), at, out| out.extend(track.changes(index, at).iter().map(|c| c.file.0)),
             )
@@ -334,7 +334,7 @@ impl Facts {
             let nested = Nested::of(&nested);
             Postings::gather(
                 folders.len(),
-                postings::pieces(track.len()),
+                track.pieces(postings::PIECE),
                 || Reach::new(&nested),
                 |reach, at, out| {
                     let who = track.who.get(at).copied().unwrap_or(NONE);

@@ -251,8 +251,10 @@ pub fn each_once(positions: &[u32]) -> impl Iterator<Item = u32> + '_ {
         .filter(move |&p| last.replace(p) != Some(p))
 }
 
+pub(super) const PIECE: usize = 6_000;
+
 pub(super) fn pieces(commits: usize) -> Vec<Range<usize>> {
-    spans(commits, 6_000)
+    spans(commits, PIECE)
 }
 
 #[cfg(test)]

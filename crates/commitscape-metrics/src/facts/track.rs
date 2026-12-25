@@ -7,9 +7,11 @@ use commitscape_core::{
 use super::postings::pieces;
 use super::NONE;
 use crate::mainline::Mainline;
-use crate::spread::{joined, spans_of, spread};
+use crate::spread::{joined, spans, spans_of, spread};
 
 const DAY: i64 = 86_400;
+
+const COMMIT_COST: usize = 4;
 
 const BOT: u32 = 1 << 31;
 
@@ -106,6 +108,19 @@ fn most_used(parts: &[Part]) -> Option<i32> {
     all.into_iter()
         .max_by_key(|&(_, commits, newest)| (commits, newest))
         .map(|(minutes, ..)| i32::from(minutes))
+}
+
+fn first_where(within: Range<usize>, is_there: impl Fn(usize) -> bool) -> usize {
+    let (mut from, mut to) = (within.start, within.end);
+    while from < to {
+        let middle = from + (to - from) / 2;
+        if is_there(middle) {
+            to = middle;
+        } else {
+            from = middle + 1;
+        }
+    }
+    from
 }
 
 /// The first four bytes of a commit's id as a number, which sorts as the ids do.
@@ -388,6 +403,27 @@ impl Track {
             .filter(|(_, r)| !r.is_empty())
     }
 
+    /// The positions in one span for each thread, fewer when that leaves less than `least` commits for each: spans that take about as long to go through with the changes in them, however many commits that is.
+    pub fn pieces(&self, least: usize) -> Vec<Range<usize>> {
+        let many = spans(self.len(), least).len();
+        let before = |p: usize| self.start.get(p).map_or(0, |&s| s as usize + p * COMMIT_COST);
+        let first = before(0);
+        let whole = before(self.len().saturating_sub(1)).saturating_sub(first);
+        let mut from = 0;
+        (1..=many)
+            .map(|n| {
+                let goal = first + whole * n / many;
+                let rest = from..self.len();
+                let to = if n < many {
+                    first_where(rest, |p| before(p) >= goal)
+                } else {
+                    rest.end
+                };
+                std::mem::replace(&mut from, to)..to
+            })
+            .collect()
+    }
+
     /// A span in pieces for the threads there are, each of whole days, none much shorter than `least` commits.
     pub fn whole_days(&self, span: &Range<usize>, least: usize) -> Vec<Range<usize>> {
         let mut from = span.start;
@@ -430,5 +466,40 @@ impl Track {
                 .sum::<usize>()
                 * size_of::<(u32, u32)>()
             + self.days.capacity() * size_of::<(i64, u32)>()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::indexing_slicing)]
+
+    use super::*;
+
+    #[test]
+    fn threads_share_what_commits_change_and_not_only_the_commits() {
+        for len in [0, 1, 5, 4_000] {
+            let sizes = (0..len as u32).map(|p| if p < 2_000 { 1 } else { 9 });
+            let size: Vec<u32> = sizes.collect();
+            let start = size.iter().scan(70, |sum, &n| {
+                *sum += n;
+                Some(*sum - n)
+            });
+            let track = Track {
+                at: (0..len as u32).collect(),
+                start: start.collect(),
+                size,
+                ..Track::default()
+            };
+            let cost = |p: usize| track.size[p] as usize + COMMIT_COST;
+            let whole: usize = (0..len).map(cost).sum();
+            for least in [1, 10, 5_000] {
+                let pieces = track.pieces(least);
+                assert_eq!(pieces.len(), spans(len, least).len());
+                let costs = pieces.iter().map(|piece| piece.clone().map(cost).sum::<usize>());
+                assert!(costs.max().unwrap_or(0) <= whole / pieces.len() + 2 * 13);
+                let all: Vec<usize> = pieces.into_iter().flatten().collect();
+                assert_eq!(all, (0..len).collect::<Vec<_>>());
+            }
+        }
     }
 }

@@ -4,7 +4,7 @@ use std::ops::Range;
 use commitscape_core::{Index, Month, Role};
 
 use super::files::Files;
-use super::postings::pieces;
+use super::postings::PIECE;
 use super::track::Track;
 use crate::pulse::Work;
 use crate::spread::{joined, spread};
@@ -191,7 +191,7 @@ impl Shape {
             track,
             files: &files,
         };
-        let parts = spread(pieces(track.len()), |span| reader.part(span));
+        let parts = spread(track.pieces(PIECE), |span| reader.part(span));
         let mut out = Shape {
             work: joined(parts.iter().map(|p| (p.work.as_slice(), ())), |&n, ()| n),
             marks: joined(parts.iter().map(|p| (p.marks.as_slice(), ())), |&n, ()| n),
