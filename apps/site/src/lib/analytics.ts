@@ -23,12 +23,19 @@ function tell(what: (counter: Counter) => void): void {
   else waiting.push(what);
 }
 
+const counts = (key: string | undefined, path: string) => !!key && !isLinkPage(path);
+
 /** The files a page names in its head for the browser to fetch beside the page's own code: PostHog's, where visits are counted, and none on a page a link opens. */
 export const analyticsFiles = (
   key: string | undefined,
   path: string,
   files = POSTHOG_FILES,
-): readonly string[] => (key && !isLinkPage(path) ? files : []);
+): readonly string[] => (counts(key, path) ? files : []);
+
+/** Fetches PostHog's code where the visit to this address is counted, so it can start when React has taken the page over and need not be fetched then. */
+export function fetchAnalytics(path: string): void {
+  if (counts(publicEnv.PUBLIC_POSTHOG_KEY, path)) import("#/lib/posthog").catch(() => undefined);
+}
 
 /** Starts PostHog once, as soon as its code is here; what it is told before then waits for it. */
 export function startAnalytics(region: Region, level: Level, signedIn: boolean): void {
