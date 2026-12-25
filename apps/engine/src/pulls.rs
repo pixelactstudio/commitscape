@@ -281,7 +281,11 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
     for &file in &ids {
         let all = by_file.of(file.idx());
         touched.extend_from_slice(all);
-        let mut by = made_by(all.iter().filter(|&&p| counted(p)).filter_map(|&p| maker(p)));
+        let mut by = made_by(
+            all.iter()
+                .filter(|&&p| counted(p))
+                .filter_map(|&p| maker(p)),
+        );
         if by.is_empty() {
             by = made_by(all.iter().filter_map(|&p| maker(p)));
         }

@@ -297,7 +297,14 @@ impl Word {
         let index = &held.pack.index;
         let names = Names::of(held);
         let named = names.0.holding(word.as_bytes());
-        let mut people = vec![false; if named.is_empty() { 0 } else { index.authors.len() }];
+        let mut people = vec![
+            false;
+            if named.is_empty() {
+                0
+            } else {
+                index.authors.len()
+            }
+        ];
         for person in named {
             if let Some(slot) = people.get_mut(person as usize) {
                 *slot = true;
@@ -512,13 +519,20 @@ mod tests {
 
     #[test]
     fn a_word_is_found_wherever_a_plain_look_finds_it() {
-        let mut texts = vec![String::new(), "f".into(), "Fix".into(), "a fix. FIX!fix".into()];
+        let mut texts = vec![
+            String::new(),
+            "f".into(),
+            "Fix".into(),
+            "a fix. FIX!fix".into(),
+        ];
         let mut state = 11u64;
         for len in [63usize, 64, 65, 127, 128, 129, 1_000] {
             texts.push(
                 (0..len)
                     .map(|_| {
-                        state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                        state = state
+                            .wrapping_mul(6_364_136_223_846_793_005)
+                            .wrapping_add(1);
                         let letters = b"fFiIxX\xc3@`{[ ";
                         let at = (state >> 33) as usize % letters.len();
                         char::from(letters.get(at).copied().unwrap_or(b' '))
@@ -548,6 +562,9 @@ mod tests {
     fn numbers_a_query_gives_are_whole_or_match_nothing() {
         assert_eq!(exact(7.0), Some(7));
         assert_eq!(exact(4_294_967_295.0), Some(NONE));
-        assert_eq!((exact(7.5), exact(-1.0), exact(f64::NAN)), (None, None, None));
+        assert_eq!(
+            (exact(7.5), exact(-1.0), exact(f64::NAN)),
+            (None, None, None)
+        );
     }
 }

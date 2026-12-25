@@ -262,10 +262,7 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
     let mut years: BTreeMap<i64, Year> = BTreeMap::new();
     let (mut counted, mut fixes, mut classified) = (0u32, 0u32, 0u32);
     let (mut born, mut last) = (None, None);
-    for c in want
-        .newest(0)
-        .filter_map(|c| index.commits.get(c as usize))
-    {
+    for c in want.newest(0).filter_map(|c| index.commits.get(c as usize)) {
         last = last.or(Some(c));
         born = Some(c);
         let p = person_of(index, c);

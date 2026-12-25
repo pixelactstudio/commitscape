@@ -211,8 +211,10 @@ impl Engine {
                     }
                     None => {
                         let at = path.clone();
-                        self.made(whole_key, held, move |held| answer::whole(held, &at, &uncut))
-                            .await?
+                        self.made(whole_key, held, move |held| {
+                            answer::whole(held, &at, &uncut)
+                        })
+                        .await?
                     }
                 }
             }

@@ -22,8 +22,8 @@ pub mod summary;
 pub mod trend;
 
 pub use areas::HeldArea;
-pub use coupling::{CoupledFile, CoupledGroup, CouplingKind};
 use coupling::Linked;
+pub use coupling::{CoupledFile, CoupledGroup, CouplingKind};
 pub use person::{RiskPeople, RiskPerson, PEOPLE_PATH, PERSON_PATH};
 pub use summary::{Code, Concentration, Knowledge, MainOwners, RiskSummary};
 pub use trend::{RiskTrend, TREND_PATH};
@@ -576,10 +576,7 @@ impl<'r> HotRows<'r> {
     fn rows(&self, hot: &[&HotFile]) -> Vec<Hotspot> {
         hot.par_iter()
             .with_min_len(16)
-            .map_init(
-                || self.people(),
-                |people, h| self.row(h, people),
-            )
+            .map_init(|| self.people(), |people, h| self.row(h, people))
             .collect()
     }
 
@@ -1225,7 +1222,10 @@ impl Risk {
                 .filter_map(|&n| rows.get(n).map(PairRow::row))
                 .collect()
         };
-        let (cross, near) = (pairs("coupling", cross), pairs("coupling_same_folder", near));
+        let (cross, near) = (
+            pairs("coupling", cross),
+            pairs("coupling_same_folder", near),
+        );
         let linked = coupling::linked(a, &coupling, &groups);
         let coupled_files = shown(cutter, "coupled_files", &linked, &mut lists)
             .into_iter()

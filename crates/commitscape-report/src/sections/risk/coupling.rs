@@ -76,9 +76,7 @@ struct Kept(u32, Arc<Groups>);
 pub fn groups_of(a: &Analysis<'_>, pairs: &[CoupledPair]) -> Arc<Groups> {
     let support = a.options().coupling_support;
     let make = || Arc::new(grouped(a, pairs));
-    let kept = a
-        .facts()
-        .for_span(a.span(), || Kept(support, make()));
+    let kept = a.facts().for_span(a.span(), || Kept(support, make()));
     if kept.0 == support {
         kept.1.clone()
     } else {

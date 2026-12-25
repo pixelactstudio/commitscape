@@ -164,8 +164,7 @@ impl View {
             head.and_then(|h| index.paths.path(h.file))
                 .unwrap_or_default()
         };
-        let by_path =
-            |a: &u32, b: &u32| commitscape_metrics::compare_text(path(*a), path(*b));
+        let by_path = |a: &u32, b: &u32| commitscape_metrics::compare_text(path(*a), path(*b));
         let mut order: Vec<u32> = (0..index.head.len() as u32).collect();
         if !order.is_sorted_by(|a, b| by_path(a, b).is_le()) {
             order.par_sort_by(by_path);

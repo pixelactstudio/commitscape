@@ -23,7 +23,6 @@ use commitscape_report::presence::Lasts;
 use commitscape_report::sections::risk::{self, MainOwners};
 use commitscape_report::sections::{self, Asked, Form, Fresh, Input, ToBytes, ToValue};
 use commitscape_report::story;
-use rayon::prelude::*;
 use serde_json::Value;
 
 use made_up::{Dice, MadeUp};
@@ -211,12 +210,7 @@ fn answer<F: Form>(form: &F, pack: &Pack, window: Window, asked: &Question) -> O
         "/api/activity" => form.write(api::Activity::of(&a, &cx, &Shared::of(&a))),
         "/api/people" => form.cut(api::People::of(&a, &cx, &Shared::of(&a))),
         "/api/person" => form.cut(api::Person::of(&a, &cx, &Shared::of(&a), person())?),
-        "/api/map" => form.cut(api::MapLevel::of(
-            &a,
-            &cx,
-            &Shared::of(&a),
-            &text("path"),
-        )?),
+        "/api/map" => form.cut(api::MapLevel::of(&a, &cx, &Shared::of(&a), &text("path"))?),
         "/api/file" => form.cut(api::File::of(&a, &cx, &risk::coupled(&a), &text("path"))?),
         _ => {
             let mut asked: Asked = params
@@ -243,27 +237,33 @@ fn without(value: &mut Value, keys: &[&str]) {
     }
 }
 
-fn first_difference(x: &Value, y: &Value, at: &str) -> Option<String> {
+type Differences = BTreeMap<String, String>;
+
+fn compare(x: &Value, y: &Value, at: &str, told: &str, out: &mut Differences) {
     match (x, y) {
         (Value::Object(a), Value::Object(b)) => {
             let names: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
-            names.into_iter().find_map(|k| {
+            for k in names {
                 let none = Value::Null;
                 let (u, v) = (a.get(k).unwrap_or(&none), b.get(k).unwrap_or(&none));
-                first_difference(u, v, &format!("{at}.{k}"))
-            })
+                compare(u, v, &format!("{at}.{k}"), told, out);
+            }
         }
-        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a
-            .iter()
-            .zip(b)
-            .enumerate()
-            .find_map(|(n, (u, v))| first_difference(u, v, &format!("{at}[{n}]"))),
-        _ => (x != y).then(|| format!("{at}: {x} against {y}")),
+        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => {
+            for (u, v) in a.iter().zip(b) {
+                compare(u, v, &format!("{at}[]"), told, out);
+            }
+        }
+        _ if x == y => {}
+        _ => {
+            out.entry(at.to_string())
+                .or_insert_with(|| format!("{x} against {y} ({told})"));
+        }
     }
 }
 
-fn histories(seeds: Range<u64>) -> impl ParallelIterator<Item = (u64, Pack)> {
-    seeds.into_par_iter().map(|seed| {
+fn histories(seeds: Range<u64>) -> impl Iterator<Item = (u64, Pack)> {
+    seeds.map(|seed| {
         let commits = match seed {
             0 => 0,
             1 => 1,
@@ -305,7 +305,8 @@ fn without_what_came_later(path: &str, partial: bool, found: &mut Value) {
 
 #[test]
 fn nothing_after_the_report_ends_changes_an_answer() {
-    histories(0..24).for_each(|(seed, pack)| {
+    let mut differ = Differences::new();
+    for (seed, pack) in histories(0..24) {
         let partial = pack.made.mainline.iter().any(|b| b & ON_MAINLINE == 0);
         for (n, window) in some_windows(seed, &pack, 3).into_iter().enumerate() {
             let later = if n % 2 == 0 { 0 } else { 9 * DAY };
@@ -322,11 +323,13 @@ fn nothing_after_the_report_ends_changes_an_answer() {
                     without_what_came_later(question.0, partial, &mut found);
                     found
                 };
-                let found = first_difference(&told(&longer), &told(&ended), "");
-                assert_eq!(found, None, "seed {seed}, {window:?}, {question:?}");
+                let at = format!("seed {seed}, {window:?}, {question:?}");
+                let (longer, ended) = (told(&longer), told(&ended));
+                compare(&longer, &ended, question.0, &at, &mut differ);
             }
         }
-    });
+    }
+    assert!(differ.is_empty(), "{differ:#?}");
 }
 
 type Fields = &'static [&'static str];
@@ -432,7 +435,8 @@ const OF_ALL_BEFORE: &[&str] = &[
 
 #[test]
 fn nothing_before_a_window_starts_changes_what_is_counted_in_it() {
-    histories(0..24).for_each(|(seed, pack)| {
+    let mut differ = Differences::new();
+    for (seed, pack) in histories(0..24) {
         for (n, window) in some_windows(seed, &pack, 4).into_iter().enumerate() {
             let index = &pack.made.index;
             let Some(from) = window.from else {
@@ -466,11 +470,12 @@ fn nothing_before_a_window_starts_changes_what_is_counted_in_it() {
                 let (Some(all), Some(own)) = (told(&pack), told(&alone)) else {
                     continue;
                 };
-                let found = first_difference(&all, &own, "");
-                assert_eq!(found, None, "seed {seed}, {window:?}, {question:?}");
+                let at = format!("seed {seed}, {window:?}, {question:?}");
+                compare(&all, &own, question.0, &at, &mut differ);
             }
         }
-    });
+    }
+    assert!(differ.is_empty(), "{differ:#?}");
 }
 
 fn asks(seed: u64, path: &str) -> Vec<Ask> {
@@ -505,7 +510,8 @@ fn asks(seed: u64, path: &str) -> Vec<Ask> {
 
 #[test]
 fn an_answer_cut_before_it_is_written_is_the_one_cut_in_its_json() {
-    histories(2..22).for_each(|(seed, pack)| {
+    let mut differ = Differences::new();
+    for (seed, pack) in histories(2..22) {
         let window = Window::all(pack.anchor);
         for question in questions(seed, &pack.made.index) {
             let path = question.0;
@@ -519,20 +525,19 @@ fn an_answer_cut_before_it_is_written_is_the_one_cut_in_its_json() {
                 let found = answer(&form, &pack, window, &question);
                 let found: Option<Value> =
                     found.map(|bytes| serde_json::from_slice(&bytes).expect("JSON"));
-                let differs = first_difference(
-                    &want.unwrap_or_default(),
-                    &found.unwrap_or_default(),
-                    "",
-                );
-                assert_eq!(differs, None, "seed {seed}, {question:?}, {ask:?}");
+                let (want, found) = (want.unwrap_or_default(), found.unwrap_or_default());
+                let at = format!("seed {seed}, {question:?}, {ask:?}");
+                compare(&want, &found, path, &at, &mut differ);
             }
         }
-    });
+    }
+    assert!(differ.is_empty(), "{differ:#?}");
 }
 
 #[test]
 fn an_answer_is_the_same_whatever_was_asked_before() {
-    histories(0..16).for_each(|(seed, mut pack)| {
+    let mut differ = Differences::new();
+    for (seed, mut pack) in histories(0..16) {
         let dice = &mut Dice::new(seed ^ 0x66);
         for (n, window) in some_windows(seed, &pack, 3).into_iter().enumerate() {
             pack.made.options = Options {
@@ -548,21 +553,18 @@ fn an_answer_is_the_same_whatever_was_asked_before() {
                 anchor: pack.anchor,
             };
             for question in questions(seed ^ n as u64, &pack.made.index) {
-                let told = |pack: &Pack| answer(&ToValue, pack, window, &question);
-                let (found, want) = (told(&pack), told(&fresh));
-                let differs = first_difference(
-                    &found.unwrap_or_default(),
-                    &want.unwrap_or_default(),
-                    "",
-                );
-                assert_eq!(differs, None, "seed {seed}, {window:?}, {question:?}");
+                let told =
+                    |pack: &Pack| answer(&ToValue, pack, window, &question).unwrap_or_default();
+                let at = format!("seed {seed}, {window:?}, {question:?}");
+                compare(&told(&pack), &told(&fresh), question.0, &at, &mut differ);
             }
         }
-    });
+    }
+    assert!(differ.is_empty(), "{differ:#?}");
 }
 
-fn each(seeds: Range<u64>, check: impl Fn(&Analysis<'_>, &Plain<'_>, &str) + Sync) {
-    histories(seeds).for_each(|(seed, pack)| {
+fn each(seeds: Range<u64>, check: impl Fn(&Analysis<'_>, &Plain<'_>, &str)) {
+    for (seed, pack) in histories(seeds) {
         let made = &pack.made;
         for window in some_windows(seed, &pack, 5) {
             let plain = Plain::of(&made.index, &made.mainline, window, made.options);
@@ -572,8 +574,10 @@ fn each(seeds: Range<u64>, check: impl Fn(&Analysis<'_>, &Plain<'_>, &str) + Syn
                 &format!("seed {seed}, {window:?}"),
             );
         }
-    });
+    }
 }
+
+type Spell = (i64, i64);
 
 struct Life {
     authored: Vec<i64>,
@@ -611,8 +615,8 @@ fn lives(plain: &Plain<'_>) -> BTreeMap<AuthorId, Life> {
     out
 }
 
-fn spells(times: &[i64]) -> Vec<(i64, i64)> {
-    let mut out: Vec<(i64, i64)> = Vec::new();
+fn spells(times: &[i64]) -> Vec<Spell> {
+    let mut out: Vec<Spell> = Vec::new();
     for &t in times {
         match out.last_mut() {
             Some((_, last)) if t <= *last + HALF_YEAR => *last = t,
@@ -650,14 +654,14 @@ fn who_came_stayed_and_left_is_what_a_plain_pass_finds() {
         let flow = over_time::flow(a, &cx, &kept);
         for month in &flow.months {
             let here = |t: i64| plain.window.contains(t) && month.start <= t && t <= month.end;
-            let who = |test: &dyn Fn(&[(i64, i64)]) -> bool| -> Vec<u32> {
+            let who = |test: &dyn Fn(&[Spell]) -> bool| -> Vec<u32> {
                 lives
                     .iter()
                     .filter(|(_, l)| test(&spells(&l.every)))
                     .map(|(p, _)| p.0)
                     .collect()
             };
-            let went = |s: &(i64, i64)| s.1 + HALF_YEAR + 1;
+            let went = |s: &Spell| s.1 + HALF_YEAR + 1;
             assert_eq!(month.joined, who(&|s| here(s[0].0)), "{at}");
             assert_eq!(
                 month.returned,
@@ -670,7 +674,7 @@ fn who_came_stayed_and_left_is_what_a_plain_pass_finds() {
                 "{at}"
             );
             let active = who(&|s| {
-                let held = |s: &(i64, i64)| s.0 <= month.end && month.end < went(s);
+                let held = |s: &Spell| s.0 <= month.end && month.end < went(s);
                 s.iter().any(held)
             });
             assert_eq!(month.active as usize, active.len(), "{at}");

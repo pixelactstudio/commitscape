@@ -101,7 +101,10 @@ mod tests {
             let mut object = Object::default();
             object.put("first", "a \"b\"")?;
             object.list("numbers", len, |n, out| write(out, &n))?;
-            object.pieces("odd", vec![Vec::new(), b",1,2".to_vec(), Vec::new(), b",3".to_vec()])?;
+            object.pieces(
+                "odd",
+                vec![Vec::new(), b",1,2".to_vec(), Vec::new(), b",3".to_vec()],
+            )?;
             object.pieces("none", vec![Vec::new()])?;
             object.put("last", &None::<u32>)?;
             let numbers: Vec<usize> = (0..len).collect();

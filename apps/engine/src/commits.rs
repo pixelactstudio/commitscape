@@ -209,12 +209,7 @@ pub fn search(held: &LoadedPack, query: &CommitQuery, cursor: Option<&str>) -> U
     named(held, &found_all(held, query), query, cursor)
 }
 
-fn named(
-    held: &LoadedPack,
-    matched: &Marked,
-    query: &CommitQuery,
-    cursor: Option<&str>,
-) -> Under {
+fn named(held: &LoadedPack, matched: &Marked, query: &CommitQuery, cursor: Option<&str>) -> Under {
     let (shown, next) = paged(&held.pack.index, matched, query, cursor);
     Under {
         shas: shown.iter().map(|(_, c)| c.id.to_hex()).collect(),
