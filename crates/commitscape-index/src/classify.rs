@@ -98,8 +98,7 @@ const GENERATED_MARKERS: &[&str] = &[
     "this file was generated",
 ];
 
-/// What every one of the markers says, one or the other: looked for first, as few files hold either.
-const MARKED: [&str; 2] = ["generated", "do not edit"];
+const MARKER_WORDS: [&str; 2] = ["generated", "do not edit"];
 
 const PROSE_EXTENSIONS: &[&str] = &[
     ".md",
@@ -137,7 +136,6 @@ const MINIFIED_LINE_LENGTH: usize = 300;
 
 const MACHINE_SIZED_LINES: usize = 100_000;
 
-/// The most bytes in whole vectors whose lines a byte can count.
 const COUNTED_AT_ONCE: usize = 240;
 
 const DEFINE_TABLE_MIN_LINES: usize = 1_000;
@@ -301,21 +299,24 @@ fn parse_line(dir: &str, line: &str) -> Option<(Glob, Rule)> {
 
 pub fn is_classification_input(path: &[u8], added_or_deleted: bool) -> bool {
     let name = path.rsplit(|&b| b == b'/').next().unwrap_or(path);
-    let name = String::from_utf8_lossy(name);
-    let upper = name.to_ascii_uppercase();
-    name == ".gitattributes"
+    name == b".gitattributes"
         || (added_or_deleted
-            && (LOCKFILES.contains(&name.as_ref())
-                || ["LICENSE", "LICENCE", "COPYING"]
-                    .iter()
-                    .any(|l| upper.starts_with(l))
-                || github_home(path).is_some()))
+            && (is_lockfile(name) || is_licence(name) || github_home(path).is_some()))
+}
+
+fn is_lockfile(name: &[u8]) -> bool {
+    LOCKFILES.iter().any(|known| known.as_bytes() == name)
+}
+
+fn is_licence(name: &[u8]) -> bool {
+    [b"LICENSE", b"LICENCE", b"COPYING"].iter().any(|known| {
+        let start = name.get(..known.len());
+        start.is_some_and(|start| start.eq_ignore_ascii_case(*known))
+    })
 }
 
 fn github_home(path: &[u8]) -> Option<&[u8]> {
-    const MARK: &[u8] = b"/.github/";
-    let at = path.windows(MARK.len()).position(|w| w == MARK)?;
-    path.get(..=at)
+    path.get(..=path.find(b"/.github/")?)
 }
 
 pub fn nested_projects<'p>(paths: impl Iterator<Item = &'p [u8]>) -> Vec<Vec<u8>> {
@@ -326,15 +327,10 @@ pub fn nested_projects<'p>(paths: impl Iterator<Item = &'p [u8]>) -> Vec<Vec<u8>
             continue;
         };
         let (dir, name) = path.split_at(slash + 1);
-        let name = String::from_utf8_lossy(name);
-        if LOCKFILES.contains(&name.as_ref()) {
+        if is_lockfile(name) {
             lockfile_dirs.insert(dir.to_vec());
         }
-        let upper = name.to_ascii_uppercase();
-        if ["LICENSE", "LICENCE", "COPYING"]
-            .iter()
-            .any(|l| upper.starts_with(l))
-        {
+        if is_licence(name) {
             own_dirs.insert(dir.to_vec());
         }
         if let Some(home) = github_home(path) {
@@ -385,7 +381,7 @@ fn is_generated(path: &str, contents: &[u8]) -> bool {
     has_generator_marker(contents)
         || is_minified(name, contents)
         || is_define_table(name, contents)
-        || line_count(contents) > MACHINE_SIZED_LINES
+        || (contents.len() > MACHINE_SIZED_LINES && line_count(contents) > MACHINE_SIZED_LINES)
 }
 
 fn is_prose(name: &str) -> bool {
@@ -446,7 +442,7 @@ fn is_orm_snapshot(path: &str, name: &str) -> bool {
 fn has_generator_marker(contents: &[u8]) -> bool {
     let head = contents.get(..HEADER_BYTES).unwrap_or(contents);
     let head = head.to_ascii_lowercase();
-    MARKED.iter().any(|m| head.find(m).is_some())
+    MARKER_WORDS.iter().any(|m| head.find(m).is_some())
         && GENERATED_MARKERS.iter().any(|m| head.find(m).is_some())
 }
 
@@ -560,7 +556,7 @@ mod tests {
     #[test]
     fn a_marker_is_found_in_any_case_and_beside_any_bytes() {
         for marker in GENERATED_MARKERS {
-            assert!(MARKED.iter().any(|m| marker.contains(m)), "{marker}");
+            assert!(MARKER_WORDS.iter().any(|m| marker.contains(m)), "{marker}");
             let mut text = b"\xff\xfe caf\xc3\xa9 ".to_vec();
             text.extend(marker.to_uppercase().bytes());
             text.push(0xe2);

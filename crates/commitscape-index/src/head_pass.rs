@@ -1,16 +1,21 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use commitscape_core::{FileClass, FileId, HeadFile, Oid, PathId, PathTable};
 use serde::{Deserialize, Serialize};
+use xxhash_rust::xxh3::xxh3_64;
 
 use crate::classify::{is_classification_input, nested_projects, Classifier, CLASSIFIER_VERSION};
 use crate::hash_index::HashIndex;
 use crate::measure::measure;
 use crate::source::{HeadEntry, Opener, RawChangeKind, RepoSource};
+use crate::threads::of_each;
 
-const BATCH: usize = 256;
+const FEWEST_AT_ONCE: usize = 64;
+
+const SHARES_OF_THE_REST: usize = 32;
+
+const FOUND_AT_ONCE: usize = 4096;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ClassifyContext {
@@ -50,7 +55,7 @@ pub(crate) struct Previous<'a> {
 
 pub(crate) fn head_pass<S: RepoSource>(
     source: &S,
-    paths: &PathTable,
+    paths: &Paths<'_>,
     previous: Option<Previous<'_>>,
     ahead: impl FnOnce() -> Option<Ahead<S>>,
 ) -> Result<HeadTable, S::Error> {
@@ -66,7 +71,7 @@ pub(crate) fn head_pass<S: RepoSource>(
 
 fn read_head<S: RepoSource>(
     source: &S,
-    paths: &PathTable,
+    paths: &Paths<'_>,
     previous: Option<Previous<'_>>,
 ) -> Result<HeadTable, S::Error> {
     let current = previous
@@ -89,39 +94,40 @@ fn read_head<S: RepoSource>(
 
 fn full_pass<S: RepoSource>(
     source: &S,
-    paths: &PathTable,
+    paths: &Paths<'_>,
     previous: Option<Previous<'_>>,
 ) -> Result<HeadTable, S::Error> {
     let entries = source.head_files()?;
-    let live = LivePaths::of(paths);
     let context = ClassifyContext::of(&entries);
     let (classifier, attribute_bytes) = classifier(source, &context)?;
-    let reusable = previous.filter(|p| {
-        p.context.version == context.version && p.context.attribute_files == context.attribute_files
-    });
+    let reusable = previous.filter(|p| p.context.version == context.version);
     let turned = reusable
         .as_ref()
-        .map(|p| projects_in_one_only(&p.context.nested_projects, &context.nested_projects))
+        .map(|p| folders_classed_anew(p.context, &context))
         .unwrap_or_default();
     let is_classed_anew = |path: &[u8]| turned.iter().any(|dir| path.starts_with(dir));
+    let known = reusable.as_ref().map(|p| p.files).unwrap_or_default();
+    let found = found_among(&entries, |entry| {
+        let (path, file) = paths.live(&entry.path)?;
+        let at = known.binary_search_by_key(&file, |h| h.file).ok();
+        let carried = at.and_then(|at| known.get(at)).filter(|h| {
+            h.blob == entry.blob && h.path == path && !is_classed_anew(&entry.path)
+        });
+        Some((path, file, carried))
+    });
 
     let mut files: Vec<HeadFile> = Vec::with_capacity(entries.len());
     let mut to_read: Vec<(PathId, &HeadEntry)> = Vec::new();
-    for entry in &entries {
-        let Some((path, file)) = live.find(&entry.path) else {
+    for (entry, found) in entries.iter().zip(found) {
+        let Some((path, file, carried)) = found else {
             continue;
         };
-        let carried = reusable.as_ref().and_then(|p| {
-            p.files
-                .binary_search_by_key(&file, |h| h.file)
-                .ok()
-                .and_then(|i| p.files.get(i))
-                .filter(|h| h.blob == entry.blob && h.path == path && !is_classed_anew(&entry.path))
-        });
-        match (carried, attribute_bytes.get(&entry.path)) {
-            (Some(h), _) => files.push(*h),
-            (None, Some(bytes)) => files.push(measure_file(&classifier, file, path, entry, bytes)),
-            (None, None) => to_read.push((path, entry)),
+        if let Some(carried) = carried {
+            files.push(*carried);
+        } else if let Some(bytes) = attribute_bytes.get(&entry.path) {
+            files.push(measure_file(&classifier, file, path, entry, bytes));
+        } else {
+            to_read.push((path, entry));
         }
     }
 
@@ -140,7 +146,7 @@ struct Plan {
 pub(crate) struct Ahead<S> {
     open: Opener<S>,
     plan: OnceLock<Option<Plan>>,
-    next: AtomicUsize,
+    taken: Mutex<usize>,
     measured: Mutex<Vec<(usize, HeadFile)>>,
 }
 
@@ -149,7 +155,7 @@ impl<S: RepoSource> Ahead<S> {
         Ahead {
             open,
             plan: OnceLock::new(),
-            next: AtomicUsize::new(0),
+            taken: Mutex::default(),
             measured: Mutex::default(),
         }
     }
@@ -172,17 +178,11 @@ impl<S: RepoSource> Ahead<S> {
         let Some(plan) = plan else {
             return;
         };
-        loop {
-            let from = self.next.fetch_add(BATCH, Ordering::Relaxed);
-            let left = plan.order.get(from..).unwrap_or_default();
-            let batch: Vec<(usize, &HeadEntry)> = left
+        while let Some(batch) = self.next(&plan.order) {
+            let batch: Vec<(usize, &HeadEntry)> = batch
                 .iter()
-                .take(BATCH)
                 .filter_map(|&n| Some((n, plan.entries.get(n)?)))
                 .collect();
-            if batch.is_empty() {
-                return;
-            }
             let blobs: Vec<Oid> = batch.iter().map(|(_, e)| e.blob).collect();
             let read = source.read_blobs(&blobs, &|i, contents| {
                 let Some(&(n, entry)) = batch.get(i) else {
@@ -194,56 +194,64 @@ impl<S: RepoSource> Ahead<S> {
                 }
             });
             if read.is_err() {
-                self.next.store(plan.order.len(), Ordering::Relaxed);
                 return;
             }
         }
     }
 
+    fn next<'p>(&self, order: &'p [usize]) -> Option<&'p [usize]> {
+        let mut taken = self.taken.lock().ok()?;
+        let left = order.get(*taken..)?;
+        let count = (left.len() / SHARES_OF_THE_REST).max(FEWEST_AT_ONCE).min(left.len());
+        *taken += count;
+        left.get(..count).filter(|batch| !batch.is_empty())
+    }
+
     /// The files that were measured, as the Index knows them. None when not every one could be read.
-    pub fn table(self, paths: &PathTable) -> Option<HeadTable> {
+    pub fn table(self, paths: &Paths<'_>) -> Option<HeadTable> {
         let plan = self.plan.into_inner()??;
         let mut measured = self.measured.into_inner().ok()?;
         if measured.len() < plan.entries.len() {
             return None;
         }
         measured.sort_unstable_by_key(|(n, _)| *n);
-        let live = LivePaths::of(paths);
+        let live = found_among(&plan.entries, |entry| paths.live(&entry.path));
         let files = measured.into_iter().filter_map(|(n, head)| {
-            let (path, file) = live.find(&plan.entries.get(n)?.path)?;
+            let (path, file) = (*live.get(n)?)?;
             Some(HeadFile { file, path, ..head })
         });
         Some(HeadTable::of(files.collect(), plan.context))
     }
 }
 
-/// The folders that hold a project of their own by one list and not by the other.
-fn projects_in_one_only<'p>(some: &'p [Vec<u8>], others: &'p [Vec<u8>]) -> Vec<&'p [u8]> {
-    let left = some.iter().filter(|dir| !others.contains(dir));
-    let right = others.iter().filter(|dir| !some.contains(dir));
-    left.chain(right).map(Vec::as_slice).collect()
+fn folders_classed_anew<'c>(was: &'c ClassifyContext, now: &'c ClassifyContext) -> Vec<&'c [u8]> {
+    let projects = in_one_only(&was.nested_projects, &now.nested_projects);
+    let attributes = in_one_only(&was.attribute_files, &now.attribute_files);
+    let of_attributes = attributes.into_iter().map(|(path, _)| {
+        let folder = path.strip_suffix(b".gitattributes").unwrap_or_default();
+        let is_plain = !folder.iter().any(|b| b"*?[]{}\\!".contains(b));
+        folder.get(..).filter(|_| is_plain).unwrap_or_default()
+    });
+    let projects = projects.into_iter().map(Vec::as_slice);
+    projects.chain(of_attributes).collect()
+}
+
+fn in_one_only<'l, T: PartialEq>(some: &'l [T], others: &'l [T]) -> Vec<&'l T> {
+    let left = some.iter().filter(|one| !others.contains(one));
+    let right = others.iter().filter(|one| !some.contains(one));
+    left.chain(right).collect()
 }
 
 fn apply_changes<S: RepoSource>(
     source: &S,
-    paths: &PathTable,
+    paths: &Paths<'_>,
     previous: &Previous<'_>,
     changes: Vec<crate::source::HeadChange>,
 ) -> Result<HeadTable, S::Error> {
-    let wanted: HashMap<&[u8], usize> = changes
+    let path_ids: Vec<Option<PathId>> = changes
         .iter()
-        .enumerate()
-        .map(|(i, c)| (c.entry.path.as_slice(), i))
+        .map(|c| paths.find(&c.entry.path))
         .collect();
-    let mut path_ids: Vec<Option<PathId>> = vec![None; changes.len()];
-    for (id, name) in paths.path_names() {
-        if let Some(&i) = wanted.get(name) {
-            if let Some(slot) = path_ids.get_mut(i) {
-                *slot = Some(id);
-            }
-        }
-    }
-
     let touched: HashSet<PathId> = path_ids.iter().flatten().copied().collect();
     let mut files: Vec<HeadFile> = previous
         .files
@@ -273,7 +281,7 @@ fn apply_changes<S: RepoSource>(
 
 fn read_and_measure<S: RepoSource>(
     source: &S,
-    paths: &PathTable,
+    paths: &Paths<'_>,
     classifier: &Classifier,
     to_read: &[(PathId, &HeadEntry)],
 ) -> Result<Vec<HeadFile>, S::Error> {
@@ -283,7 +291,7 @@ fn read_and_measure<S: RepoSource>(
         let Some((path, entry)) = to_read.get(i) else {
             return;
         };
-        let Some(file) = paths.live_file(*path) else {
+        let Some(file) = paths.table.live_file(*path) else {
             return;
         };
         let head = measure_file(classifier, file, *path, entry, contents);
@@ -328,31 +336,43 @@ fn measure_file(
     }
 }
 
-/// The paths files lie at now, to be found by name.
-struct LivePaths<'p> {
-    paths: &'p PathTable,
-    index: HashIndex,
+/// The paths of an Index, to be found by name.
+pub(crate) struct Paths<'p> {
+    table: &'p PathTable,
+    ids: HashIndex,
 }
 
-impl LivePaths<'_> {
-    fn of(paths: &PathTable) -> LivePaths<'_> {
-        let mut index = HashIndex::default();
-        for (id, name) in paths.path_names() {
-            if paths.live_file(id).is_some() {
-                index.insert(xxhash_rust::xxh3::xxh3_64(name), id.0);
-            }
-        }
-        LivePaths { paths, index }
+impl<'p> Paths<'p> {
+    /// Takes the ids there are by the hash of each path.
+    pub fn new(table: &'p PathTable, ids: HashIndex) -> Paths<'p> {
+        Paths { table, ids }
     }
 
-    fn find(&self, name: &[u8]) -> Option<(PathId, FileId)> {
-        let hash = xxhash_rust::xxh3::xxh3_64(name);
-        let found = self
-            .index
-            .get(hash, |id| self.paths.path_name(PathId(id)) == Some(name));
-        let path = PathId(found?);
-        Some((path, self.paths.live_file(path)?))
+    pub fn of(table: &'p PathTable) -> Paths<'p> {
+        let mut ids = HashIndex::with_room(table.len());
+        for (id, name) in table.path_names() {
+            ids.insert(xxh3_64(name), id.0);
+        }
+        Paths { table, ids }
     }
+
+    fn find(&self, name: &[u8]) -> Option<PathId> {
+        let is_it = |id| self.table.path_name(PathId(id)) == Some(name);
+        self.ids.get(xxh3_64(name), is_it).map(PathId)
+    }
+
+    fn live(&self, name: &[u8]) -> Option<(PathId, FileId)> {
+        let path = self.find(name)?;
+        Some((path, self.table.live_file(path)?))
+    }
+}
+
+fn found_among<T: Send>(entries: &[HeadEntry], find: impl Fn(&HeadEntry) -> T + Sync) -> Vec<T> {
+    let parts: Vec<&[HeadEntry]> = entries.chunks(FOUND_AT_ONCE).collect();
+    let found = of_each(parts, |part: &[HeadEntry]| {
+        part.iter().map(&find).collect::<Vec<T>>()
+    });
+    found.into_iter().flatten().collect()
 }
 
 fn is_gitattributes(path: &[u8]) -> bool {

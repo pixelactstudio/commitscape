@@ -194,6 +194,39 @@ fn when_a_folder_becomes_a_project_of_its_own_only_its_files_are_read_again() {
 }
 
 #[test]
+fn when_the_attributes_of_a_folder_change_only_its_files_are_read_again() {
+    let with_attributes = |repo: ScriptedRepo, day: i64, path: &str, text: &str| {
+        let change = (path.as_bytes(), Added, blob(day as u8 + 10));
+        repo.commit(JAN_2024 + day * DAY, ALICE, &[change])
+            .head_file(path.as_bytes(), text)
+    };
+    let dir = tempfile::tempdir().expect("temp dir");
+    load_in(&project(), dir.path());
+
+    let marked = "*.rs linguist-generated\n";
+    let inner = || with_attributes(project(), 1, "src/.gitattributes", marked);
+    let updated = load_in(&inner(), dir.path()).index;
+    let lib = |index: &Index| head_file(index, "src/lib.rs").class;
+    assert_eq!(lib(&updated), FileClass::Generated);
+    let repo = inner();
+    load_in(&repo, dir.path());
+    assert_eq!(repo.blobs_read(), 0);
+
+    let other = "api.ts linguist-vendored\n";
+    let deeper = with_attributes(inner(), 2, "src/generated/.gitattributes", other);
+    let updated = load_in(&deeper, dir.path()).index;
+    assert_eq!(
+        deeper.blobs_read(),
+        4,
+        "the attribute files, and the file under src/generated/"
+    );
+    assert_eq!(lib(&updated), FileClass::Generated);
+    let anew = tempfile::tempdir().expect("temp dir");
+    let built = load_in(&deeper, anew.path()).index;
+    assert_eq!(head_by_name(&updated), head_by_name(&built));
+}
+
+#[test]
 fn files_measured_beside_a_long_history_are_those_measured_after_it() {
     let grown = |commits: i64| {
         (0..commits).fold(ScriptedRepo::new(), |repo, n| {
