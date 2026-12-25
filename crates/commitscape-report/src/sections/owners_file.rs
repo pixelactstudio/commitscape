@@ -186,7 +186,6 @@ impl<'p> Matcher<'p> {
     }
 }
 
-/// Tells `then` the parts of a path between its slashes, without room of their own unless it is very deep.
 fn in_parts<'p, T>(path: &'p str, then: impl FnOnce(&[&'p str]) -> T) -> T {
     let mut parts = [""; DEEP];
     let mut many = 0;
@@ -214,7 +213,6 @@ fn is_team(name: &str) -> bool {
     name.starts_with('@') && name.contains('/')
 }
 
-/// The people a CODEOWNERS file may name: by GitHub login and by email address, in lower case.
 struct Known {
     logins: HashMap<String, Vec<AuthorId>>,
     emails: HashMap<String, Vec<AuthorId>>,
@@ -254,7 +252,6 @@ impl Known {
     }
 }
 
-/// The rule that owns each file at HEAD, as a place in `rules` (`NONE` for a file no rule covers), by the file's place in the order of their paths, and the lists of owners the rules name in their order, with the list of each rule.
 struct Owned<'r, 'i> {
     index: &'i Index,
     by_path: Arc<ByPath>,
@@ -308,7 +305,6 @@ impl<'r, 'i> Owned<'r, 'i> {
         }
     }
 
-    /// How many files each rule owns.
     fn covers(&self) -> Vec<u32> {
         let mut out = vec![0u32; self.rules.len()];
         for &rule in &self.rule {
@@ -319,7 +315,6 @@ impl<'r, 'i> Owned<'r, 'i> {
         out
     }
 
-    /// The owners most files in a folder have, the first list in order among equals; None for a folder with no file.
     fn folder(&self, dir: &str) -> Option<&'r [String]> {
         let rows = &self.by_path.rows;
         let path = |row: u32| path_at(self.index, row);

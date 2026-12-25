@@ -237,7 +237,6 @@ fn landed_of(held: &LoadedPack, named: &[Named]) -> Landed {
     out
 }
 
-/// How many of some commits each person made, in the order they first made one.
 fn made_by(people: impl Iterator<Item = AuthorId>) -> Vec<(AuthorId, u32)> {
     let mut out: Vec<(AuthorId, u32)> = Vec::new();
     let mut at: QuickMap<u32, usize> = QuickMap::default();

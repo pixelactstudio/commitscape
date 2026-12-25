@@ -478,7 +478,6 @@ impl Buckets {
         Some(Buckets { step, first, count })
     }
 
-    /// Where each bucket's commits end in the Track.
     fn ends(&self, a: &Analysis<'_>) -> Vec<usize> {
         let times = &a.track().time;
         (1..=self.count as i64)
@@ -514,7 +513,6 @@ struct Detail {
 }
 
 impl Detail {
-    /// What the Window's counted commits did to a file, `ends` being where each period ends, with the people who made them counted in `people`.
     fn of(a: &Analysis<'_>, file: FileId, ends: &[usize], people: &mut Tally) -> Detail {
         let (index, track) = (a.index(), a.track());
         let mut out = Detail {
@@ -555,7 +553,6 @@ impl Detail {
     }
 }
 
-/// What the rows of a Window's Hotspots are worked out from, `ends` being where each period of their sparklines ends.
 struct HotRows<'r> {
     a: &'r Analysis<'r>,
     cx: &'r Context<'r>,
@@ -621,7 +618,6 @@ impl<'r> HotRows<'r> {
     }
 }
 
-/// A Hotspot as its list is cut: its row is worked out whole only when the page shows it or sorts by one of its fields.
 struct HotRow<'r> {
     from: &'r HotRows<'r>,
     hot: &'r HotFile,
@@ -918,7 +914,6 @@ fn folder_tree(
     out
 }
 
-/// A coupled pair as its lists are cut.
 struct PairRow<'r> {
     a: &'r Analysis<'r>,
     groups: &'r coupling::Groups,
@@ -973,7 +968,6 @@ impl Row for PairRow<'_> {
     }
 }
 
-/// Whether the list a pair is in shows it when nothing else is asked for: one of its files is code and its degree is at least moderate.
 fn shown_by_default(a: &Analysis<'_>, p: &CoupledPair) -> bool {
     let is_code = |f: FileId| a.files().role_of(f) == Role::Code;
     let strength = Strength::of(p.jaccard);
@@ -981,7 +975,6 @@ fn shown_by_default(a: &Analysis<'_>, p: &CoupledPair) -> bool {
         && (is_code(p.first) || is_code(p.second))
 }
 
-/// The lines of the Islands that are in no other one.
 fn outermost_lines(islands: &[Island]) -> u64 {
     let mut rows: Vec<(&str, u64)> = islands
         .iter()

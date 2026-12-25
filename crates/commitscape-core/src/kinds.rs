@@ -70,7 +70,6 @@ const WORD_MAX: usize = 15;
 
 const MIX: u64 = 0x9e37_79b9_7f4a_7c15;
 
-/// A short word in lower case with its length, so that two are compared at once; one longer than any that says something reads as none.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 struct Word(u128);
 
@@ -91,7 +90,6 @@ impl Word {
     }
 }
 
-/// Words with what each says, found in a step or two however many there are.
 struct Words<T>(Vec<(Word, Option<T>)>);
 
 impl<T: Copy> Words<T> {
@@ -126,7 +124,6 @@ impl<T: Copy> Words<T> {
     }
 }
 
-/// What the first word of a subject says: a Commit Kind, or one that the words after it decide.
 #[derive(Clone, Copy)]
 enum Says {
     Kind(CommitKind),
@@ -331,7 +328,6 @@ static IMPROVED: LazyLock<Words<CommitKind>> = LazyLock::new(|| {
 
 static UNNAMED: LazyLock<Words<()>> = LazyLock::new(|| Words::of(&[((), NOT_SCOPES)]));
 
-/// A text up to its first ": " and what follows that.
 fn at_colon(text: &str) -> Option<(&str, &str)> {
     let mut from = 0;
     loop {

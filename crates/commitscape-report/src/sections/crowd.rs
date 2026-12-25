@@ -171,7 +171,6 @@ impl<'i> Everyone<'i> {
         }
     }
 
-    /// The busiest of each Presence by the Window's commits, those with as many by their commits over all time, as places in `ranked`.
     fn busiest_by_state(&self) -> [Vec<usize>; 3] {
         let mut lately: [Vec<(Reverse<u32>, usize)>; 3] = Default::default();
         for (rank, m) in self.ranked.iter().enumerate() {
@@ -255,7 +254,6 @@ struct Layers {
     cohorts: Vec<Cohort>,
 }
 
-/// The people of each calendar month up to a Window's end, together and by the year each one came in.
 struct Present {
     people: Vec<u32>,
     by_year: BTreeMap<i32, Vec<u32>>,

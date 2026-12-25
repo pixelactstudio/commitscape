@@ -129,12 +129,10 @@ impl Wanted {
         self.under.as_ref().map_or(&[], |u| u.files.as_slice())
     }
 
-    /// How many commits touched it.
     fn commits(&self) -> usize {
         self.under.as_ref().map_or(0, |u| u.on_mainline.len())
     }
 
-    /// Those commits, newest first, leaving out the first `skipped`.
     fn newest(&self, skipped: usize) -> impl Iterator<Item = u32> + '_ {
         let under = self.under.iter();
         under.flat_map(move |u| u.on_mainline.newest(skipped))

@@ -69,7 +69,6 @@ impl Groups {
     }
 }
 
-/// The groups of a span and the coupling support its pairs were found with.
 struct Kept(u32, Arc<Groups>);
 
 /// The groups of files that all change together in the Window `a` is over, from the pairs its Change Coupling lists: sets of at least three files in which every two have a degree of 0.8 or more, found greedily from the file with the most such partners, each file in one group at most.
@@ -228,7 +227,6 @@ fn most_role(paths: &[&[u8]]) -> Role {
         .map_or(Role::Code, |(r, _)| r)
 }
 
-/// How many of the Window's counted commits by people touched every one of some files, and how many touched any.
 fn touched_by(a: &Analysis<'_>, files: &[FileId]) -> (u32, u32) {
     let track = a.track();
     let mut touched: Vec<u32> = Vec::new();

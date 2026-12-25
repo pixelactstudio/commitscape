@@ -222,7 +222,6 @@ pub fn kinds_read<'c>(
     out
 }
 
-/// As `kinds_read` over the Window's commits, with the numbers its scopes have in the Subjects, those used most first.
 fn kinds_in(a: &Analysis<'_>) -> (KindsRead, Vec<u32>) {
     let (subjects, span) = (a.subjects(), a.span());
     let mut by = [0u32; Subjects::STEPS.len()];
@@ -1212,7 +1211,6 @@ fn row(index: &Index, cx: &Context<'_>, c: &Contributor, done: Done, lasts: &Las
     }
 }
 
-/// How many email addresses a person's Signatures have, whatever their case.
 fn address_count(index: &Index, person: AuthorId) -> u32 {
     let signatures = index.authors.get(person).map(|a| a.signatures);
     let mut found: Vec<&str> = Vec::new();

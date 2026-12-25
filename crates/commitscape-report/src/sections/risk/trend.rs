@@ -51,7 +51,6 @@ fn quarter_of(t: i64) -> i64 {
     Month::of(t).0.div_euclid(3)
 }
 
-/// How many of some positions, given in order, fall in each of some spans that follow one another.
 fn in_each(positions: &[u32], spans: &[Range<usize>]) -> Vec<u32> {
     let before = |end: usize| positions.partition_point(|&p| (p as usize) < end);
     spans
@@ -60,7 +59,6 @@ fn in_each(positions: &[u32], spans: &[Range<usize>]) -> Vec<u32> {
         .collect()
 }
 
-/// The numbers two ordered lists share, in order.
 fn shared(x: &[u32], y: &[u32]) -> Vec<u32> {
     let (few, many) = if x.len() < y.len() { (x, y) } else { (y, x) };
     few.iter()
@@ -164,7 +162,6 @@ fn quarter_start(q: i64) -> i64 {
     Month(q * 3).start()
 }
 
-/// Each commit by a person as where it is in their own: the position of their next one (`NONE` for their last), and whether it is their first.
 struct Chain {
     next: Vec<u32>,
     first: Vec<bool>,
@@ -190,7 +187,6 @@ impl Chain {
         Chain { next, first }
     }
 
-    /// The people whose last commit before `end` is in a span.
     fn last_in(&self, makers: &[u32], span: Range<usize>, end: usize) -> u32 {
         let next = self.next.get(span.clone()).unwrap_or_default();
         let makers = makers.get(span).unwrap_or_default();
@@ -206,7 +202,6 @@ impl Chain {
     }
 }
 
-/// One quarter as it is told, and where its commits are.
 struct Quarter {
     n: i64,
     start: i64,

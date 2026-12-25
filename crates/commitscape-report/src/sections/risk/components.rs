@@ -27,7 +27,6 @@ pub struct FolderCoupledRow {
     pub strength: Strength,
 }
 
-/// The folder two levels deep each file of the history counts under, as a place in `names`, which are in order.
 struct Components {
     names: Vec<String>,
     of: Vec<u32>,
@@ -74,7 +73,6 @@ impl Components {
     }
 }
 
-/// The components each commit of a span changed when they are more than one, the count of each one's commits, and that of each pair's.
 #[derive(Default)]
 struct Together {
     churn: Vec<u32>,

@@ -176,7 +176,6 @@ fn tests_of(a: &Analysis<'_>, changed: &[FileId], changed_tests: bool) -> TestHa
     }
 }
 
-/// The Knowledge Islands of the Window that hold some of the changed files, as `risk::islands` orders them.
 fn islands_in(
     a: &Analysis<'_>,
     cx: &Context<'_>,

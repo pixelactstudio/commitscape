@@ -112,7 +112,6 @@ impl Base {
     }
 }
 
-/// The files one person changed in the Window's counted commits, each once, and how many of those commits they made.
 fn changed_by(a: &Analysis<'_>, id: AuthorId) -> (Vec<FileId>, u32) {
     let (index, track) = (a.index(), a.track());
     let mut seen = Seen::new(index.paths.len());
@@ -129,7 +128,6 @@ fn changed_by(a: &Analysis<'_>, id: AuthorId) -> (Vec<FileId>, u32) {
     (files, commits)
 }
 
-/// How many of the Window's counted commits changed a file, when one person made all of those people made.
 fn only_by(a: &Analysis<'_>, file: FileId, id: AuthorId) -> Option<u32> {
     let track = a.track();
     let mut commits = 0;

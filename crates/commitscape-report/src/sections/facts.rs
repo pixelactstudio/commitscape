@@ -179,7 +179,6 @@ impl FileFacts {
     }
 }
 
-/// The commit a sha names, as `releases::commit_named` finds it.
 fn commit_named<'i>(a: &Analysis<'i>, sha: &str) -> Option<&'i CommitMeta> {
     let index = a.index();
     let sha = sha.trim().to_ascii_lowercase();
@@ -195,7 +194,6 @@ fn commit_named<'i>(a: &Analysis<'i>, sha: &str) -> Option<&'i CommitMeta> {
     }
 }
 
-/// The counted commits after a moment that changed some files, newest first: the first few with how many of them each changed, and how many there are.
 fn changing_after(
     a: &Analysis<'_>,
     files: &HashSet<FileId>,

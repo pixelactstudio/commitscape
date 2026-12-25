@@ -446,7 +446,6 @@ fn words(roles: &[Role]) -> Vec<String> {
     roles.iter().map(|r| r.word().to_string()).collect()
 }
 
-/// The places of the rows one page of a list shows, in the order it shows them, and what the page is of.
 fn page<R: Row>(
     spec: &List,
     ask: &Ask,
@@ -567,7 +566,6 @@ fn page<R: Row>(
     (shown, page)
 }
 
-/// The rows at some places of a list, in the order of the places.
 fn taken<T>(rows: Vec<T>, places: &[usize]) -> Vec<T> {
     let mut rows: Vec<Option<T>> = rows.into_iter().map(Some).collect();
     places

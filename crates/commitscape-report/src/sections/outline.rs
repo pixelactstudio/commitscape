@@ -83,7 +83,6 @@ pub struct LeftBehind {
     pub next: Option<Knower>,
 }
 
-/// How many counted commits after a moment changed a file whose path is or was in a folder.
 fn changed_since(a: &Analysis<'_>, dir: &[u8], time: i64) -> u32 {
     let (paths, track) = (&a.index().paths, a.track());
     let from = track.time.partition_point(|&t| t <= time);

@@ -122,7 +122,6 @@ impl Listed<'_> {
         hot.copied().unwrap_or(false)
     }
 
-    /// How many of the changes the Window's counted commits made to the file were fixes, and how many people made those commits.
     fn touched(&self) -> (u32, u32) {
         let a = self.from.a;
         let track = a.track();

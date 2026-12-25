@@ -305,7 +305,6 @@ pub(crate) fn count(track: &Track, positions: &[u32], tally: &mut Tally) {
     }
 }
 
-/// Who made enough of the counted commits at some positions to hold them alone, by a vote among them first, and how many there are.
 fn holder_of(track: &Track, positions: &[u32]) -> Option<(AuthorId, u32)> {
     let counted = || {
         positions

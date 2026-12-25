@@ -113,7 +113,6 @@ fn marks(a: &Analysis<'_>, axis: &Axis) -> Vec<Marked> {
     out
 }
 
-/// The commit of a day with the most Lines Changed, then the most files, then the first made.
 fn main_commit(a: &Analysis<'_>, cx: &Context<'_>, day: &Range<usize>) -> Option<MainCommit> {
     let (index, track) = (a.index(), a.track());
     let lines = |p: usize| cx.lines_counted.then(|| a.shape().lines_at(p)).flatten();

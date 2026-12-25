@@ -23,7 +23,6 @@ pub struct HeldArea {
     pub state: Option<Presence>,
 }
 
-/// The folders, by their nodes in the Tree, that hold the code at HEAD, largest first and at most twelve: the top-level ones, the largest opened into those inside it while it holds 40% or more of the code.
 fn shown(a: &Analysis<'_>, code: &Code) -> Vec<u32> {
     let (index, tree) = (a.index(), a.tree());
     let lines = |n: u32| code.under.get(n as usize).copied().unwrap_or(0);

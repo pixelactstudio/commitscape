@@ -65,14 +65,12 @@ const YEAR: i64 = 365 * DAY;
 /// A repository whose oldest line is younger than this is told month by month.
 const YOUNG: i64 = 3 * YEAR;
 
-/// Lines by the day they were written, and how many of them are older than a year.
 #[derive(Default, Clone)]
 struct Written {
     days: QuickMap<i64, u64>,
     before_year: u64,
 }
 
-/// The same lines in order of their days, with those of each month and year.
 #[derive(Default)]
 struct Aged {
     days: Vec<(i64, u64)>,

@@ -149,7 +149,6 @@ pub struct Holding<'i> {
 
 struct HeldBy(Postings);
 
-/// The lines and the files one person holds in each folder, by its node in the Tree.
 type InFolders = QuickMap<u32, (u64, u32)>;
 
 fn longest_first(index: &Index, x: &(u32, FileId), y: &(u32, FileId)) -> Ordering {
@@ -191,7 +190,6 @@ impl<'i> Holding<'i> {
         owner.is_some_and(|p| self.shared.lasts.presence(p) == Presence::Active)
     }
 
-    /// The code files a person holds, with their lines.
     fn files_of(&self, id: AuthorId) -> impl Iterator<Item = (u32, FileId)> + '_ {
         let theirs = self.held.0.of(id.idx()).iter();
         theirs

@@ -24,7 +24,6 @@ const NEVER: u8 = 1 << 6;
 
 const NOBODY: &str = "someone unknown ";
 
-/// Calls `found` with every place where a word in lower case starts in a text, ASCII letters of either case alike.
 fn each_match(text: &[u8], word: &[u8], mut found: impl FnMut(usize)) {
     let (Some(&first), Some(&last)) = (word.first(), word.last()) else {
         return;
@@ -57,7 +56,6 @@ fn each_match(text: &[u8], word: &[u8], mut found: impl FnMut(usize)) {
     check(head_blocks.len() * BLOCK, head_rest, tail_rest);
 }
 
-/// Some texts in lower case one after another, each ending with a line end, which no word of a search holds.
 #[derive(Default)]
 struct Texts {
     bytes: Vec<u8>,
@@ -82,7 +80,6 @@ impl Texts {
         self.push("");
     }
 
-    /// The numbers of the texts that hold a word, in order.
     fn holding(&self, word: &[u8]) -> Vec<u32> {
         let mut out: Vec<u32> = Vec::new();
         let mut at = 0;
@@ -102,7 +99,6 @@ impl Texts {
     }
 }
 
-/// Each author's name and GitHub login, by AuthorId.
 struct Names(Texts);
 
 impl Names {
@@ -243,7 +239,6 @@ impl Roll {
     }
 }
 
-/// Sets or clears the bit of a place.
 fn set(words: &mut [u64], at: usize, to: bool) {
     if let Some(word) = words.get_mut(at / 64) {
         let bit = 1u64 << (at % 64);
@@ -251,7 +246,6 @@ fn set(words: &mut [u64], at: usize, to: bool) {
     }
 }
 
-/// Clears the bits whose places do not pass.
 fn retain(words: &mut [u64], from: usize, mut passes: impl FnMut(usize) -> bool) {
     for (n, word) in words.iter_mut().enumerate() {
         let mut left = *word;
@@ -265,14 +259,12 @@ fn retain(words: &mut [u64], from: usize, mut passes: impl FnMut(usize) -> bool)
     }
 }
 
-/// The part of some places in order that lies in a span.
 fn between<'p>(places: &'p [u32], span: &Range<usize>) -> &'p [u32] {
     let from = places.partition_point(|&p| (p as usize) < span.start);
     let to = places.partition_point(|&p| (p as usize) < span.end);
     places.get(from..to).unwrap_or_default()
 }
 
-/// A word looked for in the subjects: itself and the odd subjects that hold it.
 struct Said {
     word: Vec<u8>,
     odd: Vec<u32>,
@@ -291,7 +283,6 @@ impl Said {
         }
     }
 
-    /// The commits of a span whose subjects hold the word.
     fn hits(&self, roll: &Roll, index: &Index, span: &Range<usize>) -> [u64; SPAN] {
         let mut out = [0u64; SPAN];
         if self.word.is_ascii() {
@@ -318,7 +309,6 @@ impl Said {
     }
 }
 
-/// A word of a search: a commit has it in its subject, at the start of its sha, or in the name or login of who made it.
 struct Word {
     said: Said,
     shas: Vec<u32>,
@@ -381,7 +371,6 @@ impl Word {
     }
 }
 
-/// The parts of a query that a commit's columns answer.
 struct Asked<'q> {
     who: Option<u32>,
     mask: u8,
@@ -391,7 +380,6 @@ struct Asked<'q> {
     scope: Option<(String, Option<Said>)>,
 }
 
-/// A whole number a query gives as JavaScript's numbers are, when it is one of `u32`'s.
 fn exact(n: f64) -> Option<u32> {
     let whole = n.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&n);
     whole.then_some(n as u32)

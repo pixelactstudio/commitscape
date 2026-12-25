@@ -199,7 +199,6 @@ pub struct Tally {
     pub last: Option<i64>,
 }
 
-/// Some of the positions of a span, each once however often it is marked.
 struct Marks {
     from: usize,
     words: Vec<u64>,
@@ -226,7 +225,6 @@ impl Marks {
         self.words.iter().map(|w| w.count_ones() as usize).sum()
     }
 
-    /// The positions marked, in order.
     fn list(&self) -> Vec<u32> {
         let mut out = Vec::with_capacity(self.many());
         for (n, &word) in self.words.iter().enumerate() {

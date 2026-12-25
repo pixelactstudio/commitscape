@@ -37,7 +37,6 @@ pub struct SignPoint {
     pub without_active: Option<f64>,
 }
 
-/// Commits counted by person as they come, and the person with the most so far, the lowest number among equals.
 struct Leading {
     made: Tally,
     leader: Option<Owner>,
@@ -68,7 +67,6 @@ impl Leading {
     }
 }
 
-/// A moment told, and where the commits up to it end and those of the year and of the last 180 days up to it start.
 struct Moment {
     at: i64,
     end: usize,
@@ -76,7 +74,6 @@ struct Moment {
     active: usize,
 }
 
-/// For each author, the moments they are Active at, as bits.
 fn active_at(a: &Analysis<'_>, moments: &[Moment]) -> Vec<u64> {
     let mut out = vec![0u64; a.index().authors.len()];
     for (n, m) in moments.iter().enumerate() {
@@ -89,7 +86,6 @@ fn active_at(a: &Analysis<'_>, moments: &[Moment]) -> Vec<u64> {
     out
 }
 
-/// What the code files known by a moment come to in lines, and those of them whose main owner by then was not Active then.
 #[derive(Clone, Copy, Default)]
 struct Kept {
     lines: u64,

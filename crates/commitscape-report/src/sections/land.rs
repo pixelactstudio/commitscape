@@ -41,7 +41,6 @@ pub struct LandRest {
     pub commits: u32,
 }
 
-/// How many of the Window's counted commits changed a file of each of some groups, `of` being each file's group (`NONE` for none).
 fn commits_in(a: &Analysis<'_>, of: &[u32], groups: usize) -> Vec<u32> {
     let (index, track) = (a.index(), a.track());
     let parts: Vec<Vec<u32>> = spans_of(a.span(), PIECE)

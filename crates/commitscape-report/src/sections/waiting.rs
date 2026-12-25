@@ -41,7 +41,6 @@ pub struct Shipped {
 
 type Arrival = (i64, u32);
 
-/// The commits of some that reached the default branch, and the tagged ones among them.
 type Reached = (Vec<Arrival>, Vec<(Oid, i64)>);
 
 struct Shipment {
@@ -160,7 +159,6 @@ impl Shipping {
             .map_or(0, |s| s.taken)
     }
 
-    /// As `waiting`, at each of some moments given in order.
     fn waiting_at(&self, moments: impl Iterator<Item = i64>) -> Vec<u32> {
         let mut moments = moments.peekable();
         let mut before = moments.peek().map_or(0, |&t| self.before(t));

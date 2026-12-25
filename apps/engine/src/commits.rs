@@ -218,7 +218,6 @@ fn named(held: &LoadedPack, matched: &Marked, query: &CommitQuery, cursor: Optio
     }
 }
 
-/// How many of some commits, newest first, come before the page after a commit: those no older than it, itself included.
 fn before_page(index: &Index, matched: &Marked, at: i64, sha: &str) -> usize {
     let is_past = |n: usize| {
         let place = matched.newest(n).next();

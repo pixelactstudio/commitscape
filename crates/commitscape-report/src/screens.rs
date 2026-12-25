@@ -22,7 +22,6 @@ const WHOLE: [&str; 6] = [
     sections::signs::PATH,
 ];
 
-/// The answers stored for each Window of `SPANS`: the screens, and what each page draws first.
 const WINDOWED: [&str; 9] = [
     "/api/overview",
     "/api/activity",
@@ -38,7 +37,6 @@ const WINDOWED: [&str; 9] = [
 /// The Window a Card draws the land over.
 const LAND: Span = Span::Year;
 
-/// One Window of `SPANS`, with what its answers share worked out once.
 struct Standard<'a> {
     label: &'static str,
     a: Analysis<'a>,

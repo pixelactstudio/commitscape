@@ -179,7 +179,6 @@ pub trait Held {
     }
 }
 
-/// Something worked out from all of an Input, once for a pack that is held.
 fn kept<T: Any + Send + Sync>(held: &impl Held, make: impl FnOnce() -> T) -> Arc<T> {
     match held.store() {
         Some(store) => store.keep(make),
