@@ -1678,14 +1678,13 @@ impl Sieve {
 }
 
 #[derive(Default)]
-struct Reverts<'c> {
+struct Reverts {
     pairs: Vec<(usize, usize)>,
     paired: Vec<bool>,
-    earlier: HashMap<Oid, &'c CommitMeta>,
 }
 
-fn reverts_of<'c>(index: &'c Index, commits: &[Said<'c>]) -> Reverts<'c> {
-    let targets: Vec<(usize, &'c str)> = commits
+fn reverts_of(commits: &[Said<'_>]) -> Reverts {
+    let targets: Vec<(usize, &str)> = commits
         .iter()
         .enumerate()
         .filter_map(|(k, s)| Some((k, s.reverts?)))
@@ -1707,37 +1706,30 @@ fn reverts_of<'c>(index: &'c Index, commits: &[Said<'c>]) -> Reverts<'c> {
     }
     let mut pairs = Vec::new();
     let mut paired = vec![false; commits.len()];
-    let mut unpaired: Vec<(&'c CommitMeta, &'c str)> = Vec::new();
     for (k, target) in targets {
         let free = |at: usize| paired.get(at) == Some(&false);
-        match first.get(target) {
-            Some(&d) if d != k && free(d) && free(k) => {
-                for at in [d, k] {
-                    if let Some(p) = paired.get_mut(at) {
-                        *p = true;
-                    }
+        let undone = first.get(target).copied();
+        if let Some(d) = undone.filter(|&d| d != k && free(d) && free(k)) {
+            for at in [d, k] {
+                if let Some(p) = paired.get_mut(at) {
+                    *p = true;
                 }
-                pairs.push((d, k));
             }
-            _ => unpaired.extend(commits.get(k).map(|s| (s.c, target))),
+            pairs.push((d, k));
         }
     }
-    Reverts {
-        pairs,
-        paired,
-        earlier: reverted_before(index, &unpaired),
-    }
+    Reverts { pairs, paired }
 }
 
 fn reverted_before<'c>(
     index: &'c Index,
-    unpaired: &[(&'c CommitMeta, &'c str)],
+    reverts: &[(&'c CommitMeta, &'c str)],
 ) -> HashMap<Oid, &'c CommitMeta> {
-    let Some(latest) = unpaired.iter().map(|(c, _)| c.time).max() else {
+    let Some(latest) = reverts.iter().map(|(c, _)| c.time).max() else {
         return HashMap::new();
     };
-    let sieve = Sieve::of(unpaired.iter().map(|(_, t)| *t));
-    let wanted: HashSet<&str> = unpaired.iter().map(|(_, t)| *t).collect();
+    let sieve = Sieve::of(reverts.iter().map(|(_, t)| *t));
+    let wanted: HashSet<&str> = reverts.iter().map(|(_, t)| *t).collect();
     let named: Vec<(&str, &'c CommitMeta)> = index
         .commits
         .par_iter()
@@ -1750,7 +1742,7 @@ fn reverted_before<'c>(
     for (subject, c) in named {
         found.entry(subject).or_default().push(c);
     }
-    unpaired
+    reverts
         .iter()
         .filter_map(|(c, target)| {
             let before = found
@@ -1791,7 +1783,7 @@ fn thanked(mut notes: String, thanks: &str) -> String {
 fn notes_said(index: &Index, commits: &[Said<'_>], link: Option<&str>) -> (String, u32, u32) {
     let pulls = link.and_then(pull_link_of);
     let pulls = pulls.as_deref();
-    let reverts = reverts_of(index, commits);
+    let reverts = reverts_of(commits);
     let paired = &reverts.paired;
     let kept = |breaking: bool| {
         let all = commits.iter().enumerate();
@@ -1811,29 +1803,33 @@ fn notes_said(index: &Index, commits: &[Said<'_>], link: Option<&str>) -> (Strin
         sections.push((group, Ending::Earlier));
     }
     sections.push((reverted, Ending::Reverted));
+    let mut room = NOTE_LINES;
+    for (group, _) in &mut sections {
+        group.lines.truncate(room);
+        room -= group.lines.len();
+    }
+    let undoing: Vec<Line<'_>> = sections
+        .iter()
+        .filter(|(_, ending)| matches!(ending, Ending::Earlier))
+        .flat_map(|(group, _)| &group.lines)
+        .filter_map(|&(c, _)| {
+            let target = commitscape_core::reverted_subject(index.subject_of(c))?;
+            Some((c, target.trim()))
+        })
+        .collect();
+    let earlier = reverted_before(index, &undoing);
     let mut out = String::new();
-    let mut written = 0;
     let mut left = 0;
     for (group, ending) in sections {
-        let Group {
-            title,
-            lines,
-            total,
-        } = group;
-        if total == 0 {
+        left += group.total - group.lines.len();
+        if group.lines.is_empty() {
             continue;
         }
-        if written >= NOTE_LINES {
-            left += total;
-            continue;
-        }
-        out.push_str(&format!("### {title}\n\n"));
-        let room = NOTE_LINES - written;
-        for (k, (c, text)) in lines.iter().take(room).enumerate() {
+        out.push_str(&format!("### {}\n\n", group.title));
+        for (k, (c, text)) in group.lines.iter().enumerate() {
             let by = match ending {
                 Ending::Plain => None,
-                Ending::Earlier => reverts
-                    .earlier
+                Ending::Earlier => earlier
                     .get(&c.id)
                     .map(|d| format!(", reverting {}", sha_of(d.id, link))),
                 Ending::Reverted => reverts
@@ -1849,8 +1845,6 @@ fn notes_said(index: &Index, commits: &[Said<'_>], link: Option<&str>) -> (Strin
                 by.unwrap_or_default()
             ));
         }
-        written += total.min(room);
-        left += total.saturating_sub(room);
         out.push('\n');
     }
     if left > 0 {
@@ -1858,7 +1852,7 @@ fn notes_said(index: &Index, commits: &[Said<'_>], link: Option<&str>) -> (Strin
             "And {left} more, left out because these notes stop at {NOTE_LINES} lines.\n\n"
         ));
     }
-    (out, written as u32, left as u32)
+    (out, (NOTE_LINES - room) as u32, left as u32)
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
