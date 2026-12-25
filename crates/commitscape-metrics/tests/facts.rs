@@ -273,7 +273,7 @@ fn change_coupling_finds_the_pairs_a_plain_pass_finds() {
             let churn = plain.churn(people);
             let pairs = plain.pairs(people);
             let found = if people {
-                a.coupling_by_people_where(&|p| p.both >= 2, 25)
+                a.coupling_by_people_where(|both, _| both >= 2, 25)
             } else {
                 a.coupling()
             };

@@ -653,7 +653,7 @@ fn ranked(hotspots: &mut [Hotspot], rank: Rank) {
 pub fn coupled(a: &Analysis<'_>) -> commitscape_metrics::Coupling {
     let support = a.options().coupling_support.max(1);
     a.coupling_by_people_where(
-        &|p| p.both >= support && p.jaccard >= COUPLED_WEAK,
+        |both, either| both >= support && f64::from(both) / f64::from(either) >= COUPLED_WEAK,
         COUPLED_LIMIT,
     )
 }

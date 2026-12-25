@@ -63,19 +63,20 @@ pub struct ChangesetSizes {
 
 const BOUNDS: [u32; 12] = [0, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, u32::MAX];
 
+#[derive(Clone, Copy)]
 struct Found {
-    pair: CoupledPair,
+    jaccard: f64,
+    both: u32,
     ranks: (u32, u32),
 }
 
 impl Found {
     fn order(&self, other: &Found) -> Ordering {
         other
-            .pair
             .jaccard
-            .partial_cmp(&self.pair.jaccard)
+            .partial_cmp(&self.jaccard)
             .unwrap_or(Ordering::Equal)
-            .then(other.pair.both.cmp(&self.pair.both))
+            .then(other.both.cmp(&self.both))
             .then(self.ranks.cmp(&other.ranks))
     }
 }
@@ -114,18 +115,18 @@ impl Best {
 
 impl Analysis<'_> {
     pub fn coupling(&self) -> Coupling {
-        self.coupled(false, &|_| true, RANKING_LIMIT)
+        self.coupled(false, |_, _| true, RANKING_LIMIT)
     }
 
     /// Change Coupling over the commits people made: as `coupling`, with every Bot's commits left out of each file's commits and of the pairs.
     pub fn coupling_by_people(&self) -> Coupling {
-        self.coupling_by_people_where(&|_| true, RANKING_LIMIT)
+        self.coupling_by_people_where(|_, _| true, RANKING_LIMIT)
     }
 
-    /// Change Coupling over the commits people made, keeping only the pairs `keep` keeps, the strongest `limit` of them; `pair_count` still counts every pair and `kept` every pair kept.
+    /// Change Coupling over the commits people made, keeping only the pairs `keep` keeps, told how many commits changed both files and how many either, and the strongest `limit` of them; `pair_count` still counts every pair and `kept` every pair kept.
     pub fn coupling_by_people_where(
         &self,
-        keep: &(dyn Fn(&CoupledPair) -> bool + Sync),
+        keep: impl Fn(u32, u32) -> bool + Sync,
         limit: usize,
     ) -> Coupling {
         self.coupled(true, keep, limit)
@@ -188,7 +189,7 @@ impl Analysis<'_> {
     fn coupled(
         &self,
         people: bool,
-        keep: &(dyn Fn(&CoupledPair) -> bool + Sync),
+        keep: impl Fn(u32, u32) -> bool + Sync,
         limit: usize,
     ) -> Coupling {
         let index = self.index();
@@ -242,27 +243,19 @@ impl Analysis<'_> {
                             }
                             pair_count += 1;
                             let either = first_commits + second_commits - both;
-                            let pair = CoupledPair {
-                                first: file_of(a),
-                                second: file_of(b),
-                                both,
-                                first_commits,
-                                second_commits,
-                                jaccard: ratio(both, either),
-                                first_given_second: ratio(both, second_commits),
-                                second_given_first: ratio(both, first_commits),
-                                cross_directory: folder.get(a as usize) != folder.get(b as usize),
-                            };
-                            if keep(&pair) {
+                            if keep(both, either) {
                                 kept += 1;
                                 best.add(Found {
-                                    pair,
+                                    jaccard: ratio(both, either),
+                                    both,
                                     ranks: (a, b),
                                 });
                             }
                         });
                     }
-                    best.cut();
+                    if best.found.len() > limit {
+                        best.cut();
+                    }
                     (pair_count, kept, best)
                 },
             )
@@ -275,13 +268,33 @@ impl Analysis<'_> {
             kept += keeps;
             found.extend(best.found);
         }
-        top_of(&mut found, limit, Found::order);
+        if found.len() > limit {
+            found.select_nth_unstable_by(limit, Found::order);
+            found.truncate(limit);
+        }
+        found.par_sort_unstable_by(Found::order);
+        let folder_of = |rank: u32| folder.get(rank as usize);
+        let pair = |found: Found| {
+            let (a, b) = found.ranks;
+            let (first_commits, second_commits) = (commits_of(a), commits_of(b));
+            CoupledPair {
+                first: file_of(a),
+                second: file_of(b),
+                both: found.both,
+                first_commits,
+                second_commits,
+                jaccard: found.jaccard,
+                first_given_second: ratio(found.both, second_commits),
+                second_given_first: ratio(found.both, first_commits),
+                cross_directory: folder_of(a) != folder_of(b),
+            }
+        };
         Coupling {
             support,
             files: supported.len() as u32,
             pair_count,
             kept,
-            pairs: found.into_iter().map(|f| f.pair).collect(),
+            pairs: found.into_iter().map(pair).collect(),
         }
     }
 
