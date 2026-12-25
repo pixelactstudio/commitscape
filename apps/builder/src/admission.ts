@@ -19,7 +19,7 @@ export type Sized = { commits: number; sizeKb: number };
 
 const UNKNOWN_MB = 256;
 
-/** About how many MB of memory an engine run takes at its peak, a little over what was measured on two threads (2026-10-27: linux, 1.5M commits, and facebook/react, 22k): a warm build 94–170 MB on linux and 9–38 on react, the first one that writes the Index's column file 498 on linux, a cold one 248 and 158, everyone's Surviving Lines 199 and 121, the standard screens 232 (2026-12-23), the Atlas 98 and 13. A cold run knows no commit count yet, so it goes by the repository's size, as git's runs do: a whole clone (react: 82 to 92 MB for a 150 MB pack, `git index-pack` holding every object it receives), a blobless one (commits and trees only) and a fetch into a kept clone. A gather opens the clone and asks GitHub one question, so it takes little whatever the size. */
+/** About how many MB of memory an engine run takes at its peak, a little over what was measured on two threads (2026-10-27: linux, 1.5M commits, and facebook/react, 22k): a warm build 94–170 MB on linux and 9–38 on react, the first one that writes the Index's column file 498 on linux, a cold one 248 and 158, everyone's Surviving Lines 199 and 121, the standard screens 232 (2026-12-23), the Atlas 98 and 13. A cold run knows no commit count yet, so it goes by the repository's size, as git's runs do: a whole clone (react: 82 to 92 MB for a 150 MB pack, `git index-pack` holding every object it receives), a blobless one (commits and trees only) and a fetch into a kept clone. A gather reads the manifests' history from the Index and holds what the registries and GitHub answered (2026-12-25: 44 on hexyl, 136 on react, 264 on rust, 353k commits). */
 export function peakMb(kind: EngineRun, repo: Sized): number {
   const thousands = repo.commits / 1000;
   const sizeMb = repo.sizeKb / 1024;
@@ -34,25 +34,35 @@ export function peakMb(kind: EngineRun, repo: Sized): number {
     clone: 64 + 0.3 * sizeMb,
     blobless: 64 + 0.1 * sizeMb,
     fetch: 64 + 0.02 * sizeMb,
-    gather: 64,
+    gather: 160 + 0.3 * thousands,
   }[kind];
   return Math.ceil(mb);
 }
 
-/** A runner through which runs of the engine (`heavy` commands), and any other command that says the memory it takes, start only while that memory (`memoryMb`, else 256) fits in `budgetMb` beside the runs already going, in the order they asked: a run larger than the budget waits until nothing else runs, then runs alone. Every other command runs at once. A run's time limit starts when it is let in. */
+const LANES = ["first", "next", "last"] as const;
+
+/** Who waits for a run: someone for the first Report ever of a repository (`first`), a Build (`next`, when a run does not say) or no one (`last`). */
+export type Lane = (typeof LANES)[number];
+
+/** A runner through which runs of the engine (`heavy` commands), and any other command that says the memory it takes, start only while that memory (`memoryMb`, else 256) fits in `budgetMb` beside the runs already going, in the order they asked: a run larger than the budget waits until nothing else runs, then runs alone. A run waits only for those of its lane and the lanes before it, so what is in a later lane, which may go on for hours, never holds it up; the runs together may take more than the budget by what the later lanes hold. Every other command runs at once. A run's time limit starts when it is let in. */
 export function admitting(runner: Runner, heavy: string[], budgetMb: number): Runner {
   const commands = new Set(heavy);
-  let used = 0;
-  let running = 0;
-  const waiting: { need: number; start: () => void }[] = [];
+  type Line = { used: number; running: number; waiting: { need: number; start: () => void }[] };
+  const lines: Line[] = LANES.map(() => ({ used: 0, running: 0, waiting: [] }));
   const pump = () => {
-    for (;;) {
-      const next = waiting[0];
-      if (!next || (running > 0 && used + next.need > budgetMb)) return;
-      waiting.shift();
-      used += next.need;
-      running += 1;
-      next.start();
+    for (const [i, line] of lines.entries()) {
+      const before = lines.slice(0, i + 1);
+      for (;;) {
+        const next = line.waiting[0];
+        if (!next) break;
+        const used = before.reduce((sum, l) => sum + l.used, 0);
+        const alone = before.every((l) => l.running === 0);
+        if (!alone && used + next.need > budgetMb) return;
+        line.waiting.shift();
+        line.used += next.need;
+        line.running += 1;
+        next.start();
+      }
     }
   };
   return async (
@@ -65,15 +75,16 @@ export function admitting(runner: Runner, heavy: string[], budgetMb: number): Ru
     if (!commands.has(cmd) && opts?.memoryMb === undefined)
       return runner(cmd, args, env, timeoutMs, opts);
     const need = Math.min(Math.max(1, opts?.memoryMb ?? UNKNOWN_MB), budgetMb);
+    const line = lines[LANES.indexOf(opts?.lane ?? "next")] as Line;
     await new Promise<void>((start) => {
-      waiting.push({ need, start });
+      line.waiting.push({ need, start });
       pump();
     });
     try {
       return await runner(cmd, args, env, timeoutMs, opts);
     } finally {
-      used -= need;
-      running -= 1;
+      line.used -= need;
+      line.running -= 1;
       pump();
     }
   };

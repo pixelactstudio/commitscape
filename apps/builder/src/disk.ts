@@ -49,7 +49,7 @@ export async function cacheFor(
   return dir;
 }
 
-/** A copy at `into` of the line store a public repository's kept cache holds, such as a fork's parent's, for a fork's first count of lines to start from, made while holding that repository; null when there is none on this disk. */
+/** A copy at `into` of the line store a public repository's kept cache holds, such as a fork's parent's, for a fork's first count of lines to start from; null when there is none on this disk. It is made without holding that repository, whose Build may take long: the engine only adds to the file or puts another in its place, and a record cut short at its end is left out. */
 export async function lineStoreOf(cfg: Config, repo: string, into: string): Promise<string | null> {
   const [owner = "", name = "", ...rest] = repo.split("/");
   if (
@@ -60,19 +60,19 @@ export async function lineStoreOf(cfg: Config, repo: string, into: string): Prom
     name === ".."
   )
     return null;
-  return holdingRepo(repoDir(cfg, owner, name), async () => {
-    const root = cacheDir(cfg, owner, name);
-    for (const entry of await readdir(root, { withFileTypes: true }).catch(() => [])) {
-      const lines = join(root, entry.name, "lines");
-      if (!entry.isDirectory() || !existsSync(lines)) continue;
-      await copyFile(lines, into);
-      return into;
-    }
-    return null;
-  });
+  const root = cacheDir(cfg, owner, name);
+  for (const entry of await readdir(root, { withFileTypes: true }).catch(() => [])) {
+    const lines = join(root, entry.name, "lines");
+    if (!entry.isDirectory() || !existsSync(lines)) continue;
+    return copyFile(lines, into).then(
+      () => into,
+      () => null,
+    );
+  }
+  return null;
 }
 
-/** Runs `fn` holding a repository, named by its folder: its kept clones and its cache. A Build, a count of Surviving Lines and a repack of one of its clones never overlap, and each waits for the memory a run takes only while holding it, never the other way round. */
+/** Runs `fn` holding a repository, named by its folder: its kept clones and its cache. A Build holds it from start to end; a count of Surviving Lines, a gather and a repack only while they take their own view of a clone or copy of the cache and while they put back what they made, so a Build never waits for their work. Each waits for the memory a run takes only while holding it, never the other way round. */
 export function holdingRepo<T>(home: string, fn: () => Promise<T>): Promise<T> {
   return locked(`repo:${home}`, fn);
 }

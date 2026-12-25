@@ -20,6 +20,7 @@ import {
   type Storage,
 } from "@commitscape/server";
 import type { GitSettings } from "../config";
+import { BEHIND_READING } from "../run";
 import { readBranchDetails, readBranches } from "./branches";
 import { text, type Git } from "./exec";
 import { readFiles } from "./files";
@@ -66,7 +67,7 @@ async function wantedPulls(db: Db, repoId: string, limit: number): Promise<Wante
   return { open: open.map((r) => r.n), recent: recent.map((r) => r.n), bases };
 }
 
-/** Writes what git alone can tell about a repository beside its Report, with no GitHub API request; a step that fails or runs out of time leaves what the earlier Build stored. */
+/** Writes what git alone can tell about a repository beside its Report, with no GitHub API request and at a priority behind the engine, which the Report waits for. A step that fails or runs out of time leaves what the earlier Build stored. */
 export async function buildGitData(
   ctx: GitContext,
 ): Promise<{ steps: GitStep[]; seconds: number }> {
@@ -81,6 +82,7 @@ export async function buildGitData(
     dir: ctx.dir,
     env: ctx.env,
     deadline: Math.min(end, Date.now() + (end - Date.now()) * share),
+    nice: BEHIND_READING,
   });
   const before = (JSON.parse(previous?.steps ?? "[]") as GitStep[]).reduce<Record<string, number>>(
     (m, s) => ({ ...m, [s.name]: s.bytes }),

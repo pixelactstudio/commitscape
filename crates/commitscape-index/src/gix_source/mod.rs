@@ -20,12 +20,14 @@ macro_rules! git_ctx {
 
 mod blame;
 mod blobs;
+mod entries;
 mod lines;
 mod review;
 mod state;
 mod tree_diff;
 mod walk;
 
+pub use entries::{Held, Lookup};
 pub use review::TreeChange;
 
 const OBJECT_CACHE_BYTES: usize = 4 * 1024 * 1024;

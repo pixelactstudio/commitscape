@@ -49,3 +49,4 @@ coverage/
 
 packages/ui/gallery/shots/
 apps/landing/shots/
+/.ci-bin/

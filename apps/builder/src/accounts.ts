@@ -1,13 +1,17 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { githubGraphql, keepAnswers, keptAnswers, sha256, type Db } from "@commitscape/server";
+import type { Lane } from "./admission";
 import type { GitHubApi } from "./github";
+import { eachLine } from "./lean";
 import type { run as runCommand } from "./run";
 
 export type Signature = { email: string; name: string; commits: number; sha: string };
 
 export const AUTHOR_FOR = 365 * 24 * 3600;
-export const COMMITS_PER_QUERY = 100;
+export const COMMITS_PER_QUERY = 25;
+export const FEWEST_PER_QUERY = 5;
+export const QUERIES_AT_ONCE = 12;
 const OID = /^[0-9a-f]{40}$/;
 const NOREPLY =
   /^(?:\d+\+)?([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\[bot\])?)@users\.noreply\.github\.com$/i;
@@ -34,7 +38,7 @@ export function noreplyLogin(email: string): string | null {
 type Author = { login: string | null };
 type Authored = { author?: { user?: { login?: string } | null } | null } | null;
 
-/** The GraphQL query for the authors of up to a hundred commits of one repository at once. */
+/** The GraphQL query for the authors of some commits of one repository at once. */
 export function authorsQuery(shas: string[]): string {
   const fields = shas
     .map((sha, i) => `c${i}: object(oid: "${sha}") { ... on Commit { author { user { login } } } }`)
@@ -42,7 +46,7 @@ export function authorsQuery(shas: string[]): string {
   return `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`;
 }
 
-/** Each email's GitHub login, from the account GitHub links to its newest commit: asked for the emails with most commits, a hundred commits to a GraphQL query, and each commit's answer kept in Postgres a year since a commit's author never changes. */
+/** Each email's GitHub login, from the account GitHub links to its newest commit: asked for the emails with most commits, spread over as many GraphQL queries as may be asked at once, since GitHub takes longer the more a query names, and each commit's answer kept in Postgres a year since a commit's author never changes. */
 export async function accountsFor(
   db: Db,
   gh: GitHubApi,
@@ -76,10 +80,7 @@ export async function accountsFor(
   let asked = 0;
   let requests = 0;
   if (!gh.token) return { accounts, asked, requests };
-  for (let i = 0; i < unknown.length; i += COMMITS_PER_QUERY) {
-    const batch = unknown.slice(i, i + COMMITS_PER_QUERY);
-    requests++;
-    asked += batch.length;
+  const ask = async (batch: Signature[]): Promise<Record<string, Authored> | null> => {
     const answer = await githubGraphql<{ repository: Record<string, Authored> | null }>(null, {
       api,
       query: authorsQuery(batch.map((s) => s.sha)),
@@ -89,19 +90,58 @@ export async function accountsFor(
       ttl: 0,
       ...(gh.fetcher ? { fetcher: gh.fetcher } : {}),
     }).catch(() => null);
-    const fields = answer?.status === 200 ? answer.body?.data?.repository : null;
-    if (!fields) break;
+    return answer?.status === 200 ? (answer.body?.data?.repository ?? null) : null;
+  };
+  const round = COMMITS_PER_QUERY * QUERIES_AT_ONCE;
+  for (let from = 0; from < unknown.length; from += round) {
+    const now = unknown.slice(from, from + round);
+    const size = Math.max(FEWEST_PER_QUERY, Math.ceil(now.length / QUERIES_AT_ONCE));
+    const batches = Array.from({ length: Math.ceil(now.length / size) }, (_, i) =>
+      now.slice(i * size, (i + 1) * size),
+    );
+    requests += batches.length;
+    asked += now.length;
+    const answers = await Promise.all(batches.map(ask));
     const keep: { key: string; body: Author }[] = [];
-    batch.forEach((s, at) => {
-      const commit = fields[`c${at}`];
-      if (!commit) return;
-      const a = { login: commit.author?.user?.login ?? null };
-      found(s, a);
-      keep.push({ key: keyOf(s.sha), body: a });
-    });
+    answers.forEach((fields, i) =>
+      batches[i]?.forEach((s, at) => {
+        const commit = fields?.[`c${at}`];
+        if (!commit) return;
+        const a = { login: commit.author?.user?.login ?? null };
+        found(s, a);
+        keep.push({ key: keyOf(s.sha), body: a });
+      }),
+    );
     await keepAnswers(db, keep, AUTHOR_FOR);
+    if (answers.includes(null)) break;
   }
   return { accounts, asked, requests };
+}
+
+/** About what `commitscape signatures` will say of a clone, told by `git log` in a fraction of the time: each author address, how many commits it made and its newest, of the commits the `known` ones do not hold. The newest and the order are told as the engine tells them, so what is asked while it walks the history need not be asked again. */
+export async function authorsIn(
+  dir: string,
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+  known: string[],
+): Promise<Signature[]> {
+  const authors = new Map<string, Signature & { at: number }>();
+  await eachLine(
+    { dir, env, deadline: Date.now() + timeoutMs },
+    ["-c", "mailmap.blob=HEAD:.mailmap", "log", "--all", "--stdin", "--format=%H%x09%ct%x09%aE"],
+    (line) => {
+      const [sha = "", time = "", address = ""] = line.split("\t");
+      const email = address.toLowerCase();
+      const at = Number(time);
+      const seen = authors.get(email) ?? { email, name: "", commits: 0, sha, at };
+      const newer = at > seen.at || (at === seen.at && sha > seen.sha);
+      authors.set(email, { ...seen, commits: seen.commits + 1, ...(newer ? { sha, at } : {}) });
+    },
+    { input: known.map((sha) => `^${sha}\n`).join("") },
+  );
+  return [...authors.values()].sort(
+    (a, b) => b.commits - a.commits || (a.email < b.email ? -1 : 1),
+  );
 }
 
 /** Runs `commitscape signatures` on a clone and reads what it wrote, deleting the file at once; null when it could not. */
@@ -116,6 +156,7 @@ export async function readSignatures(
     timeoutMs: number;
     nice?: number;
     memoryMb?: number;
+    lane?: Lane;
     events?: string;
     log?: (line: string) => void;
   },
@@ -134,6 +175,7 @@ export async function readSignatures(
     const ran = await run(how.bin, args, how.env, how.timeoutMs, {
       ...(how.nice === undefined ? {} : { nice: how.nice }),
       ...(how.memoryMb === undefined ? {} : { memoryMb: how.memoryMb }),
+      ...(how.lane ? { lane: how.lane } : {}),
     });
     if (ran.code !== 0) {
       how.log?.(
@@ -172,6 +214,7 @@ export async function writeAccounts(
     timeoutMs: number;
     nice?: number;
     memoryMb?: number;
+    lane?: Lane;
     log?: (line: string) => void;
   },
   resolve: (signatures: Signature[]) => Promise<Record<string, string>>,

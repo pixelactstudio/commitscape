@@ -1,8 +1,10 @@
 use serde_json::Value;
 
+use crate::client::Page;
 use crate::manifests::Ecosystem;
+use crate::pace::{each, AT_ONCE};
 use crate::registry::{instant, Registries, RegistryError};
-use crate::{GitHubClient, Remote};
+use crate::{ForgeError, GitHubClient, Remote};
 
 pub const SCORECARD_API: &str = "https://api.securityscorecards.dev";
 pub const DEPS_DEV_API: &str = "https://api.deps.dev";
@@ -175,21 +177,24 @@ const SECURITY: &str = "query($owner: String!, $name: String!) {
 
 /// GitHub's community standards for a repository: its community profile and whether it has a security policy.
 pub fn community(client: &GitHubClient, remote: &Remote) -> Result<Health, String> {
-    let page = client
-        .rest(
+    let (page, security) = std::thread::scope(|scope| {
+        let security = scope.spawn(|| client.repository_query(remote, SECURITY));
+        let page = client.rest(
             &format!("/repos/{}/{}/community/profile", remote.owner, remote.name),
             "application/vnd.github+json",
-        )
-        .map_err(|e| e.to_string())?;
+        );
+        (page, security.join())
+    });
+    let page = page.map_err(|e| e.to_string())?;
     if page.status != 200 {
         return Err(format!(
             "GitHub answered {} for its community profile",
             page.status
         ));
     }
-    let security = client
-        .repository_query(remote, SECURITY)
+    let security = security
         .ok()
+        .and_then(Result::ok)
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .and_then(|v| {
             let r = v.pointer("/data/repository")?;
@@ -263,73 +268,103 @@ pub fn page_points(page: u64, dates: &[i64], whole: bool, last: bool) -> Vec<(i6
     out
 }
 
-/// A repository's stars or forks over time, from GitHub's lists of them oldest first: at most 30 pages of 100 are read, spread evenly over the list when it is longer; GitHub lists only the first 400 pages. `total` is today's count, which ends the line at `now`.
-pub fn growth(
-    client: &GitHubClient,
-    remote: &Remote,
+/// What was read of GitHub's list of a repository's stars or forks.
+#[derive(Debug, Clone)]
+pub struct Listing {
     listed: Listed,
-    total: u64,
-    now: i64,
-) -> Result<Growth, String> {
-    let (list, accept, field) = match listed {
-        Listed::Stars => (
-            "stargazers?",
-            "application/vnd.github.star+json",
-            "starred_at",
-        ),
-        Listed::Forks => (
-            "forks?sort=oldest&",
-            "application/vnd.github+json",
-            "created_at",
-        ),
+    points: Vec<(i64, u64)>,
+    reached: u64,
+    whole: bool,
+}
+
+/// GitHub's list of a repository's stars or forks, oldest first: at most 30 pages of 100 are read, spread evenly over the list when it is longer; GitHub lists only the first 400 pages. Of a page of forks read as a sample only the first is asked for, which GitHub answers many times faster than a hundred whole repositories.
+pub fn listing(client: &GitHubClient, remote: &Remote, listed: Listed) -> Result<Listing, String> {
+    let (list, accept) = match listed {
+        Listed::Stars => ("stargazers?", "application/vnd.github.star+json"),
+        Listed::Forks => ("forks?sort=oldest&", "application/vnd.github+json"),
     };
-    let ask = |page: u64| {
+    listing_with(listed, |page, per_page| {
         client.rest(
             &format!(
-                "/repos/{}/{}/{list}per_page={PER_PAGE}&page={page}",
+                "/repos/{}/{}/{list}per_page={per_page}&page={page}",
                 remote.owner, remote.name
             ),
             accept,
         )
+    })
+}
+
+fn listing_with(
+    listed: Listed,
+    ask: impl Fn(u64, u64) -> Result<Page, ForgeError> + Sync,
+) -> Result<Listing, String> {
+    let field = match listed {
+        Listed::Stars => "starred_at",
+        Listed::Forks => "created_at",
     };
-    let first = ask(1).map_err(|e| e.to_string())?;
+    let first = ask(1, PER_PAGE).map_err(|e| e.to_string())?;
     if first.status != 200 {
         return Err(refused(listed, first.status));
     }
     let first_dates = dates(&first.body, field).ok_or("GitHub's list could not be read")?;
-    if first_dates.is_empty() && total > 0 {
-        return Err(refused(listed, 403));
-    }
     let last = first.last.unwrap_or(1).clamp(1, PAGES_LISTED);
     let pages = pages_to_ask(last, PAGES_ASKED);
     let whole = pages.len() as u64 == last;
     let mut points = page_points(1, &first_dates, whole, last == 1);
     let mut reached = first_dates.len() as u64;
-    for page in pages.into_iter().filter(|p| *p > 1) {
-        let Ok(read) = ask(page) else { break };
+    let more: Vec<u64> = pages.into_iter().filter(|p| *p > 1).collect();
+    let alone = |page: u64| listed == Listed::Forks && !whole && page < last;
+    let answers = each(&more, AT_ONCE, |&page| {
+        if alone(page) {
+            ask((page - 1) * PER_PAGE + 1, 1)
+        } else {
+            ask(page, PER_PAGE)
+        }
+    });
+    for (page, read) in more.iter().copied().zip(answers) {
+        let Ok(read) = read else { break };
         if read.status != 200 {
             break;
         }
         let Some(found) = dates(&read.body, field) else {
             break;
         };
-        reached = (page - 1) * PER_PAGE + found.len() as u64;
+        let here = match found.len() as u64 {
+            1.. if alone(page) => PER_PAGE,
+            listed => listed,
+        };
+        reached = (page - 1) * PER_PAGE + here;
         points.extend(page_points(page, &found, whole, page == last));
     }
     points.sort_unstable();
-    let mut points = thinned(points, POINTS_KEPT);
-    if points
-        .last()
-        .is_none_or(|(at, count)| *count < total && *at <= now)
-    {
-        points.push((now, total.max(reached)));
-    }
-    Ok(Growth {
-        total,
+    Ok(Listing {
+        listed,
         points,
-        listed: reached,
-        sampled: !whole,
+        reached,
+        whole,
     })
+}
+
+impl Listing {
+    /// The stars or forks over time: the list's points, and today's count, `total`, which ends the line at `now`.
+    pub fn growth(self, total: u64, now: i64) -> Result<Growth, String> {
+        if self.points.is_empty() && self.reached == 0 && total > 0 {
+            return Err(refused(self.listed, 403));
+        }
+        let mut points = thinned(self.points, POINTS_KEPT);
+        if points
+            .last()
+            .is_none_or(|(at, count)| *count < total && *at <= now)
+        {
+            points.push((now, total.max(self.reached)));
+        }
+        Ok(Growth {
+            total,
+            points,
+            listed: self.reached,
+            sampled: !self.whole,
+        })
+    }
 }
 
 fn refused(listed: Listed, status: u16) -> String {
@@ -428,62 +463,21 @@ pub fn dependents(
     remote: &Remote,
     own: &[(Ecosystem, String)],
 ) -> Result<Vec<Used>, String> {
-    let mut found = Vec::new();
-    let mut failed: Option<String> = None;
-    let mut read = false;
-    for (ecosystem, name) in own
+    let asked: Vec<&(Ecosystem, String)> = own
         .iter()
         .filter(|(e, _)| deps_dev_system(*e).is_some())
         .take(PACKAGES_ASKED)
-    {
-        let Some(system) = deps_dev_system(*ecosystem) else {
-            continue;
-        };
-        let package = format!(
-            "{DEPS_DEV_API}/v3/systems/{system}/packages/{}",
-            escaped(name)
-        );
-        let version = match registries.json(name, &package) {
-            Ok(body) => {
-                read = true;
-                match default_version(&body) {
-                    Some(v) => v,
-                    None => continue,
-                }
-            }
-            Err(RegistryError::NotFound(_)) => {
-                read = true;
-                continue;
-            }
-            Err(e) => {
-                failed = Some(e.to_string());
-                continue;
-            }
-        };
-        let at = format!("{package}/versions/{}", escaped(&version));
-        match registries.json(name, &at) {
-            Ok(body) if comes_from(&body, remote) => {}
-            Ok(_) | Err(RegistryError::NotFound(_)) => continue,
-            Err(e) => {
-                failed = Some(e.to_string());
-                continue;
-            }
-        }
-        let counted = format!(
-            "{DEPS_DEV_API}/v3alpha/systems/{system}/packages/{}/versions/{}:dependents",
-            escaped(name),
-            escaped(&version)
-        );
-        match registries.json(name, &counted).map(|b| dependents_from(&b)) {
-            Ok(Some((total, direct, indirect))) => found.push(Used {
-                ecosystem: *ecosystem,
-                name: name.clone(),
-                version,
-                direct,
-                indirect,
-                total,
-            }),
-            Ok(None) | Err(RegistryError::NotFound(_)) => {}
+        .collect();
+    let answers = each(&asked, PACKAGES_ASKED, |(ecosystem, name)| {
+        used(registries, remote, *ecosystem, name)
+    });
+    let mut found = Vec::new();
+    let mut failed: Option<String> = None;
+    let mut read = false;
+    for (known, answer) in answers {
+        read |= known;
+        match answer {
+            Ok(used) => found.extend(used),
             Err(e) => failed = Some(e.to_string()),
         }
     }
@@ -491,6 +485,55 @@ pub fn dependents(
         Some(why) if !read && found.is_empty() => Err(format!("deps.dev could not be read: {why}")),
         _ => Ok(found),
     }
+}
+
+fn used(
+    registries: &Registries,
+    remote: &Remote,
+    ecosystem: Ecosystem,
+    name: &str,
+) -> (bool, Result<Option<Used>, RegistryError>) {
+    let Some(system) = deps_dev_system(ecosystem) else {
+        return (false, Ok(None));
+    };
+    let package = format!(
+        "{DEPS_DEV_API}/v3/systems/{system}/packages/{}",
+        escaped(name)
+    );
+    let version = match registries.json(name, &package) {
+        Ok(body) => match default_version(&body) {
+            Some(version) => version,
+            None => return (true, Ok(None)),
+        },
+        Err(RegistryError::NotFound(_)) => return (true, Ok(None)),
+        Err(e) => return (false, Err(e)),
+    };
+    let at = format!("{package}/versions/{}", escaped(&version));
+    match registries.json(name, &at) {
+        Ok(body) if comes_from(&body, remote) => {}
+        Ok(_) | Err(RegistryError::NotFound(_)) => return (true, Ok(None)),
+        Err(e) => return (true, Err(e)),
+    }
+    let counted = format!(
+        "{DEPS_DEV_API}/v3alpha/systems/{system}/packages/{}/versions/{}:dependents",
+        escaped(name),
+        escaped(&version)
+    );
+    let answer = match registries.json(name, &counted) {
+        Ok(body) => Ok(
+            dependents_from(&body).map(|(total, direct, indirect)| Used {
+                ecosystem,
+                name: name.to_string(),
+                version,
+                direct,
+                indirect,
+                total,
+            }),
+        ),
+        Err(RegistryError::NotFound(_)) => Ok(None),
+        Err(e) => Err(e),
+    };
+    (true, answer)
 }
 
 #[cfg(test)]
@@ -527,6 +570,34 @@ mod tests {
         );
         assert_eq!(page_points(1, &[5, 6], true, true), vec![(5, 1), (6, 2)]);
         assert_eq!(page_points(2, &[7, 8, 9], false, false), vec![(7, 101)]);
+    }
+
+    #[test]
+    fn forks_read_one_a_page_draw_the_line_whole_pages_draw() {
+        for count in [1u64, 100, 101, 2950, 3000, 3001, 12_345, 40_000] {
+            let asked = std::sync::atomic::AtomicU64::new(0);
+            let ask = |page: u64, per_page: u64| {
+                asked.fetch_add(per_page, std::sync::atomic::Ordering::Relaxed);
+                let nodes: Vec<Value> = ((page - 1) * per_page..(page * per_page).min(count))
+                    .map(|i| crate::depfacts::iso(1_600_000_000 + i as i64 * 977))
+                    .map(|at| serde_json::json!({ "starred_at": at, "created_at": at }))
+                    .collect();
+                Ok(Page {
+                    status: 200,
+                    body: serde_json::to_vec(&nodes).unwrap_or_default(),
+                    last: (count > per_page).then(|| count.div_ceil(per_page)),
+                })
+            };
+            let line = |listed| {
+                listing_with(listed, ask).and_then(|list| list.growth(count + 7, 1_800_000_000))
+            };
+            let whole = line(Listed::Stars);
+            let read = asked.swap(0, std::sync::atomic::Ordering::Relaxed);
+            assert_eq!(line(Listed::Forks), whole, "{count} forks");
+            if count > 3000 {
+                assert!(asked.into_inner() * 10 < read);
+            }
+        }
     }
 
     #[test]

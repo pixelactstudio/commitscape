@@ -27,7 +27,7 @@ pub use cache::{
     RebuildReason,
 };
 pub use commitscape_core::LinePass;
-pub use gix_source::{GixError, GixRepo, GixThreads, TreeChange};
+pub use gix_source::{GixError, GixRepo, GixThreads, Held, Lookup, TreeChange};
 pub use graph::parent_table;
 pub use identity::{resolve_authors, IdentityRules};
 pub use lines::{line_pass, LinePlan};

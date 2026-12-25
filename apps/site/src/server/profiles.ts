@@ -1,4 +1,5 @@
 import "@tanstack/react-start/server-only";
+import { setTimeout as sleep } from "node:timers/promises";
 import type {
   Identity,
   Partner,
@@ -1023,7 +1024,7 @@ export async function readProfile(
 type Failure = { at: number; error: unknown; token: string | null };
 
 const failures = new Map<string, Failure>();
-const behind = new Set<string>();
+const behind = new Map<string, Promise<void>>();
 
 function failureOf(key: string, token: string | null): Failure | null {
   const found = failures.get(key);
@@ -1073,7 +1074,7 @@ function comingOf(identity: Identity, scope: Profile["scope"]): Profile {
   };
 }
 
-/** A person's Profile at once when any of it is stored, whatever its age, while what is missing or old is read behind it: `read.reading` says so, and `read.failed` that GitHub did not answer in the last minutes, when it is not asked until then unless `again`. With nothing stored it waits for GitHub, and so does a `full` one for the pull requests when none are stored; with `wait` false it waits for neither, and one of which nothing is stored yet has only the person and `read.waiting`. */
+/** A person's Profile at once when any of it is stored, whatever its age, while what is missing or old is read behind it: `read.reading` says so, and `read.failed` that GitHub did not answer in the last minutes, when it is not asked until then unless `again`. With nothing stored it waits for GitHub, and so does a `full` one for the pull requests when none are stored; with `wait` false it waits for neither, or `soon` milliseconds for a read that ends by then, and one of which nothing is stored yet has only the person and `read.waiting`. */
 export async function profileNow(
   deps: ProfileDeps,
   viewer: ProfileViewer,
@@ -1083,7 +1084,8 @@ export async function profileNow(
     since,
     wait = true,
     again = false,
-  }: { full?: boolean; since?: number; wait?: boolean; again?: boolean } = {},
+    soon = 0,
+  }: { full?: boolean; since?: number; wait?: boolean; again?: boolean; soon?: number } = {},
 ): Promise<Profile> {
   nameOf(login);
   const read = () => readProfile(deps, viewer, login, full, since);
@@ -1104,24 +1106,28 @@ export async function profileNow(
     : comingOf(await identityNow(deps, viewer, login), scope);
   const job = `${key}:${full}:${since ?? ""}`;
   if (failed) holdsUntil(Date.now() + GITHUB_LIVE_FOR);
-  else notAgain();
-  if (!failed && !behind.has(job)) {
-    behind.add(job);
-    void aside(() => readOne(deps, viewer, login, full, since, true))
-      .then(
-        async () =>
-          enough(await keptOf(deps.db, login, scope), full, since)
-            ? null
-            : new SiteError(502, "GitHub did not answer for all of it."),
-        (e: unknown) => e ?? new Error("GitHub could not be read."),
-      )
-      .catch((e: unknown) => e)
-      .then((error) => {
-        behind.delete(job);
-        if (error === null) failures.delete(key);
-        else failures.set(key, { at: now(), error, token });
-        if (failures.size > 1000) failures.delete(failures.keys().next().value as string);
-      });
+  else {
+    const reading =
+      behind.get(job) ??
+      aside(() => readOne(deps, viewer, login, full, since, true))
+        .then(
+          async () =>
+            enough(await keptOf(deps.db, login, scope), full, since)
+              ? null
+              : new SiteError(502, "GitHub did not answer for all of it."),
+          (e: unknown) => e ?? new Error("GitHub could not be read."),
+        )
+        .catch((e: unknown) => e)
+        .then((error) => {
+          behind.delete(job);
+          if (error === null) failures.delete(key);
+          else failures.set(key, { at: now(), error, token });
+          if (failures.size > 1000) failures.delete(failures.keys().next().value as string);
+        });
+    behind.set(job, reading);
+    if (soon > 0 && (await Promise.race([reading.then(() => true), sleep(soon, false)])))
+      return profileNow(deps, viewer, login, { full, since, wait });
+    notAgain();
   }
   return {
     ...shown,
