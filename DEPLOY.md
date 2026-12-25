@@ -56,9 +56,10 @@ All of it can run on one server. Keep these rules wherever they run:
   advisory lock), so replace it stop-first, never with an overlapping
   update, and run one replica.
 
-Sizing: the Builder needs about 3 GB of memory for repositories the size of
+Sizing: the Builder needs about 4 GB of memory for repositories the size of
 torvalds/linux (`ENGINE_MEMORY_MB` caps what its runs take at once, 1.2 GB
-by default) and a volume with room for the clones it keeps (`DISK_BUDGET_GB`).
+by default; a larger run goes alone) and a volume with room for the clones it
+keeps (`DISK_BUDGET_GB`).
 The Site needs about 700 MB with its caches, and the engine service up to
 about 900 MB with the default `PACK_MEMORY_MB`.
 
@@ -211,7 +212,7 @@ Optional, with their defaults:
 | `ATLAS_QUALITY` | 5 | The brotli quality `commitscape atlas` packs each pack's Universe Atlas with, 1 to 11. On linux, on four threads, 5 gives a 9.2 MB map (the whole Atlas: 1.5 s, 190 MB) and 11 a 7.9 MB one (17 s, 540 MB); brotli takes at most four threads for the map and four for the names, so more cores add no memory; the Atlas is made once per pack, in a process of its own that waits for its share of `ENGINE_MEMORY_MB` |
 | `LARGE_REPOSITORY_MB` | 1500 | Repositories larger than this, by GitHub's size, are built in a lane of their own |
 | `LARGE_CONCURRENCY` | 1 | Builds at a time in that lane |
-| `MAX_REPOSITORY_MB` | none | Unset, every repository is cloned, however big; set, larger repositories are refused.. A full clone of a repository needs about its size in disk, and git about 1 GB of memory to receive one the size of torvalds/linux |
+| `MAX_REPOSITORY_MB` | none | Unset, every repository is cloned, however big; set, larger repositories are refused.. A full clone of a repository needs about its size in disk, and git about 2.2 GB of memory to receive one the size of torvalds/linux |
 | `TIME_LIMIT_SECONDS` | 900 | How long one run of the binary may take on a Build's first attempt, the clone not included. One that runs out is queued again, each attempt given twice the time, four attempts in all |
 | `CLONE_TIME_LIMIT_SECONDS` | 1800 | How long a clone or fetch may take on the first attempt, doubled with each attempt |
 | `LOGINS_ASKED` | 300 | At most this many commit authors a Build asks GitHub for the login of, a hundred to a GraphQL request; each commit's answer is kept for a year, so a rebuild asks only for new ones |
