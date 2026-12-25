@@ -3,7 +3,7 @@ import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { getViewer } from "./functions/account";
 import { getCopy } from "./functions/copies";
 import { getSharedWork } from "./functions/work";
-import { EVERY_VISITORS, firstPathsOf, makingAhead } from "./server/ahead";
+import { EVERY_VISITORS, makingAhead, previewOf } from "./server/ahead";
 import { bearerOf, holderOf } from "./server/api-tokens";
 import { auth } from "./server/auth";
 import { db, engine, reports, siteTokenOf } from "./server/context";
@@ -59,7 +59,7 @@ const ahead = {
     made.later("pdf writing", async () => (await import("./server/work-pdf")).warmPdf());
     EVERY_VISITORS.forEach(draw);
   },
-  repository: (owner: string, name: string) => firstPathsOf(owner, name).forEach(draw),
+  repository: (owner: string, name: string) => draw(previewOf(owner, name)),
 };
 
 const site = wrapFetchWithSentry({

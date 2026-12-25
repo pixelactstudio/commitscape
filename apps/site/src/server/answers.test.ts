@@ -460,6 +460,14 @@ describe("warming", () => {
     expect(await warmLoaded(w, si)).toBe(false);
     expect(engine.asked).toEqual([]);
     expect(made).toEqual(["acme/rocket"]);
+    made.length = 0;
+    await deps.db
+      .update(storedIndexes)
+      .set({ pack: pack.replace(/\.pack$/, "-quick.pack") })
+      .where(eq(storedIndexes.id, si));
+    await warmLoaded(w, si);
+    expect(made).toEqual([]);
+    await deps.db.update(storedIndexes).set({ pack }).where(eq(storedIndexes.id, si));
     await deps.db.update(repositories).set({ isPrivate: true }).where(eq(repositories.indexId, si));
     made.length = 0;
     await warmLoaded(w, si);

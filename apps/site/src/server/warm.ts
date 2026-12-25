@@ -2,6 +2,7 @@ import "@tanstack/react-start/server-only";
 import { and, desc, eq, gt, isNotNull } from "drizzle-orm";
 import { key, OVERVIEW_TOP } from "@commitscape/data";
 import {
+  isQuickPack,
   listenForLoads,
   now,
   reportIndexOf,
@@ -55,8 +56,10 @@ const warmable = {
   status: repositories.status,
 };
 
-function makeAhead(w: Warming, repo: Warmable): void {
-  if (!repo.isPrivate && repo.status === "ok") w.ahead?.repository(repo.owner, repo.name);
+async function makeAhead(w: Warming, repo: Warmable): Promise<void> {
+  if (repo.isPrivate || repo.status !== "ok") return;
+  const pack = await packOf(w.db, repo.indexId, { waits: 0 });
+  if (pack && !isQuickPack(pack)) w.ahead?.repository(repo.owner, repo.name);
 }
 
 async function warmRepo(w: Warming, repo: Warmable): Promise<number> {
@@ -76,14 +79,11 @@ export async function warmRecent(w: Warming, count = RECENT): Promise<number> {
     .orderBy(desc(repositories.viewedAt))
     .limit(count);
   let warmed = 0;
-  for (const repo of recent) {
-    if ((await warmRepo(w, repo).catch(() => 0)) > 0) warmed += 1;
-    makeAhead(w, repo);
-  }
+  for (const repo of recent) if ((await warmRepo(w, repo).catch(() => 0)) > 0) warmed += 1;
   return warmed;
 }
 
-/** Makes ahead what a public repository's first visitors ask when a Build has just loaded or published its Stored Index, and warms its pack when the repository was viewed lately, so its next visitor does not wait for it; nothing until it has a pack. */
+/** Draws the preview of a public repository ahead once a Build has loaded or published its full Stored Index, and warms its pack when the repository was viewed lately, so its next visitor does not wait for it; nothing until it has a pack. */
 export async function warmLoaded(w: Warming, si: number): Promise<boolean> {
   forgetPack(w.db, si);
   const [repo] = await w.db
@@ -91,7 +91,7 @@ export async function warmLoaded(w: Warming, si: number): Promise<boolean> {
     .from(repositories)
     .where(eq(repositories.indexId, si));
   if (!repo) return false;
-  makeAhead(w, repo);
+  await makeAhead(w, repo);
   if ((repo.viewedAt ?? 0) < now() - RECENT_FOR) return false;
   return (await warmRepo(w, repo)) > 0;
 }

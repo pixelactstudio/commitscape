@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vite-plus/test";
-import { firstPathsOf, isQuiet, makingAhead } from "./ahead";
+import { isQuiet, makingAhead, previewOf } from "./ahead";
 
 test("work made ahead runs one at a time, waits while the Site is busy, and is not counted as a visit", async () => {
   let busy = true;
@@ -46,12 +46,6 @@ test("what waits is dropped when memory is short", async () => {
   await expect.poll(() => ran.mock.calls.length).toBe(1);
 });
 
-test("a repository's first paths are its screens and its Card", () => {
-  expect(firstPathsOf("acme", "rocket")).toEqual([
-    "/gh/acme/rocket",
-    "/gh/acme/rocket?screen=people",
-    "/gh/acme/rocket?screen=pulls",
-    "/gh/acme/rocket?screen=commits",
-    "/api/cards/gh/acme/rocket/repository.png",
-  ]);
+test("a repository's preview is its own Card", () => {
+  expect(previewOf("acme", "rocket")).toBe("/api/cards/gh/acme/rocket/repository.png");
 });

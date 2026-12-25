@@ -5,16 +5,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 const WAIT = 500;
 const QUEUE_MOST = 100;
 const LEAST_FREE = 256 * 1024 ** 2;
-const SCREENS = ["", "?screen=people", "?screen=pulls", "?screen=commits"];
 
 /** Pages every visitor may open, drawn once after the Site starts so their code is ready. */
 export const EVERY_VISITORS = ["/privacy", "/sign-in", "/nothing-here"];
 
-/** What nearly every visitor of a public repository asks first: its main screens and its Card. */
-export const firstPathsOf = (owner: string, name: string): string[] => [
-  ...SCREENS.map((screen) => `/gh/${owner}/${name}${screen}`),
-  `/api/cards/gh/${owner}/${name}/repository.png`,
-];
+/** The picture a link to a public repository shows, which anybody may ask for without signing in; its pages need a sign-in. */
+export const previewOf = (owner: string, name: string): string =>
+  `/api/cards/gh/${owner}/${name}/repository.png`;
 
 const quiet = new AsyncLocalStorage<true>();
 
