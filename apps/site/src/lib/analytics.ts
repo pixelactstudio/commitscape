@@ -1,4 +1,13 @@
-import { featuresAt, type Level, type Region } from "@commitscape/data/analytics";
+import {
+  featuresAt,
+  levelOf,
+  regionById,
+  type Choice,
+  type Level,
+  type Region,
+} from "@commitscape/data/analytics";
+import type { AnyRouter } from "@tanstack/react-router";
+import type { getViewer } from "#/functions/account";
 import { isLinkPage } from "#/lib/access";
 import { publicEnv } from "#/lib/env";
 import { POSTHOG_FILES } from "#/lib/posthog-files";
@@ -9,6 +18,8 @@ export type Person = {
   name: string | null;
   image: string | null;
 };
+
+type Brought = Partial<Pick<Awaited<ReturnType<typeof getViewer>>, "analytics" | "user">>;
 
 export type Live = { region: Region; level: Level; signedIn: boolean };
 
@@ -23,19 +34,12 @@ function tell(what: (counter: Counter) => void): void {
   else waiting.push(what);
 }
 
-const counts = (key: string | undefined, path: string) => !!key && !isLinkPage(path);
-
 /** The files a page names in its head for the browser to fetch beside the page's own code: PostHog's, where visits are counted, and none on a page a link opens. */
 export const analyticsFiles = (
   key: string | undefined,
   path: string,
   files = POSTHOG_FILES,
-): readonly string[] => (counts(key, path) ? files : []);
-
-/** Fetches PostHog's code where the visit to this address is counted, so it can start when React has taken the page over and need not be fetched then. */
-export function fetchAnalytics(path: string): void {
-  if (counts(publicEnv.PUBLIC_POSTHOG_KEY, path)) import("#/lib/posthog").catch(() => undefined);
-}
+): readonly string[] => (key && !isLinkPage(path) ? files : []);
 
 /** Starts PostHog once, as soon as its code is here; what it is told before then waits for it. */
 export function startAnalytics(region: Region, level: Level, signedIn: boolean): void {
@@ -56,6 +60,42 @@ export function startAnalytics(region: Region, level: Level, signedIn: boolean):
       waiting = [];
     },
   );
+}
+
+/** The level a visitor is at: what they chose here, else what the server worked out for them. */
+export const levelNow = (region: Region, choice: Choice | null, given?: Level): Level =>
+  choice ? levelOf(region, choice, false) : (given ?? region.before);
+
+/** The person PostHog is told of, for someone signed in. */
+export const personOf = (
+  id: string | null | undefined,
+  user: Partial<Omit<Person, "id">> | null | undefined,
+): Person | null =>
+  id
+    ? { id, login: user?.login ?? null, name: user?.name ?? null, image: user?.image ?? null }
+    : null;
+
+/** Starts PostHog from what the page brings with it, before React draws the page again: a click made while it does is counted too. */
+export function countFromStart(router: AnyRouter): void {
+  const { dehydrate, hydrate } = router.options;
+  if (router.isServer) {
+    router.options.dehydrate = async () => {
+      const { analytics, user }: Brought = router.state.matches[0]?.context ?? {};
+      return { ...(await dehydrate?.()), visitor: { analytics, user } };
+    };
+    return;
+  }
+  router.options.hydrate = async (sent: { visitor?: Brought }) => {
+    const { analytics, user } = sent.visitor ?? {};
+    if (analytics && !isLinkPage(window.location.pathname)) {
+      const region = regionById(analytics.region);
+      const level = levelNow(region, analytics.choice, analytics.level);
+      const person = personOf(analytics.id, user);
+      startAnalytics(region, level, person !== null);
+      applyLevel(level, person);
+    }
+    await hydrate?.(sent);
+  };
 }
 
 /** Whether PostHog runs and records sessions at this level in the visitor's region. */

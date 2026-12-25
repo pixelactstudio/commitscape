@@ -22,7 +22,7 @@ import type { getViewer } from "#/functions/account";
 import { isOpenPage, isRouted, returnTo } from "#/lib/access";
 import { rememberViewer, viewer } from "#/lib/viewer";
 import { Analytics } from "#/integrations/posthog";
-import { analyticsFiles, type Person } from "#/lib/analytics";
+import { analyticsFiles, personOf } from "#/lib/analytics";
 import { ConsentBanner } from "#/components/Consent";
 import { PUBLIC_GLOBAL } from "#/lib/env";
 import { leftOut } from "#/lib/first-view";
@@ -177,10 +177,7 @@ function Root() {
   const value = useMemo(() => [mode, choose] as [Mode, (m: Mode) => void], [mode, choose]);
   const id = context.analytics?.id ?? null;
   const { login = null, name = null, image = null } = context.user ?? {};
-  const person = useMemo<Person | null>(
-    () => (id ? { id, login, name, image } : null),
-    [id, login, name, image],
-  );
+  const person = useMemo(() => personOf(id, { login, name, image }), [id, login, name, image]);
   return (
     <ModeContext value={value}>
       <SiteTheme mode={mode}>

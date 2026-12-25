@@ -9,7 +9,15 @@ import {
   type ReactNode,
 } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { applyLevel, record, recording, startAnalytics, track, type Person } from "#/lib/analytics";
+import {
+  applyLevel,
+  levelNow,
+  record,
+  recording,
+  startAnalytics,
+  track,
+  type Person,
+} from "#/lib/analytics";
 import {
   consentCookie,
   levelOf,
@@ -54,7 +62,7 @@ export function Analytics({
 }) {
   const region = regionById(regionId);
   const [choice, setChoice] = useState<Choice | null>(chosen ?? null);
-  const level = choice ? levelOf(region, choice, false) : (first ?? region.before);
+  const level = levelNow(region, choice, first);
   const onLink = useRouterState({
     select: (s) =>
       isLinkPage(s.location.pathname) || isLinkPage(s.resolvedLocation?.pathname ?? ""),
