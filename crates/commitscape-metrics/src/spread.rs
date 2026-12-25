@@ -5,6 +5,8 @@ const MOST: usize = 16;
 
 const COPIED_ALONE: usize = 256 * 1024;
 
+const COMMITS_ALONE: usize = 10_000;
+
 /// Splits `0..len` into even spans, one per thread of the pool, none shorter than `least`.
 pub fn spans(len: usize, least: usize) -> Vec<Range<usize>> {
     let threads = rayon::current_num_threads().clamp(1, MOST);
@@ -43,6 +45,19 @@ pub fn spread<P: Send, T: Send>(pieces: Vec<P>, work: impl Fn(P) -> T + Sync) ->
         }
         out
     })
+}
+
+/// Works two things out side by side when they go through enough commits for it. Both may come to run on rayon's pool, so never inside a `OnceLock`.
+pub fn beside<A: Send, B: Send>(
+    commits: usize,
+    one: impl FnOnce() -> A + Send,
+    other: impl FnOnce() -> B + Send,
+) -> (A, B) {
+    if commits < COMMITS_ALONE {
+        (one(), other())
+    } else {
+        rayon::join(one, other)
+    }
 }
 
 /// Pieces one after another, each item as `each` makes it from what goes with its piece, on a thread for each when there is much of it.
@@ -112,6 +127,13 @@ mod tests {
     fn results_come_back_in_order() {
         assert_eq!(spread(vec![3, 1, 2], |n| n * 10), vec![30, 10, 20]);
         assert_eq!(spread(Vec::<u32>::new(), |n| n), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn two_things_beside_each_other_are_both_worked_out() {
+        for commits in [0, COMMITS_ALONE] {
+            assert_eq!(beside(commits, || 1, || "two"), (1, "two"));
+        }
     }
 
     #[test]

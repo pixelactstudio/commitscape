@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 use commitscape_core::{AuthorId, FileClass, FileId, Index, PersonTraits, Role};
 use commitscape_metrics::facts::{clipped, Subjects};
 use commitscape_metrics::quick::QuickMap;
+use commitscape_metrics::spread::beside;
 use commitscape_metrics::{
     report_offset, Analysis, Contributor, Coupling, DirectoryOwnership, Mainline, Moment, Options,
     Ownership, Span, Window, Work, ON_MAINLINE,
@@ -749,13 +750,44 @@ fn percent(part: u64, whole: u64) -> f64 {
 impl Overview {
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, shared: &Shared) -> Overview {
         let index: &Index = a.index();
-        let t = a.totals();
-        let pulse = a.pulse(None);
         let contributors = &shared.contributors;
         let path = |f| index.paths.path_lossy(f);
+        let commits = a.span().len();
+        let by_commit = || {
+            let (pulse, moments) = (a.pulse(None), a.timeline(cx.releases));
+            let periods = crate::over_time::Periods::of(a);
+            let lines = crate::over_time::lines_over_time(a, cx.lines_counted, &periods);
+            let months = crate::story::months(a, cx.lines_counted);
+            let quarters = crate::over_time::quarters(a, cx.lines_counted);
+            (pulse, moments, lines, months, quarters)
+        };
+        let at_head = || (a.totals(), a.languages(), a.code_age(), a.stalest());
+        let by_person = || {
+            let before = before_of(a).map(|b| Before {
+                commits: b.commit_count(),
+                people: b
+                    .contributors()
+                    .iter()
+                    .map(|c| PersonCommits {
+                        person: cx.person(index, c.author),
+                        commits: c.commits,
+                    })
+                    .collect(),
+            });
+            let listed: Vec<AuthorId> = contributors.iter().map(|c| c.author).collect();
+            (
+                before,
+                crate::story::person_months(a, &listed),
+                a.hottest(),
+            )
+        };
+        let (
+            (pulse, moments, lines_over_time, months, quarters),
+            ((t, languages, code_age, stalest), (before, by_month, hottest)),
+        ) = beside(commits, by_commit, || beside(commits, at_head, by_person));
+        let (month_starts, people_months) = by_month;
 
-        let timeline = a
-            .timeline(cx.releases)
+        let timeline = moments
             .into_iter()
             .map(|m| {
                 let mut out = TimelineMoment {
@@ -858,7 +890,7 @@ impl Overview {
                     ..fact("fixes", f64::from(fixes))
                 });
             }
-            if let Some(c) = a.hottest() {
+            if let Some(c) = hottest {
                 if u64::from(c.commits) * 5 >= total {
                     facts.push(Fact {
                         subject: Some(path(c.file)),
@@ -874,30 +906,17 @@ impl Overview {
                 ..fact("biggest_file", f64::from(l.loc))
             });
         }
-        if let Some(s) = a.stalest().filter(|s| s.days >= 3 * 365) {
+        if let Some(s) = stalest.filter(|s| s.days >= 3 * 365) {
             facts.push(Fact {
                 subject: Some(path(s.file)),
                 ..fact("untouched", s.days as f64)
             });
         }
 
-        let before = before_of(a).map(|b| Before {
-            commits: b.commit_count(),
-            people: b
-                .contributors()
-                .iter()
-                .map(|c| PersonCommits {
-                    person: cx.person(index, c.author),
-                    commits: c.commits,
-                })
-                .collect(),
-        });
-        let listed: Vec<AuthorId> = contributors.iter().map(|c| c.author).collect();
-        let (month_starts, people_months) = crate::story::person_months(a, &listed);
         let active_people = shared.lasts.actives(index).count() as u32;
         Overview {
             before,
-            months: crate::story::months(a, cx.lines_counted),
+            months,
             active_people,
             people_months,
             month_starts,
@@ -916,8 +935,7 @@ impl Overview {
                 off_mainline_people: t.off_mainline_people as u32,
                 generated_files: t.generated_files,
             },
-            languages: a
-                .languages()
+            languages: languages
                 .languages
                 .iter()
                 .map(|l| Language {
@@ -938,16 +956,11 @@ impl Overview {
                 .collect(),
             lists: people_capped(a.activity().2 as usize, contributors.len()),
             basis: window_basis(a, a.activity().1),
-            lines_over_time: crate::over_time::lines_over_time(
-                a,
-                cx.lines_counted,
-                &crate::over_time::Periods::of(a),
-            ),
-            quarters: crate::over_time::quarters(a, cx.lines_counted),
+            lines_over_time,
+            quarters,
             timeline,
             facts,
-            code_age: a
-                .code_age()
+            code_age: code_age
                 .iter()
                 .map(|q| QuarterLines {
                     year: q.year as i32,
@@ -1018,9 +1031,40 @@ impl Activity {
 
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, shared: &Shared) -> Activity {
         let index = a.index();
-        let pulse = a.pulse(None);
-        let split = a.commits_by_person_in(&pulse, &shared.contributors, 5);
         let window = a.window();
+        let commits = a.span().len();
+        let by_day = || {
+            let pulse = a.pulse(None);
+            let split = a.commits_by_person_in(&pulse, &shared.contributors, 5);
+            let days = pulse.days.len();
+            let weeks = crate::story::weeks(a, pulse.first_day, days, cx.lines_counted);
+            (pulse, split, weeks)
+        };
+        let by_kind = || {
+            let (read, scopes) = kinds_in(a);
+            let periods = crate::over_time::Periods::of(a);
+            let over_time = crate::over_time::activity_over_time(a, &periods, &scopes);
+            (read, over_time)
+        };
+        let by_size = || {
+            let line_sizes = crate::story::line_sizes(a, cx.lines_counted);
+            (crate::over_time::sizes(a), line_sizes)
+        };
+        let by_clock = || {
+            let kinds_before = before_of(a)
+                .map(|b| crate::story::kinds_of(&b.work(), false))
+                .unwrap_or_default();
+            let (offsets, landed) = (crate::story::offsets(a), crate::story::landed(a));
+            (offsets, landed, crate::story::apart(a), kinds_before)
+        };
+        let (
+            ((pulse, split, weeks), (sizes, line_sizes)),
+            ((read, over_time), (offsets, landed, apart, kinds_before)),
+        ) = beside(
+            commits,
+            || beside(commits, by_day, by_size),
+            || beside(commits, by_kind, by_clock),
+        );
         let mut releases: Vec<Release> = cx
             .releases
             .iter()
@@ -1043,13 +1087,6 @@ impl Activity {
         } else {
             crate::story::kinds_of(&pulse.work, false)
         };
-        let kinds_before = before_of(a)
-            .map(|b| crate::story::kinds_of(&b.work(), false))
-            .unwrap_or_default();
-
-        let (read, scopes) = kinds_in(a);
-        let over_time =
-            crate::over_time::activity_over_time(a, &crate::over_time::Periods::of(a), &scopes);
         Activity {
             window: cx.window.to_string(),
             first_day: split.first_day,
@@ -1064,13 +1101,13 @@ impl Activity {
             scopes_total: read.scopes_total,
             scoped_commits: read.scoped_commits,
             over_time,
-            sizes: crate::over_time::sizes(a),
-            weeks: crate::story::weeks(a, pulse.first_day, pulse.days.len(), cx.lines_counted),
-            offsets: crate::story::offsets(a),
-            landed: crate::story::landed(a),
+            sizes,
+            weeks,
+            offsets,
+            landed,
             kinds_before,
-            apart: crate::story::apart(a),
-            line_sizes: crate::story::line_sizes(a, cx.lines_counted),
+            apart,
+            line_sizes,
         }
     }
 }
@@ -1078,40 +1115,56 @@ impl Activity {
 impl People {
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, shared: &Shared) -> People {
         let index = a.index();
-        let lasts = lasts_of(a);
-        let bulk = crate::over_time::bulk_by_person(a);
-        let lines = if cx.lines_counted {
-            a.lines_made()
-        } else {
-            Vec::new()
+        let contributors = &shared.contributors;
+        let commits = a.span().len();
+        let rows = || {
+            let lasts = lasts_of(a);
+            let bulk = crate::over_time::bulk_by_person(a);
+            let lines = if cx.lines_counted {
+                a.lines_made()
+            } else {
+                Vec::new()
+            };
+            let areas = shared.ownership(a).areas();
+            let rows: Vec<PersonRow> = contributors
+                .iter()
+                .map(|c| {
+                    let done = Done {
+                        lines: lines.get(c.author.idx()).copied().unwrap_or_default(),
+                        areas: areas.get(&c.author).copied().unwrap_or(0),
+                        bulk: bulk.get(c.author.idx()).copied().unwrap_or(0),
+                    };
+                    row(index, cx, c, done, &lasts)
+                })
+                .collect();
+            (rows, bulk.iter().sum::<u32>())
         };
-        let areas = shared.ownership(a).areas();
-        let rows: Vec<PersonRow> = shared
-            .contributors
-            .iter()
-            .map(|c| {
-                let done = Done {
-                    lines: lines.get(c.author.idx()).copied().unwrap_or_default(),
-                    areas: areas.get(&c.author).copied().unwrap_or(0),
-                    bulk: bulk.get(c.author.idx()).copied().unwrap_or(0),
-                };
-                row(index, cx, c, done, &lasts)
-            })
-            .collect();
+        let stays = || {
+            let spells = crate::over_time::Spells::of(a);
+            let tenure = crate::over_time::tenure(a, contributors, &spells);
+            let first_timers = crate::over_time::first_timers(a, cx, contributors, &spells);
+            (crate::over_time::flow(a, cx, &spells), tenure, first_timers)
+        };
+        let found = || {
+            let listed: Vec<AuthorId> = contributors.iter().map(|c| c.author).collect();
+            let months = crate::story::person_months(a, &listed);
+            (months, crate::story::SuspectedPeople::of(a))
+        };
+        let ((rows, bulk_commits), (stays, found)) =
+            beside(commits, rows, || beside(commits, stays, found));
+        let (flow, tenure, first_timers) = stays;
+        let ((month_starts, months), suspects) = found;
         let (_, made, everyone) = a.activity();
-        let spells = crate::over_time::Spells::of(a);
-        let listed: Vec<AuthorId> = shared.contributors.iter().map(|c| c.author).collect();
-        let (month_starts, months) = crate::story::person_months(a, &listed);
         People {
             months,
             month_starts,
             window: cx.window.to_string(),
-            bulk_commits: bulk.iter().sum(),
+            bulk_commits,
             max_changeset_size: a.options().max_changeset_size,
-            flow: crate::over_time::flow(a, cx, &spells),
-            tenure: crate::over_time::tenure(a, &shared.contributors, &spells),
-            bus_factor: crate::over_time::bus_factor_set(a, cx, &shared.contributors),
-            first_timers: crate::over_time::first_timers(a, cx, &shared.contributors, &spells),
+            flow,
+            tenure,
+            bus_factor: crate::over_time::bus_factor_set(a, cx, contributors),
+            first_timers,
             lists: people_capped(everyone as usize, rows.len()),
             basis: window_basis(a, made),
             people: rows,
@@ -1123,7 +1176,7 @@ impl People {
                     commits: b.commits,
                 })
                 .collect(),
-            suspects: crate::story::SuspectedPeople::of(a)
+            suspects: suspects
                 .0
                 .iter()
                 .map(|g| Suspects {
@@ -1232,21 +1285,32 @@ impl Person {
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, shared: &Shared, id: AuthorId) -> Option<Person> {
         let index = a.index();
         let author = index.authors.get(id)?;
-        let pulse = a.pulse(Some(id));
         let lasts = lasts_of(a);
-        let work = a.work_of(id);
-        let held_alone = shared.ownership(a).held_alone();
-        let areas: Vec<Area> = held_alone
-            .into_iter()
-            .filter_map(|d| {
-                let top = d.owners.first().filter(|o| o.author == id)?;
-                Some(Area {
-                    folder: d.label(),
-                    theirs: top.commits,
-                    all: d.commits,
+        let commits = a.span().len();
+        let own = || {
+            let (roles, habits) = (crate::story::roles_of(a, id), crate::story::habits(a, id));
+            (a.pulse(Some(id)), roles, habits)
+        };
+        let held = || -> Vec<Area> {
+            let held_alone = shared.ownership(a).held_alone().into_iter();
+            held_alone
+                .filter_map(|d| {
+                    let top = d.owners.first().filter(|o| o.author == id)?;
+                    Some(Area {
+                        folder: d.label(),
+                        theirs: top.commits,
+                        all: d.commits,
+                    })
                 })
-            })
-            .collect();
+                .collect()
+        };
+        let touched = || {
+            let work = a.work_of(id);
+            let works_with = works_with(a, cx, &lasts, id, &work);
+            (work, works_with)
+        };
+        let ((pulse, roles, habits), (areas, (work, works_with))) =
+            beside(commits, own, || beside(commits, held, touched));
         let row = shared
             .contributors
             .iter()
@@ -1308,7 +1372,7 @@ impl Person {
             first_day: pulse.first_day,
             days: pulse.days,
             longest_streak: pulse.longest_streak.map(|s| s.days),
-            works_with: works_with(a, cx, &lasts, id, &work),
+            works_with,
             work: work
                 .iter()
                 .map(|w| PathCount {
@@ -1319,8 +1383,8 @@ impl Person {
                 .collect(),
             lists: Lists::new(),
             kinds: crate::story::kinds_of(&pulse.work, true),
-            roles: crate::story::roles_of(a, id),
-            habits: crate::story::habits(a, id),
+            roles,
+            habits,
             areas,
         })
     }
