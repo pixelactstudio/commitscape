@@ -2,10 +2,10 @@ import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { NotFound, PageError, PageSkeleton } from "./components/States";
 import { countFromStart } from "./lib/analytics";
-import { codeFirst } from "./lib/code-first";
 import { sendFirstView } from "./lib/first-view";
 import { monitorRouter } from "./lib/monitoring";
 import { parseSearch } from "./lib/search-params";
+import { beforeTakeover } from "./lib/takeover";
 import { isTokenLost, TOKEN_LOST_KEY } from "./lib/token-lost";
 import { routeTree } from "./routeTree.gen";
 
@@ -36,7 +36,7 @@ export function getRouter() {
   sendFirstView(router, queryClient);
   countFromStart(router);
   if (!router.isServer) {
-    codeFirst(router, window.location);
+    beforeTakeover(router, window.location);
     monitorRouter(router);
   }
   return router;

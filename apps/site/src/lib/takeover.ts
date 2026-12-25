@@ -12,13 +12,20 @@ export function screenAt(pathname: string, search: string): Route | null {
   return null;
 }
 
-/** Fetches the code of the screen the server drew before React takes the page over. What React has not taken over yet it draws anew as soon as something above it changes, losing what was typed into it. */
-export function codeFirst(router: AnyRouter, { pathname, search }: Location): void {
+type Streamed = { $RB?: unknown[]; $RV?: (waiting: unknown[]) => void };
+
+/** Puts in place, at once, the parts of the page the server sent late and React's script still holds back. */
+export function placeLateParts({ $RB, $RV }: Streamed): void {
+  if ($RB?.length) $RV?.($RB);
+}
+
+/** Gets the page ready to be taken over: the screen's code has come and no part sent late is still waiting. What React has not taken over yet it draws anew as soon as something above it changes, losing what was typed into it or showing a part of it twice. */
+export function beforeTakeover(router: AnyRouter, { pathname, search }: Location): void {
   const screen = screenAt(pathname, search);
-  if (!screen) return;
-  const coming = loadRoute(screen).catch(() => undefined);
+  const coming = screen ? loadRoute(screen).catch(() => undefined) : undefined;
   const { hydrate } = router.options;
   router.options.hydrate = async (sent) => {
     await Promise.all([hydrate?.(sent), coming]);
+    placeLateParts(window as Streamed);
   };
 }
