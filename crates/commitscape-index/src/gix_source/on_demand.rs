@@ -5,7 +5,7 @@ use foldhash::{HashMap, HashMapExt};
 
 use super::objects::{At, Entry, Inflater, Kind, Packs, Scratch, Stored};
 use super::versions::{blob_at, find, text_of, Found};
-use super::{GixError, GixRepo};
+use super::{with_delta_cache, GixError, GixRepo, OBJECT_CACHE_BYTES};
 use crate::differ::{Differ, Version};
 use crate::hunks::How;
 use crate::source::{Between, Comparing, HeldAt, Versions};
@@ -26,11 +26,14 @@ pub(super) fn with_versions(
     let next = AtomicUsize::new(0);
     let stop = AtomicBool::new(false);
     let done = on_each(threads(parts), |_| -> Result<(), GixError> {
+        let mut repo = sync.to_thread_local();
+        repo.object_cache_size_if_unset(OBJECT_CACHE_BYTES);
+        with_delta_cache(&mut repo);
         let mut held = Held {
             packs,
             outside,
             partial,
-            repo: sync.to_thread_local(),
+            repo,
             inflater: Inflater::default(),
             delta: Scratch::default(),
             differ: Differ::default(),

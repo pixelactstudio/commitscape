@@ -8,7 +8,7 @@ use gix::objs::{Find, FindExt};
 
 use super::objects::{At, Entry, Inflater, Kind, Objects, Packs, Scratch, Stored};
 use super::walk::tree_of_commit;
-use super::{GixError, GixRepo};
+use super::{with_delta_cache, GixError, GixRepo, OBJECT_CACHE_BYTES};
 use crate::differ::{made_len, Differ, Version};
 use crate::hunks::{Compared, How, Pair, Tag, Text};
 use crate::lines::{is_binary, MAX_BYTES};
@@ -109,10 +109,33 @@ pub(super) fn read(source: &GixRepo, tags: &[Tag], sink: TextSink<'_>) -> Result
     let packs = source.packs();
     let partial = source.is_partial();
     let outside = source.outside()?;
-    let mut places: Vec<(At, Oid, usize)> = Vec::with_capacity(tags.len());
+    let found = tags
+        .iter()
+        .map(|&tag| find(packs, outside, tag).in_a_clone(partial));
+    read_found(source, found, sink)
+}
+
+/// Reads blobs by their whole ids, in the order they lie in the packs.
+pub(super) fn read_texts(
+    source: &GixRepo,
+    blobs: &[Oid],
+    sink: TextSink<'_>,
+) -> Result<(), GixError> {
+    let packs = source.packs();
+    let found = blobs.iter().map(|&id| Found::One(id, packs.find(&id)));
+    read_found(source, found, sink)
+}
+
+fn read_found(
+    source: &GixRepo,
+    found: impl ExactSizeIterator<Item = Found>,
+    sink: TextSink<'_>,
+) -> Result<(), GixError> {
+    let packs = source.packs();
+    let mut places: Vec<(At, Oid, usize)> = Vec::with_capacity(found.len());
     let mut others: Vec<(Oid, usize)> = Vec::new();
-    for (n, &tag) in tags.iter().enumerate() {
-        match find(packs, outside, tag).in_a_clone(partial) {
+    for (n, found) in found.enumerate() {
+        match found {
             Found::Nothing => sink(n, Text::Missing),
             Found::Several => sink(n, Text::Unclear),
             Found::One(id, Some(at)) => places.push((at, id, n)),
@@ -152,15 +175,32 @@ pub(super) fn read(source: &GixRepo, tags: &[Tag], sink: TextSink<'_>) -> Result
 pub(super) fn sizes(source: &GixRepo, tags: &[Tag]) -> Result<Vec<Option<u64>>, GixError> {
     let packs = source.packs();
     let outside = source.outside()?;
-    let (sync, partial) = (&source.sync, source.is_partial());
-    let share = tags.len().div_ceil(4 * threads(tags.len())).max(1);
-    let found = of_each(tags.chunks(share).collect(), |tags| {
+    let partial = source.is_partial();
+    sizes_found(source, tags, |&tag| {
+        find(packs, outside, tag).in_a_clone(partial)
+    })
+}
+
+/// How many bytes each blob has, by its whole id, None where the repository does not hold it.
+pub(super) fn blob_sizes(source: &GixRepo, blobs: &[Oid]) -> Result<Vec<Option<u64>>, GixError> {
+    let packs = source.packs();
+    sizes_found(source, blobs, |&id| Found::One(id, packs.find(&id)))
+}
+
+fn sizes_found<T: Sync>(
+    source: &GixRepo,
+    of: &[T],
+    look: impl Fn(&T) -> Found + Sync,
+) -> Result<Vec<Option<u64>>, GixError> {
+    let packs = source.packs();
+    let sync = &source.sync;
+    let share = of.len().div_ceil(4 * threads(of.len())).max(1);
+    let found = of_each(of.chunks(share).collect(), |of| {
         let mut inflater = Inflater::default();
         let mut start = [0; PEEKED];
         let mut repo: Option<gix::Repository> = None;
-        let size = |&tag: &Tag| -> Result<Option<u64>, GixError> {
-            let found = find(packs, outside, tag).in_a_clone(partial);
-            let Found::One(id, at) = found else {
+        let size = |item: &T| -> Result<Option<u64>, GixError> {
+            let Found::One(id, at) = look(item) else {
                 return Ok(None);
             };
             let entry = at.and_then(|at| packs.entry(at));
@@ -178,11 +218,44 @@ pub(super) fn sizes(source: &GixRepo, tags: &[Tag]) -> Result<Vec<Option<u64>>, 
             let header = git_ctx!(repo.try_find_header(id), "asking for the size of a file")?;
             Ok(header.map(|h| h.size()))
         };
-        tags.iter().map(size).collect::<Result<Vec<_>, _>>()
+        of.iter().map(size).collect::<Result<Vec<_>, _>>()
     });
-    let mut out = Vec::with_capacity(tags.len());
+    let mut out = Vec::with_capacity(of.len());
     for sizes in found {
         out.extend(sizes?);
+    }
+    Ok(out)
+}
+
+/// The blob each commit holds at its path, looked up on several threads at once, those of one commit together.
+pub(super) fn blobs_at(
+    source: &GixRepo,
+    wanted: &[(Oid, &[u8])],
+) -> Result<Vec<Option<Oid>>, GixError> {
+    let mut order: Vec<usize> = (0..wanted.len()).collect();
+    order.sort_unstable_by_key(|&n| wanted.get(n).copied());
+    let share = order.len().div_ceil(4 * threads(order.len())).max(1);
+    let sync = &source.sync;
+    let found = of_each(order.chunks(share).collect(), |order| {
+        let mut repo = sync.to_thread_local();
+        repo.object_cache_size_if_unset(OBJECT_CACHE_BYTES);
+        with_delta_cache(&mut repo);
+        let one = |&n: &usize| -> Result<(usize, Option<Oid>), GixError> {
+            let blob = match wanted.get(n) {
+                Some(&(commit, path)) => blob_at(&repo, commit, path)?,
+                None => None,
+            };
+            Ok((n, blob))
+        };
+        order.iter().map(one).collect::<Result<Vec<_>, _>>()
+    });
+    let mut out = vec![None; wanted.len()];
+    for some in found {
+        for (n, blob) in some? {
+            if let Some(slot) = out.get_mut(n) {
+                *slot = blob;
+            }
+        }
     }
     Ok(out)
 }
@@ -1050,6 +1123,48 @@ mod tests {
         }
         let large = compared(Some((old, "large.txt")), Some((new, "large.txt")));
         assert_eq!(large.get(0), Answer::Uncounted);
+    }
+
+    #[test]
+    fn blobs_looked_up_many_at_once_are_those_looked_up_one_by_one() {
+        let made = history(33, 80);
+        git(made.path(), &["repack", "-a", "-d", "-f", "-q"]);
+        let commits = git(made.path(), &["rev-list", "--all"]);
+        let mut wanted: Vec<(Oid, Vec<u8>)> = Vec::new();
+        for commit in commits.lines() {
+            let listed = git(made.path(), &["ls-tree", "-r", "--name-only", commit]);
+            let id = Oid::from_hex(commit).unwrap();
+            wanted.extend(listed.lines().map(|path| (id, path.as_bytes().to_vec())));
+            wanted.push((id, b"nowhere".to_vec()));
+        }
+        wanted.push((Oid([7; 20]), b"nowhere".to_vec()));
+        let asked: Vec<(Oid, &[u8])> = wanted.iter().map(|w| (w.0, &w.1[..])).collect();
+        let repo = GixRepo::open(made.path()).unwrap();
+        let found = repo.blobs_at(&asked).unwrap();
+        assert_eq!(found.len(), asked.len());
+        for (&(commit, path), &blob) in asked.iter().zip(&found) {
+            assert_eq!(blob, repo.blob_at(commit, path).unwrap());
+        }
+
+        let mut blobs: Vec<Oid> = found.into_iter().flatten().collect();
+        assert!(blobs.len() > 100);
+        blobs.push(Oid([9; 20]));
+        let texts = std::sync::Mutex::new(vec![None; blobs.len()]);
+        repo.read_texts(&blobs, &|n, text| {
+            let text = match text {
+                Text::Held(text) => Some(text.to_vec()),
+                _ => None,
+            };
+            assert!(texts.lock().unwrap()[n].replace(text).is_none());
+        })
+        .unwrap();
+        let sizes = repo.blob_sizes(&blobs).unwrap();
+        let texts = texts.into_inner().unwrap();
+        for ((&blob, text), size) in blobs.iter().zip(texts).zip(sizes) {
+            let expected = repo.text_of(blob).unwrap();
+            assert_eq!(size, expected.as_ref().map(|t| t.len() as u64));
+            assert_eq!(text, Some(expected));
+        }
     }
 
     #[test]

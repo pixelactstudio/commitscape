@@ -581,6 +581,18 @@ impl RepoSource for GixRepo {
         versions::text_of(&self.repo, blob)
     }
 
+    fn blobs_at(&self, wanted: &[(Oid, &[u8])]) -> Result<Vec<Option<Oid>>, Self::Error> {
+        versions::blobs_at(self, wanted)
+    }
+
+    fn read_texts(&self, blobs: &[Oid], sink: TextSink<'_>) -> Result<(), Self::Error> {
+        versions::read_texts(self, blobs, sink)
+    }
+
+    fn blob_sizes(&self, blobs: &[Oid]) -> Result<Vec<Option<u64>>, Self::Error> {
+        versions::blob_sizes(self, blobs)
+    }
+
     fn head_history(
         &self,
         visit: &mut dyn FnMut(Oid, i64, &[Oid]),

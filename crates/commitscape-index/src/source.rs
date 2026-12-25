@@ -229,6 +229,32 @@ pub trait RepoSource {
     /// The text of a blob, None when the repository does not hold it.
     fn text_of(&self, blob: Oid) -> Result<Option<Vec<u8>>, Self::Error>;
 
+    /// The blob each commit holds at its path, in the order asked.
+    fn blobs_at(&self, wanted: &[(Oid, &[u8])]) -> Result<Vec<Option<Oid>>, Self::Error> {
+        let found = wanted.iter().map(|&(commit, path)| self.blob_at(commit, path));
+        found.collect()
+    }
+
+    /// Reads blobs that may not be held, in any order and on several threads at once, handing each to `sink` with its place.
+    fn read_texts(&self, blobs: &[Oid], sink: TextSink<'_>) -> Result<(), Self::Error> {
+        for (n, &blob) in blobs.iter().enumerate() {
+            match self.text_of(blob)? {
+                Some(text) => sink(n, Text::Held(&text)),
+                None => sink(n, Text::Missing),
+            }
+        }
+        Ok(())
+    }
+
+    /// How many bytes each blob has, None where the repository does not hold it.
+    fn blob_sizes(&self, blobs: &[Oid]) -> Result<Vec<Option<u64>>, Self::Error> {
+        let sizes = blobs.iter().map(|&blob| {
+            let text = self.text_of(blob)?;
+            Ok(text.map(|text| text.len() as u64))
+        });
+        sizes.collect()
+    }
+
     fn head_history(
         &self,
         visit: &mut dyn FnMut(Oid, i64, &[Oid]),

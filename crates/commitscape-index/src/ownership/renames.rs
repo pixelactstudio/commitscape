@@ -147,13 +147,22 @@ fn sizes<S: RepoSource>(
     tags: &[Tag],
 ) -> Result<Vec<Option<u64>>, OwnError<S::Error>> {
     let mut sizes = source.sizes_of(tags).map_err(OwnError::Source)?;
+    let unknown: Vec<(usize, Held)> = sizes
+        .iter()
+        .zip(files)
+        .enumerate()
+        .filter_map(|(n, (size, file))| size.is_none().then_some((n, *file)))
+        .collect();
+    let (at, blobs) = blobs_of(source, index, &unknown).map_err(OwnError::Source)?;
+    let held = source.blob_sizes(&blobs).map_err(OwnError::Source)?;
     let mut missing = Vec::new();
-    for (size, file) in sizes.iter_mut().zip(files).filter(|s| s.0.is_none()) {
-        let Some(blob) = blob_of(source, index, file).map_err(OwnError::Source)? else {
-            continue;
-        };
-        match source.text_of(blob).map_err(OwnError::Source)? {
-            Some(text) => *size = Some(text.len() as u64),
+    for ((n, blob), size) in at.into_iter().zip(blobs).zip(held) {
+        match size {
+            Some(size) => {
+                if let Some(slot) = sizes.get_mut(n) {
+                    *slot = Some(size);
+                }
+            }
             None => missing.push(blob),
         }
     }
@@ -219,22 +228,33 @@ fn read_spans<S: RepoSource>(
             }
         })
         .map_err(OwnError::Source)?;
-    let mut read = read.into_inner().unwrap_or_default();
-    let mut missing = Vec::new();
-    for n in apart.into_inner().unwrap_or_default() {
-        let Some((p, file)) = wanted.get(n) else {
-            continue;
-        };
-        let Some(blob) = blob_of(source, index, file).map_err(OwnError::Source)? else {
-            continue;
-        };
-        match source.text_of(blob).map_err(OwnError::Source)? {
-            Some(text) => {
-                read.insert(*p, spans(&text));
+    let unclear: Vec<(usize, Held)> = apart
+        .into_inner()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|n| wanted.get(n).copied())
+        .collect();
+    let (places, blobs) = blobs_of(source, index, &unclear).map_err(OwnError::Source)?;
+    let read = Mutex::new(read.into_inner().unwrap_or_default());
+    let missing: Mutex<Vec<Oid>> = Mutex::default();
+    source
+        .read_texts(&blobs, &|n, text| match (text, places.get(n), blobs.get(n)) {
+            (Text::Held(text), Some(&p), _) => {
+                let spans = spans(text);
+                if let Ok(mut read) = read.lock() {
+                    read.insert(p, spans);
+                }
             }
-            None => missing.push(blob),
-        }
-    }
+            (_, _, Some(&blob)) => {
+                if let Ok(mut missing) = missing.lock() {
+                    missing.push(blob);
+                }
+            }
+            _ => {}
+        })
+        .map_err(OwnError::Source)?;
+    let read = read.into_inner().unwrap_or_default();
+    let missing = missing.into_inner().unwrap_or_default();
     if missing.is_empty() {
         Ok(read)
     } else {
@@ -242,16 +262,25 @@ fn read_spans<S: RepoSource>(
     }
 }
 
-/// The whole id of a version's blob, looked up in a commit that holds it.
-pub(super) fn blob_of<S: RepoSource>(
+/// The whole ids of versions' blobs, each looked up in a commit that holds it, with the number each was asked for with, and none for those their commit does not hold.
+pub(super) fn blobs_of<S: RepoSource>(
     source: &S,
     index: &Index,
-    file: &Held,
-) -> Result<Option<Oid>, S::Error> {
-    match index.commits.get(file.commit as usize) {
-        Some(commit) => source.blob_at(commit.id, name(index, file.at)),
-        None => Ok(None),
-    }
+    files: &[(usize, Held)],
+) -> Result<(Vec<usize>, Vec<Oid>), S::Error> {
+    let (numbers, wanted): (Vec<usize>, Vec<(Oid, &[u8])>) = files
+        .iter()
+        .filter_map(|&(n, file)| {
+            let commit = index.commits.get(file.commit as usize)?;
+            Some((n, (commit.id, name(index, file.at))))
+        })
+        .unzip();
+    let found = source.blobs_at(&wanted)?;
+    Ok(numbers
+        .into_iter()
+        .zip(found)
+        .filter_map(|(n, blob)| Some((n, blob?)))
+        .unzip())
 }
 
 type Answers = Vec<(usize, Option<usize>)>;

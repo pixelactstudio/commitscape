@@ -6,7 +6,7 @@ use foldhash::{HashMap, HashSet};
 
 use super::ancestry::{as_listed, tag_of, Ancestry, Made, Source, Stretch, Version, UNTOLD};
 use super::contents::Contents;
-use super::renames::{blob_of, find, Held, Search};
+use super::renames::{blobs_of, find, Held, Search};
 use crate::cache::{KeptHunks, RenameStore};
 use crate::differ::Hunk;
 use crate::hunks::{How, Hunks, Tag};
@@ -576,24 +576,17 @@ impl Telling<'_> {
         wanted.dedup_by_key(|w| w.0);
         let tags: Vec<Tag> = wanted.iter().map(|w| w.0).collect();
         let sizes = source.sizes_of(&tags).map_err(OwnError::Source)?;
-        let mut lacking: Vec<Oid> = Vec::new();
-        for ((_, v), _) in wanted.into_iter().zip(sizes).filter(|w| w.1.is_none()) {
-            let blob = self.blob(source, v).map_err(OwnError::Source)?;
-            let Some(blob) = blob else {
-                continue;
-            };
-            if source.text_of(blob).map_err(OwnError::Source)?.is_none() {
-                lacking.push(blob);
-            }
-        }
-        Ok(lacking)
-    }
-
-    fn blob<S: RepoSource>(&self, source: &S, v: u32) -> Result<Option<Oid>, S::Error> {
-        match self.file(v) {
-            Some(file) => blob_of(source, self.index, &file),
-            None => Ok(None),
-        }
+        let unknown: Vec<(usize, Held)> = wanted
+            .into_iter()
+            .zip(sizes)
+            .filter_map(|((_, v), size)| size.is_none().then_some(v))
+            .filter_map(|v| Some((v as usize, self.file(v)?)))
+            .collect();
+        let (_, blobs) = blobs_of(source, self.index, &unknown).map_err(OwnError::Source)?;
+        let held = source.blob_sizes(&blobs).map_err(OwnError::Source)?;
+        let lacking = blobs.into_iter().zip(held);
+        let lacking = lacking.filter_map(|(blob, size)| size.is_none().then_some(blob));
+        Ok(lacking.collect())
     }
 }
 
