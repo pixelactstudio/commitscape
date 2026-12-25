@@ -30,7 +30,7 @@ const FOLDER_BYTES_OF_ALL: usize = 256 << 20;
 
 const FILLS_THE_ROOM: usize = 1 << 13;
 
-const OBJECTS_A_NEW_COMMIT: usize = 1024;
+const OBJECTS_A_NEW_COMMIT: usize = 64;
 
 const PROGRESS_EVERY: usize = 4096;
 
