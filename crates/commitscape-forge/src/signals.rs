@@ -278,11 +278,7 @@ pub struct Listing {
 }
 
 /// GitHub's list of a repository's stars or forks, oldest first: at most 30 pages of 100 are read, spread evenly over the list when it is longer; GitHub lists only the first 400 pages. Of a page of forks read as a sample only the first is asked for, which GitHub answers many times faster than a hundred whole repositories.
-pub fn listing(
-    client: &GitHubClient,
-    remote: &Remote,
-    listed: Listed,
-) -> Result<Listing, String> {
+pub fn listing(client: &GitHubClient, remote: &Remote, listed: Listed) -> Result<Listing, String> {
     let (list, accept) = match listed {
         Listed::Stars => ("stargazers?", "application/vnd.github.star+json"),
         Listed::Forks => ("forks?sort=oldest&", "application/vnd.github+json"),
