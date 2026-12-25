@@ -28,12 +28,23 @@ impl Postings {
     }
 
     /// The same numbers with those of each key in another order.
-    pub fn ordered(mut self, order: impl Fn(&u32, &u32) -> Ordering) -> Postings {
-        for (&from, &to) in self.starts.iter().zip(self.starts.iter().skip(1)) {
-            if let Some(own) = self.items.get_mut(from as usize..to as usize) {
-                own.sort_unstable_by(&order);
-            }
+    pub fn ordered(mut self, order: impl Fn(&u32, &u32) -> Ordering + Sync) -> Postings {
+        let starts = &self.starts;
+        let held = |key: usize| starts.get(key).copied().unwrap_or(0) as usize;
+        let mut pieces: Vec<(Range<usize>, &mut [u32])> = Vec::new();
+        let mut rest = self.items.as_mut_slice();
+        for keys in spans(starts.len().saturating_sub(1), 4_000) {
+            let (own, other) = rest.split_at_mut(held(keys.end) - held(keys.start));
+            pieces.push((keys, own));
+            rest = other;
         }
+        spread(pieces, |(keys, mut own)| {
+            for key in keys {
+                let (here, after) = own.split_at_mut(held(key + 1) - held(key));
+                here.sort_unstable_by(&order);
+                own = after;
+            }
+        });
         self
     }
 

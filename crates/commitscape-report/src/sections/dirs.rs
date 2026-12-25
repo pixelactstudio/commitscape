@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use commitscape_core::{FileId, HeadFile, Index};
-use commitscape_metrics::facts::{folder_part, Folders, Postings, Seen, NONE};
+use commitscape_metrics::facts::{Named, Postings, Renumbered, Seen, NONE};
 use commitscape_metrics::spread::spans;
 use commitscape_metrics::Analysis;
 
@@ -26,9 +26,9 @@ pub enum Touch {
 pub struct Dirs {
     pub holds: Vec<Holds>,
     touched: Postings,
-    parent: Vec<u32>,
+    around: Vec<u32>,
     of: Vec<u32>,
-    named: Vec<(u32, u32)>,
+    named: Vec<Named>,
     kids: Postings,
     walk: Vec<(u32, u32)>,
     written: Vec<u32>,
@@ -45,52 +45,49 @@ impl Dirs {
     }
 
     fn read(a: &Analysis<'_>) -> Dirs {
-        let (index, files) = (a.index(), a.files());
-        let mut parent = vec![NONE];
-        let mut named = vec![(NONE, 0)];
-        let mut of = vec![NONE; index.paths.len()];
-        let mut folders = Folders::default();
-        for (f, slot) in (0u32..).zip(&mut of) {
-            let Some(path) = index
-                .paths
-                .path(FileId(f))
-                .filter(|_| !files.is_skipped(FileId(f)))
-            else {
-                continue;
-            };
-            *slot = folders.number(folder_part(path), |around, name| {
-                parent.push(around);
-                named.push((f, name.end as u32));
-                parent.len() as u32 - 1
-            });
-        }
-        let written: Vec<u32> = (0u32..)
-            .zip(&index.head)
-            .filter(|(_, h)| h.class.is_rankable() && !files.is_skipped(h.file))
-            .map(|(row, _)| row)
+        let (index, files, folders) = (a.index(), a.files(), a.folders());
+        let mut around = vec![NONE];
+        let mut named = vec![Named::ROOT];
+        let mut numbered = Renumbered::of(folders);
+        let of = (0..index.paths.len() as u32)
+            .map(FileId)
+            .map(|f| {
+                if files.is_skipped(f) {
+                    return NONE;
+                }
+                numbered.number(folders, folders.of(f), |d, outer| {
+                    around.push(outer);
+                    named.push(folders.named(d));
+                    around.len() as u32 - 1
+                })
+            })
             .collect();
         let mut out = Dirs {
             holds: Vec::new(),
             touched: Postings::default(),
-            parent,
+            around,
             of,
             named,
             kids: Postings::default(),
             walk: Vec::new(),
-            written,
+            written: Vec::new(),
         };
-        out.holds = out.holding(a);
         out.kids = Postings::gather(
             out.len(),
             spans(out.len(), out.len()),
             || (),
-            |(), d, given| given.extend(out.parent.get(d).filter(|&&p| p != NONE)),
+            |(), d, given| given.extend(out.around.get(d).filter(|&&p| p != NONE)),
         )
-        .ordered(|&x, &y| out.path(index, x).cmp(out.path(index, y)));
+        .ordered(|&x, &y| out.name(index, x).cmp(out.name(index, y)));
         out.walk = out.walked();
-        let mut written = std::mem::take(&mut out.written);
-        written.sort_by_key(|&row| out.place_of(index, row));
-        out.written = written;
+        let mut written: Vec<(u32, u32)> = (0u32..)
+            .zip(&index.head)
+            .filter(|(_, h)| h.class.is_rankable() && !files.is_skipped(h.file))
+            .map(|(row, _)| (out.place_of(index, row), row))
+            .collect();
+        written.sort_unstable();
+        out.written = written.into_iter().map(|(_, row)| row).collect();
+        out.holds = out.holding(a);
         out.touched = out.touching(a);
         out
     }
@@ -113,7 +110,7 @@ impl Dirs {
         }
         for d in (1..self.len()).rev() {
             let own = at(&out, d as u32);
-            if let Some(around) = self.parent.get(d).and_then(|&p| out.get_mut(p as usize)) {
+            if let Some(around) = self.around.get(d).and_then(|&p| out.get_mut(p as usize)) {
                 around.files += own.files;
                 around.lines += own.lines;
                 around.last = around.last.max(own.last);
@@ -126,7 +123,7 @@ impl Dirs {
         let mut sizes = vec![1u32; self.len()];
         for d in (1..self.len()).rev() {
             let own = at(&sizes, d as u32);
-            if let Some(n) = self.parent.get(d).and_then(|&p| sizes.get_mut(p as usize)) {
+            if let Some(n) = self.around.get(d).and_then(|&p| sizes.get_mut(p as usize)) {
                 *n += own;
             }
         }
@@ -187,19 +184,18 @@ impl Dirs {
     }
 
     pub fn len(&self) -> usize {
-        self.parent.len()
+        self.around.len()
     }
 
     /// The path of a folder, with its last slash; empty for the root.
     pub fn path<'i>(&self, index: &'i Index, d: u32) -> &'i [u8] {
-        let Some(&(file, end)) = self.named.get(d as usize) else {
-            return &[];
-        };
-        index
-            .paths
-            .path(FileId(file))
-            .and_then(|p| p.get(..end as usize))
-            .unwrap_or_default()
+        let named = self.named.get(d as usize);
+        named.map_or(&[], |n| n.path(index))
+    }
+
+    fn name<'i>(&self, index: &'i Index, d: u32) -> &'i [u8] {
+        let named = self.named.get(d as usize);
+        named.map_or(&[], |n| n.name(index))
     }
 
     /// The folder a file of the history is or was in; None for a generated file or a lockfile.
@@ -231,7 +227,7 @@ impl Dirs {
 
     /// The folder around one; None for the root.
     pub fn around(&self, d: u32) -> Option<u32> {
-        self.parent.get(d as usize).copied().filter(|&p| p != NONE)
+        self.around.get(d as usize).copied().filter(|&p| p != NONE)
     }
 
     /// A folder and those around it, the root last.
@@ -317,8 +313,9 @@ impl Dirs {
         self.touched.heap_bytes()
             + self.kids.heap_bytes()
             + self.holds.capacity() * size_of::<Holds>()
-            + (self.parent.capacity() + self.of.capacity() + self.written.capacity())
+            + (self.around.capacity() + self.of.capacity() + self.written.capacity())
                 * size_of::<u32>()
-            + (self.named.capacity() + self.walk.capacity()) * size_of::<(u32, u32)>()
+            + self.named.capacity() * size_of::<Named>()
+            + self.walk.capacity() * size_of::<(u32, u32)>()
     }
 }

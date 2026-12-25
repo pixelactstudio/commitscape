@@ -199,6 +199,47 @@ pub struct Tally {
     pub last: Option<i64>,
 }
 
+/// Some of the positions of a span, each once however often it is marked.
+struct Marks {
+    from: usize,
+    words: Vec<u64>,
+}
+
+impl Marks {
+    fn in_span(span: &Range<usize>) -> Marks {
+        Marks {
+            from: span.start,
+            words: vec![0; span.len().div_ceil(64)],
+        }
+    }
+
+    fn mark(&mut self, positions: &[u32]) {
+        for &p in positions {
+            let n = p as usize - self.from;
+            if let Some(word) = self.words.get_mut(n / 64) {
+                *word |= 1 << (n % 64);
+            }
+        }
+    }
+
+    fn many(&self) -> usize {
+        self.words.iter().map(|w| w.count_ones() as usize).sum()
+    }
+
+    /// The positions marked, in order.
+    fn list(&self) -> Vec<u32> {
+        let mut out = Vec::with_capacity(self.many());
+        for (n, &word) in self.words.iter().enumerate() {
+            let mut left = word;
+            while left != 0 {
+                out.push((self.from + n * 64) as u32 + left.trailing_zeros());
+                left &= left - 1;
+            }
+        }
+        out
+    }
+}
+
 /// The Window's Hotspots in each folder, at any depth.
 pub fn hot_in(dirs: &Dirs, hot: &HashSet<FileId>) -> QuickMap<u32, u32> {
     let mut out: QuickMap<u32, u32> = QuickMap::default();
@@ -261,14 +302,11 @@ impl Groups {
             Some(Part::Folders(folders)) => match folders.as_slice() {
                 [one] => Cow::Borrowed(self.dirs.touched(touch, *one, span)),
                 many => {
-                    let mut all: Vec<u32> = many
-                        .iter()
-                        .flat_map(|&d| self.dirs.touched(touch, d, span))
-                        .copied()
-                        .collect();
-                    all.sort_unstable();
-                    all.dedup();
-                    Cow::Owned(all)
+                    let mut all = Marks::in_span(span);
+                    for &d in many {
+                        all.mark(self.dirs.touched(touch, d, span));
+                    }
+                    Cow::Owned(all.list())
                 }
             },
             Some(Part::File(file)) => {
@@ -371,18 +409,11 @@ impl Groups {
 
     /// How many of the Window's counted commits changed no file of any group.
     pub fn elsewhere(&self, a: &Analysis<'_>) -> u32 {
-        let span = a.span();
-        let mut hit = vec![0u64; span.len().div_ceil(64)];
+        let mut all = Marks::in_span(a.span());
         for group in 0..self.list.len() {
-            for &p in self.counted(a, group).iter() {
-                let n = p as usize - span.start;
-                if let Some(word) = hit.get_mut(n / 64) {
-                    *word |= 1u64 << (n % 64);
-                }
-            }
+            all.mark(&self.counted(a, group));
         }
-        let somewhere: u32 = hit.iter().map(|w| w.count_ones()).sum();
-        a.commits().counted as u32 - somewhere
+        a.commits().counted as u32 - all.many() as u32
     }
 }
 

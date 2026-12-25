@@ -1,20 +1,37 @@
-use commitscape_core::{FileClass, FileId, Index};
+use std::sync::LazyLock;
+
+use commitscape_core::{FileClass, FileId, Index, Names};
 
 pub use commitscape_core::{role_of, Role};
 
-fn is(a: &[u8], b: &str) -> bool {
-    a.eq_ignore_ascii_case(b.as_bytes())
-}
+static LOCKFILES: LazyLock<Names> = LazyLock::new(|| {
+    Names::of([
+        "npm-shrinkwrap.json",
+        "go.sum",
+        "go.work.sum",
+        "package.resolved",
+    ])
+});
+
+static GENERATED_FOLDERS: LazyLock<Names> = LazyLock::new(|| {
+    Names::of([
+        "node_modules",
+        "vendor",
+        "third_party",
+        "dist",
+        ".next",
+        "__snapshots__",
+    ])
+});
+
+static GENERATED_MARKS: LazyLock<Names> =
+    LazyLock::new(|| Names::of(["min", "generated", "gen"]));
 
 fn ends(a: &[u8], b: &str) -> bool {
     a.len()
         .checked_sub(b.len())
         .and_then(|at| a.get(at..))
-        .is_some_and(|tail| is(tail, b))
-}
-
-fn holds(a: &[u8], b: &str) -> bool {
-    a.windows(b.len().max(1)).any(|w| is(w, b))
+        .is_some_and(|tail| tail.eq_ignore_ascii_case(b.as_bytes()))
 }
 
 fn split(path: &[u8]) -> (Option<&[u8]>, &[u8]) {
@@ -24,37 +41,39 @@ fn split(path: &[u8]) -> (Option<&[u8]>, &[u8]) {
     }
 }
 
-pub fn is_lockfile(path: &[u8]) -> bool {
+fn between_dots(name: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let last = name.iter().rposition(|&b| b == b'.').unwrap_or(0);
+    let before = name.get(..last).unwrap_or_default();
+    before.split(|&b| b == b'.').skip(1)
+}
+
+/// Whether a file's own name says it is a lockfile.
+pub(crate) fn is_lockfile_name(name: &[u8]) -> bool {
     const ENDS: [&str; 5] = [".lock", ".lockb", "-lock.json", "-lock.yaml", ".lockfile"];
-    const NAMES: [&str; 4] = [
-        "npm-shrinkwrap.json",
-        "go.sum",
-        "go.work.sum",
-        "package.resolved",
-    ];
-    let (_, name) = split(path);
-    ENDS.iter().any(|e| ends(name, e)) || NAMES.iter().any(|n| is(name, n))
+    ENDS.iter().any(|e| ends(name, e)) || LOCKFILES.has(name)
+}
+
+pub fn is_lockfile(path: &[u8]) -> bool {
+    is_lockfile_name(split(path).1)
+}
+
+/// Whether everything in a folder of this name looks generated.
+pub(crate) fn is_generated_folder(name: &[u8]) -> bool {
+    GENERATED_FOLDERS.has(name)
+}
+
+/// Whether a file's own name looks like that of a Generated File.
+pub(crate) fn is_generated_name(name: &[u8]) -> bool {
+    ends(name, ".map")
+        || ends(name, ".snap")
+        || ends(name, ".pb.go")
+        || between_dots(name).any(|part| GENERATED_MARKS.has(part))
 }
 
 pub fn looks_generated(path: &[u8]) -> bool {
-    const DIRS: [&str; 6] = [
-        "node_modules",
-        "vendor",
-        "third_party",
-        "dist",
-        ".next",
-        "__snapshots__",
-    ];
     let (dirs, name) = split(path);
-    dirs.is_some_and(|dirs| {
-        dirs.split(|&b| b == b'/')
-            .any(|d| DIRS.iter().any(|n| is(d, n)))
-    }) || ends(name, ".map")
-        || ends(name, ".snap")
-        || ends(name, ".pb.go")
-        || holds(name, ".min.")
-        || holds(name, ".generated.")
-        || holds(name, ".gen.")
+    let mut dirs = dirs.into_iter().flat_map(|d| d.split(|&b| b == b'/'));
+    dirs.any(is_generated_folder) || is_generated_name(name)
 }
 
 /// Which files' Lines Changed are left out, by FileId: lockfiles, and Generated Files by their class at HEAD or, for files gone from HEAD, by their path.

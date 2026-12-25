@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::ops::Range;
 
 const MOST: usize = 16;
@@ -42,6 +43,25 @@ pub fn spread<P: Send, T: Send>(pieces: Vec<P>, work: impl Fn(P) -> T + Sync) ->
     })
 }
 
+/// Sorts on every thread there is, equal things kept in their order: each piece alone, then all of it, which a stable sort of sorted pieces only has to merge.
+pub fn sort_spread<T: Send>(
+    all: &mut [T],
+    least: usize,
+    order: impl Fn(&T, &T) -> Ordering + Sync,
+) {
+    let mut pieces: Vec<&mut [T]> = Vec::new();
+    let mut rest = &mut *all;
+    for span in spans(rest.len(), least) {
+        let (own, other) = rest.split_at_mut(span.len());
+        pieces.push(own);
+        rest = other;
+    }
+    if pieces.len() > 1 {
+        spread(pieces, |own| own.sort_by(&order));
+    }
+    all.sort_by(order);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -62,5 +82,19 @@ mod tests {
     fn results_come_back_in_order() {
         assert_eq!(spread(vec![3, 1, 2], |n| n * 10), vec![30, 10, 20]);
         assert_eq!(spread(Vec::<u32>::new(), |n| n), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn a_spread_sort_is_a_stable_sort() {
+        for len in [0usize, 1, 2, 99, 1_000] {
+            let given: Vec<(usize, usize)> = (0..len).map(|n| (n * 7_919 % 13, n)).collect();
+            let mut expected = given.clone();
+            expected.sort();
+            for least in [1, 10, 5_000] {
+                let mut found = given.clone();
+                sort_spread(&mut found, least, |a, b| a.0.cmp(&b.0));
+                assert_eq!(found, expected);
+            }
+        }
     }
 }

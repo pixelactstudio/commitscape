@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use commitscape_core::AuthorId;
 use commitscape_metrics::facts::{Seen, Track, NONE};
 use commitscape_metrics::{Analysis, Owner};
+use rayon::prelude::*;
 use serde::Serialize;
 
 use super::dirs::Dirs;
@@ -274,6 +275,7 @@ impl Hills {
         let by_month = Axis::months(a);
         let groups = &places.groups;
         let drawn: Vec<(Climbed, Vec<u32>, Vec<u32>)> = (0..groups.list.len())
+            .into_par_iter()
             .map(|g| {
                 let positions = groups.counted(a, g);
                 let months = Climbed {
@@ -372,7 +374,7 @@ pub fn places_of(
 fn folders_in(
     a: &Analysis<'_>,
     numbers: &[u32],
-    name: impl Fn(usize) -> Option<String>,
+    name: impl Fn(usize) -> Option<String> + Sync,
     people: &[AuthorId],
     keep: usize,
 ) -> HashMap<AuthorId, Vec<RowArea>> {
@@ -383,11 +385,10 @@ fn folders_in(
         .filter(|&&n| n != NONE)
         .max()
         .map_or(0, |&n| n as usize + 1);
-    let mut here = Seen::new(groups);
     people
-        .iter()
+        .par_iter()
         .filter(|&&p| !index.authors.is_bot(p))
-        .map(|&person| {
+        .map_init(|| Seen::new(groups), |here, &person| {
             let mut made = vec![0u32; groups];
             for &p in a.by_author().within(person.idx(), a.span()) {
                 if !track.is_counted(p as usize) {
@@ -585,6 +586,10 @@ impl Landscape {
         let places = Places::of(a);
         let firsts = firsts(a);
         let numbers = |a: &Analysis<'_>| Numbers::of(a, &firsts, input.lines_counted);
+        let (hills, river) = rayon::join(
+            || Hills::of(a, &axis, &places),
+            || River::of(a, &cx, &axis, &places),
+        );
         Landscape {
             window: label.to_string(),
             from: first_of(a),
@@ -593,8 +598,8 @@ impl Landscape {
             periods: axis.told(),
             now: numbers(a),
             before: before_of(a).as_ref().map(numbers),
-            hills: Hills::of(a, &axis, &places),
-            river: River::of(a, &cx, &axis, &places),
+            hills,
+            river,
             releases: releases_in(input, a),
         }
     }

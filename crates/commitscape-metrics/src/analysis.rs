@@ -5,7 +5,9 @@ use std::sync::{Arc, OnceLock};
 use commitscape_core::{AuthorId, CommitFlags, CommitMeta, FileHistory, FileId, HeadFile, Index};
 use serde::{Deserialize, Serialize};
 
-use crate::facts::{churn_in, Facts, Files, Made, Order, Postings, Shape, Subjects, Track, Tree};
+use crate::facts::{
+    churn_in, Facts, Files, Folders, Listing, Made, Order, Postings, Shape, Subjects, Track, Tree,
+};
 use crate::mainline::Mainline;
 use crate::window::Window;
 
@@ -187,6 +189,10 @@ impl<'i> Analysis<'i> {
         self.facts.track(self.index)
     }
 
+    pub fn folders(&self) -> &Folders {
+        self.facts.folders(self.index)
+    }
+
     pub fn files(&self) -> &Files {
         self.facts.files(self.index)
     }
@@ -201,6 +207,10 @@ impl<'i> Analysis<'i> {
 
     pub fn tree(&self) -> &Tree {
         self.facts.tree(self.index)
+    }
+
+    pub fn listing(&self) -> &Listing {
+        self.facts.listing(self.index)
     }
 
     pub fn order(&self) -> &Order {

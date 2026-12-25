@@ -1,5 +1,6 @@
 mod files;
 mod folders;
+mod listing;
 mod postings;
 mod seen;
 mod shape;
@@ -21,7 +22,8 @@ use crate::mainline::Mainline;
 use crate::spread::{spans, spread};
 
 pub use files::Files;
-pub use folders::{folder_part, Folders};
+pub use folders::{folder_part, Folders, Named, Renumbered};
+pub use listing::Listing;
 pub use postings::{clipped, each_once, Postings};
 pub use seen::Seen;
 pub use shape::{quarter_of, Shape};
@@ -74,11 +76,13 @@ pub struct Facts {
     sizes: [usize; 5],
     offset: Option<Option<i32>>,
     track: OnceLock<Track>,
+    folders: OnceLock<Folders>,
     files: OnceLock<Files>,
     history: OnceLock<Option<History>>,
     shape: OnceLock<Shape>,
     subjects: OnceLock<Subjects>,
     tree: OnceLock<Tree>,
+    listing: OnceLock<Listing>,
     order: OnceLock<Order>,
     touched: OnceLock<Postings>,
     by_file: OnceLock<Postings>,
@@ -153,11 +157,13 @@ impl Facts {
             sizes,
             offset,
             track: OnceLock::new(),
+            folders: OnceLock::new(),
             files: OnceLock::new(),
             history: OnceLock::new(),
             shape: OnceLock::new(),
             subjects: OnceLock::new(),
             tree: OnceLock::new(),
+            listing: OnceLock::new(),
             order: OnceLock::new(),
             touched: OnceLock::new(),
             by_file: OnceLock::new(),
@@ -188,10 +194,12 @@ impl Facts {
         let history = |h: &Option<History>| h.as_ref().map_or(0, Vec::capacity);
         self.on.capacity()
             + self.track.get().map_or(0, Track::heap_bytes)
+            + self.folders.get().map_or(0, Folders::heap_bytes)
             + self.files.get().map_or(0, Files::heap_bytes)
             + self.shape.get().map_or(0, Shape::heap_bytes)
             + self.subjects.get().map_or(0, Subjects::heap_bytes)
             + self.tree.get().map_or(0, Tree::heap_bytes)
+            + self.listing.get().map_or(0, Listing::heap_bytes)
             + self.order.get().map_or(0, order)
             + self.history.get().map_or(0, history) * size_of::<Option<FileHistory>>()
             + postings
@@ -207,9 +215,15 @@ impl Facts {
             .get_or_init(|| Track::read(index, self.mainline(), self.limit, self.offset))
     }
 
+    /// The folder of each file of the history.
+    pub fn folders(&self, index: &Index) -> &Folders {
+        self.folders.get_or_init(|| Folders::read(index))
+    }
+
     /// What each file's path and its row at HEAD say.
     pub fn files(&self, index: &Index) -> &Files {
-        self.files.get_or_init(|| Files::read(index))
+        self.files
+            .get_or_init(|| Files::read(index, self.folders(index)))
     }
 
     /// The kind of work, the Roles and the Lines Changed of each commit.
@@ -227,16 +241,27 @@ impl Facts {
     /// The folders and ranked files of HEAD.
     pub fn tree(&self, index: &Index) -> &Tree {
         self.tree.get_or_init(|| {
-            Tree::read(index, |f| {
+            Tree::read(index, self.folders(index), |f| {
                 self.history_of(index, f).map_or(0, |h| h.last_touched)
             })
         })
     }
 
+    /// Every file at HEAD in the order of their paths.
+    pub fn listing(&self, index: &Index) -> &Listing {
+        self.listing
+            .get_or_init(|| Listing::read(index, self.folders(index)))
+    }
+
     /// The ranked files at HEAD in the order of their paths.
     pub fn order(&self, index: &Index) -> &Order {
         self.order.get_or_init(|| {
-            let files = self.tree(index).in_order(index);
+            let rows = self.listing(index).rows.iter();
+            let files: Vec<u32> = rows
+                .filter_map(|&row| index.head.get(row as usize))
+                .filter(|h| h.class.is_rankable() && index.paths.path_id(h.file).is_some())
+                .map(|h| h.file.0)
+                .collect();
             let mut rank = vec![NONE; index.paths.len()];
             for (n, &f) in (0u32..).zip(&files) {
                 if let Some(slot) = rank.get_mut(f as usize) {

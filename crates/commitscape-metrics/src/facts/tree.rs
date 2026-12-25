@@ -1,18 +1,10 @@
-use std::ops::Range;
-
 use commitscape_core::{FileId, Index};
 
-use super::folders::{folder_part, Folders};
+use super::folders::{Folders, Named, Renumbered};
+use super::postings::Postings;
 use super::NONE;
-use crate::spread::{spans, spread};
+use crate::spread::spans;
 use crate::text::compare_text;
-
-#[derive(Debug, Clone, Copy)]
-struct Named {
-    file: u32,
-    from: u32,
-    to: u32,
-}
 
 /// The folders and the files of HEAD that metrics rank, as numbered nodes: node 0 is the root, a folder comes before what is in it, and nodes are numbered in the order HEAD's files first need them. `file` is a file node's FileId (`NONE` for a folder), `leaf` the node of a FileId, and `lines`, `files`, `complexity` and `touched` cover everything in a node.
 #[derive(Debug, Default)]
@@ -25,38 +17,31 @@ pub struct Tree {
     pub complexity: Vec<u64>,
     pub touched: Vec<i64>,
     named: Vec<Named>,
-    starts: Vec<u32>,
-    children: Vec<u32>,
+    children: Postings,
 }
 
 impl Tree {
-    pub(super) fn read(index: &Index, touched: impl Fn(FileId) -> i64) -> Tree {
+    pub(super) fn read(index: &Index, folders: &Folders, touched: impl Fn(FileId) -> i64) -> Tree {
         let mut out = Tree {
             leaf: vec![NONE; index.paths.len()],
             ..Tree::default()
         };
-        out.push(
-            NONE,
-            NONE,
-            Named {
-                file: NONE,
-                from: 0,
-                to: 0,
-            },
-        );
-        let mut folders = Folders::default();
+        out.push(NONE, NONE, Named::ROOT);
+        let mut numbered = Renumbered::of(folders);
         for h in index.head.iter().filter(|h| h.class.is_rankable()) {
             let Some(path) = index.paths.path(h.file) else {
                 continue;
             };
-            let folder = folder_part(path);
-            let named = |name: Range<usize>| Named {
+            let folder = folders.of(h.file);
+            let parent = numbered.number(folders, folder, |d, around| {
+                out.push(around, NONE, folders.named(d))
+            });
+            let name = Named {
                 file: h.file.0,
-                from: name.start as u32,
-                to: name.end as u32,
+                from: folders.named(folder).to,
+                to: path.len() as u32,
             };
-            let parent = folders.number(folder, |parent, name| out.push(parent, NONE, named(name)));
-            let node = out.push(parent, h.file.0, named(folder.len()..path.len()));
+            let node = out.push(parent, h.file.0, name);
             let at = node as usize;
             if let Some(n) = out.lines.get_mut(at) {
                 *n = u64::from(h.loc);
@@ -107,59 +92,20 @@ impl Tree {
     }
 
     fn family(&mut self, index: &Index) {
-        let nodes = self.parent.len();
-        let mut starts = vec![0u32; nodes + 1];
-        for &p in self.parent.iter().skip(1) {
-            if let Some(n) = starts.get_mut(p as usize + 1) {
-                *n += 1;
-            }
-        }
-        let mut sum = 0;
-        for s in &mut starts {
-            sum += *s;
-            *s = sum;
-        }
-        let mut next = starts.clone();
-        let mut children = vec![0u32; sum as usize];
-        for (node, &p) in (0u32..).zip(&self.parent).skip(1) {
-            if let Some(slot) = next.get_mut(p as usize) {
-                if let Some(child) = children.get_mut(*slot as usize) {
-                    *child = node;
-                }
-                *slot += 1;
-            }
-        }
-        self.starts = starts;
         let lines = |node: u32| self.lines.get(node as usize).copied().unwrap_or(0);
-        self.sorted(&mut children, |a, b| {
+        let nodes = self.parent.len();
+        self.children = Postings::gather(
+            nodes,
+            spans(nodes, 40_000),
+            || (),
+            |(), node, given| given.extend(self.parent.get(node).filter(|&&p| p != NONE)),
+        )
+        .ordered(|&a, &b| {
             lines(b)
                 .cmp(&lines(a))
                 .then_with(|| compare_text(self.name(index, a), self.name(index, b)))
                 .then(a.cmp(&b))
         });
-        self.children = children;
-    }
-
-    fn sorted(&self, children: &mut [u32], order: impl Fn(u32, u32) -> std::cmp::Ordering + Sync) {
-        let mut groups: Vec<(Range<usize>, &mut [u32])> = Vec::new();
-        let mut rest = children;
-        for nodes in spans(self.parent.len(), 8_000) {
-            let len = self.held(nodes.end) - self.held(nodes.start);
-            let (own, other) = rest.split_at_mut(len);
-            groups.push((nodes, own));
-            rest = other;
-        }
-        spread(groups, |(nodes, mut own)| {
-            for node in nodes {
-                let (here, after) = own.split_at_mut(self.held(node + 1) - self.held(node));
-                here.sort_unstable_by(|&a, &b| order(a, b));
-                own = after;
-            }
-        });
-    }
-
-    fn held(&self, node: usize) -> usize {
-        self.starts.get(node).copied().unwrap_or(0) as usize
     }
 
     /// How many nodes there are.
@@ -177,10 +123,7 @@ impl Tree {
 
     /// What is in a folder, the most lines first.
     pub fn children(&self, node: u32) -> &[u32] {
-        let node = node as usize;
-        self.children
-            .get(self.held(node)..self.held(node + 1))
-            .unwrap_or_default()
+        self.children.of(node as usize)
     }
 
     pub fn parent_of(&self, node: u32) -> Option<u32> {
@@ -203,27 +146,19 @@ impl Tree {
 
     /// The path of a node: a file's, or a folder's with its last slash; empty for the root.
     pub fn path<'i>(&self, index: &'i Index, node: u32) -> &'i [u8] {
-        self.text(index, node, |n| 0..n.to as usize)
+        let named = self.named.get(node as usize);
+        named.map_or(&[], |n| n.path(index))
     }
 
     /// The last part of a node's path, without the slash of a folder.
     pub fn name<'i>(&self, index: &'i Index, node: u32) -> &'i [u8] {
-        let folder = usize::from(self.is_folder(node));
-        self.text(index, node, |n| {
-            n.from as usize..(n.to as usize).saturating_sub(folder)
-        })
-    }
-
-    fn text<'i>(
-        &self,
-        index: &'i Index,
-        node: u32,
-        part: impl Fn(&Named) -> Range<usize>,
-    ) -> &'i [u8] {
-        self.named
-            .get(node as usize)
-            .and_then(|n| index.paths.path(FileId(n.file))?.get(part(n)))
-            .unwrap_or_default()
+        let named = self.named.get(node as usize);
+        let name = named.map_or(&[][..], |n| n.name(index));
+        if self.is_folder(node) {
+            name.strip_suffix(b"/").unwrap_or(name)
+        } else {
+            name
+        }
     }
 
     /// The node at a path as text, a folder's with its last slash; the root for an empty one.
@@ -257,58 +192,16 @@ impl Tree {
         (0..self.len() as u32).find(|&n| String::from_utf8_lossy(self.path(index, n)) == path)
     }
 
-    pub(super) fn in_order(&self, index: &Index) -> Vec<u32> {
-        let plain = self
-            .file
-            .iter()
-            .filter(|&&f| f != NONE)
-            .filter_map(|&f| index.paths.path(FileId(f)))
-            .all(|p| std::str::from_utf8(p).is_ok());
-        if !plain {
-            let mut files: Vec<u32> = self.file.iter().copied().filter(|&f| f != NONE).collect();
-            files.sort_by(|&a, &b| {
-                let text = |f| index.paths.path(FileId(f)).unwrap_or_default();
-                compare_text(text(a), text(b)).then(a.cmp(&b))
-            });
-            return files;
-        }
-        let entries: Vec<&[u8]> = (0..self.len() as u32)
-            .map(|n| self.text(index, n, |n| n.from as usize..n.to as usize))
-            .collect();
-        let entry = |n: u32| entries.get(n as usize).copied().unwrap_or_default();
-        let mut children = self.children.clone();
-        self.sorted(&mut children, |a, b| {
-            compare_text(entry(a), entry(b)).then(a.cmp(&b))
-        });
-        let mut out = Vec::with_capacity(self.len());
-        let mut open: Vec<Range<usize>> = std::iter::once(self.held(0)..self.held(1)).collect();
-        while let Some(folder) = open.last_mut() {
-            let Some(at) = folder.next() else {
-                open.pop();
-                continue;
-            };
-            let Some(&node) = children.get(at) else {
-                continue;
-            };
-            match self.file.get(node as usize) {
-                Some(&file) if file != NONE => out.push(file),
-                _ => open.push(self.held(node as usize)..self.held(node as usize + 1)),
-            }
-        }
-        out
-    }
-
     pub fn heap_bytes(&self) -> usize {
         let numbers = self.parent.capacity()
             + self.file.capacity()
             + self.leaf.capacity()
-            + self.files.capacity()
-            + self.starts.capacity()
-            + self.children.capacity();
+            + self.files.capacity();
         let wide = self.lines.capacity() + self.complexity.capacity() + self.touched.capacity();
         numbers * size_of::<u32>()
             + wide * size_of::<u64>()
             + self.named.capacity() * size_of::<Named>()
+            + self.children.heap_bytes()
     }
 }
 

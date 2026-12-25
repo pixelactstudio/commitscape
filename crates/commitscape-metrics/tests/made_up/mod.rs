@@ -136,7 +136,7 @@ pub fn history(seed: u64, commits: usize) -> MadeUp {
         .collect();
     let mut head: Vec<H<'_>> = Vec::new();
     for path in &paths {
-        if dice.one_in(4) {
+        if dice.one_in(4) || seed % 3 == 0 && path.contains('\u{1d49c}') {
             continue;
         }
         head.push(H {

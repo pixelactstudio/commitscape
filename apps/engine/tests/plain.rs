@@ -421,14 +421,15 @@ fn files_change_together_as_a_plain_pass_finds_them_however_many_pairs_are_kept(
     for (seed, held) in packs() {
         let plain = Plain::of(&held);
         let rooms: &[usize] = if seed == 2 {
-            &[900]
+            &[1, 300, 900, 2_500]
         } else {
             &[0, 1, 2, 7, 40, 200, 100_000]
         };
         for &room in rooms {
-            let found = git::coupling_within(&held, room);
+            let found = git::coupling_within(&held, room).expect("couplings");
+            let found: Value = serde_json::from_slice(&found).expect("JSON");
             let want = plain_coupling(&plain, room);
-            assert_eq!(found.of, want, "seed {seed}, room for {room}");
+            assert_eq!(found["of"], json!(want), "seed {seed}, room for {room}");
         }
     }
 }

@@ -71,14 +71,16 @@ impl ByPath {
     /// The order of HEAD's paths, worked out once.
     pub(super) fn of(a: &Analysis<'_>) -> Arc<ByPath> {
         a.facts().keep(|| {
-            let index = a.index();
+            let (index, listing) = (a.index(), a.listing());
             let path = |row: u32| {
                 let head = index.head.get(row as usize);
                 head.and_then(|h| index.paths.path(h.file))
                     .unwrap_or_default()
             };
-            let mut rows: Vec<u32> = (0..index.head.len() as u32).collect();
-            rows.par_sort_unstable_by(|&x, &y| text_order(path(x), path(y)).then(x.cmp(&y)));
+            let mut rows = listing.rows.clone();
+            if !listing.is_plain {
+                rows.par_sort_unstable_by(|&x, &y| text_order(path(x), path(y)).then(x.cmp(&y)));
+            }
             let mut places = vec![0; rows.len()];
             for (place, &row) in (0u32..).zip(&rows) {
                 if let Some(slot) = places.get_mut(row as usize) {

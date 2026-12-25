@@ -58,7 +58,7 @@ impl Question for Coupling {
     const PATH: &'static str = "/v1/git/coupling";
 
     fn answer(&self, held: &LoadedPack) -> serde_json::Result<Vec<u8>> {
-        serde_json::to_vec(&git::coupling(held))
+        git::coupling(held)
     }
 }
 

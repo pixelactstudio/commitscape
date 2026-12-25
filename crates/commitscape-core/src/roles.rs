@@ -1,3 +1,7 @@
+use std::sync::LazyLock;
+
+use crate::names::Names;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Role {
     Code,
@@ -35,46 +39,48 @@ impl Role {
     }
 }
 
-const DEPENDENCY_FILES: &[&str] = &[
-    "package.json",
-    "package-lock.json",
-    "npm-shrinkwrap.json",
-    "yarn.lock",
-    "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
-    "bun.lock",
-    "bun.lockb",
-    "deno.lock",
-    "cargo.toml",
-    "cargo.lock",
-    "go.mod",
-    "go.sum",
-    "go.work",
-    "go.work.sum",
-    "gemfile",
-    "gemfile.lock",
-    "pyproject.toml",
-    "poetry.lock",
-    "pipfile",
-    "pipfile.lock",
-    "uv.lock",
-    "requirements.txt",
-    "composer.json",
-    "composer.lock",
-    "pom.xml",
-    "build.gradle",
-    "build.gradle.kts",
-    "gradle.lockfile",
-    "mix.exs",
-    "mix.lock",
-    "pubspec.yaml",
-    "pubspec.lock",
-    "package.swift",
-    "package.resolved",
-    "podfile",
-    "podfile.lock",
-    "flake.lock",
-];
+static DEPENDENCY_FILES: LazyLock<Names> = LazyLock::new(|| {
+    Names::of([
+        "package.json",
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "bun.lock",
+        "bun.lockb",
+        "deno.lock",
+        "cargo.toml",
+        "cargo.lock",
+        "go.mod",
+        "go.sum",
+        "go.work",
+        "go.work.sum",
+        "gemfile",
+        "gemfile.lock",
+        "pyproject.toml",
+        "poetry.lock",
+        "pipfile",
+        "pipfile.lock",
+        "uv.lock",
+        "requirements.txt",
+        "composer.json",
+        "composer.lock",
+        "pom.xml",
+        "build.gradle",
+        "build.gradle.kts",
+        "gradle.lockfile",
+        "mix.exs",
+        "mix.lock",
+        "pubspec.yaml",
+        "pubspec.lock",
+        "package.swift",
+        "package.resolved",
+        "podfile",
+        "podfile.lock",
+        "flake.lock",
+    ])
+});
 
 /// Whether a tag names a version release: a number with a dot after an optional `v`, and no pre-release word (rc, alpha, beta, pre, dev, nightly).
 pub fn is_release(name: &str) -> bool {
@@ -87,54 +93,17 @@ pub fn is_release(name: &str) -> bool {
             .any(|w| lower.contains(w))
 }
 
-pub fn role_of(path: &[u8]) -> Role {
-    let (dirs, name) = match path.iter().rposition(|&b| b == b'/') {
-        Some(i) => (
-            path.get(..i).unwrap_or_default(),
-            path.get(i + 1..).unwrap_or_default(),
-        ),
-        None => (&[][..], path),
-    };
-    let is = |a: &[u8], b: &str| a.eq_ignore_ascii_case(b.as_bytes());
-    let starts =
-        |a: &[u8], b: &str| a.len() >= b.len() && is(a.get(..b.len()).unwrap_or_default(), b);
-    let ends = |a: &[u8], b: &str| {
-        a.len() >= b.len() && is(a.get(a.len() - b.len()..).unwrap_or_default(), b)
-    };
-    let marked = |a: &[u8]| {
-        a.iter().enumerate().any(|(i, b)| {
-            let rest = a.get(i + 1..).unwrap_or_default();
-            match b {
-                b'.' if starts(rest, "expect.") => true,
-                b'.' | b'_' | b'-' => starts(rest, "test.") || starts(rest, "spec."),
-                _ => false,
-            }
-        })
-    };
-    if DEPENDENCY_FILES.iter().any(|f| is(name, f))
-        || starts(name, "requirements") && ends(name, ".txt")
-    {
-        return Role::Dependencies;
-    }
-    let in_dir = |names: &[&str]| {
-        dirs.split(|&b| b == b'/')
-            .any(|d| names.iter().any(|n| is(d, n)))
-    };
-    if starts(path, ".github/workflows/")
-        || starts(path, ".circleci/")
-        || starts(path, ".buildkite/")
-        || [
-            ".gitlab-ci.yml",
-            ".travis.yml",
-            "azure-pipelines.yml",
-            "jenkinsfile",
-        ]
-        .iter()
-        .any(|f| is(name, f))
-    {
-        return Role::Ci;
-    }
-    if in_dir(&[
+static CI_FILES: LazyLock<Names> = LazyLock::new(|| {
+    Names::of([
+        ".gitlab-ci.yml",
+        ".travis.yml",
+        "azure-pipelines.yml",
+        "jenkinsfile",
+    ])
+});
+
+static TEST_FOLDERS: LazyLock<Names> = LazyLock::new(|| {
+    Names::of([
         "test",
         "tests",
         "__tests__",
@@ -146,13 +115,92 @@ pub fn role_of(path: &[u8]) -> Role {
         "__fixtures__",
         "__snapshots__",
         "__mocks__",
-    ]) || marked(name)
+    ])
+});
+
+static DOCS_FOLDERS: LazyLock<Names> =
+    LazyLock::new(|| Names::of(["docs", "doc", "documentation"]));
+
+const TEST_MARKS: [&str; 7] = [
+    ".test", ".spec", "_test", "-test", "_spec", "-spec", ".expect",
+];
+
+/// What the folders around a file say of its Role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Within(u8);
+
+impl Within {
+    const TOP: u8 = 1;
+    const GITHUB: u8 = 1 << 1;
+    const CI: u8 = 1 << 2;
+    const TEST: u8 = 1 << 3;
+    const DOCS: u8 = 1 << 4;
+
+    pub const ROOT: Within = Within(Within::TOP);
+
+    /// What those folders say with one more inside them, by its name without a slash.
+    pub fn enter(self, name: &[u8]) -> Within {
+        let is = |b: &str| name.eq_ignore_ascii_case(b.as_bytes());
+        let mut out = self.0 & (Within::CI | Within::TEST | Within::DOCS);
+        if self.says(Within::TOP) && is(".github") {
+            out |= Within::GITHUB;
+        }
+        if self.says(Within::TOP) && (is(".circleci") || is(".buildkite"))
+            || self.says(Within::GITHUB) && is("workflows")
+        {
+            out |= Within::CI;
+        }
+        if TEST_FOLDERS.has(name) {
+            out |= Within::TEST;
+        }
+        if DOCS_FOLDERS.has(name) {
+            out |= Within::DOCS;
+        }
+        Within(out)
+    }
+
+    fn says(self, what: u8) -> bool {
+        self.0 & what != 0
+    }
+}
+
+fn is(a: &[u8], b: &str) -> bool {
+    a.eq_ignore_ascii_case(b.as_bytes())
+}
+
+fn starts(a: &[u8], b: &str) -> bool {
+    a.get(..b.len()).is_some_and(|head| is(head, b))
+}
+
+fn ends(a: &[u8], b: &str) -> bool {
+    let from = a.len().checked_sub(b.len());
+    from.and_then(|at| a.get(at..))
+        .is_some_and(|tail| is(tail, b))
+}
+
+fn is_marked_a_test(name: &[u8]) -> bool {
+    let dots = name.iter().enumerate().filter(|(_, &b)| b == b'.');
+    dots.filter_map(|(at, _)| name.get(..at))
+        .filter(|before| matches!(before.last(), Some(b't' | b'T' | b'c' | b'C')))
+        .any(|before| TEST_MARKS.iter().any(|mark| ends(before, mark)))
+}
+
+/// A file's Role by its own name and what the folders around it say.
+pub fn role_in(within: Within, name: &[u8]) -> Role {
+    if DEPENDENCY_FILES.has(name) || starts(name, "requirements") && ends(name, ".txt") {
+        return Role::Dependencies;
+    }
+    if within.says(Within::CI) || CI_FILES.has(name) {
+        return Role::Ci;
+    }
+    if within.says(Within::TEST)
+        || is_marked_a_test(name)
         || ends(name, ".snap")
         || starts(name, "test_")
     {
         return Role::Test;
     }
-    if in_dir(&["docs", "doc", "documentation"])
+    if within.says(Within::DOCS)
         || [".md", ".mdx", ".rst", ".adoc", ".txt"]
             .iter()
             .any(|e| ends(name, e))
@@ -160,6 +208,17 @@ pub fn role_of(path: &[u8]) -> Role {
         return Role::Docs;
     }
     Role::Code
+}
+
+/// A file's Role by its path.
+pub fn role_of(path: &[u8]) -> Role {
+    let mut within = Within::ROOT;
+    let mut name = path;
+    while let Some(slash) = name.iter().position(|&b| b == b'/') {
+        within = within.enter(name.get(..slash).unwrap_or_default());
+        name = name.get(slash + 1..).unwrap_or_default();
+    }
+    role_in(within, name)
 }
 
 #[cfg(test)]

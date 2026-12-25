@@ -4,9 +4,10 @@ use std::collections::{BTreeMap, HashSet};
 use commitscape_core::{AuthorId, Month};
 use commitscape_metrics::facts::{Seen, Track};
 use commitscape_metrics::{Analysis, Window};
+use rayon::prelude::*;
 use serde::Serialize;
 
-use super::ground::{add, ratio, TopFolders, DAY};
+use super::ground::{add, first_few, ratio, TopFolders, DAY};
 use super::landscape::{folders_of, BANDS};
 use super::releases::RowArea;
 use super::Input;
@@ -172,26 +173,16 @@ impl<'i> Everyone<'i> {
 
     /// The busiest of each Presence by the Window's commits, those with as many by their commits over all time, as places in `ranked`.
     fn busiest_by_state(&self) -> [Vec<usize>; 3] {
-        let mut lately: Vec<(Reverse<u32>, usize)> = self
-            .ranked
-            .iter()
-            .zip(0..)
-            .map(|(m, rank)| (Reverse(m.in_window), rank))
-            .collect();
-        lately.sort_unstable();
-        let mut out: [Vec<usize>; 3] = Default::default();
-        for (_, rank) in lately {
-            let Some(m) = self.ranked.get(rank) else {
-                continue;
-            };
-            if let Some(ranks) = out
-                .get_mut(place_of(self.lasts.presence(m.person)))
-                .filter(|ranks| ranks.len() < EACH_STATE)
-            {
-                ranks.push(rank);
+        let mut lately: [Vec<(Reverse<u32>, usize)>; 3] = Default::default();
+        for (rank, m) in self.ranked.iter().enumerate() {
+            if let Some(ranks) = lately.get_mut(place_of(self.lasts.presence(m.person))) {
+                ranks.push((Reverse(m.in_window), rank));
             }
         }
-        out
+        lately.map(|mut ranks| {
+            first_few(&mut ranks, EACH_STATE, Ord::cmp);
+            ranks.into_iter().map(|(_, rank)| rank).collect()
+        })
     }
 
     fn week(&self, clock: i64) -> u32 {
@@ -273,39 +264,55 @@ struct Present {
 fn present(everyone: &Everyone<'_>, from: i64, months: usize) -> Present {
     let whole = &everyone.whole;
     let (track, until) = (whole.track(), whole.span().end);
-    let mut came = vec![0i32; whole.index().authors.len()];
+    let year = |m: &Made| year_of(whole.clock(m.first));
+    let first = everyone.ranked.iter().map(year).min().unwrap_or(0);
+    let mut came = vec![0usize; whole.index().authors.len()];
+    let mut years = 0;
     for m in &everyone.ranked {
-        if let Some(year) = came.get_mut(m.person.idx()) {
-            *year = year_of(whole.clock(m.first));
+        let after = (year(m) - first) as usize;
+        years = years.max(after + 1);
+        if let Some(slot) = came.get_mut(m.person.idx()) {
+            *slot = after;
         }
     }
-    let mut out = Present {
-        people: vec![0; months],
-        by_year: BTreeMap::new(),
+    let times = track.time.get(..until).unwrap_or_default();
+    let start_of = |month: usize| match month {
+        0 => 0,
+        n if n == months => until,
+        n => {
+            let start = whole.day_start(Month(from + n as i64).start().div_euclid(DAY));
+            times.partition_point(|&t| t < start)
+        }
     };
-    let mut seen = Seen::new(came.len());
-    let mut start = 0;
-    for month in 0..months {
-        let rest = track.time.get(start..until).unwrap_or_default();
-        let next = whole.day_start(Month(from + month as i64 + 1).start().div_euclid(DAY));
-        let end = if month + 1 == months {
-            until
-        } else {
-            start + rest.partition_point(|&t| t < next)
-        };
-        seen.clear();
-        for &who in track.who.get(start..end).unwrap_or_default() {
-            let Some(p) = Track::person(who).filter(|p| seen.add(p.0)) else {
-                continue;
-            };
-            add(&mut out.people, month);
-            let year = came.get(p.idx()).copied().unwrap_or(0);
-            let counts = out.by_year.entry(year).or_insert_with(|| vec![0; months]);
-            add(counts, month);
-        }
-        start = end;
+    let rows: Vec<Vec<u32>> = (0..months)
+        .into_par_iter()
+        .with_min_len(4)
+        .map_init(
+            || Seen::new(came.len()),
+            |seen, month| {
+                let mut here = vec![0; years];
+                seen.clear();
+                let made = track.who.get(start_of(month)..start_of(month + 1));
+                for &who in made.unwrap_or_default() {
+                    if let Some(p) = Track::person(who).filter(|p| seen.add(p.0)) {
+                        add(&mut here, came.get(p.idx()).copied().unwrap_or(0));
+                    }
+                }
+                here
+            },
+        )
+        .collect();
+    let by_year = (0..years)
+        .map(|n| {
+            let counts = rows.iter().map(|row| row.get(n).copied().unwrap_or(0));
+            (first + n as i32, counts.collect::<Vec<u32>>())
+        })
+        .filter(|(_, counts)| counts.iter().any(|&n| n > 0))
+        .collect();
+    Present {
+        people: rows.iter().map(|row| row.iter().sum()).collect(),
+        by_year,
     }
-    out
 }
 
 fn layers(everyone: &Everyone<'_>) -> Layers {

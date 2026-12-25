@@ -159,16 +159,6 @@ pub fn lines_of(index: &Index, c: &CommitMeta, wanted: impl Fn(FileId) -> bool) 
 impl View {
     /// The view of an Index whose Mainline has these Facts, on a Report clock that stands at `anchor`.
     pub fn of(index: &Index, facts: &Facts, anchor: i64) -> View {
-        let path = |row: u32| {
-            let head = index.head.get(row as usize);
-            head.and_then(|h| index.paths.path(h.file))
-                .unwrap_or_default()
-        };
-        let by_path = |a: &u32, b: &u32| commitscape_metrics::compare_text(path(*a), path(*b));
-        let mut order: Vec<u32> = (0..index.head.len() as u32).collect();
-        if !order.is_sorted_by(|a, b| by_path(a, b).is_le()) {
-            order.par_sort_by(by_path);
-        }
         let files = index.paths.len();
         let mut rows = vec![NONE; files];
         for (row, h) in (0u32..).zip(&index.head) {
@@ -197,7 +187,7 @@ impl View {
         overtaken.sort_unstable();
         View {
             maintainers: maintainers(index, facts.track(index), anchor),
-            order,
+            order: facts.listing(index).rows.clone(),
             rows,
             overtaken,
         }

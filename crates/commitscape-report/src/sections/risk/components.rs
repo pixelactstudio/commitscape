@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use commitscape_core::FileId;
-use commitscape_metrics::facts::{folder_part, Folders, Track};
+use commitscape_metrics::facts::Track;
 use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::spread::spans_of;
 use commitscape_metrics::Analysis;
@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use super::{rounded, Strength, COUPLED_LIMIT, COUPLED_WEAK};
 use crate::sections::ground::add;
-use crate::sections::releases::area_of;
+use crate::sections::releases::{area_of, AREA_DEPTH};
 
 const PIECE: usize = 10_000;
 
@@ -36,33 +36,35 @@ struct Components {
 impl Components {
     fn of(a: &Analysis<'_>) -> Arc<Components> {
         a.facts().keep(|| {
-            let paths = &a.index().paths;
-            let mut folders = Folders::default();
-            let mut names: Vec<(String, u32)> = vec![(area_of(&[]), 0)];
-            let mut of: Vec<u32> = (0..paths.len() as u32)
-                .map(|f| {
-                    let folder = folder_part(paths.path(FileId(f)).unwrap_or_default());
-                    folders.number(folder, |_, name| {
-                        let own = folder.get(..name.end).unwrap_or_default();
-                        names.push((area_of(own), names.len() as u32));
-                        names.len() as u32 - 1
-                    })
-                })
+            let (index, folders) = (a.index(), a.folders());
+            let depth = folders.handed_down(index, 0usize, |depth, _| depth + 1);
+            let mut names: Vec<(String, u32)> = (0u32..)
+                .zip(&depth)
+                .filter(|(_, &depth)| depth <= AREA_DEPTH)
+                .map(|(d, _)| (area_of(folders.path(index, d)), d))
                 .collect();
             names.sort_unstable();
-            let mut place = vec![0u32; names.len()];
+            let mut place = vec![0u32; folders.len()];
             let mut sorted: Vec<String> = Vec::new();
-            for (name, met) in names {
+            for (name, d) in names {
                 if sorted.last() != Some(&name) {
                     sorted.push(name);
                 }
-                if let Some(slot) = place.get_mut(met as usize) {
+                if let Some(slot) = place.get_mut(d as usize) {
                     *slot = sorted.len() as u32 - 1;
                 }
             }
-            for n in &mut of {
-                *n = place.get(*n as usize).copied().unwrap_or(0);
+            for (d, _) in (0u32..).zip(&depth).filter(|(_, &n)| n > AREA_DEPTH) {
+                let around = folders.around(d).and_then(|p| place.get(p as usize));
+                let around = around.copied().unwrap_or(0);
+                if let Some(slot) = place.get_mut(d as usize) {
+                    *slot = around;
+                }
             }
+            let place_of = |f| place.get(folders.of(FileId(f)) as usize).copied();
+            let of = (0..index.paths.len() as u32)
+                .map(|f| place_of(f).unwrap_or(0))
+                .collect();
             Components { names: sorted, of }
         })
     }
