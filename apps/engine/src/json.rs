@@ -30,6 +30,31 @@ pub fn text(out: &mut Vec<u8>, path: &[u8]) -> serde_json::Result<()> {
     Ok(())
 }
 
+/// Writes many paths, or parts of them, as `text` writes each.
+pub fn texts<'t>(
+    out: &mut Vec<u8>,
+    paths: impl Iterator<Item = &'t [u8]> + Clone,
+) -> serde_json::Result<()> {
+    let from = out.len();
+    let mut quotes = 0;
+    for path in paths.clone() {
+        out.extend_from_slice(b",\"");
+        out.extend_from_slice(path);
+        out.push(b'"');
+        quotes += 2;
+    }
+    let written = out.get(from..).unwrap_or_default();
+    let is_plain = |b: u8| (b' '..0x80).contains(&b) & (b != b'\\');
+    let is_plain = written.iter().fold(true, |plain, &b| plain & is_plain(b));
+    if !is_plain || written.iter().filter(|&&b| b == b'"').count() != quotes {
+        out.truncate(from);
+        for path in paths {
+            text(out, path)?;
+        }
+    }
+    Ok(())
+}
+
 /// A comma and a number of at most seven digits, ready to be written: its letters from the lowest byte on.
 #[derive(Debug, Clone, Copy)]
 pub struct Item(NonZeroU64);
@@ -39,21 +64,40 @@ impl Item {
         if n >= ITEM_BELOW {
             return None;
         }
-        let (mut letters, mut rest) = (0, n);
-        loop {
-            letters = (letters | (u64::from(b'0') + rest % 10)) << 8;
-            rest /= 10;
-            if rest == 0 {
-                break;
-            }
-        }
-        NonZeroU64::new(letters | u64::from(b',')).map(Item)
+        let fours = (n / 10_000) | ((n % 10_000) << 32);
+        let hundreds = ((fours * 10_486) >> 20) & 0x7f_0000_007f;
+        let twos = hundreds | ((fours - hundreds * 100) << 16);
+        let tens = ((twos * 103) >> 10) & 0x000f_000f_000f_000f;
+        let digits = tens | ((twos - tens * 10) << 8);
+        let leading = (digits | (1 << 56)).trailing_zeros() / 8;
+        let letters = (digits | 0x3030_3030_3030_3030) >> (leading * 8);
+        NonZeroU64::new((letters << 8) | u64::from(b',')).map(Item)
     }
 
     pub fn write(self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.0.get().to_le_bytes());
         out.truncate(out.len() - self.0.leading_zeros() as usize / 8);
     }
+}
+
+/// Writes items, at most `most` of them, one after another; false, and nothing written, when one of them is None.
+pub fn items(
+    out: &mut Vec<u8>,
+    most: usize,
+    mut items: impl Iterator<Item = Option<Item>>,
+) -> bool {
+    let from = out.len();
+    out.resize(from + most * size_of::<Item>(), 0);
+    let (room, mut to) = (out.as_mut_slice(), from);
+    let is_done = items.try_for_each(|item| {
+        let letters = item?.0;
+        let slot = room.get_mut(to..to + size_of::<Item>())?;
+        slot.copy_from_slice(&letters.get().to_le_bytes());
+        to += size_of::<Item>() - letters.leading_zeros() as usize / 8;
+        Some(())
+    });
+    out.truncate(if is_done.is_some() { to } else { from });
+    is_done.is_some()
 }
 
 /// Writes a comma and a number.
@@ -217,14 +261,33 @@ mod tests {
             listed(&mut expected, &n)?;
             assert_eq!(found, expected);
         }
+        let mut many: Vec<_> = (0..40_000).map(|n| Item::of(n * n % ITEM_BELOW)).collect();
+        for most in [many.len(), many.len() + 3] {
+            let (mut found, mut expected) = (b"[1".to_vec(), b"[1".to_vec());
+            assert!(items(&mut found, most, many.iter().copied()));
+            many.iter().flatten().for_each(|item| item.write(&mut expected));
+            assert_eq!(found, expected);
+        }
+        many.push(Item::of(ITEM_BELOW));
+        let mut found = b"[1".to_vec();
+        assert!(!items(&mut found, many.len(), many.iter().copied()));
+        assert_eq!(found, b"[1");
         let letters = (0..=0x2_ffff).filter_map(char::from_u32).step_by(7);
         let mut names: Vec<Vec<u8>> = letters.map(|c| format!("a{c}/").into_bytes()).collect();
         names.extend((0..=255u8).map(|b| vec![b'a', b, b'b']));
         names.push(Vec::new());
-        for name in names {
+        for name in &names {
             let (mut found, mut expected) = (Vec::new(), Vec::new());
-            text(&mut found, &name)?;
-            listed(&mut expected, &String::from_utf8_lossy(&name))?;
+            text(&mut found, name)?;
+            listed(&mut expected, &String::from_utf8_lossy(name))?;
+            assert_eq!(found, expected);
+        }
+        for names in names.chunks(3).chain([names.as_slice(), &[]]) {
+            let (mut found, mut expected) = (b"[1".to_vec(), b"[1".to_vec());
+            texts(&mut found, names.iter().map(Vec::as_slice))?;
+            for name in names {
+                text(&mut expected, name)?;
+            }
             assert_eq!(found, expected);
         }
         Ok(())

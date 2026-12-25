@@ -1,5 +1,6 @@
 use std::cmp::Reverse;
 use std::ops::Range;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use commitscape_core::{AuthorId, CommitMeta, FileId, Index, SignatureId};
 use commitscape_metrics::facts::{Folders, NONE};
@@ -8,10 +9,15 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use super::GIT_FORMAT;
-use crate::json::{listed, number, side_by_side, text, Item, Object};
+use crate::json::{items, listed, number, side_by_side, text, texts, Item, Object};
 use crate::loaded::LoadedPack;
+use crate::view::{mark, Marked};
 
 const PIECE: usize = 2_000;
+
+const BLOCK: usize = 256;
+
+const NAMES: usize = 2_048;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct GitLogPerson {
@@ -39,12 +45,17 @@ impl Numbers {
         Numbers { of, items }
     }
 
-    fn write(&self, out: &mut Vec<u8>, at: usize) -> serde_json::Result<()> {
-        match self.items.get(at) {
-            Some(Some(item)) => item.write(out),
-            _ => number(out, self.of.get(at).copied().unwrap_or(0))?,
+    fn write(
+        &self,
+        out: &mut Vec<u8>,
+        most: usize,
+        mut places: impl Iterator<Item = usize> + Clone,
+    ) -> serde_json::Result<()> {
+        let found = places.clone().map(|at| self.items.get(at).copied().flatten());
+        if items(out, most, found) {
+            return Ok(());
         }
-        Ok(())
+        places.try_for_each(|at| number(out, self.of.get(at).copied().unwrap_or(0)))
     }
 }
 
@@ -54,7 +65,8 @@ struct Numbered {
 }
 
 impl Numbered {
-    fn of(index: &Index, pieces: &[Range<usize>]) -> Numbered {
+    fn of(held: &LoadedPack) -> Numbered {
+        let index = &held.pack.index;
         let mut places = vec![NONE; index.paths.len()];
         let mut files: Vec<FileId> = Vec::with_capacity(places.len());
         for h in &index.head {
@@ -63,27 +75,7 @@ impl Numbered {
             }
             files.push(h.file);
         }
-        let gone: Vec<Vec<FileId>> = pieces
-            .par_iter()
-            .map_init(
-                || vec![NONE; places.len()],
-                |met, span| {
-                    let mut out = Vec::new();
-                    for ch in logged(index, span).flat_map(|c| index.changes_of(c)) {
-                        if places.get(ch.file.idx()) != Some(&NONE) {
-                            continue;
-                        }
-                        let last = met.get_mut(ch.file.idx());
-                        if let Some(last) = last.filter(|last| **last != span.start as u32) {
-                            *last = span.start as u32;
-                            out.push(ch.file);
-                        }
-                    }
-                    out
-                },
-            )
-            .collect();
-        for file in gone.into_iter().flatten() {
+        for file in met_first(held, &places) {
             if let Some(slot) = places.get_mut(file.idx()).filter(|n| **n == NONE) {
                 *slot = files.len() as u32;
                 files.push(file);
@@ -91,6 +83,45 @@ impl Numbered {
         }
         Numbered { files, places }
     }
+}
+
+fn met_first(held: &LoadedPack, places: &[u32]) -> Vec<FileId> {
+    let index = &held.pack.index;
+    let (track, by_file) = (held.facts().track(index), held.facts().by_file(index));
+    let is_gone = |file: usize| places.get(file) == Some(&NONE);
+    let first_of = |file: usize| {
+        let first = by_file.of(file).first().filter(|_| is_gone(file));
+        let first = first.and_then(|&p| track.at.get(p as usize));
+        AtomicU32::new(first.copied().unwrap_or(NONE))
+    };
+    let first = (0..places.len()).into_par_iter().with_min_len(PIECE);
+    let first: Vec<AtomicU32> = first.map(first_of).collect();
+    let first = first.as_slice();
+    let changes_at = |at: u32| {
+        let commit = index.commits.get(at as usize);
+        commit.map(|c| index.changes_of(c)).unwrap_or_default()
+    };
+    let elsewhere = track.off.par_iter().with_min_len(PIECE);
+    elsewhere.for_each(|&(at, _)| {
+        for file in changes_at(at).iter().map(|c| c.file.idx()) {
+            if let Some(first) = first.get(file).filter(|_| is_gone(file)) {
+                first.fetch_min(at, Relaxed);
+            }
+        }
+    });
+    let mut marks = vec![0u64; index.commits.len().div_ceil(64)];
+    first.iter().for_each(|at| mark(&mut marks, at.load(Relaxed)));
+    let mut firsts: Vec<u32> = Marked::of(marks).newest(0).collect();
+    firsts.reverse();
+    let met = |&at: &u32| {
+        let files = changes_at(at).iter().map(|c| c.file);
+        files.filter(move |file| {
+            let first = first.get(file.idx());
+            first.is_some_and(|first| first.load(Relaxed) == at)
+        })
+    };
+    let firsts = firsts.par_iter().with_min_len(BLOCK);
+    firsts.flat_map_iter(met).collect()
 }
 
 fn folders_of(
@@ -127,7 +158,7 @@ fn folders_of(
 
 struct Replay<'a> {
     held: &'a LoadedPack,
-    who: Numbers,
+    who: Vec<u32>,
     files: Numbers,
 }
 
@@ -138,26 +169,38 @@ impl Replay<'_> {
         let earlier = earlier.iter().rev().find(|c| !c.is_merge());
         let mut before = earlier.map_or(0, |c| c.time);
         let mut out: [Vec<u8>; 5] = Default::default();
-        let [gaps, who, kept, sizes, files] = &mut out;
-        for c in logged(index, span) {
-            let gap = c.time - before;
-            before = c.time;
-            match u64::try_from(gap) {
+        let commits: Vec<&CommitMeta> = logged(index, span).collect();
+        for commits in commits.chunks(BLOCK) {
+            self.write(&mut out, &mut before, commits)?;
+        }
+        Ok(out)
+    }
+
+    fn write(
+        &self,
+        [gaps, who, kept, sizes, files]: &mut [Vec<u8>; 5],
+        before: &mut i64,
+        commits: &[&CommitMeta],
+    ) -> serde_json::Result<()> {
+        let index = &self.held.pack.index;
+        let mut changed = 0;
+        for &c in commits {
+            match u64::try_from(c.time - *before) {
                 Ok(gap) => number(gaps, gap)?,
-                Err(_) => listed(gaps, &gap)?,
+                Err(_) => listed(gaps, &(c.time - *before))?,
             }
-            match index.author_of(c) {
-                Some(author) => self.who.write(who, author.idx())?,
+            *before = c.time;
+            match index.author_of(c).and_then(|a| self.who.get(a.idx())) {
+                Some(&person) => number(who, person)?,
                 None => who.extend_from_slice(b",-1"),
             }
             let counts = !self.held.pack.options.is_bulk(c);
             kept.extend_from_slice(if counts { b",1" } else { b",0" });
             number(sizes, c.changes_len)?;
-            for ch in index.changes_of(c) {
-                self.files.write(files, ch.file.idx())?;
-            }
+            changed += c.changes_len as usize;
         }
-        Ok(out)
+        let changes = commits.iter().flat_map(|c| index.changes_of(c));
+        self.files.write(files, changed, changes.map(|ch| ch.file.idx()))
     }
 }
 
@@ -185,11 +228,11 @@ pub fn log(held: &LoadedPack) -> serde_json::Result<Vec<u8>> {
         .step_by(piece)
         .map(|from| from..(from + piece).min(commits))
         .collect();
-    let Numbered { files, places } = Numbered::of(index, &pieces);
+    let Numbered { files, places } = Numbered::of(held);
     let folders = held.facts().folders(index);
     let replay = Replay {
         held,
-        who: Numbers::new(who),
+        who,
         files: Numbers::new(places),
     };
     let (named, replayed) = rayon::join(
@@ -220,19 +263,23 @@ pub fn log(held: &LoadedPack) -> serde_json::Result<Vec<u8>> {
     })?;
     out.pieces("folders", vec![named])?;
     out.pieces("folder", vec![folder])?;
-    out.list("names", files.len(), |at, out| {
-        let file = files.get(at).copied().unwrap_or(FileId(NONE));
+    let name = |&file: &FileId| {
         let path = index.paths.path(file).unwrap_or_default();
         let from = folders.end(folders.of(file));
-        text(out, path.get(from..).unwrap_or_default())
-    })?;
+        path.get(from..).unwrap_or_default()
+    };
+    let named = |files: &[FileId]| -> serde_json::Result<Vec<u8>> {
+        let mut out = Vec::new();
+        texts(&mut out, files.iter().map(name))?;
+        Ok(out)
+    };
+    let names = files.par_chunks(NAMES).map(named);
+    out.pieces("names", names.collect::<serde_json::Result<_>>()?)?;
     out.list("lines", files.len(), |at, out| {
         number(out, index.head.get(at).map_or(0, |h| h.loc))
     })?;
-    out.list("alive", files.len(), |at, out| {
-        out.extend_from_slice(if at < index.head.len() { b",1" } else { b",0" });
-        Ok(())
-    })?;
+    let gone = files.len() - index.head.len();
+    out.pieces("alive", vec![b",1".repeat(index.head.len()), b",0".repeat(gone)])?;
     out.pieces("gaps", gaps)?;
     out.pieces("who", who)?;
     out.pieces("kept", kept)?;

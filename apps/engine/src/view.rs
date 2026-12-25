@@ -97,7 +97,8 @@ impl Marked {
     }
 }
 
-fn mark(words: &mut [u64], at: u32) {
+/// Sets the bit of a commit, as `Marked::of` reads them.
+pub fn mark(words: &mut [u64], at: u32) {
     if let Some(word) = words.get_mut(at as usize / 64) {
         *word |= 1 << (at % 64);
     }

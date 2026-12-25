@@ -490,6 +490,11 @@ fn the_log_replays_every_commit_with_its_files() {
         let gone: Vec<i64> = numbered.range(head.len() as i64..).copied().collect();
         let met: Vec<i64> = (head.len() as i64..names.len() as i64).collect();
         assert_eq!(gone, met, "seed {seed}");
+        let mut newest = head.len() as i64 - 1;
+        for n in files.iter().map(number) {
+            assert!(n <= newest + 1, "seed {seed}: numbered as they are met");
+            newest = newest.max(n);
+        }
     }
 }
 
