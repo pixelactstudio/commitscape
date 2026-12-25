@@ -696,5 +696,8 @@ fn parts_made_ahead_change_no_answer() {
             };
             assert_eq!(told(&ahead), told(&asked), "seed {seed}: {path}");
         }
+        let log =
+            |held: &LoadedPack| serde_json::to_value(code::code_log(held, "", 1)).expect("JSON");
+        assert_eq!(log(&ahead), log(&asked), "seed {seed}: the history");
     }
 }

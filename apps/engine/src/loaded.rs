@@ -95,7 +95,7 @@ impl LoadedPack {
     }
 
     /// How many steps `prepare` makes the shared parts in.
-    pub const STEPS: usize = Facts::PARTS + 1;
+    pub const STEPS: usize = Facts::PARTS + 2;
 
     /// True the first time only: a question has now been asked of the pack.
     pub fn first_question(&self) -> bool {
@@ -108,6 +108,9 @@ impl LoadedPack {
         match step {
             0..Facts::PARTS => self.facts().make_aside(index, step),
             Facts::PARTS => self.view().ready_aside(index),
+            _ if step == Facts::PARTS + 1 => {
+                self.under("");
+            }
             _ => {}
         }
     }
