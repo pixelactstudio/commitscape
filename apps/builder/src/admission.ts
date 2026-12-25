@@ -19,7 +19,7 @@ export type Sized = { commits: number; sizeKb: number };
 
 const UNKNOWN_MB = 256;
 
-/** About how many MB of memory an engine run takes at its peak, a little over what was measured on two threads (2026-10-27: linux, 1.5M commits, and facebook/react, 22k): a warm build 94–170 MB on linux and 9–38 on react, the first one that writes the Index's column file 498 on linux, a cold one on four threads 1193 on linux, 583 on rust and 314 on react (2026-12-25), everyone's Surviving Lines on four threads 338, 188 and 75 (2026-12-25), the standard screens 276 on four threads (2026-12-25), the Atlas 98 and 13. A cold run knows no commit count yet, so it goes by the repository's size, as git's runs do: a whole clone (react: 82 to 92 MB for a 150 MB pack, `git index-pack` holding every object it receives), a blobless one (commits and trees only) and a fetch into a kept clone. A gather reads the manifests' history from the Index and holds what the registries and GitHub answered (2026-12-25: 44 on hexyl, 136 on react, 264 on rust, 353k commits). */
+/** About how many MB of memory an engine run takes at its peak, a little over what was measured on two threads (2026-10-27: linux, 1.5M commits, and facebook/react, 22k): a warm build 94–170 MB on linux and 9–38 on react, the first one that writes the Index's column file 498 on linux, a cold one on four threads 1193 on linux, 583 on rust and 314 on react (2026-12-25), everyone's Surviving Lines on four threads 338, 188 and 75, and 286 on rust and 134 on react in a blobless clone that holds every version (2026-12-25), the standard screens 276 on four threads (2026-12-25), the Atlas 98 and 13. A cold run knows no commit count yet, so it goes by the repository's size, as git's runs do: a whole clone (react: 82 to 92 MB for a 150 MB pack, `git index-pack` holding every object it receives), a blobless one (commits and trees only) and a fetch into a kept clone. A gather reads the manifests' history from the Index and holds what the registries and GitHub answered (2026-12-25: 44 on hexyl, 136 on react, 264 on rust, 353k commits). */
 export function peakMb(kind: EngineRun, repo: Sized): number {
   const thousands = repo.commits / 1000;
   const sizeMb = repo.sizeKb / 1024;
@@ -28,7 +28,7 @@ export function peakMb(kind: EngineRun, repo: Sized): number {
     columns: 64 + 0.3 * thousands,
     cold: Math.max(Math.min(280 + 0.3 * sizeMb, 500 + 0.13 * sizeMb), 64 + 0.76 * thousands),
     signatures: 32 + 0.04 * thousands,
-    surviving: 125 + 0.2 * thousands,
+    surviving: Math.min(130 + 0.45 * thousands, 220 + 0.2 * thousands),
     screens: 48 + 0.17 * thousands,
     atlas: 48 + 0.04 * thousands,
     clone: 64 + 0.3 * sizeMb,
