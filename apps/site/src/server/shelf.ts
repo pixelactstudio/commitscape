@@ -17,6 +17,8 @@ export class Shelf<T> {
   private readonly most: number;
   private readonly making = new Map<string, Promise<unknown>>();
   private readonly refused = new Map<string, number>();
+  private readonly running = new Map<string, Promise<unknown>>();
+  private readonly queued = new Map<string, Promise<unknown>>();
   constructor(budget: number) {
     this.held = new Sized<Held<T>>(budget, (h) => h.bytes);
     this.most = budget / ONE_MOST;
@@ -51,6 +53,34 @@ export class Shelf<T> {
       done();
     };
   }
+  /** Runs `make` for a key with no other run of it beside. Whoever asks while one runs waits for it, then takes what `found` gives or shares one more run, begun after they asked; `own` says the run was theirs. */
+  async inTurn<R>(
+    key: string,
+    found: () => R | null,
+    make: () => Promise<R>,
+  ): Promise<{ answer: R; own: boolean }> {
+    const queued = this.queued.get(key) as Promise<R> | undefined;
+    if (queued) return { answer: await queued, own: false };
+    const running = this.running.get(key);
+    if (!running) return { answer: await this.run(key, make), own: true };
+    let own = false;
+    const next = running.then(() => {
+      this.queued.delete(key);
+      const had = found();
+      if (had !== null) return had;
+      own = true;
+      return this.run(key, make);
+    });
+    this.queued.set(key, next);
+    return { answer: await next, own };
+  }
+  private run<R>(key: string, make: () => Promise<R>): Promise<R> {
+    const run = make();
+    this.running.set(key, run);
+    const over = () => void this.running.delete(key);
+    void run.then(over, over);
+    return run;
+  }
   put(key: string, value: T, bytes: number, at: number, made: Ledger): void {
     if (bytes > this.most || made.open > 0 || !holds(made)) return;
     this.held.set(key, { value, bytes, at, made: sealed(made) });
@@ -63,39 +93,51 @@ export class Shelf<T> {
 const isAnswer = (e: unknown) =>
   e instanceof Refused || (e instanceof SiteError && e.status < 500 && e.status !== 429);
 
-/** Gives the answer kept under a key, or makes it and keeps it: what `size` says it weighs, null for one not to keep. What has just changed something reads everything anew, since its own change may not be heard yet. Whatever it was made from counts for the answer being made with it, and `again` runs what is to be done each time it is given. */
+type Answer<T> = { made: Ledger; shared: boolean } & (
+  | { failed: false; value: T }
+  | { failed: true; error: unknown }
+);
+
+/** Gives the answer kept under a key, or makes it and keeps it: what `size` says it weighs, null for one not to keep. One is made at a time for a key, and one made meanwhile is shared by all who waited even when it is not to be kept, unless `size` refused it. What has just changed something reads everything anew, since its own change may not be heard yet. Whatever it was made from counts for the answer being made with it, and `again` runs what is to be done each time it is given. */
 export async function kept<T>(
   shelf: Shelf<T>,
   key: string,
   size: (value: T) => number | null,
   run: () => Promise<T>,
-  again: (had: Held<T>) => void = () => undefined,
+  again: (had: Pick<Held<T>, "made">) => void = () => undefined,
 ): Promise<T> {
   if (!isHearing() || ledger()?.wrote) return run();
-  const had = await shelf.coming(key);
-  if (had) {
-    takesIn(had.made);
-    again(had);
-    return had.value;
-  }
   const on = ledger();
-  const own = new Ledger();
-  own.wrote = on?.wrote ?? false;
-  const done = shelf.starts(key);
-  const at = Date.now();
+  const found = (): Answer<T> | null => {
+    const had = shelf.find(key);
+    return had && { made: had.made, shared: true, failed: false, value: had.value };
+  };
+  const make = async (): Promise<Answer<T>> => {
+    const own = new Ledger();
+    own.wrote = on?.wrote ?? false;
+    const at = Date.now();
+    try {
+      const value = await within(own, run);
+      const bytes = size(value);
+      if (bytes !== null) shelf.put(key, value, bytes, at, own);
+      return { made: own, shared: bytes !== null, failed: false, value };
+    } catch (error) {
+      if (!isAnswer(error)) own.spoiled = true;
+      return { made: own, shared: false, failed: true, error };
+    }
+  };
   if (on) on.open += 1;
   try {
-    const value = await within(own, run);
-    const bytes = size(value);
-    if (bytes !== null) shelf.put(key, value, bytes, at, own);
-    return value;
-  } catch (e) {
-    if (!isAnswer(e)) own.spoiled = true;
-    throw e;
+    let answer = found();
+    let own = false;
+    if (!answer) ({ answer, own } = await shelf.inTurn(key, found, make));
+    if (!own && !answer.shared) [answer, own] = [await make(), true];
+    takesIn(answer.made);
+    if (answer.failed) throw answer.error;
+    if (!own) again(answer);
+    return answer.value;
   } finally {
     if (on) on.open -= 1;
-    takesIn(own);
-    done();
   }
 }
 

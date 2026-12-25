@@ -5,9 +5,13 @@ import {
   eachTime,
   hearing,
   holdsUntil,
+  Ledger,
+  notAgain,
+  noteSeenClosed,
   now,
   schema,
   sha256,
+  within,
   type Db,
 } from "@commitscape/server";
 import { heard, heardDb, repoFacts, testDeps } from "#/test/deps";
@@ -572,7 +576,53 @@ describe("what is worked out about a repository from its rows", () => {
   });
 });
 
+test("a listing that names nothing known as public changes nothing", async () => {
+  const on = new Ledger();
+  await within(on, () => noteSeenClosed(db, [{ name: "acme/secret", githubId: 7 }]));
+  expect(on.wrote).toBe(false);
+});
+
 describe("a shelf", () => {
+  test("an answer not kept is made once more for all who asked while it was made, never one beside another", async () => {
+    const shelf = new Shelf<number>(1000);
+    let runs = 0;
+    let beside = 0;
+    let most = 0;
+    const ask = () =>
+      kept(
+        shelf,
+        "a",
+        () => 1,
+        async () => {
+          runs += 1;
+          beside += 1;
+          most = Math.max(most, beside);
+          await new Promise((done) => setTimeout(done, 5));
+          beside -= 1;
+          notAgain();
+          return runs;
+        },
+      );
+    const first = ask();
+    const others = Array.from({ length: 20 }, ask);
+    expect(await first).toBe(1);
+    expect(await Promise.all(others)).toEqual(Array(20).fill(2));
+    expect([runs, most]).toEqual([2, 1]);
+  });
+
+  test("an answer that may not be shared is made by each who asked", async () => {
+    const shelf = new Shelf<number>(1000);
+    let runs = 0;
+    const ask = () =>
+      kept(
+        shelf,
+        "a",
+        () => null,
+        async () => (runs += 1),
+      );
+    expect(new Set(await Promise.all([ask(), ask(), ask()])).size).toBe(3);
+  });
+
   test("a failure is not kept, one that is an answer says so again only when asked again", async () => {
     const shelf = new Shelf<number>(1000);
     let runs = 0;
