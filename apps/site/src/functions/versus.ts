@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { versusFullOf } from "#/server/versus";
-import { profileDeps, publicReader } from "#/server/viewer";
+import { patience, profileDeps, publicReader } from "#/server/viewer";
 
 const login = z.string().min(1).max(39);
 
@@ -12,5 +12,6 @@ export const getVersus = createServerFn({ method: "GET" })
   .handler(({ data }) =>
     versusFullOf(profileDeps(), data.a, data.b, publicReader(getRequest()), {
       again: data.again ?? false,
+      soon: patience(getRequest()),
     }),
   );
