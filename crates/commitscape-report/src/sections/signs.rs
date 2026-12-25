@@ -88,8 +88,19 @@ fn active_at(a: &Analysis<'_>, moments: &[Moment]) -> Vec<u64> {
 
 #[derive(Clone, Copy, Default)]
 struct Kept {
-    lines: u64,
-    without: u64,
+    new: u64,
+    active: u64,
+}
+
+fn keep(all: &mut [Kept], loc: u32, moments: Range<usize>, active: u64) {
+    let mut left = (active >> moments.start) & !(u64::MAX << moments.len());
+    while left != 0 {
+        let at = moments.start + left.trailing_zeros() as usize;
+        if let Some(kept) = all.get_mut(at) {
+            kept.active += u64::from(loc);
+        }
+        left &= left - 1;
+    }
 }
 
 struct Reader<'r> {
@@ -113,25 +124,32 @@ impl Reader<'_> {
                 .iter()
                 .map(|&p| p as usize)
                 .peekable();
-            let mut there = false;
-            for (n, (m, kept)) in self.moments.iter().zip(&mut out).enumerate() {
+            let mut since: Option<(usize, u64)> = None;
+            for (n, m) in self.moments.iter().enumerate() {
+                if touched.peek().is_none_or(|&p| p >= m.end) {
+                    continue;
+                }
+                match since {
+                    Some((from, active)) => keep(&mut out, loc, from..n, active),
+                    None => {
+                        if let Some(kept) = out.get_mut(n) {
+                            kept.new += u64::from(loc);
+                        }
+                    }
+                }
                 while let Some(p) = touched.next_if(|&p| p < m.end) {
-                    there = true;
                     if let Some(person) = track.maker_of(p) {
                         counted.add(person);
                     } else if let Some(person) = track.who.get(p).and_then(|&w| Track::person(w)) {
                         bulk.add(person);
                     }
                 }
-                if !there {
-                    continue;
-                }
                 let main = counted.leader.or(bulk.leader);
-                let bits = main.and_then(|o| self.active.get(o.author.idx()));
-                kept.lines += u64::from(loc);
-                if bits.is_none_or(|bits| (bits >> n) & 1 == 0) {
-                    kept.without += u64::from(loc);
-                }
+                let active = main.and_then(|o| self.active.get(o.author.idx()));
+                since = Some((n, active.copied().unwrap_or(0)));
+            }
+            if let Some((from, active)) = since {
+                keep(&mut out, loc, from..self.moments.len(), active);
             }
         }
         out
@@ -145,7 +163,8 @@ fn year_of(a: &Analysis<'_>, year: Range<usize>, people: &mut Tally) -> (u32, Op
             people.add(person);
         }
     }
-    let held: Vec<u32> = people.owners().iter().map(|o| o.commits).collect();
+    let mut held: Vec<u32> = people.iter().map(|o| o.commits).collect();
+    held.sort_unstable_by(|a, b| b.cmp(a));
     let set = bus_factor(&held).0;
     (people.people() as u32, (set > 0).then_some(set))
 }
@@ -196,16 +215,24 @@ impl Signs {
         let mut kept = vec![Kept::default(); moments.len()];
         for part in parts {
             for (all, own) in kept.iter_mut().zip(part) {
-                all.lines += own.lines;
-                all.without += own.without;
+                all.new += own.new;
+                all.active += own.active;
             }
         }
+        let mut lines = 0;
+        let without: Vec<Option<f64>> = kept
+            .iter()
+            .map(|kept| {
+                lines += kept.new;
+                (lines > 0).then(|| ratio(lines - kept.active, lines))
+            })
+            .collect();
         let points: Vec<SignPoint> = moments
             .par_iter()
-            .zip(kept)
+            .zip(without)
             .map_init(
                 || Tally::new(index.authors.len()),
-                |made, (m, kept)| {
+                |made, (m, without_active)| {
                     let (people, bus_factor) = year_of(&a, m.year..m.end, made);
                     let in_year = |&t: &i64| t <= m.at && t > m.at - YEAR;
                     let year: Vec<i64> = events.iter().copied().filter(in_year).collect();
@@ -215,7 +242,7 @@ impl Signs {
                         people,
                         release_gap_days: typical_gap_days(&year),
                         bus_factor,
-                        without_active: (kept.lines > 0).then(|| ratio(kept.without, kept.lines)),
+                        without_active,
                     }
                 },
             )
@@ -232,7 +259,8 @@ mod tests {
     #![allow(clippy::indexing_slicing)]
 
     use super::*;
-    use crate::sections::scripted::{self, Script, ANCHOR, ANN, BOB};
+    use crate::sections::risk::MainOwners;
+    use crate::sections::scripted::{self, Script, ANCHOR, ANN, BOB, CAT, DAN};
 
     #[test]
     fn each_point_tells_the_year_up_to_it() {
@@ -272,6 +300,54 @@ mod tests {
         let index = Script::new().commit(40, ANN, &all).index();
         let s = Signs::of(&scripted::input(&index, &[]));
         assert_eq!(s.points.last().unwrap().without_active, Some(0.0));
+    }
+
+    #[test]
+    fn the_share_without_someone_active_is_what_the_main_owners_of_each_moment_give() {
+        let names: Vec<String> = (0..60).map(|n| format!("src/f{n:02}.rs")).collect();
+        let all: Vec<&str> = names.iter().map(String::as_str).collect();
+        let who = [ANN, BOB, CAT, DAN];
+        let mut script = Script::new();
+        for (n, name) in all.iter().enumerate() {
+            script = script.lines(name, n % 7 + 1);
+        }
+        for n in 0..400usize {
+            let some = (0..n % 3 + 1).map(|k| all[(n * n * 7 + k * 11) % 40]);
+            let files = match n % 40 {
+                39 => all.clone(),
+                _ => some.collect(),
+            };
+            let by = who[(n / 70 + n * n % 5 / 4) % 4];
+            script = script.commit(1_500 - n as i64 * 15 / 4, by, &files);
+        }
+        let index = script.index();
+        let input = scripted::input(&index, &[]);
+        let found = Signs::of(&input).points;
+        assert_eq!(found.len(), POINTS as usize);
+        let mut shares: Vec<Option<f64>> = Vec::new();
+        for point in found {
+            let a = Analysis::on(&index, &[], Window::all(point.at), input.options);
+            let (track, owners) = (a.track(), MainOwners::of(&a));
+            let recent = point.at - ACTIVE_DAYS * DAY..=point.at;
+            let now = track.time.iter().zip(&track.who);
+            let now = now.filter(|(time, _)| recent.contains(time));
+            let now: Vec<AuthorId> = now.filter_map(|(_, &who)| Track::person(who)).collect();
+            let (mut lines, mut without) = (0, 0);
+            for &(file, loc) in &Code::of(&a).files {
+                if a.by_file().within(file.idx(), a.span()).is_empty() {
+                    continue;
+                }
+                lines += u64::from(loc);
+                if owners.who(file).is_none_or(|main| !now.contains(&main)) {
+                    without += u64::from(loc);
+                }
+            }
+            let share = (lines > 0).then(|| ratio(without, lines));
+            assert_eq!(point.without_active, share, "{}", point.at);
+            shares.push(share);
+        }
+        shares.dedup();
+        assert!(shares.len() > 10, "{shares:?}");
     }
 
     #[test]

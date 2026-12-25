@@ -1,5 +1,6 @@
 use commitscape_core::Month;
 use commitscape_metrics::facts::{Tally, Track};
+use commitscape_metrics::spread::beside;
 use commitscape_metrics::{Analysis, Window};
 use serde::Serialize;
 
@@ -146,7 +147,11 @@ impl Vitals {
             .filter(|q| Month(q.year * 12 + i64::from(q.quarter - 1) * 3).start() < old)
             .map(|q| q.lines)
             .sum();
-        let code = Code::of(&a);
+        let (code, owners) = beside(
+            input.index.commits.len(),
+            || Code::of(&a),
+            || MainOwners::of(&a),
+        );
         let year = a.over(Window::last(365, anchor));
         let churned = year.churned();
         let churns: Vec<u32> = code
@@ -158,7 +163,7 @@ impl Vitals {
             .into_iter()
             .find(|c| c.busiest == CONCENTRATION_BUSIEST)
             .filter(|c| c.files > 0);
-        let knowledge = summary::knowledge(&code.files, &MainOwners::of(&a), &Lasts::at_end(&a));
+        let knowledge = summary::knowledge(&code.files, &owners, &Lasts::at_end(&a));
         Vitals {
             anchor,
             status: status_of(anchor, last_commit, health.maintainers.len(), None),
