@@ -27,8 +27,8 @@ import { ConsentBanner } from "#/components/Consent";
 import { PUBLIC_GLOBAL } from "#/lib/env";
 import { leftOut } from "#/lib/first-view";
 import { followLinks } from "#/lib/follow-links";
-import { dashboardQuery, myOrgsQuery, myRepositoriesQuery } from "#/lib/queries";
-import { soon } from "#/lib/soon";
+import { allowanceQuery, dashboardQuery, myOrgsQuery, myRepositoriesQuery } from "#/lib/queries";
+import { alongside, soon } from "#/lib/soon";
 import { AccountProvider } from "#/components/Account";
 import { Frame } from "#/components/Frame";
 import "#/share-key";
@@ -59,7 +59,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
         context.queryClient.ensureQueryData(myOrgsQuery()),
         context.queryClient.ensureQueryData(myRepositoriesQuery()),
       ]);
-      placed = (await soon(places, PLACES_WAIT)) !== undefined;
+      const allowance = allowanceQuery();
+      const [all] = await Promise.all([
+        soon(places, PLACES_WAIT),
+        alongside(context.queryClient, allowance.queryKey, () =>
+          context.queryClient.prefetchQuery(allowance),
+        ),
+      ]);
+      placed = all !== undefined;
     }
     return {
       public: context.public ?? {},

@@ -15,6 +15,9 @@ import { kept, RESULT_BYTES, Shelf, weigh, type Held } from "./shelf";
 
 export const RESPONSE_BYTES = 96 * 1024 ** 2;
 
+/** How long a drawn page is given again, in milliseconds: less than the half minute after which a browser asks again for what a page brought it. */
+export const PAGE_MS = 25_000;
+
 const WHO = ["authorization", "origin", "host", "dnt", "sec-gpc", env.COUNTRY_HEADER];
 const HOW = ["accept", "accept-encoding", "if-none-match", "x-tsr-serverfn", "sec-fetch-site"];
 const COUNTING = /^(?:ph_|__ph)/;
@@ -59,6 +62,8 @@ const results = new Shelf<{ result: unknown }>(RESULT_BYTES);
 
 const HEAD = Buffer.from("<head>");
 const KEPT_STATUS = new Set([200, 302, 303, 307, 308]);
+
+const OF_ITS_DRAWING = "x-render-ms";
 
 const isPage = (headers: Headers) => headers.get("content-type")?.startsWith("text/html") === true;
 
@@ -139,7 +144,12 @@ export async function keeping(
     const keep = (body: Uint8Array | null, head = -1) =>
       responses.put(
         key,
-        { status: response.status, headers, body, head },
+        {
+          status: response.status,
+          headers: headers.filter(([name]) => name !== OF_ITS_DRAWING),
+          body,
+          head,
+        },
         (body?.byteLength ?? 0) + 2048,
         at,
         own,
@@ -158,6 +168,7 @@ export async function keeping(
       if (chunks) {
         const all = Buffer.concat(chunks);
         const head = all.indexOf(HEAD);
+        own.until = Math.min(own.until, at + PAGE_MS);
         keep(all, head < 0 ? -1 : head + HEAD.length);
       }
       done();

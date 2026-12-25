@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { gone, readCopy } from "#/server/copies";
-import { deps, profileDeps, profileViewer } from "#/server/viewer";
+import { deps, patience, profileDeps, profileViewer } from "#/server/viewer";
 import { WorkGateError, workOf, workSoFar } from "#/server/work";
 import { workMoreOf } from "#/server/work-more";
 
@@ -20,7 +20,7 @@ export const getWork = createServerFn({ method: "GET" })
     try {
       return await workSoFar(profileDeps(), profileViewer(getRequest()), data.login, data, {
         again: data.again,
-        soon: 0,
+        soon: patience(getRequest()),
       });
     } catch (e) {
       if (e instanceof WorkGateError) return e.gate;

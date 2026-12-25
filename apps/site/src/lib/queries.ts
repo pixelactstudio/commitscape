@@ -199,7 +199,7 @@ export const allowanceQuery = () =>
   queryOptions({
     queryKey: ["allowance"],
     queryFn: () => getAllowance(),
-    staleTime: 10_000,
+    staleTime: 30_000,
     refetchInterval: 20_000,
   });
 
