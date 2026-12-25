@@ -105,7 +105,7 @@ export async function joinPress(lost: () => void): Promise<{ press: Press; leave
     return { press: await mine, leave };
   } catch (e) {
     lands.delete(lost);
-    if (open === mine) open = null;
+    shut(mine);
     throw e;
   }
 }
