@@ -1,10 +1,10 @@
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use commitscape_core::{AuthorId, FileClass, FileId, HeadFile, Oid};
 use commitscape_metrics::compare_text;
 use commitscape_metrics::facts::{Named, Nested, Postings, Reach, Renumbered, Tally, Track, NONE};
-use commitscape_metrics::quick::QuickMap;
+use commitscape_metrics::quick::{QuickMap, Seeded};
 use rayon::prelude::*;
 use serde::Serialize;
 
@@ -312,6 +312,24 @@ impl Reader<'_> {
     }
 }
 
+fn languages_in(files: &[Said]) -> serde_json::Result<(Vec<&'static str>, Vec<u8>)> {
+    let mut langs: Vec<&'static str> = Vec::new();
+    let mut places: QuickMap<&'static str, u32> = QuickMap::default();
+    let mut out = Vec::new();
+    let mut last = ("", 0);
+    for &(language, _) in files.iter().flat_map(|said| &said.waiting) {
+        if last.0 != language {
+            let place = *places.entry(language).or_insert_with(|| {
+                langs.push(language);
+                langs.len() as u32 - 1
+            });
+            last = (language, place);
+        }
+        number(&mut out, last.1)?;
+    }
+    Ok((langs, out))
+}
+
 /// The Code window's tree as `gitTree` built it from a Stored Index: every file at HEAD with its size, language and Churn, and the same for every folder.
 pub fn tree(
     held: &LoadedPack,
@@ -345,35 +363,29 @@ pub fn tree(
     );
     let mut files = files?;
 
-    let mut stored: Vec<Oid> = Vec::with_capacity(index.head.len());
-    for said in &files {
-        stored.extend_from_slice(&said.stored);
-    }
-    stored.par_sort_unstable();
-    stored.dedup();
-    let skipped: usize = files.iter().map(|said| said.skipped).sum();
-
-    let mut people = People::of(held);
-    let mut langs: Vec<&'static str> = Vec::new();
-    let mut lang_at: QuickMap<&'static str, u32> = QuickMap::default();
-    let mut lang = Vec::with_capacity(index.head.len() * 3);
-    let mut last = ("", 0);
-    for &(language, owners) in files.iter().flat_map(|said| &said.waiting) {
-        people.meet(&owners);
-        if last.0 != language {
-            let at = *lang_at.entry(language).or_insert_with(|| {
-                langs.push(language);
-                langs.len() as u32 - 1
-            });
-            last = (language, at);
-        }
-        number(&mut lang, last.1)?;
-    }
     let mut dirs: Vec<usize> = Vec::new();
     if !index.head.is_empty() {
         dirs.extend(0..folders.len());
-        commits.iter().for_each(|c| people.meet(&c.owners));
     }
+    let skipped: usize = files.iter().map(|said| said.skipped).sum();
+    let meet = || {
+        let mut people = People::of(held);
+        let owners = files.iter().flat_map(|said| &said.waiting);
+        owners.for_each(|(_, owners)| people.meet(owners));
+        let owners = dirs.iter().filter_map(|&folder| commits.get(folder));
+        owners.for_each(|own| people.meet(&own.owners));
+        people
+    };
+    let (stored, (people, languages)) = rayon::join(
+        || {
+            let mut stored: HashSet<&Oid, Seeded> = HashSet::default();
+            stored.reserve(index.head.len());
+            files.iter().for_each(|said| stored.extend(&said.stored));
+            stored.len()
+        },
+        || rayon::join(meet, || languages_in(&files)),
+    );
+    let (langs, lang) = languages?;
     let path = |folder: usize| {
         let named = folders.named.get(folder);
         named.map_or(&[][..], |n| n.path(index))
@@ -430,7 +442,7 @@ pub fn tree(
         };
         listed(out, &dir)
     })?;
-    out.put("stored", &stored.len())?;
+    out.put("stored", &stored)?;
     out.put("skipped", &skipped)?;
     out.put("raw", &of.raw)?;
     Ok(out.done())
