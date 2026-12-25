@@ -599,6 +599,41 @@ pub fn cut(path: &str, value: &mut Value, ask: &Ask, stored: bool) {
     }
 }
 
+/// Cuts one list of an answer to the page `ask` names, exactly as `cut` does once the answer is JSON, for a list with no Roles, strengths or facets kept in its own order: `under` says whether a row is under a path prefix.
+pub fn page_of<T>(
+    path: &str,
+    name: &str,
+    ask: &Ask,
+    rows: &mut Vec<T>,
+    under: impl Fn(&T, &str) -> bool,
+) -> ListPage {
+    let specs = lists_of(path);
+    let at = specs.iter().position(|s| s.name == name);
+    let spec = at.and_then(|i| specs.get(i));
+    let plain = Ask::default();
+    let asked = ask.list.as_deref().map_or(at == Some(0), |n| n == name);
+    let ask = if asked { ask } else { &plain };
+    let prefix = ask
+        .prefix
+        .clone()
+        .filter(|p| !p.is_empty() && spec.is_some_and(|s| !s.paths.is_empty()));
+    if let Some(p) = &prefix {
+        rows.retain(|r| under(r, p));
+    }
+    let total = rows.len();
+    let from = ask.offset.min(total);
+    rows.drain(..from);
+    rows.truncate(ask.top.or(spec.and_then(|s| s.top)).unwrap_or(usize::MAX));
+    ListPage {
+        total: total as u32,
+        offset: from as u32,
+        shown: rows.len() as u32,
+        prefix,
+        complete: true,
+        ..ListPage::default()
+    }
+}
+
 /// An answer as a Shared Report holds it: every list cut to its default page, each saying its total and whether it holds every row; a list with facets (the Releases' tags) is held whole up to a thousand rows, so any facet can be asked of it later.
 pub fn written(path: &str, mut value: Value) -> Value {
     cut(path, &mut value, &Ask::default(), true);

@@ -9,6 +9,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use commitscape_report::sections;
 use sentry::SentryFutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -198,6 +199,11 @@ impl Engine {
             Some(hit) => Some(hit),
             None => {
                 let held = self.pack(pack).await?;
+                let stored = held.screens.holds(&params::key(&path, &uncut));
+                if !stored && sections::pages(&path, &ask) {
+                    let page = move |held: &LoadedPack| answer::page(held, &path, &uncut, &ask);
+                    return Ok(self.made(key, held, page).await?);
+                }
                 let (at, ask) = (path.clone(), uncut);
                 self.made(whole_key, held, move |held| {
                     held.screens

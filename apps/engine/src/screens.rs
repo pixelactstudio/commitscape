@@ -106,6 +106,11 @@ impl Stored {
         })
     }
 
+    /// Whether an answer is stored for a question.
+    pub fn holds(&self, question: &str) -> bool {
+        self.placed.contains_key(question)
+    }
+
     /// The answer stored for a question, when there is one.
     pub fn get(&self, question: &str) -> Option<Vec<u8>> {
         let &(at, len) = self.placed.get(question)?;
