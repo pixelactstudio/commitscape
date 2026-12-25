@@ -1,6 +1,6 @@
 #![allow(clippy::expect_used)]
 
-use commitscape_core::{LineDelta, Oid};
+use commitscape_core::{FileId, LineDelta, Oid};
 use commitscape_index::source::RawChangeKind::{Added, Deleted, Modified};
 use commitscape_index::{
     index_from_scratch, line_pass, CacheOptions, LinePlan, LineStore, LogMark, ScriptedRepo,
@@ -90,6 +90,47 @@ fn counts_line_up_with_the_changes_and_are_counted_once() {
     .expect("counting");
     assert_eq!(again, vec![(0, 0)], "everything was kept");
     assert_eq!(second, first);
+}
+
+#[test]
+fn a_file_once_left_out_is_counted_after_a_recount_that_could_not_be_finished() {
+    let full = ScriptedRepo::new()
+        .commit(0, ALICE, &[(b"gen.rs", Added, blob(1))])
+        .commit(
+            DAY,
+            ALICE,
+            &[(b"gen.rs", Modified, blob(2)), (b"a.rs", Added, blob(3))],
+        )
+        .blob(blob(1), "1\n")
+        .blob(blob(2), "1\n2\n")
+        .blob(blob(3), "x\n");
+    let idx = index_from_scratch(&full).expect("indexing");
+    let dir = tempfile::tempdir().expect("temp dir");
+    let store = LineStore::for_repo(
+        &CacheOptions {
+            root: Some(dir.path().to_path_buf()),
+            key: None,
+        },
+        &idx.repo,
+    )
+    .expect("a store");
+    let pass = |repo: &ScriptedRepo, plan: &LinePlan, store: Option<&LineStore>| {
+        line_pass(repo, &idx, plan, store, &mut |_, _| {}).expect("counting")
+    };
+    let without_generated = LinePlan {
+        skip_files: (0..idx.paths.len())
+            .map(|i| idx.paths.path(FileId(i as u32)) == Some(b"gen.rs".as_slice()))
+            .collect(),
+        ..LinePlan::default()
+    };
+
+    pass(&full, &without_generated, Some(&store));
+    let unfinished = pass(&full.clone().lean(), &LinePlan::default(), Some(&store));
+    assert_eq!(unfinished.left, 2, "no version of gen.rs is there");
+    assert_eq!(
+        pass(&full, &LinePlan::default(), Some(&store)),
+        pass(&full, &LinePlan::default(), None)
+    );
 }
 
 #[test]

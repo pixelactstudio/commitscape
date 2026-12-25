@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::cmp::Reverse;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -81,7 +82,7 @@ pub fn line_pass<S: RepoSource>(
     let until = plan.budget.and_then(|b| Instant::now().checked_add(b));
     let mut counted = store.map(LineStore::read).unwrap_or_default();
     if let Some(store) = store {
-        forget_uncounted(index, plan, store, &mut counted);
+        forget_uncounted(index, plan, store, &HashSet::new(), &mut counted);
     }
     let mut known = Known::of(index, 0..index.commits.len(), counted);
     let todo: Vec<usize> = index
@@ -139,10 +140,15 @@ pub fn line_pass<S: RepoSource>(
     })
 }
 
-fn forget_uncounted(index: &Index, plan: &LinePlan, store: &LineStore, known: &mut Counted) {
-    let Some(was) = store.left_out() else {
-        return;
-    };
+/// Takes out of `known`, and out of the store, what it holds for the commits in `recount` and for those with a change it holds as uncounted of a file that was left out then and is kept now. Such a change was never read, so it is no answer, now or to a later run.
+fn forget_uncounted(
+    index: &Index,
+    plan: &LinePlan,
+    store: &LineStore,
+    recount: &HashSet<Oid>,
+    known: &mut Counted,
+) {
+    let was = store.left_out().unwrap_or_default();
     let mut was_out: Vec<bool> = (0..index.paths.len())
         .map(|i| {
             index
@@ -163,22 +169,28 @@ fn forget_uncounted(index: &Index, plan: &LinePlan, store: &LineStore, known: &m
         .enumerate()
         .map(|(i, &out)| out && !plan.skips_file(FileId(i as u32)))
         .collect();
-    if !kept_now.contains(&true) {
+    if recount.is_empty() && !kept_now.contains(&true) {
         return;
     }
+    let mut gone = HashSet::new();
     for c in index.commits.iter() {
-        let uncounted = known.get(&c.id).is_some_and(|deltas| {
-            index
-                .changes_of(c)
-                .iter()
-                .zip(deltas)
-                .any(|(change, delta)| {
-                    delta.is_none() && kept_now.get(change.file.idx()).copied().unwrap_or(false)
-                })
+        let stale = known.get(&c.id).is_some_and(|deltas| {
+            recount.contains(&c.id)
+                || index
+                    .changes_of(c)
+                    .iter()
+                    .zip(deltas)
+                    .any(|(change, delta)| {
+                        delta.is_none() && kept_now.get(change.file.idx()).copied().unwrap_or(false)
+                    })
         });
-        if uncounted {
+        if stale {
             known.remove(&c.id);
+            gone.insert(c.id);
         }
+    }
+    if let Err(e) = store.forget(&gone) {
+        tracing::warn!("the line store could not be rewritten, so it was removed: {e}");
     }
 }
 
@@ -767,14 +779,14 @@ fn masked(
     })
 }
 
-/// What `remask` did: the commits whose changes it rewrote, and those it marked not settled because a file now kept was never counted in them, which the line pass counts again without the store.
+/// What `remask` did: the commits whose changes or settled mark it rewrote, and among them those it marked not settled because a file now kept was never counted in them, which the line pass counts again without the store.
 #[derive(Debug, Default)]
 pub struct Remasked {
     pub rewritten: Vec<usize>,
     pub recount: std::collections::HashSet<Oid>,
 }
 
-/// Brings the settled lines in the Index's changes, masked when the files in `flipped` were kept or left out the other way, to `plan`'s masking: changes of files now left out lose their lines, and changes of files now kept get theirs from the store, or, when the store left them uncounted, their commit is marked not settled to be counted again.
+/// Brings the settled lines in the Index's changes, masked when the files in `flipped` were kept or left out the other way, to `plan`'s masking: changes of files now left out lose their lines, and changes of files now kept get theirs from the store, or, when the store has none for them, their commit is marked not settled to be counted again.
 pub fn remask(
     index: &mut Index,
     plan: &LinePlan,
@@ -836,31 +848,33 @@ pub fn remask(
         let Some(c) = index.commits.get(i).copied() else {
             continue;
         };
-        let Some(deltas) = known.get(&c.id) else {
+        if !wanted.contains(&c.id) {
             continue;
-        };
+        }
         let Some(slots) = index.changes.get_mut(c.changes()) else {
             continue;
         };
-        if slots.len() != deltas.len() {
-            continue;
-        }
-        let uncounted = slots.iter().zip(deltas).any(|(slot, delta)| {
-            flips_file(slot.file) && !plan.skips_file(slot.file) && delta.is_none()
+        rewritten.push(i);
+        let restored = |file| flips_file(file) && !plan.skips_file(file);
+        let deltas = known.get(&c.id).filter(|d| {
+            d.len() == slots.len()
+                && !slots
+                    .iter()
+                    .zip(d.iter())
+                    .any(|(slot, delta)| restored(slot.file) && delta.is_none())
         });
-        if uncounted {
+        let Some(deltas) = deltas else {
             if let Some(s) = settled.get_mut(i) {
                 *s = 0;
             }
             recount.insert(c.id);
             continue;
-        }
+        };
         for (slot, delta) in slots.iter_mut().zip(deltas) {
-            if flips_file(slot.file) && !plan.skips_file(slot.file) {
+            if restored(slot.file) {
                 slot.set_lines(*delta);
             }
         }
-        rewritten.push(i);
     }
     rewritten.sort_unstable();
     rewritten.dedup();
@@ -899,7 +913,9 @@ pub fn line_pass_kept<S: RepoSource>(
         .filter_map(|&i| index.commits.get(i).map(|c| c.id))
         .collect();
     let mut counted = store.map(|s| s.read_some(&wanted)).unwrap_or_default();
-    counted.retain(|id, _| !recount.contains(id));
+    if let Some(store) = store {
+        forget_uncounted(index, plan, store, recount, &mut counted);
+    }
     let mut known = Known::of(index, open.iter().copied(), counted);
     let unknown = open.iter().copied().filter(|&i| known.get(i).is_none());
     let todo: Vec<usize> = unknown.collect();
