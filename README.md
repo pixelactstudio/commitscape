@@ -177,9 +177,10 @@ Builder for the Site. The Site never runs git.
 ![A Build: the first Report, then Lines Changed, the Mainline first](./docs/diagrams/build.svg)
 
 A cold Build runs two phases at once. A clone without old file contents
-gives the first Report in seconds; a full clone, sharing the same engine
-cache, counts Lines Changed: the Mainline first, newest first, within a
-time budget, with quiet Builds after it for what is left. Each phase copies
+gives the first Report in seconds; the old file contents are then fetched
+into it, and the second phase, sharing the same engine cache, counts Lines
+Changed: the Mainline first, newest first, within a time budget, with quiet
+Builds after it for what is left. Each phase copies
 its rows into the Stored Index in Postgres and uploads a new pack, and the
 engine service fetches that pack at the first question about it.
 

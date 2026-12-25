@@ -38,6 +38,7 @@ import { agesBeforeMonths } from "./survival";
 import { cloneUrl, gitEnv, remoteRefs, type RemoteRefs } from "./clone";
 import type { Config } from "./config";
 import { repoDir } from "./disk";
+import { versionsIn } from "./lean";
 import type { SummaryPerson } from "./engine";
 import type { GitHubApi } from "./github";
 import { buildGitData } from "./gitdata";
@@ -91,7 +92,7 @@ export type JobContext = {
 
 export type JobAsked = Pick<BuildJob, "userId" | "more">;
 
-/** Runs one queued Build: claims it, publishes the Stored Index without lines as soon as it is loaded and with them after, and always leaves the Build ended or queued again. A lines Report published queues a gather of its Gathered Sections. One past its time limit is queued again to go on from the lines it counted; one that left commits not counted queues a quiet Build to count them. */
+/** Runs one queued Build: claims it, publishes the Stored Index without lines as soon as it is loaded and with them after, and always leaves the Build ended or queued again. A lines Report published queues a gather of its Gathered Sections. One past its time limit is queued again to go on from the lines it counted; one that left commits not counted queues a quiet Build to count them, at once when it left out file versions of other branches, and the count of Surviving Lines that needs those is asked for after it. */
 export async function runJob(
   buildId: string,
   ctx: JobContext,
@@ -226,6 +227,8 @@ async function claimedJob(
     );
     return;
   }
+  const othersLeft = () => versionsIn(join(kept, "lean"))?.all === false;
+  const counting = !!more && othersLeft();
   const load =
     ctx.loadIndex ??
     (ctx.pool
@@ -410,6 +413,7 @@ async function claimedJob(
         return false;
       });
     if (queued) {
+      if (counting && !othersLeft()) await queueWaiting(ctx, await currentId(), false);
       ctx.telemetry?.capture("build failed", who, { ...summary, reason: why.reason, again: true });
       return;
     }
@@ -417,10 +421,13 @@ async function claimedJob(
   if (outcome.published === "full") {
     await end("done", { seconds: outcome.seconds, partial: false });
     const left = outcome.made?.manifest.lines_left ?? 0;
-    if (left > 0) await queueMoreLines(ctx, await currentId(), more + 1);
+    const after = othersLeft() ? 0 : MORE_LINES_AFTER;
+    const quiet = left > 0 && (await queueMoreLines(ctx, await currentId(), more + 1, after));
+    if (othersLeft() ? !quiet : counting) await queueWaiting(ctx, await currentId(), othersLeft());
     ctx.telemetry?.capture("build done", who, summary);
     return;
   }
+  if (counting) await queueWaiting(ctx, await currentId(), othersLeft());
   if (outcome.published === "quick") {
     await end("done", {
       seconds: outcome.seconds,
@@ -481,18 +488,43 @@ async function leanReady(db: Db, repo: typeof repositories.$inferSelect): Promis
   );
 }
 
-async function queueMoreLines(ctx: JobContext, repoId: string, more: number): Promise<void> {
-  if (!ctx.queueBuild || more > MORE_LINES_MAX) return;
+/** Asks for the count of Surviving Lines that waited for the other branches' file versions, from a full clone when they never came. */
+async function queueWaiting(ctx: JobContext, repoId: string, full: boolean): Promise<void> {
+  const [waiting] = await ctx.db
+    .select({ reportKey: surviving.reportKey })
+    .from(surviving)
+    .innerJoin(
+      repositories,
+      and(eq(repositories.id, surviving.repoId), eq(repositories.reportKey, surviving.reportKey)),
+    )
+    .where(and(eq(surviving.repoId, repoId), eq(surviving.status, "queued")))
+    .limit(1);
+  if (!waiting) return;
+  const job = { repoId, reportKey: waiting.reportKey, personIds: [], everyone: true };
+  await ctx
+    .queueCounts?.({ ...job, ...(full ? { full } : {}) })
+    .catch((e: unknown) => ctx.log(`counts for ${repoId} not queued: ${(e as Error).message}`));
+}
+
+async function queueMoreLines(
+  ctx: JobContext,
+  repoId: string,
+  more: number,
+  after: number,
+): Promise<boolean> {
+  if (!ctx.queueBuild || more > MORE_LINES_MAX) return false;
   const id = randomId();
   await ctx.db.insert(builds).values({ id, repoId, state: "queued", requestedAt: now() });
-  await ctx
-    .queueBuild({ buildId: id, repoId, attempt: 1, more }, PRIORITY.lines, MORE_LINES_AFTER)
+  return ctx
+    .queueBuild({ buildId: id, repoId, attempt: 1, more }, PRIORITY.lines, after)
+    .then(() => true)
     .catch(async (e: unknown) => {
       ctx.log(`more lines for ${repoId} not queued: ${(e as Error).message}`);
       await ctx.db
         .update(builds)
         .set({ state: "failed", reason: "paused", detail: String(e), finishedAt: now() })
         .where(eq(builds.id, id));
+      return false;
     });
 }
 
