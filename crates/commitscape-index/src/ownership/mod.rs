@@ -1,483 +1,455 @@
-use std::collections::{BinaryHeap, HashMap, HashSet};
-use std::rc::Rc;
+use std::path::Path;
+use std::sync::OnceLock;
 use std::time::Instant;
 
-use commitscape_core::Oid;
-use imara_diff::{Algorithm, Diff, InternedInput};
+use commitscape_core::{ChangeKind, FileId, HeadFile, Index, Oid, ParentTable, PathId};
+use foldhash::{HashMap, HashSet};
 
-use crate::blame::{
-    folder, ignored_map, line_count, line_map, spans_at, BlameFile, Gone, MayChange, Walked,
-    UNMAPPED,
-};
-use crate::similarity::rename_source;
-use crate::source::{BlameCommit, BlameSource, BlameThreads, InParent};
+use self::ancestry::{tag_of, trace, Ancestry};
+use self::owning::{Asked, Lacking, Run, Telling, Told};
+use self::related::related;
+use crate::blame::within;
+use crate::cache::{KeptHunks, RenameStore};
+use crate::commit_at::CommitAt;
+use crate::hunks::Tag;
+use crate::source::{RawChangeKind, RepoSource};
+use crate::surviving::{OwnError, Past};
+use crate::trail::Steps;
 
+mod ancestry;
+mod course;
 mod file;
+mod owning;
+mod related;
+mod renames;
 
 pub(crate) use file::Writer;
 pub use file::{Owned, Ownership, Runs};
 
-const MAX_THREADS: usize = 8;
-
-type Seg = (u32, u32, u32);
-
-/// What the previous head's Ownership says, for blame walks that reach that head.
-pub(crate) struct Known<'a> {
-    pub(crate) head: Oid,
-    pub(crate) ownership: &'a Ownership,
+/// What every commit did to every file, and where the files each added came from.
+pub(crate) struct History<'a> {
+    index: &'a Index,
+    parents: &'a ParentTable,
+    dir: Option<&'a Path>,
+    steps: Steps,
+    renames: RenameStore,
 }
 
-struct Item {
-    file: usize,
-    path: Rc<[u8]>,
-    blob: Oid,
-    text: Rc<Vec<u8>>,
-    segs: Vec<Seg>,
+type Wrote = HashMap<u32, u32>;
+
+/// Files at the head of an Index, with their paths.
+pub(crate) type HeadFiles<'a> = [(&'a HeadFile, &'a [u8])];
+
+/// Some lines of a file: how many it has, and runs of those meant, each by its first line, counted from 0, and how many follow on from it.
+#[derive(Debug, Clone)]
+pub struct SomeLines {
+    pub path: Vec<u8>,
+    pub lines: u32,
+    pub runs: Vec<(u32, u32)>,
 }
 
-struct Version {
-    parent: Oid,
-    blob: Oid,
-    path: Rc<[u8]>,
-}
+impl<'a> History<'a> {
+    /// Reads what every commit of an Index did, and the renames kept in its cache's folder.
+    pub fn of(index: &'a Index, past: Past<'a>, dir: Option<&'a Path>) -> History<'a> {
+        let span = tracing::info_span!("history");
+        let _entered = span.enter();
+        let all: Vec<u32> = (0..index.commits.len() as u32).collect();
+        History {
+            index,
+            parents: past.parents,
+            dir,
+            steps: past.trail.steps(index, &all),
+            renames: RenameStore::in_dir(dir),
+        }
+    }
 
-struct Walk<'a, S: BlameSource> {
-    source: &'a S,
-    may_change: MayChange<'a>,
-    pass_through: &'a HashSet<Oid>,
-    known: Option<&'a Known<'a>>,
-    pending: HashMap<Oid, Vec<Item>>,
-    heap: BinaryHeap<(i64, Oid)>,
-    queued: HashSet<Oid>,
-    commits: HashMap<Oid, Option<BlameCommit>>,
-    left: Vec<u32>,
-    owners: Vec<Vec<Oid>>,
-}
+    /// Looks for the renames in every commit they are not known of, and keeps them. False when no time was left for some.
+    pub fn find_renames<S: RepoSource>(
+        &mut self,
+        source: &S,
+        until: Option<Instant>,
+    ) -> Result<bool, OwnError<S::Error>> {
+        let all: Vec<u32> = (0..self.index.commits.len() as u32).collect();
+        self.find_renames_in(source, &all, until)
+    }
 
-/// Works out who owns each line of the given files at `head`, walking back as `blame` does (the same diffs, renames, merges and lines passed through), and stopping wherever a walk reaches the known head with a file whose ownership is known there. Hands each file's owners, one per line, to `finished` as soon as they are known.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn own<S: BlameSource>(
-    source: &S,
-    head: Oid,
-    files: &[BlameFile],
-    pass_through: &HashSet<Oid>,
-    may_change: MayChange<'_>,
-    known: Option<&Known<'_>>,
-    deadline: Option<Instant>,
-    batch_bytes: usize,
-    finished: &mut dyn FnMut(usize, Vec<Oid>),
-) -> Result<Walked, S::Error> {
-    let late = || deadline.is_some_and(|d| Instant::now() >= d);
-    let mut next = 0;
-    while next < files.len() {
-        let mut walk = Walk {
+    fn find_renames_in<S: RepoSource>(
+        &mut self,
+        source: &S,
+        commits: &[u32],
+        until: Option<Instant>,
+    ) -> Result<bool, OwnError<S::Error>> {
+        let parents = |c: u32| self.parents.of(c as usize);
+        renames::find_in(
             source,
-            may_change,
-            pass_through,
-            known,
-            pending: HashMap::new(),
-            heap: BinaryHeap::new(),
-            queued: HashSet::new(),
-            commits: HashMap::new(),
-            left: vec![0; files.len()],
-            owners: vec![Vec::new(); files.len()],
-        };
-        let start = next;
-        let mut held = 0usize;
-        while let Some(f) = files.get(next) {
-            if next > start && held >= batch_bytes {
-                break;
-            }
-            if late() {
-                return Ok(Walked::OutOfTime);
-            }
-            let i = next;
-            next += 1;
-            let text = source.blame_blob(f.blob)?;
-            held += text.len();
-            let n = line_count(&text);
-            if n == 0 {
-                finished(i, Vec::new());
+            self.index,
+            &self.steps,
+            &parents,
+            commits,
+            &mut self.renames,
+            until,
+        )
+    }
+
+    fn looked_in(&self, commit: u32) -> bool {
+        let commit = self.index.commits.get(commit as usize);
+        commit.is_some_and(|c| self.renames.of(&c.id).is_some())
+    }
+
+    fn place(&self, commit: Oid) -> Option<u32> {
+        let at = self.index.commits.iter().position(|c| c.id == commit)?;
+        u32::try_from(at).ok()
+    }
+
+    fn trace(&self, at: u32, before: Option<u32>, only: Option<&[bool]>) -> Ancestry {
+        let files = only.map(|only| only.iter().filter(|&&o| o).count());
+        let span = tracing::info_span!("trace", files);
+        let _entered = span.enter();
+        let parents = |c: u32| self.parents.of(c as usize);
+        trace(self.index, at, &self.steps, &parents, before, only)
+    }
+
+    fn kept_hunks(&self) -> KeptHunks {
+        let kept = self.dir.map(|dir| KeptHunks::in_dir(dir, self.index));
+        kept.unwrap_or_default()
+    }
+
+    /// Works out who owns each line of files at the head, carrying over those whose version is the one at the head of `previous`, and keeps it at `to`. Not complete when there was no time left for some.
+    pub fn own<S: RepoSource>(
+        &self,
+        source: &S,
+        files: &HeadFiles<'_>,
+        previous: Option<&Ownership>,
+        (to, settings): (Option<&Path>, u64),
+        passes: &(dyn Fn(u32) -> bool + Sync),
+        until: Option<Instant>,
+    ) -> Result<Ownership, OwnError<S::Error>> {
+        let span = tracing::info_span!("own", files = files.len());
+        let _entered = span.enter();
+        let head = self.index.head_commit.and_then(|id| self.place(id));
+        let before = previous.and_then(|p| self.place(p.head?));
+        let ancestry = head.map(|head| self.trace(head, before, None));
+        let ancestry = ancestry.unwrap_or_default();
+
+        let mut out = Writer::create(to, previous, self.index, settings).map_err(OwnError::Kept)?;
+        let mut asked: Vec<Asked> = Vec::new();
+        let mut left = Vec::new();
+        for &(file, path) in files {
+            let held = ancestry.held(file.path);
+            let carried = held.is_some()
+                && held == ancestry.held_before(file.path)
+                && previous
+                    .and_then(|p| p.get(path))
+                    .is_some_and(|o| o.blob == file.blob);
+            if carried && out.carry(path).map_err(OwnError::Kept)? {
                 continue;
             }
-            if let Some(slot) = walk.left.get_mut(i) {
-                *slot = n;
-            }
-            if let Some(slot) = walk.owners.get_mut(i) {
-                *slot = vec![head; n as usize];
-            }
-            walk.push(
-                head,
-                Item {
-                    file: i,
-                    path: f.path.as_slice().into(),
-                    blob: f.blob,
-                    text: Rc::new(text),
-                    segs: vec![(0, n, 0)],
-                },
-                finished,
-            )?;
-        }
-        while let Some((_, id)) = walk.heap.pop() {
-            if late() {
-                return Ok(Walked::OutOfTime);
-            }
-            walk.queued.remove(&id);
-            let Some(items) = walk.pending.remove(&id) else {
-                continue;
-            };
-            walk.process(id, items, finished)?;
-        }
-    }
-    Ok(Walked::Finished)
-}
-
-impl<S: BlameSource> Walk<'_, S> {
-    fn commit(&mut self, id: Oid) -> Result<&Option<BlameCommit>, S::Error> {
-        if !self.commits.contains_key(&id) {
-            let found = self.source.blame_commit(id)?;
-            self.commits.insert(id, found);
-        }
-        Ok(self.commits.get(&id).unwrap_or(&None))
-    }
-
-    fn push(
-        &mut self,
-        commit: Oid,
-        item: Item,
-        finished: &mut dyn FnMut(usize, Vec<Oid>),
-    ) -> Result<(), S::Error> {
-        if let Some(known) = self.known.filter(|k| k.head == commit) {
-            if let Some(lines) = known.ownership.lines(&item.path, item.blob) {
-                if lines.len() == line_count(&item.text) as usize {
-                    self.resolve(item.file, &item.segs, &lines, finished);
-                    return Ok(());
+            match held.or(ancestry.ended(file.path)) {
+                Some(version) => {
+                    asked.push(Asked {
+                        version,
+                        lines: vec![(0, file.loc)],
+                    });
+                    left.push((file, path));
                 }
+                None => out.add(path, file.blob, &[]).map_err(OwnError::Kept)?,
             }
         }
-        if self.queued.insert(commit) {
-            let time = self.commit(commit)?.as_ref().map_or(i64::MIN, |c| c.time);
-            self.heap.push((time, commit));
-        }
-        let items = self.pending.entry(commit).or_default();
-        match items
-            .iter_mut()
-            .find(|i| i.file == item.file && i.blob == item.blob && i.path == item.path)
-        {
-            Some(same) => same.segs.extend(item.segs),
-            None => items.push(item),
-        }
-        Ok(())
-    }
-
-    fn resolve(
-        &mut self,
-        file: usize,
-        segs: &[Seg],
-        lines: &[Oid],
-        finished: &mut dyn FnMut(usize, Vec<Oid>),
-    ) {
-        let mut n = 0;
-        if let Some(owners) = self.owners.get_mut(file) {
-            for &(start, len, origin) in segs {
-                for k in 0..len {
-                    if let (Some(slot), Some(id)) = (
-                        owners.get_mut((origin + k) as usize),
-                        lines.get((start + k) as usize),
-                    ) {
-                        *slot = *id;
-                    }
-                }
-                n += len;
-            }
-        }
-        self.settle(file, n, finished);
-    }
-
-    fn attribute(
-        &mut self,
-        commit: Oid,
-        file: usize,
-        segs: &[Seg],
-        finished: &mut dyn FnMut(usize, Vec<Oid>),
-    ) {
-        let mut n = 0;
-        if let Some(owners) = self.owners.get_mut(file) {
-            for &(_, len, origin) in segs {
-                for slot in owners
-                    .get_mut(origin as usize..(origin + len) as usize)
-                    .unwrap_or(&mut [])
-                {
-                    *slot = commit;
-                }
-                n += len;
-            }
-        }
-        self.settle(file, n, finished);
-    }
-
-    fn settle(&mut self, file: usize, n: u32, finished: &mut dyn FnMut(usize, Vec<Oid>)) {
-        if n == 0 {
-            return;
-        }
-        let Some(left) = self.left.get_mut(file) else {
-            return;
-        };
-        *left = left.saturating_sub(n);
-        if *left == 0 {
-            if let Some(owners) = self.owners.get_mut(file) {
-                finished(file, std::mem::take(owners));
-            }
-        }
-    }
-
-    fn process(
-        &mut self,
-        id: Oid,
-        items: Vec<Item>,
-        finished: &mut dyn FnMut(usize, Vec<Oid>),
-    ) -> Result<(), S::Error> {
-        self.commit(id)?;
-        let parents = match self.commits.remove(&id).flatten() {
-            Some(c) if !c.parents.is_empty() => c.parents,
-            _ => {
-                for item in items {
-                    self.attribute(id, item.file, &item.segs, finished);
-                }
-                return Ok(());
+        let mut kept = Ok(());
+        let mut add = |n: usize, runs: Vec<Run>| {
+            if let Some((file, path)) = left.get(n).filter(|_| kept.is_ok()) {
+                kept = out.add(path, file.blob, &runs);
             }
         };
-        let items = match parents.as_slice() {
-            [parent] => {
-                let (check, same): (Vec<Item>, Vec<Item>) = items
-                    .into_iter()
-                    .partition(|i| (self.may_change)(id, &i.path));
-                for item in same {
-                    self.push(*parent, item, finished)?;
-                }
-                if check.is_empty() {
-                    return Ok(());
-                }
-                check
+        let at_before: HashMap<u32, PathId> = ancestry.before().collect();
+        let places: OnceLock<Vec<Option<u32>>> = OnceLock::new();
+        let known = |version: u32| -> Option<Vec<Run>> {
+            let previous = previous?;
+            let path = self.index.paths.path_name(*at_before.get(&version)?)?;
+            let owned = previous.get(path)?;
+            if Tag::of(&owned.blob) != tag_of(&ancestry, &self.steps, version) {
+                return None;
             }
-            _ => items,
+            let places = places.get_or_init(|| {
+                let at = CommitAt::of(self.index);
+                let commits = previous.commits();
+                commits.iter().map(|c| at.position(self.index, c)).collect()
+            });
+            let place = |commit: u32| places.get(commit as usize).copied().flatten();
+            let runs = owned.runs();
+            runs.map(|(commit, lines)| Some((place(commit)?, lines)))
+                .collect()
         };
-        let pass = parents.len() == 1 && self.pass_through.contains(&id);
-        let mut open: Vec<(Item, Vec<Version>)> =
-            items.into_iter().map(|i| (i, Vec::new())).collect();
-        for parent in &parents {
-            if open.is_empty() {
-                break;
-            }
-            let paths: Vec<&[u8]> = open.iter().map(|(i, _)| &*i.path).collect();
-            let states = self.source.blame_compare(id, *parent, &paths)?;
-            drop(paths);
-            let mut moved: Option<Gone> = None;
-            let mut still = Vec::with_capacity(open.len());
-            for ((item, mut versions), state) in open.into_iter().zip(
-                states
-                    .into_iter()
-                    .chain(std::iter::repeat(InParent::Absent)),
-            ) {
-                match state {
-                    InParent::Same => {
-                        self.push(*parent, item, finished)?;
-                        continue;
-                    }
-                    InParent::Changed(blob) => versions.push(Version {
-                        parent: *parent,
-                        blob,
-                        path: item.path.clone(),
-                    }),
-                    InParent::Absent => {
-                        if moved.is_none() {
-                            let deleted = self.source.blame_moves(id, *parent)?.deleted;
-                            moved = Some(Gone::new(deleted));
-                        }
-                        if let Some(Gone {
-                            deleted,
-                            spans,
-                            sizes,
-                        }) = moved.as_mut()
-                        {
-                            let source = self.source;
-                            let target = item.text.len() as u64;
-                            let found = rename_source(
-                                (&item.path, item.blob, &item.text),
-                                deleted,
-                                &mut |i| spans_at(source, deleted, (spans, sizes), i, target),
-                            )?;
-                            if let Some((from, blob)) = found.and_then(|j| deleted.get(j)) {
-                                if *blob == item.blob {
-                                    let path: Rc<[u8]> = from.as_slice().into();
-                                    self.push(*parent, Item { path, ..item }, finished)?;
-                                    continue;
-                                }
-                                versions.push(Version {
-                                    parent: *parent,
-                                    blob: *blob,
-                                    path: from.as_slice().into(),
-                                });
-                            }
-                        }
-                    }
-                }
-                still.push((item, versions));
-            }
-            open = still;
-        }
-
-        for (item, versions) in open {
-            let mut remaining = item.segs;
-            for Version { parent, blob, path } in versions {
-                if remaining.is_empty() {
-                    break;
-                }
-                let before = Rc::new(self.source.blame_blob(blob)?);
-                let input = InternedInput::new(before.as_slice(), item.text.as_slice());
-                let mut diff = Diff::compute(Algorithm::Myers, &input);
-                diff.postprocess_lines(&input);
-                let map = line_map(&diff, input.before.len(), input.after.len());
-                let (mut passed, mut kept) = split(&remaining, &map);
-                if pass && !kept.is_empty() {
-                    let map = ignored_map(&before, &item.text, &diff);
-                    let (more, still) = split(&kept, &map);
-                    passed.extend(more);
-                    kept = still;
-                }
-                if !passed.is_empty() {
-                    self.push(
-                        parent,
-                        Item {
-                            file: item.file,
-                            path,
-                            blob,
-                            text: before,
-                            segs: passed,
-                        },
-                        finished,
-                    )?;
-                }
-                remaining = kept;
-            }
-            self.attribute(id, item.file, &remaining, finished);
-        }
-        Ok(())
-    }
-}
-
-fn split(segs: &[Seg], map: &[u32]) -> (Vec<Seg>, Vec<Seg>) {
-    let mut passed = Vec::new();
-    let mut kept = Vec::new();
-    for &(start, len, origin) in segs {
-        for k in 0..len {
-            let line = start + k;
-            match map.get(line as usize).copied().filter(|&p| p != UNMAPPED) {
-                Some(p) => extend(&mut passed, p, origin + k),
-                None => extend(&mut kept, line, origin + k),
-            }
-        }
-    }
-    (passed, kept)
-}
-
-fn extend(runs: &mut Vec<Seg>, line: u32, origin: u32) {
-    if let Some(last) = runs.last_mut() {
-        if last.0 + last.1 == line && last.2 + last.1 == origin {
-            last.1 += 1;
-            return;
-        }
-    }
-    runs.push((line, 1, origin));
-}
-
-/// Works out ownership as `own` does on several threads at once, each with its own handle on the repository and a share of the files grouped by folder, handing every file's owners to `finished` on the calling thread.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn own_in_threads<T: BlameThreads>(
-    threads: &T,
-    head: Oid,
-    files: &[BlameFile],
-    pass_through: &HashSet<Oid>,
-    may_change: &(dyn Fn(Oid, &[u8]) -> bool + Sync),
-    known: Option<&Known<'_>>,
-    deadline: Option<Instant>,
-    batch_bytes: usize,
-    finished: &mut dyn FnMut(usize, Vec<Oid>),
-) -> Result<Walked, <T::Local as BlameSource>::Error> {
-    let count = crate::threads::threads(files.len())
-        .min(MAX_THREADS)
-        .min(files.len());
-    if count <= 1 {
-        return own(
-            &threads.local(),
-            head,
-            files,
-            pass_through,
-            may_change,
-            known,
-            deadline,
-            batch_bytes,
-            finished,
-        );
-    }
-    let per_thread = (batch_bytes / count).max(1);
-    let mut folders: HashMap<&[u8], Vec<usize>> = HashMap::new();
-    for (i, f) in files.iter().enumerate() {
-        folders.entry(folder(&f.path)).or_default().push(i);
-    }
-    let mut folders: Vec<(&[u8], Vec<usize>)> = folders.into_iter().collect();
-    folders.sort_unstable_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(b.0)));
-    let mut shards: Vec<Vec<usize>> = vec![Vec::new(); count];
-    for (_, members) in folders {
-        if let Some(smallest) = shards.iter_mut().min_by_key(|s| s.len()) {
-            smallest.extend(members);
-        }
+        let telling = Telling {
+            index: self.index,
+            parents: self.parents,
+            steps: &self.steps,
+            ancestry: &ancestry,
+            renames: &self.renames,
+            kept: &self.kept_hunks(),
+            passes,
+            known: &known,
+            until,
+        };
+        let told = telling.tell(source, &asked, &mut add)?;
+        kept.map_err(OwnError::Kept)?;
+        out.finish(told == Told::All).map_err(OwnError::Kept)
     }
 
-    std::thread::scope(|scope| {
-        let (sent, received) = std::sync::mpsc::channel::<(usize, Vec<Oid>)>();
-        let workers: Vec<_> = shards
-            .into_iter()
-            .filter(|s| !s.is_empty())
-            .map(|shard| {
-                let sent = sent.clone();
-                scope.spawn(move || {
-                    let local = threads.local();
-                    let mine: Vec<BlameFile> = shard
-                        .iter()
-                        .filter_map(|&i| files.get(i).cloned())
-                        .collect();
-                    own(
-                        &local,
-                        head,
-                        &mine,
-                        pass_through,
-                        may_change,
-                        known,
-                        deadline,
-                        per_thread,
-                        &mut |j, owners| {
-                            if let Some(&i) = shard.get(j) {
-                                let _ = sent.send((i, owners));
-                            }
-                        },
-                    )
-                })
-            })
+    /// How many of some lines of files at a commit each commit wrote, by its place in the Index. None when the Index does not hold the commit, or the commit one of the files. Follows no more files than those lines may have come through, as long as that is enough to tell.
+    pub fn wrote<S: RepoSource>(
+        &mut self,
+        source: &S,
+        at: Oid,
+        files: &[SomeLines],
+    ) -> Result<Option<HashMap<u32, u32>>, OwnError<S::Error>> {
+        let Some(at) = self.place(at) else {
+            return Ok(None);
+        };
+        let names: HashSet<&[u8]> = files.iter().map(|f| f.path.as_slice()).collect();
+        let paths = self.index.paths.path_names();
+        let paths: HashMap<&[u8], PathId> = paths
+            .filter(|(_, name)| names.contains(name))
+            .map(|(id, name)| (name, id))
             .collect();
-        drop(sent);
-        for (i, owners) in received {
-            finished(i, owners);
+        let paths = files.iter().map(|f| paths.get(f.path.as_slice()).copied());
+        let Some(paths) = paths.collect::<Option<Vec<PathId>>>() else {
+            return Ok(None);
+        };
+        let kept = self.kept_hunks();
+        let mut wanted = paths.clone();
+        let mut some = true;
+        loop {
+            let only = some.then(|| related(self.index, &self.steps, &self.renames, &wanted));
+            let only = only.flatten();
+            let wrote = self.wrote_among(source, at, files, &paths, &kept, only.as_deref())?;
+            let Some((told, wrote)) = wrote else {
+                return Ok(None);
+            };
+            let Told::Short(Lacking { renames, paths }) = told else {
+                return Ok(Some(wrote));
+            };
+            self.find_renames_in(source, &renames, None)?;
+            let before = wanted.len();
+            wanted.extend(paths);
+            wanted.sort_unstable();
+            wanted.dedup();
+            some = renames.iter().all(|&c| self.looked_in(c))
+                && (wanted.len() > before || !renames.is_empty());
         }
-        let mut walked = Walked::Finished;
-        for worker in workers {
-            match worker.join() {
-                Ok(Ok(Walked::Finished)) => {}
-                Ok(Ok(Walked::OutOfTime)) => walked = Walked::OutOfTime,
-                Ok(Err(e)) => return Err(e),
-                Err(panic) => std::panic::resume_unwind(panic),
+    }
+
+    fn wrote_among<S: RepoSource>(
+        &self,
+        source: &S,
+        at: u32,
+        files: &[SomeLines],
+        paths: &[PathId],
+        kept: &KeptHunks,
+        only: Option<&[bool]>,
+    ) -> Result<Option<(Told, Wrote)>, OwnError<S::Error>> {
+        let ancestry = self.trace(at, None, only);
+        let asked = files.iter().zip(paths).map(|(file, &path)| {
+            Some(Asked {
+                version: ancestry.held(path)?,
+                lines: within(&file.runs, file.lines),
+            })
+        });
+        let Some(asked) = asked.collect::<Option<Vec<Asked>>>() else {
+            return Ok(None);
+        };
+        let telling = Telling {
+            index: self.index,
+            parents: self.parents,
+            steps: &self.steps,
+            ancestry: &ancestry,
+            renames: &self.renames,
+            kept,
+            passes: &|_| false,
+            known: &|_| None,
+            until: None,
+        };
+        let mut wrote = Wrote::default();
+        let told = telling.tell(source, &asked, &mut |_, runs| {
+            for (commit, lines) in runs {
+                *wrote.entry(commit).or_default() += lines;
             }
+        })?;
+        Ok(Some((told, wrote)))
+    }
+
+    /// Which files' lines went on in which others: where a commit deleted one and added the other, made from it.
+    pub fn flows(&self) -> Flows {
+        let mut had: Vec<(PathId, FileId)> = self.index.paths.places().collect();
+        had.sort_unstable();
+        let mut found: Vec<(FileId, FileId)> = Vec::new();
+        for (place, commit) in self.index.commits.iter().enumerate() {
+            let came = self.renames.of(&commit.id).unwrap_or_default();
+            if came.is_empty() || commit.is_merge() {
+                continue;
+            }
+            let steps = self.steps.of(place).unwrap_or_default();
+            let deleted = steps.iter().filter(|s| s.kind() == RawChangeKind::Deleted);
+            let deleted: Vec<PathId> = deleted.map(|s| s.path).collect();
+            let files = |kind: ChangeKind| {
+                let mut first: HashMap<FileId, usize> = HashMap::default();
+                for (n, change) in self.index.changes_of(commit).iter().enumerate() {
+                    if change.kind == kind {
+                        first.entry(change.file).or_insert(n);
+                    }
+                }
+                first
+            };
+            let (gone, born) = (files(ChangeKind::Deleted), files(ChangeKind::Added));
+            let one_at = |path: PathId, files: &HashMap<FileId, usize>| {
+                let from = had.partition_point(|h| h.0 < path);
+                let had = had.get(from..).unwrap_or_default().iter();
+                had.take_while(|h| h.0 == path)
+                    .filter_map(|h| Some((*files.get(&h.1)?, h.1)))
+                    .min()
+                    .map(|(_, file)| file)
+            };
+            found.extend(came.iter().filter_map(|&(to, from)| {
+                let from = one_at(*deleted.get(from as usize)?, &gone)?;
+                let to = one_at(steps.get(to as usize)?.path, &born)?;
+                Some((from, to))
+            }));
         }
-        Ok(walked)
-    })
+        Flows::of(found, self.index.paths.len())
+    }
+}
+
+/// The files that the lines of each file went on in, one step on.
+pub(crate) struct Flows {
+    ends: Vec<u32>,
+    to: Vec<FileId>,
+}
+
+impl Flows {
+    fn of(mut found: Vec<(FileId, FileId)>, files: usize) -> Flows {
+        found.sort_unstable();
+        found.dedup();
+        let ends = (0..files)
+            .map(|file| found.partition_point(|f| f.0.idx() <= file) as u32)
+            .collect();
+        Flows {
+            ends,
+            to: found.into_iter().map(|f| f.1).collect(),
+        }
+    }
+
+    pub fn of_file(&self, file: FileId) -> &[FileId] {
+        let end = |n: usize| self.ends.get(n).map_or(0, |&end| end as usize);
+        let from = file.idx().checked_sub(1).map_or(0, end);
+        self.to.get(from..end(file.idx())).unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::panic, clippy::indexing_slicing)]
+
+    use super::*;
+    use crate::source::RawChangeKind::{Added, Deleted, Modified};
+    use crate::{index_from_scratch, parent_table, ScriptedRepo, Trail};
+
+    const ADA: (&str, &str) = ("Ada", "ada@example.com");
+    const BOB: (&str, &str) = ("Bob", "bob@example.com");
+
+    fn text(name: &str, changed: &[usize]) -> String {
+        let line = |n: usize| match changed.contains(&n) {
+            true => format!("another {n}\n"),
+            false => format!("{name} {n}\n"),
+        };
+        (0..12).map(line).collect()
+    }
+
+    fn merges_that_change_files() -> ScriptedRepo {
+        let blob = |n: u8| Oid([n; 20]);
+        let others: Vec<String> = (0..8).map(|n| format!("other{n}.rs")).collect();
+        let others = others.iter().map(|path| (path.as_bytes(), Added, blob(9)));
+        let mut first: Vec<(&[u8], RawChangeKind, Oid)> = others.collect();
+        first.push((b"old.rs", Added, blob(1)));
+        first.push((b"gone.rs", Added, blob(2)));
+        ScriptedRepo::new()
+            .blob(blob(1), &text("moved", &[]))
+            .blob(blob(2), &text("dropped", &[]))
+            .blob(blob(3), &text("moved", &[3]))
+            .blob(blob(4), &text("branched", &[]))
+            .blob(blob(5), &text("moved", &[3, 7]))
+            .blob(blob(6), &text("branched", &[5]))
+            .blob(blob(9), &text("other", &[]))
+            .commit(1_000, ADA, &first)
+            .commit(2_000, ADA, &[(b"other1.rs", Deleted, blob(9))])
+            .at(1)
+            .commit(
+                3_000,
+                BOB,
+                &[
+                    (b"old.rs", Modified, blob(3)),
+                    (b"gone.rs", Deleted, blob(2)),
+                    (b"branched.rs", Added, blob(4)),
+                ],
+            )
+            .at(2)
+            .merge(
+                4_000,
+                ADA,
+                3,
+                &[
+                    (b"old.rs", Deleted, blob(1)),
+                    (b"new.rs", Added, blob(5)),
+                    (b"gone.rs", Deleted, blob(2)),
+                    (b"branched.rs", Added, blob(6)),
+                ],
+            )
+    }
+
+    #[test]
+    fn a_merge_is_asked_for_the_files_its_parents_held_when_few_files_are_followed() {
+        let repo = merges_that_change_files();
+        let index = index_from_scratch(&repo).unwrap();
+        let trail = Trail::of(&repo, None, &index).unwrap();
+        let past = Past {
+            trail: &trail,
+            parents: &parent_table(&repo, &index).unwrap(),
+        };
+        let mut history = History::of(&index, past, None);
+        assert!(history.find_renames(&repo, None).unwrap());
+        let id = |name: &str| {
+            let mut paths = index.paths.path_names();
+            paths.find(|p| p.1 == name.as_bytes()).unwrap().0
+        };
+        let whole = |name: &str| SomeLines {
+            path: name.as_bytes().to_vec(),
+            lines: 12,
+            runs: vec![(0, 12)],
+        };
+        let place = |n: u32| history.place(repo.commit_id(n)).unwrap();
+        let (first, branch, merge) = (place(1), place(3), place(4));
+        let among = |history: &History<'_>, name: &str, wanted: &[PathId]| {
+            let only = related(&index, &history.steps, &history.renames, wanted).unwrap();
+            assert_eq!(only.iter().filter(|&&o| o).count(), wanted.len());
+            let (files, kept) = ([whole(name)], KeptHunks::default());
+            let paths = [id(name)];
+            let wrote = history.wrote_among(&repo, merge, &files, &paths, &kept, Some(&only));
+            wrote.unwrap().unwrap()
+        };
+
+        let branched = among(&history, "branched.rs", &[id("branched.rs")]);
+        let expected = Wrote::from_iter([(branch, 11), (merge, 1)]);
+        assert_eq!(branched, (Told::All, expected));
+
+        let lacking = Lacking {
+            renames: Vec::new(),
+            paths: vec![id("old.rs")],
+        };
+        let (told, _) = among(&history, "new.rs", &[id("new.rs")]);
+        assert_eq!(told, Told::Short(lacking));
+        let expected = Wrote::from_iter([(first, 10), (branch, 1), (merge, 1)]);
+        let moved = among(&history, "new.rs", &[id("new.rs"), id("old.rs")]);
+        assert_eq!(moved, (Told::All, expected.clone()));
+        let wrote = history.wrote(&repo, repo.commit_id(4), &[whole("new.rs")]);
+        assert_eq!(wrote.unwrap(), Some(expected));
+    }
 }

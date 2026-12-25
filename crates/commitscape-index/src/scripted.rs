@@ -3,11 +3,13 @@ use std::convert::Infallible;
 
 use commitscape_core::{Oid, RepoIdentity};
 
+use crate::differ::Differ;
+use crate::hunks::{Compared, How, Pair, Tag, Text};
 use crate::mailmap::Mailmap;
 use crate::source::{
-    BlameCommit, BlameSource, BlameThreads, BlobSink, CommitSink, HeadChange, HeadEntry, InParent,
-    Indexed, LineSink, LineWork, Moves, Opener, Parents, RawChange, RawChangeKind, RawCommit,
-    RepoSource, WalkStats,
+    Between, BlameCommit, BlameSource, BlameThreads, BlobSink, CommitSink, Comparing, Files,
+    HeadChange, HeadEntry, HeldAt, InParent, Indexed, Moves, Opener, Parents, RawChange,
+    RawChangeKind, RawCommit, RepoSource, TextSink, Versions, WalkStats,
 };
 
 #[derive(Debug, Clone)]
@@ -195,6 +197,11 @@ impl ScriptedRepo {
         self.commits.iter().find(|c| c.id == id)
     }
 
+    fn text_like(&self, tag: Tag) -> Option<&[u8]> {
+        let held = self.blobs.iter().find(|(id, _)| Tag::of(id) == tag);
+        held.map(|(_, text)| text.as_slice())
+    }
+
     fn reachable(&self, from: impl IntoIterator<Item = Oid>) -> HashSet<Oid> {
         let mut seen = HashSet::new();
         let mut stack: Vec<Oid> = from.into_iter().collect();
@@ -207,6 +214,39 @@ impl ScriptedRepo {
             }
         }
         seen
+    }
+}
+
+fn compare_into(sides: [Option<&[u8]>; 2], n: usize, out: &mut Compared) {
+    let counted =
+        |text: &&[u8]| text.len() <= crate::lines::MAX_BYTES && !crate::lines::is_binary(text);
+    let mut differ = Differ::default();
+    match sides.map(|text| text.filter(counted).map(|text| differ.take(text))) {
+        [Some(before), Some(after)] => {
+            out.hunks(n, differ.compare(before, after, How::Whole));
+        }
+        _ => out.uncounted(n),
+    }
+}
+
+struct Scripted<'r> {
+    repo: &'r ScriptedRepo,
+    differ: Differ,
+}
+
+impl Versions<Infallible> for Scripted<'_> {
+    fn compare(
+        &mut self,
+        before: HeldAt<'_>,
+        after: HeldAt<'_>,
+        how: How,
+    ) -> Result<Between<'_>, Infallible> {
+        self.differ.clear();
+        let [before, after] = [before, after].map(|at| {
+            let text = self.repo.text_like(at.tag);
+            self.differ.take(text.unwrap_or_default())
+        });
+        Ok(Between::Hunks(self.differ.compare(before, after, how)))
     }
 }
 
@@ -306,6 +346,13 @@ impl RepoSource for ScriptedRepo {
                     path: &ch.path,
                     kind: ch.kind,
                     blob: ch.blob,
+                    before: match (ch.kind, c.parents.as_slice()) {
+                        (RawChangeKind::Modified, [parent]) => self
+                            .blob_before(Some(parent), &ch.path)
+                            .map(|b| Tag::of(&b)),
+                        _ => None,
+                    },
+                    symlink: false,
                 })
                 .collect();
             let named = crate::message::co_authors_of(&c.message);
@@ -324,6 +371,7 @@ impl RepoSource for ScriptedRepo {
                 subject: &crate::message::subject_of(&c.message),
                 parent_count: c.parents.len(),
                 co_authors: &co_authors,
+                taken: &[],
                 numbers: None,
             };
             stats.commits_visited += 1;
@@ -394,60 +442,84 @@ impl RepoSource for ScriptedRepo {
         Ok(Some(head))
     }
 
-    fn count_lines(
+    fn compare_versions(
         &self,
-        work: &[LineWork<'_>],
+        runs: &[&[Pair]],
         until: Option<std::time::Instant>,
-        sink: LineSink<'_>,
-    ) -> Result<(), Self::Error> {
-        let contents = |id: Option<Oid>| -> Option<&[u8]> {
-            match id {
-                None => Some(&[]),
-                Some(id) => self
-                    .blobs
-                    .iter()
-                    .find(|(b, _)| *b == id)
-                    .map(|(_, c)| c.as_slice()),
-            }
+    ) -> Result<Vec<Option<Compared>>, Self::Error> {
+        let text = |tag: Tag| match tag.is_none() {
+            true => Some(&[][..]),
+            false => self.text_like(tag),
         };
-        for w in work {
-            if until.is_some_and(|t| std::time::Instant::now() >= t) {
-                break;
+        Ok(runs
+            .iter()
+            .map(|run| {
+                if until.is_some_and(|t| std::time::Instant::now() >= t) {
+                    return None;
+                }
+                let mut out = Compared::of(run.len());
+                for (n, pair) in run.iter().enumerate() {
+                    compare_into([pair.before, pair.after].map(text), n, &mut out);
+                }
+                Some(out)
+            })
+            .collect())
+    }
+
+    fn compare_at(
+        &self,
+        before: Option<(Oid, &[u8])>,
+        after: Option<(Oid, &[u8])>,
+    ) -> Result<Compared, Self::Error> {
+        let sides = [before, after].map(|side| match side {
+            None => Some(&[][..]),
+            Some((commit, path)) => {
+                let blob = self.blob_before(Some(&commit), path)?;
+                self.blobs
+                    .iter()
+                    .find(|(id, _)| *id == blob)
+                    .map(|(_, text)| text.as_slice())
             }
-            let id = &w.id;
-            let Some(c) = self.commits.iter().find(|c| c.id == *id) else {
-                continue;
-            };
-            if c.parents.len() > 1 {
-                continue;
-            }
-            let raws: Vec<RawChange<'_>> = c
-                .changes
-                .iter()
-                .map(|ch| RawChange {
-                    path: &ch.path,
-                    kind: ch.kind,
-                    blob: ch.blob,
-                })
-                .collect();
-            let deltas: Vec<_> = c
-                .changes
-                .iter()
-                .map(|ch| {
-                    let (before, after) = match ch.kind {
-                        RawChangeKind::Added => (None, Some(ch.blob)),
-                        RawChangeKind::Deleted => (Some(ch.blob), None),
-                        RawChangeKind::Modified => (
-                            Some(self.blob_before(c.parents.first(), &ch.path)?),
-                            Some(ch.blob),
-                        ),
-                    };
-                    crate::lines::line_delta(contents(before)?, contents(after)?)
-                })
-                .collect();
-            sink(*id, &raws, &deltas);
+        });
+        let mut out = Compared::of(1);
+        compare_into(sides, 0, &mut out);
+        Ok(out)
+    }
+
+    fn with_versions(
+        &self,
+        parts: usize,
+        work: Comparing<'_, Self::Error>,
+    ) -> Result<(), Self::Error> {
+        let mut versions = Scripted {
+            repo: self,
+            differ: Differ::default(),
+        };
+        (0..parts).try_for_each(|part| work(part, &mut versions))
+    }
+
+    fn read_versions(&self, versions: &[Tag], sink: TextSink<'_>) -> Result<(), Self::Error> {
+        for (n, &tag) in versions.iter().enumerate() {
+            sink(n, Text::Held(self.text_like(tag).unwrap_or_default()));
         }
         Ok(())
+    }
+
+    fn sizes_of(&self, versions: &[Tag]) -> Result<Vec<Option<u64>>, Self::Error> {
+        let size = |&tag: &Tag| Some(self.text_like(tag).map_or(0, |text| text.len() as u64));
+        Ok(versions.iter().map(size).collect())
+    }
+
+    fn blob_at(&self, commit: Oid, path: &[u8]) -> Result<Option<Oid>, Self::Error> {
+        Ok(self.blob_before(Some(&commit), path))
+    }
+
+    fn files_lost(&self, commit: Oid, parent: Oid) -> Result<Files, Self::Error> {
+        Ok(self.blame_moves(commit, parent)?.deleted)
+    }
+
+    fn text_of(&self, blob: Oid) -> Result<Option<Vec<u8>>, Self::Error> {
+        self.blame_blob(blob).map(Some)
     }
 
     fn blame_ignore_revs(&self) -> Result<Vec<Oid>, Self::Error> {

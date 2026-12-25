@@ -33,6 +33,10 @@ impl LineStore {
         })
     }
 
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     fn path(&self) -> PathBuf {
         self.dir.join(FILE)
     }
@@ -185,19 +189,22 @@ impl LineStore {
     pub fn append(&self, counted: &[(Oid, Vec<Option<LineDelta>>)]) -> io::Result<()> {
         let mut out = Vec::new();
         for (id, deltas) in counted {
-            encode(&mut out, *id, deltas);
+            pack_lines(&mut out, id, deltas);
         }
+        self.append_packed(&out)
+    }
+
+    /// Adds what `pack_lines` made of some commits.
+    pub(crate) fn append_packed(&self, records: &[u8]) -> io::Result<()> {
         let path = self.path();
         if !path.exists() {
             std::fs::create_dir_all(&self.dir)?;
-            let mut fresh = MAGIC.to_vec();
-            fresh.extend_from_slice(&out);
-            return write_new(&path, &fresh);
+            return write_new(&path, &[MAGIC, records].concat());
         }
         std::fs::OpenOptions::new()
             .append(true)
             .open(&path)?
-            .write_all(&out)
+            .write_all(records)
     }
 }
 
@@ -207,7 +214,8 @@ fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     std::fs::rename(tmp, path)
 }
 
-fn encode(out: &mut Vec<u8>, id: Oid, deltas: &[Option<LineDelta>]) {
+/// Adds a commit's lines to `out` as the store keeps them.
+pub(crate) fn pack_lines(out: &mut Vec<u8>, id: &Oid, deltas: &[Option<LineDelta>]) {
     out.extend_from_slice(&id.0);
     leb128(out, deltas.len() as u64);
     for d in deltas {
@@ -221,7 +229,7 @@ fn encode(out: &mut Vec<u8>, id: Oid, deltas: &[Option<LineDelta>]) {
     }
 }
 
-pub(super) fn leb128(out: &mut Vec<u8>, mut n: u64) {
+pub(crate) fn leb128(out: &mut Vec<u8>, mut n: u64) {
     loop {
         let byte = (n & 0x7f) as u8;
         n >>= 7;
@@ -270,7 +278,7 @@ fn record(bytes: &[u8]) -> Option<Record<'_>> {
     Some((Oid(id), deltas, rest))
 }
 
-pub(super) fn read_leb128(bytes: &[u8]) -> Option<(u64, &[u8])> {
+pub(crate) fn read_leb128(bytes: &[u8]) -> Option<(u64, &[u8])> {
     let mut n = 0u64;
     for (i, &b) in bytes.iter().enumerate().take(10) {
         n |= u64::from(b & 0x7f) << (7 * i);

@@ -7,11 +7,14 @@ use gix::ObjectId;
 use xxhash_rust::xxh3::{xxh3_64, xxh3_64_with_seed};
 
 use super::commits::{History, Walked};
-use super::folders::{Finds, Folder, Folders};
-use super::tree_diff::{Changed, TreeDiffer};
+use super::folders::{Did, Finds, Folder, Folders};
+use super::tree_diff::{Changed, Side, TreeDiffer};
 use super::{with_delta_cache, GixError, GixRepo, OBJECT_CACHE_BYTES};
 use crate::hash_index::HashIndex;
-use crate::source::{CommitSink, Indexed, Numbers, RawChange, RawChangeKind, RawCommit, WalkStats};
+use crate::hunks::Tag;
+use crate::source::{
+    CommitSink, Indexed, Numbers, RawChange, RawChangeKind, RawCommit, Taken, WalkStats,
+};
 use crate::threads::{on_each_beside, threads};
 
 const WINDOW: usize = 1 << 22;
@@ -126,6 +129,7 @@ fn tell(
             return;
         };
         teller.changes.clear();
+        teller.took.clear();
         teller.told.clear();
         let mut gix = ThroughGix { sync, open: None };
         while let Some(batch) = shares.next(number) {
@@ -199,13 +203,22 @@ impl Shares {
 struct Change {
     path: u32,
     kind: RawChangeKind,
+    symlink: bool,
+    before: Option<[u8; 5]>,
     blob: Oid,
+}
+
+#[derive(Clone, Copy)]
+struct Took {
+    path: u32,
+    folder: bool,
+    from: Option<u32>,
 }
 
 struct Told {
     walked: u32,
-    from: u32,
-    upto: u32,
+    changes: Range<u32>,
+    took: Range<u32>,
     kind: CommitKind,
 }
 
@@ -213,6 +226,7 @@ struct Told {
 struct Found {
     paths: Paths,
     changes: Vec<(u32, Change)>,
+    took: Vec<(u32, Took)>,
     lost: Vec<u32>,
 }
 
@@ -221,9 +235,26 @@ impl Finds for Found {
         self.paths.enter(folder);
     }
 
-    fn changed(&mut self, commit: u32, name: &[u8], kind: RawChangeKind, blob: Oid, _: bool) {
+    fn did(&mut self, commit: u32, name: &[u8], did: Did) {
         let path = self.paths.number(name);
-        self.changes.push((commit, Change { path, kind, blob }));
+        match did {
+            Did::Changed {
+                kind,
+                blob,
+                before,
+                symlink,
+            } => {
+                let change = Change {
+                    path,
+                    kind,
+                    symlink,
+                    before: before.map(|id| Tag::of(&id).start()),
+                    blob,
+                };
+                self.changes.push((commit, change));
+            }
+            Did::Took { folder, from } => self.took.push((commit, Took { path, folder, from })),
+        }
     }
 
     fn lost(&mut self, commit: u32) {
@@ -236,6 +267,7 @@ struct Teller<'p> {
     found: Found,
     trees: Vec<Option<Oid>>,
     changes: Vec<Change>,
+    took: Vec<Took>,
     told: Vec<Told>,
     apart: u64,
 }
@@ -247,6 +279,7 @@ impl<'p> Teller<'p> {
             found: Found::default(),
             trees: Vec::new(),
             changes: Vec::new(),
+            took: Vec::new(),
             told: Vec::new(),
             apart: 0,
         }
@@ -263,6 +296,7 @@ impl<'p> Teller<'p> {
             found,
             trees,
             changes,
+            took,
             told,
             apart,
         } = self;
@@ -273,43 +307,57 @@ impl<'p> Teller<'p> {
             };
             gix.trees_of_parents(history, &commit, trees)?;
             let tree = Some(commit.commit.tree);
-            if !trees.contains(&tree) {
-                root.add(n, tree, trees.iter().copied());
+            match trees.iter().position(|parent| *parent == tree) {
+                Some(0) => {}
+                Some(from) => {
+                    let path = found.paths.number_of(&[]);
+                    let (folder, from) = (true, Some(from as u32));
+                    found.took.push((n, Took { path, folder, from }));
+                }
+                None => root.add(n, tree, trees.iter().copied()),
             }
         }
         folders.tell(root, found);
         found.lost.sort_unstable();
-        let starts = by_commit(&mut found.changes, batch.len(), changes);
-        let own = starts.iter().zip(starts.iter().skip(1));
-        for ((n, &walked), (&from, &upto)) in (0..).zip(batch).zip(own) {
+        let own_changes = by_commit(&mut found.changes, batch.len(), changes);
+        let own_took = by_commit(&mut found.took, batch.len(), took);
+        let own = runs(&own_changes).zip(runs(&own_took));
+        for ((n, &walked), (mut changed, mut taken)) in (0..).zip(batch).zip(own) {
             let Some(commit) = history.commit(walked as usize) else {
                 continue;
             };
-            let (mut from, mut upto) = (from, upto);
             if found.lost.binary_search(&n).is_ok() {
-                from = changes.len() as u32;
+                (changed.start, taken.start) = (changes.len() as u32, took.len() as u32);
                 *apart += 1;
                 gix.trees_of_parents(history, &commit, trees)?;
-                for change in gix.changed(commit.commit.tree, trees)? {
+                let (all, sides) = gix.changed(commit.commit.tree, trees)?;
+                for change in all {
+                    let before = change.before.map(|id| GixRepo::to_oid(id.as_ref()));
                     changes.push(Change {
                         path: found.paths.number_of(&change.path),
                         kind: change.kind,
+                        symlink: change.symlink,
+                        before: before.transpose()?.map(|id| Tag::of(&id).start()),
                         blob: GixRepo::to_oid(change.blob.as_ref())?,
                     });
                 }
-                upto = changes.len() as u32;
+                took.extend(sides.into_iter().map(|side| Took {
+                    path: found.paths.number_of(&side.path),
+                    folder: side.folder,
+                    from: side.from.map(|n| n as u32),
+                }));
+                (changed.end, taken.end) = (changes.len() as u32, took.len() as u32);
             }
             let mut kind = commit.commit.kind;
             if kind == CommitKind::Other && commit.parents().len() <= 1 {
-                let own = changes.get(from as usize..upto as usize);
-                let own = own.unwrap_or_default();
-                let roles = own.iter().map(|c| found.paths.role(c.path));
+                let roles = part(changes, &changed).iter();
+                let roles = roles.map(|c| found.paths.role(c.path));
                 kind = kind_of_roles(roles).unwrap_or(kind);
             }
             told.push(Told {
                 walked,
-                from,
-                upto,
+                changes: changed,
+                took: taken,
                 kind,
             });
         }
@@ -318,30 +366,36 @@ impl<'p> Teller<'p> {
     }
 }
 
-fn by_commit(
-    found: &mut Vec<(u32, Change)>,
-    commits: usize,
-    changes: &mut Vec<Change>,
-) -> Vec<u32> {
+fn part<'a, T>(all: &'a [T], own: &Range<u32>) -> &'a [T] {
+    all.get(own.start as usize..own.end as usize)
+        .unwrap_or_default()
+}
+
+fn runs(starts: &[u32]) -> impl Iterator<Item = Range<u32>> + '_ {
+    let next = starts.iter().skip(1);
+    starts.iter().zip(next).map(|(&from, &upto)| from..upto)
+}
+
+fn by_commit<T: Copy>(found: &mut Vec<(u32, T)>, commits: usize, out: &mut Vec<T>) -> Vec<u32> {
     let mut starts = vec![0u32; commits + 1];
     for (n, _) in found.iter() {
         if let Some(after) = starts.get_mut(*n as usize + 1) {
             *after += 1;
         }
     }
-    let mut at = changes.len() as u32;
+    let mut at = out.len() as u32;
     for start in &mut starts {
         at += *start;
         *start = at;
     }
     if let Some((_, any)) = found.first() {
-        changes.resize(changes.len() + found.len(), *any);
+        out.resize(out.len() + found.len(), *any);
     }
     let mut next = starts.clone();
-    for (n, change) in found.drain(..) {
+    for (n, one) in found.drain(..) {
         if let Some(at) = next.get_mut(n as usize) {
-            if let Some(slot) = changes.get_mut(*at as usize) {
-                *slot = change;
+            if let Some(slot) = out.get_mut(*at as usize) {
+                *slot = one;
             }
             *at += 1;
         }
@@ -453,7 +507,11 @@ impl ThroughGix<'_> {
             .transpose()
     }
 
-    fn changed(&mut self, tree: Oid, parents: &[Option<Oid>]) -> Result<Vec<Changed>, GixError> {
+    fn changed(
+        &mut self,
+        tree: Oid,
+        parents: &[Option<Oid>],
+    ) -> Result<(Vec<Changed>, Vec<Side>), GixError> {
         let tree = GixRepo::to_gix(tree).ok_or(GixError::UnsupportedHash)?;
         let parents: Vec<Option<ObjectId>> = parents
             .iter()
@@ -467,7 +525,7 @@ impl ThroughGix<'_> {
                 context: "diffing a commit against its parents",
                 source,
             })?;
-        Ok(changed)
+        Ok((changed, std::mem::take(&mut differ.taken)))
     }
 }
 
@@ -491,7 +549,9 @@ fn hand_over(
     let total = history.len();
     sink.on_start(window.len(), tellers.iter().map(|t| t.changes.len()).sum());
     let mut changes: Vec<RawChange<'_>> = Vec::new();
+    let mut taken: Vec<Taken<'_>> = Vec::new();
     let mut paths: Vec<u32> = Vec::new();
+    let mut taken_paths: Vec<u32> = Vec::new();
     let mut co_authors: Vec<(&[u8], &[u8])> = Vec::new();
     let mut outside: Vec<(Oid, Option<i64>)> = Vec::new();
     for (walked, (by, n)) in window.zip(told_by) {
@@ -502,18 +562,26 @@ fn hand_over(
         let Some(told) = teller.told.get(n) else {
             continue;
         };
-        let own = teller
-            .changes
-            .get(told.from as usize..told.upto as usize)
-            .unwrap_or_default();
+        let own = part(&teller.changes, &told.changes);
+        let took = part(&teller.took, &told.took);
         changes.clear();
         changes.extend(own.iter().map(|c| RawChange {
             path: teller.found.paths.get(c.path),
             kind: c.kind,
             blob: c.blob,
+            before: c.before.map(Tag::starting),
+            symlink: c.symlink,
+        }));
+        taken.clear();
+        taken.extend(took.iter().map(|t| Taken {
+            path: teller.found.paths.get(t.path),
+            folder: t.folder,
+            from: t.from.map(|n| n as usize),
         }));
         paths.clear();
         paths.extend(own.iter().map(|c| c.path));
+        taken_paths.clear();
+        taken_paths.extend(took.iter().map(|t| t.path));
         co_authors.clear();
         co_authors.extend(commit.co_authors().iter().map(|&n| commit.person(n)));
         let parents = history.parents(walked);
@@ -535,12 +603,14 @@ fn hand_over(
             subject: commit.subject(),
             parent_count: commit.parents().len(),
             co_authors: &co_authors,
+            taken: &taken,
             numbers: Some(Numbers {
                 read_by: commit.reader(),
                 author: commit.commit.author,
                 co_authors: commit.co_authors(),
                 told_by: by,
                 paths: &paths,
+                taken: &taken_paths,
                 kind: told.kind,
                 parents,
                 outside: &outside,
@@ -592,6 +662,8 @@ mod tests {
     use crate::source::RepoSource;
     use crate::{load, parent_table, CacheOptions, IdentityRules, IndexBuilder};
 
+    type Did = (Vec<u8>, RawChangeKind, Oid, Option<Tag>, bool);
+
     #[derive(Debug, Clone, PartialEq, Eq)]
     struct Seen {
         id: Oid,
@@ -601,7 +673,8 @@ mod tests {
         subject: String,
         parents: usize,
         co_authors: Vec<(Vec<u8>, Vec<u8>)>,
-        changes: Vec<(Vec<u8>, RawChangeKind, Oid)>,
+        changes: Vec<Did>,
+        taken: Vec<(Vec<u8>, bool, Option<usize>)>,
     }
 
     #[derive(Default)]
@@ -618,6 +691,9 @@ mod tests {
             commit: &RawCommit<'_>,
             changes: &[RawChange<'_>],
         ) -> ControlFlow<()> {
+            let taken = commit.taken.iter();
+            let mut taken: Vec<_> = taken.map(|t| (t.path.to_vec(), t.folder, t.from)).collect();
+            taken.sort();
             self.seen.push(Seen {
                 id: commit.id,
                 time: commit.time,
@@ -637,8 +713,9 @@ mod tests {
                     .collect(),
                 changes: changes
                     .iter()
-                    .map(|c| (c.path.to_vec(), c.kind, c.blob))
+                    .map(|c| (c.path.to_vec(), c.kind, c.blob, c.before, c.symlink))
                     .collect(),
+                taken,
             });
             let numbers = commit.numbers.expect("numbers");
             self.parents.push(numbers.parents.to_vec());
@@ -674,6 +751,8 @@ mod tests {
         let change = |path| Change {
             path,
             kind: RawChangeKind::Modified,
+            symlink: false,
+            before: None,
             blob: Oid::ZERO,
         };
         for count in [0, 1, 700] {
@@ -685,11 +764,8 @@ mod tests {
             let mut changes = vec![change(9999); 3];
             let starts = by_commit(&mut found, COMMITS as usize, &mut changes);
             let put: Vec<(u32, u32)> = (0..COMMITS)
-                .zip(starts.windows(2))
-                .flat_map(|(n, run)| {
-                    let own = &changes[run[0] as usize..run[1] as usize];
-                    own.iter().map(move |c| (n, c.path))
-                })
+                .zip(runs(&starts))
+                .flat_map(|(n, run)| part(&changes, &run).iter().map(move |c| (n, c.path)))
                 .collect();
             assert_eq!(put, sorted);
             assert!(changes[..3].iter().all(|c| c.path == 9999));
@@ -771,6 +847,11 @@ mod tests {
             differ
                 .diff(&repo.objects, commit.tree(), &parents, &mut changed)
                 .expect("what it changed");
+            let mut taken: Vec<_> = std::mem::take(&mut differ.taken)
+                .into_iter()
+                .map(|t| (t.path, t.folder, t.from))
+                .collect();
+            taken.sort();
             Seen {
                 id: oid(id),
                 time,
@@ -786,8 +867,12 @@ mod tests {
                 co_authors: message::co_authors_of(commit.message),
                 changes: changed
                     .into_iter()
-                    .map(|c| (c.path, c.kind, oid(c.blob)))
+                    .map(|c| {
+                        let before = c.before.map(|id| Tag::of(&oid(id)));
+                        (c.path, c.kind, oid(c.blob), before, c.symlink)
+                    })
                     .collect(),
+                taken,
             }
         })
         .collect()

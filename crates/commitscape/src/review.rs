@@ -3,11 +3,15 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use clap::Args;
-use commitscape_core::{AuthorId, FileId, Index, Oid};
+use commitscape_core::{AuthorId, AuthorTable, Column, FileId, Index, Oid};
 use commitscape_forge::{GitHubClient, Remote};
 use commitscape_index::blame::{blame_lines, BlameFile};
+use commitscape_index::graph::CommitGraph;
 use commitscape_index::lines::hunks;
-use commitscape_index::{load, BlameSource, GixRepo, RepoSource, TreeChange};
+use commitscape_index::{
+    both, load, who_wrote, BlameSource, BlameThreads, CacheOptions, GixRepo, Past, RepoSource,
+    SomeLines, TreeChange,
+};
 use commitscape_metrics::{is_lockfile, skipped_files, Analysis, Span, ON_MAINLINE};
 use commitscape_report::api::{self, PersonRef};
 use commitscape_report::sections::active;
@@ -124,27 +128,29 @@ fn touched(found: &[(std::ops::Range<u32>, std::ops::Range<u32>)]) -> Vec<(u32, 
         .collect()
 }
 
-fn blamed_lines(
+fn touched_lines(
     repo: &GixRepo,
     index: &Index,
-    base: Oid,
     changes: &[TreeChange],
-) -> anyhow::Result<(HashMap<AuthorId, u32>, u32)> {
+) -> anyhow::Result<Vec<(Oid, SomeLines)>> {
     let skipped = skipped_files(index);
-    let left_out = |path: &[u8]| {
-        is_lockfile(path)
-            || index
-                .paths
-                .get(path)
-                .is_some_and(|f| skipped.get(f.idx()).copied().unwrap_or(false))
-    };
-    let mut files = Vec::new();
-    let mut runs = Vec::new();
+    let changed: HashSet<&[u8]> = changes.iter().map(|c| c.path.as_slice()).collect();
+    let left_out: HashSet<&[u8]> = index
+        .paths
+        .path_names()
+        .filter(|(_, name)| changed.contains(name))
+        .filter(|(id, _)| {
+            let file = index.paths.live_file(*id);
+            file.is_some_and(|f| skipped.get(f.idx()) == Some(&true))
+        })
+        .map(|(_, name)| name)
+        .collect();
+    let mut out = Vec::new();
     for change in changes {
         let Some(before) = change.before else {
             continue;
         };
-        if left_out(&change.path) {
+        if is_lockfile(&change.path) || left_out.contains(change.path.as_slice()) {
             continue;
         }
         let old = repo.blame_blob(before)?;
@@ -152,19 +158,44 @@ fn blamed_lines(
             Some(after) => repo.blame_blob(after)?,
             None => Vec::new(),
         };
-        let Some(found) = hunks(&old, &new) else {
-            continue;
-        };
-        let lines = touched(&found);
-        if lines.is_empty() {
-            continue;
+        let runs = touched(&hunks(&old, &new).unwrap_or_default());
+        if !runs.is_empty() {
+            let some = SomeLines {
+                path: change.path.clone(),
+                lines: old.split_inclusive(|&b| b == b'\n').count() as u32,
+                runs,
+            };
+            out.push((before, some));
         }
-        files.push(BlameFile {
-            path: change.path.clone(),
-            blob: before,
-        });
-        runs.push(lines);
     }
+    Ok(out)
+}
+
+fn blamed_lines(
+    repo: &GixRepo,
+    options: &CacheOptions,
+    index: &Index,
+    past: Past<'_>,
+    base: Oid,
+    changes: &[TreeChange],
+) -> anyhow::Result<HashMap<Oid, u32>> {
+    let found = touched_lines(repo, index, changes)?;
+    if found.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let (blobs, files): (Vec<Oid>, Vec<SomeLines>) = found.into_iter().unzip();
+    if let Some(wrote) = who_wrote(repo, index, options, past, base, &files)? {
+        return Ok(wrote);
+    }
+    let runs: Vec<Vec<(u32, u32)>> = files.iter().map(|f| f.runs.clone()).collect();
+    let files: Vec<BlameFile> = blobs
+        .into_iter()
+        .zip(files)
+        .map(|(blob, file)| BlameFile {
+            path: file.path,
+            blob,
+        })
+        .collect();
     let mut by_commit: HashMap<Oid, u32> = HashMap::new();
     blame_lines(
         repo,
@@ -179,14 +210,47 @@ fn blamed_lines(
             }
         },
     )?;
-    let total: u32 = by_commit.values().sum();
-    let mut lines: HashMap<AuthorId, u32> = HashMap::new();
-    for c in index.commits.iter() {
-        if let (Some(&n), Some(author)) = (by_commit.get(&c.id), index.author_of(c)) {
-            *lines.entry(author).or_default() += n;
-        }
+    Ok(by_commit)
+}
+
+fn without_own(index: &mut Index, own: &[bool]) -> Index {
+    let kept = index.commits.iter().zip(own).filter(|(_, &own)| !own);
+    let kept: Vec<_> = kept.map(|(c, _)| *c).collect();
+    Index {
+        schema_version: index.schema_version,
+        repo: index.repo.clone(),
+        frontier: Vec::new(),
+        commits: std::mem::replace(&mut index.commits, kept.into()),
+        changes: Column::default(),
+        subjects: Column::default(),
+        paths: index.paths.clone(),
+        authors: AuthorTable::default(),
+        head: index.head.clone(),
+        head_commit: index.head_commit,
+        file_history: Vec::new(),
+        history_truncated: index.history_truncated,
+        span: index.span,
+        co_authors: Vec::new(),
     }
-    Ok((lines, total))
+}
+
+fn sides(
+    repo: &GixRepo,
+    graph: &CommitGraph,
+    index: &Index,
+    base: Oid,
+    head: Oid,
+) -> anyhow::Result<(Option<Vec<bool>>, Vec<bool>)> {
+    let reached = |commit: Oid| graph.reached_from(index, &[commit]);
+    if let (Some(from_base), Some(from_head)) = (reached(base), reached(head)) {
+        let own = from_head.iter().zip(&from_base).map(|(&h, &b)| h && !b);
+        let own = own.collect();
+        return Ok((Some(from_base), own));
+    }
+    let own = repo.commits_only_in(head, base)?;
+    let from_base = repo.ancestors(&[base])?;
+    let each = |held: &HashSet<Oid>| index.commits.iter().map(|c| held.contains(&c.id)).collect();
+    Ok((from_base.as_ref().map(each), each(&own)))
 }
 
 struct FolderCommits {
@@ -503,45 +567,72 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
     let mut loaded = load(&repo, &options, &mut |p| meter.show(p))?;
     meter.clear();
     let accounts = with_accounts(&repo, &options, &mut loaded.index, None)?;
-    let own = repo.commits_only_in(head, base_tip)?;
-    if !own.is_empty() {
-        loaded
-            .index
-            .commits
-            .vec_mut()
-            .retain(|c| !own.contains(&c.id));
-    }
+    let mut graph = CommitGraph::of(&repo, &options, &loaded.index, loaded.lineage)?;
+    graph.keep(&loaded.index);
+    let trail = loaded.trail(&repo, &options)?;
+    let parents = graph.parent_table();
+    let (from_base, own) = sides(&repo, &graph, &loaded.index, base_tip, head)?;
+    let mainline: Vec<u8> = from_base
+        .iter()
+        .flatten()
+        .zip(&own)
+        .filter(|(_, &own)| !own)
+        .map(|(&reached, _)| if reached { ON_MAINLINE } else { 0 })
+        .collect();
+    let whole = own
+        .contains(&true)
+        .then(|| without_own(&mut loaded.index, &own));
     let index = &loaded.index;
-    let mainline: Vec<u8> = match repo.ancestors(&[base_tip])? {
-        Some(reached) => index
-            .commits
-            .iter()
-            .map(|c| {
-                if reached.contains(&c.id) {
-                    ON_MAINLINE
-                } else {
-                    0
-                }
-            })
-            .collect(),
-        None => Vec::new(),
-    };
     let anchor = match args.common.anchor {
         Some(anchor) => anchor,
         None => repo.commit_time(base_tip)?,
     };
     let label = args.window.label();
-    let a = Analysis::on(
-        index,
-        &mainline,
-        args.window.window(anchor),
-        args.common.metrics(),
-    );
     let mut logins = api::login_of(&api::logins(index, &accounts));
     let colours = api::colours(index);
-    let (lines, total_lines) = blamed_lines(&repo, index, base, &changes)?;
-    let commits = folder_commits(&a, &changes);
-    let active_people = active(index, &mainline, anchor);
+    let changed: Vec<String> = changes
+        .iter()
+        .map(|c| String::from_utf8_lossy(&c.path).into_owned())
+        .collect();
+    let companion = |a: &Analysis<'_>, logins: &HashMap<AuthorId, String>| {
+        let cx = api::Context {
+            window: label,
+            colours: &colours,
+            releases: &[],
+            lines_counted: false,
+            login_of: logins,
+            emails: false,
+        };
+        let alive = |path: &[u8]| repo.has_file(head, path).unwrap_or(false);
+        Companion::of(a, &cx, &changed, &alive)
+    };
+    let past = Past {
+        trail: &trail,
+        parents: &parents,
+    };
+    let sources = repo.threads();
+    let (by_commit, (a, commits, active_people, known)) = both(
+        || {
+            let whole = whole.as_ref().unwrap_or(index);
+            blamed_lines(&sources.local(), &options, whole, past, base, &changes)
+        },
+        || {
+            let window = args.window.window(anchor);
+            let a = Analysis::on(index, &mainline, window, args.common.metrics());
+            let commits = folder_commits(&a, &changes);
+            let active_people = active(index, &mainline, anchor);
+            let known = args.common.offline.then(|| companion(&a, &logins));
+            (a, commits, active_people, known)
+        },
+    );
+    let by_commit = by_commit?;
+    let total_lines: u32 = by_commit.values().sum();
+    let mut lines: HashMap<AuthorId, u32> = HashMap::new();
+    for c in index.commits.iter() {
+        if let (Some(&n), Some(author)) = (by_commit.get(&c.id), index.author_of(c)) {
+            *lines.entry(author).or_default() += n;
+        }
+    }
     let suggested = reviewers(
         &repo,
         index,
@@ -555,20 +646,7 @@ pub fn run(args: ReviewArgs) -> anyhow::Result<()> {
         args.common.offline,
         &colours,
     );
-    let changed: Vec<String> = changes
-        .iter()
-        .map(|c| String::from_utf8_lossy(&c.path).into_owned())
-        .collect();
-    let cx = api::Context {
-        window: label,
-        colours: &colours,
-        releases: &[],
-        lines_counted: false,
-        login_of: &logins,
-        emails: false,
-    };
-    let alive = |path: &[u8]| repo.has_file(head, path).unwrap_or(false);
-    let companion = Companion::of(&a, &cx, &changed, &alive);
+    let companion = known.unwrap_or_else(|| companion(&a, &logins));
     let held: Vec<Vec<AuthorId>> = companion
         .hotspots
         .iter()

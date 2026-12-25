@@ -14,6 +14,7 @@ use crate::identity::resolve_authors;
 use crate::identity::IdentityRules;
 use crate::source::{CommitSink, Numbers, RawChange, RawChangeKind, RawCommit};
 use crate::threads::{both, sort_on_threads};
+use crate::trail::Names;
 
 #[derive(Debug, Clone, Copy)]
 struct PendingChange {
@@ -49,14 +50,14 @@ pub struct WalkedParents {
 pub const OUTSIDE: u32 = 1 << 31;
 
 #[derive(Default)]
-struct Ids(Vec<Vec<Option<u32>>>);
+pub(crate) struct Ids(Vec<Vec<Option<u32>>>);
 
 impl Ids {
-    fn get(&self, (thread, number): (u32, u32)) -> Option<u32> {
+    pub fn get(&self, (thread, number): (u32, u32)) -> Option<u32> {
         *self.0.get(thread as usize)?.get(number as usize)?
     }
 
-    fn set(&mut self, (thread, number): (u32, u32), id: u32) {
+    pub fn set(&mut self, (thread, number): (u32, u32), id: u32) {
         let (thread, number) = (thread as usize, number as usize);
         if self.0.len() <= thread {
             self.0.resize_with(thread + 1, Vec::new);
@@ -147,6 +148,13 @@ impl IndexBuilder {
             signature_ids,
             base: Some(index),
             ..IndexBuilder::new(rules)
+        }
+    }
+
+    pub(crate) fn names(&self) -> Names<'_> {
+        Names {
+            table: &self.paths,
+            ids: &self.path_ids,
         }
     }
 
@@ -602,7 +610,7 @@ impl CommitSink for IndexBuilder {
     }
 }
 
-pub(crate) enum Resolved<'a> {
+enum Resolved<'a> {
     Rename {
         from: &'a [u8],
         to: &'a [u8],
@@ -619,67 +627,69 @@ fn may_hold_renames(changes: &[RawChange<'_>]) -> bool {
     has(RawChangeKind::Added) && has(RawChangeKind::Deleted)
 }
 
-pub(crate) fn pair_exact_renames<'a>(changes: &[RawChange<'a>]) -> Vec<Resolved<'a>> {
-    if !may_hold_renames(changes) {
-        return changes
-            .iter()
-            .enumerate()
-            .map(|(raw, c)| Resolved::Plain {
+fn pair_exact_renames<'a>(changes: &[RawChange<'a>]) -> Vec<Resolved<'a>> {
+    pair_exact(changes.len(), |i| {
+        changes.get(i).map_or((RawChangeKind::Modified, None), |c| {
+            (c.kind, Some(c.blob).filter(|&b| b != Oid::ZERO))
+        })
+    })
+    .into_iter()
+    .filter_map(|(raw, from)| {
+        let c = changes.get(raw)?;
+        Some(match from {
+            Some(from) => Resolved::Rename {
+                from: changes.get(from)?.path,
+                to: c.path,
+            },
+            None => Resolved::Plain {
                 path: c.path,
-                raw,
                 kind: plain_kind(c.kind),
-            })
-            .collect();
+                raw,
+            },
+        })
+    })
+    .collect()
+}
+
+/// Pairs each file a commit added with one of the same contents it deleted, given the kind and contents of each change by its place: first the files renamed, each with the place it was deleted at, then every other change.
+pub(crate) fn pair_exact<K: Copy + Eq + std::hash::Hash>(
+    count: usize,
+    of: impl Fn(usize) -> (RawChangeKind, Option<K>),
+) -> Vec<(usize, Option<usize>)> {
+    let has = |kind| (0..count).any(|i| of(i).0 == kind);
+    if !has(RawChangeKind::Added) || !has(RawChangeKind::Deleted) {
+        return (0..count).map(|i| (i, None)).collect();
     }
-    let mut deletions_by_blob: foldhash::HashMap<Oid, Vec<usize>> = Default::default();
-    for (i, c) in changes.iter().enumerate() {
-        if c.kind == RawChangeKind::Deleted {
-            deletions_by_blob.entry(c.blob).or_default().push(i);
+    let mut deleted: foldhash::HashMap<K, Vec<usize>> = Default::default();
+    for i in 0..count {
+        if let (RawChangeKind::Deleted, Some(blob)) = of(i) {
+            deleted.entry(blob).or_default().push(i);
         }
     }
 
-    let mut consumed = vec![false; changes.len()];
-    let mut out = Vec::with_capacity(changes.len());
-
-    for (i, c) in changes.iter().enumerate() {
-        if c.kind != RawChangeKind::Added {
-            continue;
-        }
-        if c.blob == Oid::ZERO {
-            continue;
-        }
-        let Some(candidates) = deletions_by_blob.get_mut(&c.blob) else {
+    let mut consumed = vec![false; count];
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let (RawChangeKind::Added, Some(blob)) = of(i) else {
             continue;
         };
-        let Some(pos) = candidates.pop() else {
+        let Some(from) = deleted.get_mut(&blob).and_then(Vec::pop) else {
             continue;
         };
-        let Some(deleted) = changes.get(pos) else {
-            continue;
-        };
-        if let Some(flag) = consumed.get_mut(i) {
-            *flag = true;
+        for at in [i, from] {
+            if let Some(flag) = consumed.get_mut(at) {
+                *flag = true;
+            }
         }
-        if let Some(flag) = consumed.get_mut(pos) {
-            *flag = true;
-        }
-        out.push(Resolved::Rename {
-            from: deleted.path,
-            to: c.path,
-        });
+        out.push((i, Some(from)));
     }
-
-    for (i, c) in changes.iter().enumerate() {
-        if consumed.get(i).copied().unwrap_or(false) {
-            continue;
-        }
-        out.push(Resolved::Plain {
-            path: c.path,
-            raw: i,
-            kind: plain_kind(c.kind),
-        });
-    }
-
+    out.extend(
+        consumed
+            .into_iter()
+            .enumerate()
+            .filter(|(_, consumed)| !consumed)
+            .map(|(i, _)| (i, None)),
+    );
     out
 }
 
@@ -704,7 +714,13 @@ mod tests {
     }
 
     fn raw(path: &[u8], kind: RawChangeKind, blob: Oid) -> RawChange<'_> {
-        RawChange { path, kind, blob }
+        RawChange {
+            path,
+            kind,
+            blob,
+            before: None,
+            symlink: false,
+        }
     }
 
     #[test]

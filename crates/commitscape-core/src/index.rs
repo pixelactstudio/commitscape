@@ -697,6 +697,13 @@ impl PathTable {
             .filter_map(|&[file, path]| Some((FileId(file), self.names.get(path as usize)?)))
     }
 
+    /// Every path a file is at or was renamed from, with the file.
+    pub fn places(&self) -> impl Iterator<Item = (PathId, FileId)> + '_ {
+        let now = self.current.iter().zip(0u32..);
+        let before = self.departures.iter().map(|&(file, path)| (path, file));
+        now.map(|(&path, file)| (path, FileId(file))).chain(before)
+    }
+
     pub fn len(&self) -> usize {
         self.current.len()
     }

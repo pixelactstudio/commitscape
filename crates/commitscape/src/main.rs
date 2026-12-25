@@ -515,6 +515,7 @@ pub(crate) fn count_lines_kept(
         skip_files: commitscape_metrics::skipped_files(index),
         mainline,
         budget,
+        trail: loaded.trail.clone(),
     };
     let masking = Masking {
         bulk: metrics.max_changeset_size,

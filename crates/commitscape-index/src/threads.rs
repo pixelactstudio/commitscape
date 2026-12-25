@@ -41,10 +41,7 @@ pub(crate) fn on_each_beside<T: Send>(
 }
 
 /// Runs both, the first beside this thread where more than one may run, and returns what each made.
-pub(crate) fn both<A: Send, B>(
-    beside: impl FnOnce() -> A + Send,
-    own: impl FnOnce() -> B,
-) -> (A, B) {
+pub fn both<A: Send, B>(beside: impl FnOnce() -> A + Send, own: impl FnOnce() -> B) -> (A, B) {
     if threads(2) == 1 {
         return (beside(), own());
     }
