@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vite-plus/test";
-import { isQuiet, makingAhead, previewOf } from "./ahead";
+import { isQuiet, makingAhead } from "./ahead";
 
 test("work made ahead runs one at a time, waits while the Site is busy, and is not counted as a visit", async () => {
   let busy = true;
@@ -44,8 +44,4 @@ test("what waits is dropped when memory is short", async () => {
   free = 1024 ** 3;
   ahead.later("b", ran);
   await expect.poll(() => ran.mock.calls.length).toBe(1);
-});
-
-test("a repository's preview is its own Card", () => {
-  expect(previewOf("acme", "rocket")).toBe("/api/cards/gh/acme/rocket/repository.png");
 });

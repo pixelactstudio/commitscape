@@ -3,7 +3,7 @@ import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { getViewer } from "./functions/account";
 import { getCopy } from "./functions/copies";
 import { getSharedWork } from "./functions/work";
-import { EVERY_VISITORS, makingAhead, previewOf } from "./server/ahead";
+import { EVERY_VISITORS, makingAhead } from "./server/ahead";
 import { bearerOf, holderOf } from "./server/api-tokens";
 import { auth } from "./server/auth";
 import { db, engine, reports, siteTokenOf } from "./server/context";
@@ -12,6 +12,7 @@ import { gate, unkept } from "./server/gate";
 import { workDigestHooks } from "./server/hook-worker";
 import { isCall, keeping, keptCall, keptResponse, listenForChanges } from "./server/kept";
 import { keepReportsPlain, nameRequest } from "./server/telemetry";
+import { deps } from "./server/viewer";
 import { warmSite } from "./server/warm";
 
 keepReportsPlain(new URL(env.BETTER_AUTH_URL).host);
@@ -59,7 +60,11 @@ const ahead = {
     made.later("pdf writing", async () => (await import("./server/work-pdf")).warmPdf());
     EVERY_VISITORS.forEach(draw);
   },
-  repository: (owner: string, name: string) => draw(previewOf(owner, name)),
+  repository: (owner: string, name: string) =>
+    made.later(`preview ${owner}/${name}`, async () => {
+      const { drawPreview } = await import("./server/cards");
+      await drawPreview({ ...deps(), site: new URL(env.BETTER_AUTH_URL).host }, owner, name);
+    }),
 };
 
 const site = wrapFetchWithSentry({

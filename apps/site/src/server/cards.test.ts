@@ -17,7 +17,7 @@ import {
   personCardData,
   storedProfile,
 } from "./card-data";
-import { CARD_FOR, cardImage, type CardDeps } from "./cards";
+import { CARD_FOR, cardImage, drawPreview, type CardDeps } from "./cards";
 import { saveChoices } from "./people";
 
 const { profiles } = schema;
@@ -298,6 +298,42 @@ const VITALS = {
   bus_factor: 3,
   releases: { in_year: 1, typical_gap_days: null, since_last_days: 40 },
 };
+
+describe("a repository's preview Card", () => {
+  test("is drawn again from a newer Report while the kept copy is still new", async () => {
+    const deps = await cardDeps();
+    const answers = (commits: number) => ({
+      "/api/outline?": { weeks: null },
+      "/api/landscape?window=1y": {
+        to: now(),
+        now: { commits, people: 2 },
+        hills: { rows: [{ path: "src", counts: [1, 2, 3] }] },
+      },
+    });
+    await builtRepo(deps, "acme/rocket", answers(3));
+    const card = async () =>
+      text(
+        (await cardImage(deps, "repository", { owner: "acme", repo: "rocket" }, "light", "svg"))
+          .body,
+      );
+    const first = await card();
+    const newer = reportPrefix("acme/rocket", "b2");
+    await storeReport(
+      deps.storage,
+      newer,
+      gzipSync(
+        JSON.stringify({
+          meta: { name: "acme/rocket", windows: ["1y"], window: "1y", anchor: 0, history: "full" },
+          data: answers(4),
+        }),
+      ),
+    );
+    await deps.db.update(schema.repositories).set({ reportKey: newer });
+    expect(await card()).toBe(first);
+    await drawPreview(deps, "acme", "rocket");
+    expect(await card()).not.toBe(first);
+  });
+});
 
 describe("a repository's badges", () => {
   test("say what the Report's Vitals say, and are stored like any Card", async () => {

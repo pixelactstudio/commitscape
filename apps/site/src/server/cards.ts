@@ -188,6 +188,11 @@ const pngOf = (svg: string) =>
     .render()
     .asPng();
 
+/** Draws the Card a link to a repository shows from what is published now, and keeps it in place of any kept copy. */
+export async function drawPreview(deps: CardDeps, owner: string, repo: string): Promise<void> {
+  await store(deps, "repository", { owner, repo }, "light", DEFAULT_OPTIONS);
+}
+
 /** Loads the fonts and the code that draw a Card and its PNG, so the first Card asked for does not pay for it. */
 export async function warmDrawing(): Promise<void> {
   const { still } = await renderWords("commitscape", "ready", "repository", {
