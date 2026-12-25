@@ -399,16 +399,22 @@ fn a_command_that_reads_the_cache_again_does_not_wait_for_itself() {
         "package.json",
         "{\"dependencies\":{\"react\":\"^19.0.0\"}}",
     );
-    for time in ["the first", "the second"] {
-        let args = ["share", "--yes", "--cache-dir"];
-        let done = ended(
-            started(&args, &[&cache, &repo], Stdio::piped()),
-            &format!("{time} share"),
-        );
-        let said = String::from_utf8_lossy(&done.stderr).into_owned();
-        assert!(said.contains("could not be reached"), "{time}: {said}");
-        assert!(report(&cache).exists());
-    }
+    get("stats", &repo, &cache);
+    let kept = file_of(&report(&cache));
+    let manifests = folder(&cache).join("manifests");
+    assert!(!manifests.exists());
+    let done = ended(
+        started(
+            &["share", "--yes", "--cache-dir"],
+            &[&cache, &repo],
+            Stdio::piped(),
+        ),
+        "share",
+    );
+    let said = String::from_utf8_lossy(&done.stderr).into_owned();
+    assert!(said.contains("could not be reached"), "{said}");
+    assert!(manifests.exists());
+    assert_eq!(file_of(&report(&cache)), kept);
 }
 
 #[cfg(target_os = "linux")]
@@ -429,7 +435,10 @@ fn a_command_still_writing_its_answer_keeps_no_other_waiting() {
     let maps = format!("/proc/{}/maps", slow.id());
     let start = Instant::now();
     while !std::fs::read_to_string(&maps).is_ok_and(|m| m.contains(".cols")) {
-        assert!(start.elapsed() < Duration::from_secs(60), "nothing was read");
+        assert!(
+            start.elapsed() < Duration::from_secs(60),
+            "nothing was read"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
     commit(&repo, 1_700_259_200, "bob", "src/c.rs", "c\n");
