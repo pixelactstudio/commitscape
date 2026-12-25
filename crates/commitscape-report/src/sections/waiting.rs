@@ -136,12 +136,13 @@ impl Shipping {
         }
         for (id, arrival) in on_mainline {
             let taken = out.before(arrival);
-            out.shipped.extend(tags.remove(&id).map(|(tag, time)| Shipment {
-                tag,
-                time,
-                arrival,
-                taken,
-            }));
+            out.shipped
+                .extend(tags.remove(&id).map(|(tag, time)| Shipment {
+                    tag,
+                    time,
+                    arrival,
+                    taken,
+                }));
         }
         let shipped = &mut out.shipped;
         shipped.sort_by(|x, y| x.arrival.cmp(&y.arrival).then(x.time.cmp(&y.time)));
@@ -180,9 +181,9 @@ impl Shipping {
     }
 
     fn oldest_waiting(&self, t: i64) -> Option<i64> {
-        let taken = self.newest(t).map_or(0, |s| {
-            self.moments.partition_point(|&m| m <= s.arrival)
-        });
+        let taken = self
+            .newest(t)
+            .map_or(0, |s| self.moments.partition_point(|&m| m <= s.arrival));
         self.moments.get(taken).copied().filter(|&m| m <= t)
     }
 

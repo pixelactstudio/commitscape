@@ -3,9 +3,7 @@ use std::collections::BTreeMap;
 
 use commitscape_core::{AuthorId, FileClass, FileId, HeadFile, Oid};
 use commitscape_metrics::compare_text;
-use commitscape_metrics::facts::{
-    Named, Nested, Postings, Reach, Renumbered, Tally, Track, NONE,
-};
+use commitscape_metrics::facts::{Named, Nested, Postings, Reach, Renumbered, Tally, Track, NONE};
 use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::spread::spans;
 use rayon::prelude::*;

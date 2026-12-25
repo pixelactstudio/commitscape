@@ -319,12 +319,8 @@ static ADDED: LazyLock<Words<CommitKind>> = LazyLock::new(|| {
     ])
 });
 
-static IMPROVED: LazyLock<Words<CommitKind>> = LazyLock::new(|| {
-    Words::of(&[(
-        CommitKind::Performance,
-        &["perf", "performance", "speed"],
-    )])
-});
+static IMPROVED: LazyLock<Words<CommitKind>> =
+    LazyLock::new(|| Words::of(&[(CommitKind::Performance, &["perf", "performance", "speed"])]));
 
 static UNNAMED: LazyLock<Words<()>> = LazyLock::new(|| Words::of(&[((), NOT_SCOPES)]));
 
@@ -433,10 +429,7 @@ fn colon<'s>((head, rest): (&'s str, &'s str)) -> Option<(&'s str, &'s str)> {
     (token(head) && !rest.is_empty() && !says()).then_some((head, rest))
 }
 
-fn scoped<'s>(
-    subject: &'s str,
-    mut cut: Option<(&'s str, &'s str)>,
-) -> (Option<&'s str>, &'s str) {
+fn scoped<'s>(subject: &'s str, mut cut: Option<(&'s str, &'s str)>) -> (Option<&'s str>, &'s str) {
     let mut scope = None;
     let mut rest = subject;
     while let Some((found, after)) = bracketed(rest).or_else(|| cut.and_then(colon)) {

@@ -186,7 +186,11 @@ fn a_role_read_folder_by_folder_is_the_one_the_whole_path_gives() {
         let folders = [n % 20, n / 20 % 20, n / 400].map(|at| FOLDERS[at]);
         for depth in 0..=folders.len() {
             for name in NAMES.iter().skip(n % 5).step_by(5) {
-                let mut path = folders.map(|f| format!("{f}/")).into_iter().take(depth).collect::<String>();
+                let mut path = folders
+                    .map(|f| format!("{f}/"))
+                    .into_iter()
+                    .take(depth)
+                    .collect::<String>();
                 path.push_str(name);
                 let own = role_of(path.as_bytes());
                 assert_eq!(own, plain::role_of(path.as_bytes()), "{path}");

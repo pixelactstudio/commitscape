@@ -452,7 +452,9 @@ impl OwnersCompared {
         let disagree_total = disagree.len() as u32;
         disagree.truncate(LISTED);
         let head = index.head.iter();
-        let files = head.filter(|h| index.paths.path_id(h.file).is_some()).count() as u32;
+        let files = head
+            .filter(|h| index.paths.path_id(h.file).is_some())
+            .count() as u32;
         OwnersCompared {
             window: label.to_string(),
             path: file.map(|f| f.path.clone()),
@@ -630,7 +632,15 @@ mod tests {
                 .map(|r| paths.iter().filter(|p| line(p) == Some(r.line)).count() as u32)
                 .collect();
             assert_eq!(owned.covers(), covers, "{text}");
-            for dir in ["", "src/", "src/core/", "docs/", "deep/", "lib/src/", "none/"] {
+            for dir in [
+                "",
+                "src/",
+                "src/core/",
+                "docs/",
+                "deep/",
+                "lib/src/",
+                "none/",
+            ] {
                 let mut by: BTreeMap<&[String], u32> = BTreeMap::new();
                 for path in paths.iter().filter(|p| p.starts_with(dir)) {
                     let owners = owning(&rules, path).map_or(&[][..], |r| r.owners.as_slice());

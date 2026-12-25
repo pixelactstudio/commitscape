@@ -161,7 +161,11 @@ impl Reader<'_> {
         let mut end = 0;
         for (at, c) in (span.start..).zip(commits.get(span.clone()).unwrap_or_default()) {
             let merge = if c.is_merge() { MERGE } else { 0 };
-            let on = if self.mainline.holds(at) { ON_MAINLINE } else { 0 };
+            let on = if self.mainline.holds(at) {
+                ON_MAINLINE
+            } else {
+                0
+            };
             out.who.push(self.index.author_of(c).map_or(NONE, |p| p.0));
             out.marks.push(kind_code(c) | merge | on);
             end += u32::from(c.subject_len);

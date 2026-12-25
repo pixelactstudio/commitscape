@@ -93,7 +93,11 @@ impl Numbered {
     }
 }
 
-fn folders_of(index: &Index, folders: &Folders, files: &[FileId]) -> serde_json::Result<[Vec<u8>; 2]> {
+fn folders_of(
+    index: &Index,
+    folders: &Folders,
+    files: &[FileId],
+) -> serde_json::Result<[Vec<u8>; 2]> {
     let mut named: Vec<u8> = Vec::new();
     let mut folder: Vec<u8> = Vec::with_capacity(files.len() * 6);
     let mut places = vec![NONE; folders.len()];

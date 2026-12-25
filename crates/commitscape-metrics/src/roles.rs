@@ -24,8 +24,7 @@ static GENERATED_FOLDERS: LazyLock<Names> = LazyLock::new(|| {
     ])
 });
 
-static GENERATED_MARKS: LazyLock<Names> =
-    LazyLock::new(|| Names::of(["min", "generated", "gen"]));
+static GENERATED_MARKS: LazyLock<Names> = LazyLock::new(|| Names::of(["min", "generated", "gen"]));
 
 fn ends(a: &[u8], b: &str) -> bool {
     a.len()

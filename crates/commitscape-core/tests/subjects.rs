@@ -150,29 +150,28 @@ mod plain {
                 CommitKind::Docs
             }
             "fix" | "fixes" | "fixed" | "fixing" | "bugfix" | "bugfixes" | "hotfix" | "correct"
-            | "corrects" | "resolve" | "resolves" | "resolved" | "repair" | "prevent" | "prevents"
-            | "avoid" | "avoids" | "handle" | "handles" | "ensure" | "ensures" | "don't" | "dont"
-            | "guard" | "workaround" | "stop" | "stops" | "preserve" | "preserves" | "restore"
-            | "restores" | "keep" | "keeps" => CommitKind::Fix,
+            | "corrects" | "resolve" | "resolves" | "resolved" | "repair" | "prevent"
+            | "prevents" | "avoid" | "avoids" | "handle" | "handles" | "ensure" | "ensures"
+            | "don't" | "dont" | "guard" | "workaround" | "stop" | "stops" | "preserve"
+            | "preserves" | "restore" | "restores" | "keep" | "keeps" => CommitKind::Fix,
             "add" | "adds" | "added" | "adding" | "implement" | "implements" | "implemented"
             | "support" | "supports" | "introduce" | "introduces" | "introduced" | "allow"
-            | "allows" | "enable" | "enables" | "new" | "create" | "creates" | "expose" | "exposes"
-            | "provide" | "provides" => CommitKind::Feature,
+            | "allows" | "enable" | "enables" | "new" | "create" | "creates" | "expose"
+            | "exposes" | "provide" | "provides" => CommitKind::Feature,
             "remove" | "removes" | "removed" | "removing" | "delete" | "deletes" | "deleted"
-            | "drop" | "drops" | "dropped" | "clean" | "cleans" | "cleanup" | "rename" | "renames"
-            | "renamed" | "move" | "moves" | "moved" | "refactor" | "refactors" | "refactored"
-            | "refactoring" | "simplify" | "simplifies" | "simplified" | "extract" | "extracts"
-            | "inline" | "inlines" | "restructure" | "reorganize" | "reorganise" | "replace"
-            | "replaces" | "migrate" | "migrates" | "convert" | "converts" | "rm" | "deduplicate"
-            | "dedupe" | "consolidate" | "unify" | "split" | "tidy" | "port" | "ports" => {
-                CommitKind::Refactor
-            }
+            | "drop" | "drops" | "dropped" | "clean" | "cleans" | "cleanup" | "rename"
+            | "renames" | "renamed" | "move" | "moves" | "moved" | "refactor" | "refactors"
+            | "refactored" | "refactoring" | "simplify" | "simplifies" | "simplified"
+            | "extract" | "extracts" | "inline" | "inlines" | "restructure" | "reorganize"
+            | "reorganise" | "replace" | "replaces" | "migrate" | "migrates" | "convert"
+            | "converts" | "rm" | "deduplicate" | "dedupe" | "consolidate" | "unify" | "split"
+            | "tidy" | "port" | "ports" => CommitKind::Refactor,
             "bump" | "bumps" | "bumped" | "upgrade" | "upgrades" | "upgraded" | "pin" | "pins" => {
                 CommitKind::Build
             }
             "update" | "updates" | "updated" if says_new_version(after) => CommitKind::Build,
-            "doc" | "docs" | "readme" | "typo" | "typos" | "document" | "documents" | "documented"
-            | "documentation" => CommitKind::Docs,
+            "doc" | "docs" | "readme" | "typo" | "typos" | "document" | "documents"
+            | "documented" | "documentation" => CommitKind::Docs,
             "test" | "tests" => CommitKind::Test,
             "perf" | "optimize" | "optimizes" | "optimise" | "optimises" | "optimized"
             | "optimised" | "faster" => CommitKind::Performance,
@@ -215,9 +214,9 @@ mod plain {
         !head.is_empty()
             && head.len() <= SCOPE_MAX
             && head.starts_with(|c: char| c.is_alphanumeric() || c == '.' || c == '_')
-            && head
-                .chars()
-                .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | '+' | ',' | '*'))
+            && head.chars().all(|c| {
+                c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | '+' | ',' | '*')
+            })
             && head.chars().any(|c| c.is_alphabetic())
             && !version
             && !head.ends_with('/')
@@ -293,37 +292,233 @@ mod plain {
 }
 
 const WORDS: &[&str] = &[
-    "fix", "fixes", "fixed", "fixing", "bugfix", "bugfixes", "hotfix", "correct", "corrects",
-    "resolve", "resolves", "resolved", "repair", "prevent", "prevents", "avoid", "avoids",
-    "handle", "handles", "ensure", "ensures", "don't", "dont", "guard", "workaround", "stop",
-    "stops", "preserve", "preserves", "restore", "restores", "keep", "keeps", "add", "adds",
-    "added", "adding", "more", "implement", "implements", "implemented", "support", "supports",
-    "introduce", "introduces", "introduced", "allow", "allows", "enable", "enables", "new",
-    "create", "creates", "expose", "exposes", "provide", "provides", "remove", "removes",
-    "removed", "removing", "delete", "deletes", "deleted", "drop", "drops", "dropped", "clean",
-    "cleans", "cleanup", "rename", "renames", "renamed", "move", "moves", "moved", "refactor",
-    "refactors", "refactored", "refactoring", "simplify", "simplifies", "simplified", "extract",
-    "extracts", "inline", "inlines", "restructure", "reorganize", "reorganise", "replace",
-    "replaces", "migrate", "migrates", "convert", "converts", "rm", "deduplicate", "dedupe",
-    "consolidate", "unify", "split", "tidy", "port", "ports", "bump", "bumps", "bumped",
-    "upgrade", "upgrades", "upgraded", "pin", "pins", "update", "updates", "updated", "doc",
-    "docs", "readme", "typo", "typos", "document", "documents", "documented", "documentation",
-    "test", "tests", "testing", "unit", "perf", "optimize", "optimizes", "optimise", "optimises",
-    "optimized", "optimised", "faster", "speed", "speeds", "up", "improve", "improves",
-    "performance", "revert", "reverts", "reverted", "feat", "feature", "style", "build", "ci",
-    "deps", "chore",
+    "fix",
+    "fixes",
+    "fixed",
+    "fixing",
+    "bugfix",
+    "bugfixes",
+    "hotfix",
+    "correct",
+    "corrects",
+    "resolve",
+    "resolves",
+    "resolved",
+    "repair",
+    "prevent",
+    "prevents",
+    "avoid",
+    "avoids",
+    "handle",
+    "handles",
+    "ensure",
+    "ensures",
+    "don't",
+    "dont",
+    "guard",
+    "workaround",
+    "stop",
+    "stops",
+    "preserve",
+    "preserves",
+    "restore",
+    "restores",
+    "keep",
+    "keeps",
+    "add",
+    "adds",
+    "added",
+    "adding",
+    "more",
+    "implement",
+    "implements",
+    "implemented",
+    "support",
+    "supports",
+    "introduce",
+    "introduces",
+    "introduced",
+    "allow",
+    "allows",
+    "enable",
+    "enables",
+    "new",
+    "create",
+    "creates",
+    "expose",
+    "exposes",
+    "provide",
+    "provides",
+    "remove",
+    "removes",
+    "removed",
+    "removing",
+    "delete",
+    "deletes",
+    "deleted",
+    "drop",
+    "drops",
+    "dropped",
+    "clean",
+    "cleans",
+    "cleanup",
+    "rename",
+    "renames",
+    "renamed",
+    "move",
+    "moves",
+    "moved",
+    "refactor",
+    "refactors",
+    "refactored",
+    "refactoring",
+    "simplify",
+    "simplifies",
+    "simplified",
+    "extract",
+    "extracts",
+    "inline",
+    "inlines",
+    "restructure",
+    "reorganize",
+    "reorganise",
+    "replace",
+    "replaces",
+    "migrate",
+    "migrates",
+    "convert",
+    "converts",
+    "rm",
+    "deduplicate",
+    "dedupe",
+    "consolidate",
+    "unify",
+    "split",
+    "tidy",
+    "port",
+    "ports",
+    "bump",
+    "bumps",
+    "bumped",
+    "upgrade",
+    "upgrades",
+    "upgraded",
+    "pin",
+    "pins",
+    "update",
+    "updates",
+    "updated",
+    "doc",
+    "docs",
+    "readme",
+    "typo",
+    "typos",
+    "document",
+    "documents",
+    "documented",
+    "documentation",
+    "test",
+    "tests",
+    "testing",
+    "unit",
+    "perf",
+    "optimize",
+    "optimizes",
+    "optimise",
+    "optimises",
+    "optimized",
+    "optimised",
+    "faster",
+    "speed",
+    "speeds",
+    "up",
+    "improve",
+    "improves",
+    "performance",
+    "revert",
+    "reverts",
+    "reverted",
+    "feat",
+    "feature",
+    "style",
+    "build",
+    "ci",
+    "deps",
+    "chore",
 ];
 
 const OTHERS: &[&str] = &[
-    "the", "parser", "to", "v1.2", "V3", "1.2.3", "v", "mm/slab", "drm/amd/display", "KVM",
-    "x86/mmu", "a/", "_x", ".x", "a,b", "a+b", "*.rs", "-x", "[DevTools]", "[a][b]", "[1/3]",
-    "[WIP]", "[a b c d]", "[]", "[ ]", "[", "]", "(", ")", "!", "fix(parser)", "feat!",
-    "fix(api)!", "fix[devtools]", "fix(a]", "fix()", "fix( )", "fix((x)", "chore(deps", "wip",
-    "NOTE", "skip ci", "[skip ci]", "re", "BREAKING", "Revert \"x\"", "Revert 'x'", "Merge ",
-    "Merge branch ", "Merge pull request ", "Merged ", "Rollup merge of ", "Auto merge of ",
-    "Merge tag ", "\u{e9}t\u{e9}", "\u{394}", "\u{a0}", "\u{3000}", "fix\u{a0}", "fix\0",
-    "\0", "\u{663}", "documentations", "fourteenletter", "fifteenlettersx", "sixteenlettersxx",
-    "a-name-that-is-longer-than-forty-letters-can-be", "https://example.com", "", ":", ": ",
+    "the",
+    "parser",
+    "to",
+    "v1.2",
+    "V3",
+    "1.2.3",
+    "v",
+    "mm/slab",
+    "drm/amd/display",
+    "KVM",
+    "x86/mmu",
+    "a/",
+    "_x",
+    ".x",
+    "a,b",
+    "a+b",
+    "*.rs",
+    "-x",
+    "[DevTools]",
+    "[a][b]",
+    "[1/3]",
+    "[WIP]",
+    "[a b c d]",
+    "[]",
+    "[ ]",
+    "[",
+    "]",
+    "(",
+    ")",
+    "!",
+    "fix(parser)",
+    "feat!",
+    "fix(api)!",
+    "fix[devtools]",
+    "fix(a]",
+    "fix()",
+    "fix( )",
+    "fix((x)",
+    "chore(deps",
+    "wip",
+    "NOTE",
+    "skip ci",
+    "[skip ci]",
+    "re",
+    "BREAKING",
+    "Revert \"x\"",
+    "Revert 'x'",
+    "Merge ",
+    "Merge branch ",
+    "Merge pull request ",
+    "Merged ",
+    "Rollup merge of ",
+    "Auto merge of ",
+    "Merge tag ",
+    "\u{e9}t\u{e9}",
+    "\u{394}",
+    "\u{a0}",
+    "\u{3000}",
+    "fix\u{a0}",
+    "fix\0",
+    "\0",
+    "\u{663}",
+    "documentations",
+    "fourteenletter",
+    "fifteenlettersx",
+    "sixteenlettersxx",
+    "a-name-that-is-longer-than-forty-letters-can-be",
+    "https://example.com",
+    "",
+    ":",
+    ": ",
 ];
 
 const JOINS: &[&str] = &[
@@ -369,9 +564,17 @@ impl Dice {
 }
 
 fn same(subject: &str) {
-    assert_eq!(read_subject(subject), plain::read_subject(subject), "{subject:?}");
+    assert_eq!(
+        read_subject(subject),
+        plain::read_subject(subject),
+        "{subject:?}"
+    );
     assert_eq!(word_kind(subject), plain::word_kind(subject), "{subject:?}");
-    assert_eq!(is_breaking(subject), plain::is_breaking(subject), "{subject:?}");
+    assert_eq!(
+        is_breaking(subject),
+        plain::is_breaking(subject),
+        "{subject:?}"
+    );
     assert_eq!(
         is_merge_subject(subject),
         plain::is_merge_subject(subject),

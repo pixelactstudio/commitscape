@@ -43,15 +43,32 @@ mod tests {
 
     #[test]
     fn a_name_is_found_in_any_case_and_nothing_else_is() {
-        let all = ["go.mod", ".next", "docs", "doc", "_x", "a-name-of-thirty-one-letters-xx"];
+        let all = [
+            "go.mod",
+            ".next",
+            "docs",
+            "doc",
+            "_x",
+            "a-name-of-thirty-one-letters-xx",
+        ];
         let names = Names::of(all);
         for name in all {
             assert!(names.has(name.as_bytes()), "{name}");
             assert!(names.has(name.to_uppercase().as_bytes()), "{name}");
             assert!(!names.has(format!("{name}x").as_bytes()), "{name}");
-            assert!(!names.has(name.get(1..).unwrap_or_default().as_bytes()), "{name}");
+            assert!(
+                !names.has(name.get(1..).unwrap_or_default().as_bytes()),
+                "{name}"
+            );
         }
-        for name in ["", "do", "dent", "go.sum", "\u{e9}", "a-name-of-thirty-two-letters-xxx"] {
+        for name in [
+            "",
+            "do",
+            "dent",
+            "go.sum",
+            "\u{e9}",
+            "a-name-of-thirty-two-letters-xxx",
+        ] {
             assert!(!names.has(name.as_bytes()), "{name}");
         }
         assert!(!Names::of([]).has(b""));

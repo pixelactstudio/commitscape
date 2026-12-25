@@ -388,36 +388,39 @@ fn folders_in(
     people
         .par_iter()
         .filter(|&&p| !index.authors.is_bot(p))
-        .map_init(|| Seen::new(groups), |here, &person| {
-            let mut made = vec![0u32; groups];
-            for &p in a.by_author().within(person.idx(), a.span()) {
-                if !track.is_counted(p as usize) {
-                    continue;
-                }
-                here.clear();
-                for change in track.changes(index, p as usize) {
-                    let folder = dirs.of_file(change.file);
-                    let number = folder.and_then(|d| numbers.get(d as usize).copied());
-                    if let Some(g) = number.filter(|&g| here.add(g)) {
-                        add(&mut made, g as usize);
+        .map_init(
+            || Seen::new(groups),
+            |here, &person| {
+                let mut made = vec![0u32; groups];
+                for &p in a.by_author().within(person.idx(), a.span()) {
+                    if !track.is_counted(p as usize) {
+                        continue;
+                    }
+                    here.clear();
+                    for change in track.changes(index, p as usize) {
+                        let folder = dirs.of_file(change.file);
+                        let number = folder.and_then(|d| numbers.get(d as usize).copied());
+                        if let Some(g) = number.filter(|&g| here.add(g)) {
+                            add(&mut made, g as usize);
+                        }
                     }
                 }
-            }
-            let mut rows: Vec<(u32, usize)> =
-                made.into_iter().zip(0..).filter(|&(n, _)| n > 0).collect();
-            rows.sort_by_key(|&(n, g)| (Reverse(n), g));
-            let named = rows
-                .into_iter()
-                .take(keep)
-                .filter_map(|(commits, g)| {
-                    Some(RowArea {
-                        folder: name(g)?,
-                        commits,
+                let mut rows: Vec<(u32, usize)> =
+                    made.into_iter().zip(0..).filter(|&(n, _)| n > 0).collect();
+                rows.sort_by_key(|&(n, g)| (Reverse(n), g));
+                let named = rows
+                    .into_iter()
+                    .take(keep)
+                    .filter_map(|(commits, g)| {
+                        Some(RowArea {
+                            folder: name(g)?,
+                            commits,
+                        })
                     })
-                })
-                .collect();
-            (person, named)
-        })
+                    .collect();
+                (person, named)
+            },
+        )
         .collect()
 }
 

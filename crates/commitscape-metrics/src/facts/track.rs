@@ -393,7 +393,9 @@ impl Track {
         let mut from = span.start;
         let mut out = Vec::new();
         for piece in spans_of(span, least) {
-            let next = self.days.partition_point(|&(_, p)| (p as usize) < piece.end);
+            let next = self
+                .days
+                .partition_point(|&(_, p)| (p as usize) < piece.end);
             let next = self.days.get(next).map_or(span.end, |&(_, p)| p as usize);
             let to = next.min(span.end);
             if to > from {

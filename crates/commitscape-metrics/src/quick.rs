@@ -149,7 +149,10 @@ mod tests {
             assert_eq!(few.has(key.as_bytes()), n % 3 == 0, "{key}");
         }
         assert_eq!(few.get(b""), Some(&2));
-        assert_eq!((few.has(b"abc"), few.has(b"abd"), few.has(b"ab")), (true, false, false));
+        assert_eq!(
+            (few.has(b"abc"), few.has(b"abd"), few.has(b"ab")),
+            (true, false, false)
+        );
     }
 
     #[test]

@@ -20,7 +20,7 @@ pub fn listed(out: &mut Vec<u8>, value: &(impl Serialize + ?Sized)) -> serde_jso
 
 /// Writes a comma and a path, or a part of one, as text.
 pub fn text(out: &mut Vec<u8>, path: &[u8]) -> serde_json::Result<()> {
-    let is_plain = |b: u8| (b >= b' ') & (b < 0x80) & (b != b'"') & (b != b'\\');
+    let is_plain = |b: u8| (b' '..0x80).contains(&b) & (b != b'"') & (b != b'\\');
     if !path.iter().fold(true, |plain, &b| plain & is_plain(b)) {
         return listed(out, &String::from_utf8_lossy(path));
     }

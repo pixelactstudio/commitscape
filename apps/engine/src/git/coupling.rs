@@ -89,7 +89,14 @@ impl Read {
             .into_par_iter()
             .map_init(
                 || vec![NONE; index.head.len()],
-                |seen, n| Read::of(held, &place, seen, n * piece..((n + 1) * piece).min(commits)),
+                |seen, n| {
+                    Read::of(
+                        held,
+                        &place,
+                        seen,
+                        n * piece..((n + 1) * piece).min(commits),
+                    )
+                },
             )
             .collect()
     }
@@ -212,20 +219,23 @@ impl Cut {
 
     fn of(lists: &Lists, files: usize, room: usize) -> Option<Cut> {
         let new: Vec<AtomicU32> = lists.files.iter().map(|_| AtomicU32::new(0)).collect();
-        (0..files).into_par_iter().with_min_len(FILES).for_each_init(
-            || Beside::new(files),
-            |beside, file| {
-                for &place in lists.places.of(file) {
-                    let before = beside.many;
-                    beside.meet(lists.after(place));
-                    if let Some(new) = new.get(place as usize) {
-                        let own = (beside.many - before) as u32;
-                        new.store(own, atomic::Ordering::Relaxed);
+        (0..files)
+            .into_par_iter()
+            .with_min_len(FILES)
+            .for_each_init(
+                || Beside::new(files),
+                |beside, file| {
+                    for &place in lists.places.of(file) {
+                        let before = beside.many;
+                        beside.meet(lists.after(place));
+                        if let Some(new) = new.get(place as usize) {
+                            let own = (beside.many - before) as u32;
+                            new.store(own, atomic::Ordering::Relaxed);
+                        }
                     }
-                }
-                beside.drain().for_each(|_| ());
-            },
-        );
+                    beside.drain().for_each(|_| ());
+                },
+            );
         let mut left = room;
         let place = new.iter().position(|new| {
             let own = new.load(atomic::Ordering::Relaxed) as usize;

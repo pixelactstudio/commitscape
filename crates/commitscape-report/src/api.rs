@@ -775,11 +775,7 @@ impl Overview {
                     .collect(),
             });
             let listed: Vec<AuthorId> = contributors.iter().map(|c| c.author).collect();
-            (
-                before,
-                crate::story::person_months(a, &listed),
-                a.hottest(),
-            )
+            (before, crate::story::person_months(a, &listed), a.hottest())
         };
         let (
             (pulse, moments, lines_over_time, months, quarters),
