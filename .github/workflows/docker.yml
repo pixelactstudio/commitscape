@@ -11,6 +11,7 @@ on:
       - Cargo.lock
       - pnpm-lock.yaml
       - .dockerignore
+      - .github/scripts/changes.sh
       - .github/workflows/docker.yml
   push:
     branches: [main]
@@ -56,21 +57,7 @@ jobs:
       - id: inputs
         env:
           APP: ${{ matrix.app }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          rust='crates/|xtask/|Cargo\.|\.cargo/|rust-toolchain|clippy\.toml'
-          node='tooling/|packages/(data|server)/|package\.json|pnpm-|turbo\.json|vite\.config'
-          case "$APP" in
-            site) reads="$node|apps/site/|packages/ui/" ;;
-            builder) reads="$node|$rust|apps/builder/|apps/engine/(Cargo\.toml|src/)" ;;
-            engine) reads="$rust|apps/engine/" ;;
-          esac
-          build=true
-          if [ "$EVENT" = pull_request ]; then
-            files="$(git diff --no-renames --name-only HEAD^1 HEAD)"
-            grep -qE "^($reads|\.dockerignore|\.github/workflows/docker\.yml)" <<< "$files" || build=false
-          fi
-          echo "build=$build" | tee -a "$GITHUB_OUTPUT"
+        run: bash .github/scripts/changes.sh image "$APP" | tee -a "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: steps.inputs.outputs.build == 'true'
       - if: env.PUBLISH == 'true'

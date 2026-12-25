@@ -6,6 +6,9 @@ inputs:
   cache:
     description: The name this job's Turborepo cache is kept under.
     required: true
+  lockfile:
+    description: "The pnpm install flag: --frozen-lockfile, or --no-frozen-lockfile to rewrite the lockfile."
+    default: --frozen-lockfile
 runs:
   using: composite
   steps:
@@ -20,4 +23,6 @@ runs:
         key: turbo-${{ runner.os }}-${{ inputs.cache }}-${{ github.sha }}
         restore-keys: turbo-${{ runner.os }}-${{ inputs.cache }}-
     - shell: bash
-      run: pnpm install --frozen-lockfile
+      env:
+        LOCKFILE: ${{ inputs.lockfile }}
+      run: pnpm install "$LOCKFILE"

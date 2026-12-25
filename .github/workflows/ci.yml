@@ -31,21 +31,7 @@ jobs:
         with:
           fetch-depth: 2
       - id: changes
-        env:
-          EVENT: ${{ github.event_name }}
-        shell: bash
-        run: |
-          words='^(docs/|(AGENTS|CLAUDE|CONTEXT|CHANGELOG|DEPLOY)\.md$)'
-          typescript='^(apps/(site|builder|landing|docs)/|packages/(server|ui)/|tooling/|(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|vite\.config\.ts)$)'
-          if [ "$EVENT" = pull_request ]; then
-            files="$(git diff --no-renames --name-only HEAD^1 HEAD)"
-          else
-            files=.github
-          fi
-          code="$(grep -vE "$words" <<< "$files" || true)"
-          rust="$(grep -vE "$typescript" <<< "$code" || true)"
-          echo "code=$([ -n "$code" ] && echo true || echo false)" | tee -a "$GITHUB_OUTPUT"
-          echo "rust=$([ -n "$rust" ] && echo true || echo false)" | tee -a "$GITHUB_OUTPUT"
+        run: bash .github/scripts/changes.sh | tee -a "$GITHUB_OUTPUT"
 
   test:
     name: test (${{ matrix.os }})
@@ -116,6 +102,7 @@ jobs:
       - uses: ./.github/actions/web
         with:
           cache: generated
+          lockfile: --no-frozen-lockfile
 
       - name: Configure git for fixture generation
         run: |
@@ -134,7 +121,6 @@ jobs:
       - name: Write every other generated file again
         run: |
           cargo fmt --all
-          pnpm install --no-frozen-lockfile
           pnpm --filter @commitscape/ui exec vp test run src/cards --update || echo "::warning::the Card tests failed while writing snapshots"
           pnpm --filter @commitscape/site exec vp test run src/server/cards.test.ts --update || echo "::warning::the Card PNG tests failed while writing hashes"
           pnpm db:generate
@@ -201,7 +187,7 @@ jobs:
   review:
     name: review notes (commitscape built from this pull request)
     needs: [changes, binaries]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -440,6 +426,8 @@ jobs:
 
       - name: The Site, end to end
         working-directory: apps/site
+        env:
+          PWTEST_SHARD_WEIGHTS: "50:24:34:37"
         run: |
           pnpm exec playwright install --with-deps chromium
           pnpm exec playwright test --reporter=list --shard=${{ matrix.shard }}/4
