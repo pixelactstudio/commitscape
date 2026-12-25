@@ -407,6 +407,13 @@
       "when": 1798151102000,
       "tag": "0057_direct_load",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798241080448,
+      "tag": "0058_closed_logan",
+      "breakpoints": true
     }
   ]
 }

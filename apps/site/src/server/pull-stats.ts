@@ -79,7 +79,9 @@ export async function pullStats(
     const days = span.since === null ? Infinity : (span.until - span.since) / DAY;
     const unit: "week" | "month" = days <= WEEKLY_UNDER ? "week" : "month";
     const series = (on: SQL, column: string) =>
-      all(sql`select extract(epoch from date_trunc(${sql.raw(`'${unit}'`)}, to_timestamp(${sql.raw(column)}) at time zone 'UTC'))::bigint as m, count(*)::int as n from p where ${on} group by 1`);
+      all(
+        sql`select extract(epoch from date_trunc(${sql.raw(`'${unit}'`)}, to_timestamp(${sql.raw(column)}) at time zone 'UTC'))::bigint as m, count(*)::int as n from p where ${on} group by 1`,
+      );
 
     const before: PullSpan | null =
       span.since === null
