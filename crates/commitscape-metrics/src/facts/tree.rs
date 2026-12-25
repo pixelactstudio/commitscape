@@ -23,6 +23,28 @@ pub struct Tree {
     inside: Postings,
 }
 
+struct Node {
+    parent: u32,
+    file: u32,
+    named: Named,
+    lines: u64,
+    complexity: u64,
+    touched: i64,
+}
+
+impl Node {
+    fn folder(parent: u32, named: Named) -> Node {
+        Node {
+            parent,
+            file: NONE,
+            named,
+            lines: 0,
+            complexity: 0,
+            touched: 0,
+        }
+    }
+}
+
 impl Tree {
     pub(super) fn read(index: &Index, folders: &Folders, touched: impl Fn(FileId) -> i64) -> Tree {
         let room = index.head.len() + folders.len();
@@ -37,7 +59,7 @@ impl Tree {
             named: Vec::with_capacity(room),
             inside: Postings::default(),
         };
-        out.push(NONE, NONE, Named::ROOT);
+        out.push(Node::folder(NONE, Named::ROOT));
         let mut numbered = Renumbered::of(folders);
         for h in index.head.iter().filter(|h| h.class.is_rankable()) {
             let Some(path) = index.paths.path(h.file) else {
@@ -45,29 +67,24 @@ impl Tree {
             };
             let folder = folders.of(h.file);
             let parent = numbered.number(folders, folder, |d, around| {
-                out.push(around, NONE, folders.named(d))
+                out.push(Node::folder(around, folders.named(d)))
             });
-            let name = Named {
+            let node = out.push(Node {
+                parent,
                 file: h.file.0,
-                from: folders.named(folder).to,
-                to: path.len() as u32,
-            };
-            let node = out.push(parent, h.file.0, name);
-            let at = node as usize;
-            if let Some(n) = out.lines.get_mut(at) {
-                *n = u64::from(h.loc);
-            }
-            if let Some(n) = out.files.get_mut(at) {
-                *n = 1;
-            }
-            if h.class.is_code() {
-                if let Some(n) = out.complexity.get_mut(at) {
-                    *n = u64::from(h.indent_levels);
-                }
-            }
-            if let Some(t) = out.touched.get_mut(at) {
-                *t = touched(h.file);
-            }
+                named: Named {
+                    file: h.file.0,
+                    from: folders.named(folder).to,
+                    to: path.len() as u32,
+                },
+                lines: u64::from(h.loc),
+                complexity: if h.class.is_code() {
+                    u64::from(h.indent_levels)
+                } else {
+                    0
+                },
+                touched: touched(h.file),
+            });
             if let Some(slot) = out.leaf.get_mut(h.file.idx()) {
                 *slot = node;
             }
@@ -95,16 +112,16 @@ impl Tree {
         self.named.shrink_to_fit();
     }
 
-    fn push(&mut self, parent: u32, file: u32, named: Named) -> u32 {
-        let node = self.parent.len() as u32;
-        self.parent.push(parent);
-        self.file.push(file);
-        self.named.push(named);
-        self.lines.push(0);
-        self.files.push(0);
-        self.complexity.push(0);
-        self.touched.push(0);
-        node
+    fn push(&mut self, node: Node) -> u32 {
+        let number = self.parent.len() as u32;
+        self.parent.push(node.parent);
+        self.file.push(node.file);
+        self.named.push(node.named);
+        self.lines.push(node.lines);
+        self.files.push(u32::from(node.file != NONE));
+        self.complexity.push(node.complexity);
+        self.touched.push(node.touched);
+        number
     }
 
     fn total(&mut self) {

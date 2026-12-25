@@ -314,14 +314,23 @@ impl Facts {
     pub fn by_node(&self, index: &Index) -> &Postings {
         self.by_node.get_or_init(|| {
             let (track, tree) = (self.track(index), self.tree(index));
-            let around = |node: u32| tree.parent_of(node).unwrap_or(NONE);
-            let leaves = tree.leaf.iter();
-            let folder_of: Vec<u32> = leaves.map(|&leaf| around(leaf)).collect();
             let nodes = 0..tree.len() as u32;
-            let folders = nodes.map(|n| if tree.is_folder(n) { around(n) } else { NONE });
-            let nested = Nested::of(&folders.collect::<Vec<u32>>());
+            let folders: Vec<u32> = nodes.filter(|&n| tree.is_folder(n)).collect();
+            let mut numbers = vec![NONE; tree.len()];
+            for (number, &node) in (0u32..).zip(&folders) {
+                if let Some(slot) = numbers.get_mut(node as usize) {
+                    *slot = number;
+                }
+            }
+            let around = |node: u32| {
+                let outer = tree.parent_of(node);
+                outer.map_or(NONE, |p| numbers.get(p as usize).copied().unwrap_or(NONE))
+            };
+            let folder_of: Vec<u32> = tree.leaf.iter().map(|&leaf| around(leaf)).collect();
+            let nested: Vec<u32> = folders.iter().map(|&node| around(node)).collect();
+            let nested = Nested::of(&nested);
             Postings::gather(
-                tree.len(),
+                folders.len(),
                 postings::pieces(track.len()),
                 || Reach::new(&nested),
                 |reach, at, out| {
@@ -334,6 +343,7 @@ impl Facts {
                     }
                 },
             )
+            .keyed(&folders, tree.len())
         })
     }
 
