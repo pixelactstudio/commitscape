@@ -1,3 +1,4 @@
+import { painted } from "../painted";
 import { Painter, type Order, type Picture } from "./painter";
 import type { PainterAsk, PainterTold } from "./painter.worker";
 
@@ -86,11 +87,16 @@ function near(): Press {
   };
 }
 
-/** The one press of a page, opened by the first land and closed some seconds after the last one left. `lost` is called when it can draw no more; the answer leaves it. */
+const opened = async (): Promise<Press> => {
+  await painted();
+  return typeof OffscreenCanvas === "function" ? far().catch(near) : near();
+};
+
+/** The one press of a page, opened by the first land once the page is painted, and closed some seconds after the last one left. `lost` is called when it can draw no more; the answer leaves it. */
 export async function joinPress(lost: () => void): Promise<{ press: Press; leave: () => void }> {
   clearTimeout(closing);
   lands.add(lost);
-  const mine = (open ??= typeof OffscreenCanvas === "function" ? far().catch(near) : wait(near));
+  const mine = (open ??= opened());
   const leave = () => {
     lands.delete(lost);
     if (lands.size === 0) closing = setTimeout(() => shut(mine), CLOSES_AFTER);
@@ -103,8 +109,6 @@ export async function joinPress(lost: () => void): Promise<{ press: Press; leave
     throw e;
   }
 }
-
-const wait = async (made: () => Press): Promise<Press> => made();
 
 /** Puts a drawing on a canvas of the page. */
 export function hang(canvas: HTMLCanvasElement, drawing: Drawing): void {
