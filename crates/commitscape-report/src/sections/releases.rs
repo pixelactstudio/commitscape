@@ -2,6 +2,7 @@ mod history;
 mod landed;
 #[cfg(test)]
 mod plain;
+mod shipped;
 mod sizes;
 
 use std::borrow::Cow;
@@ -24,6 +25,7 @@ use crate::lists::{cuts_lists, reads_rows, shown, Cutter, Lists, Row};
 use crate::presence::{Lasts, Presence};
 use history::{History, Order};
 use landed::Landed;
+use shipped::Shipped;
 use sizes::{wait_at, Areas, Size};
 
 pub const LIST_PATH: &str = "/api/releases";
@@ -715,6 +717,10 @@ impl<'i, 'a> Releasing<'i, 'a> {
         kept_in(self.store, || Landed::read(self.input))
     }
 
+    fn shipped(&self) -> Arc<Shipped> {
+        kept_in(self.store, || Shipped::of(self))
+    }
+
     fn named(&self, name: &str) -> Option<&Tag> {
         if name == HEAD {
             return self.tags.head.as_ref();
@@ -1075,12 +1081,7 @@ impl<'i, 'a> Releasing<'i, 'a> {
         let index = self.input.index;
         let all = &self.tags.list;
         let mut order: Vec<&Tag> = all.iter().filter(|t| t.at.is_some()).collect();
-        order.sort_by(|x, y| {
-            x.time
-                .cmp(&y.time)
-                .then(x.arrival.cmp(&y.arrival))
-                .then_with(|| x.name.cmp(&y.name))
-        });
+        order.sort_by(|x, y| earlier(x, y));
         let arrivals: Vec<Option<i64>> =
             commits.iter().map(|&i| arrival_of(self.input, i)).collect();
         let all_landed = arrivals.iter().all(Option::is_some);
@@ -1915,6 +1916,11 @@ fn day_order(x: (&str, i64), y: (&str, i64), versions: impl FnOnce() -> Ordering
         .then_with(|| x.0.cmp(y.0))
 }
 
+fn earlier(x: &Tag, y: &Tag) -> Ordering {
+    let made = x.time.cmp(&y.time).then(x.arrival.cmp(&y.arrival));
+    made.then_with(|| x.name.cmp(&y.name))
+}
+
 fn newer(x: &Tag, y: &Tag) -> Ordering {
     day_order((&x.name, x.time), (&y.name, y.time), || {
         version_order(x.ver.as_ref(), y.ver.as_ref())
@@ -2028,12 +2034,22 @@ fn names_of(
         return out;
     }
     let r = Releasing::of(input, store);
-    for (r, k) in r.released(&at).into_iter().zip(slots) {
+    let shipped = r.shipped();
+    for (at, k) in at.into_iter().zip(slots) {
+        let first = shipped.first(at, arrival_of(input, at));
+        let tag = first.and_then(|n| r.tags.list.get(n));
         if let Some(slot) = out.get_mut(k) {
-            *slot = r.stable.or(r.any).map(|h| h.name);
+            *slot = tag.map(|t| t.name.clone());
         }
     }
     out
+}
+
+/// Works out what `fill_released` looks releases up in, which is kept with a pack: beside the File it is for, so that nothing waits for it after.
+pub fn ready_released(input: &Input<'_>, held: &impl Held) {
+    if !input.release_commits.is_empty() && held.store().is_some() {
+        Releasing::of(input, held.store()).shipped();
+    }
 }
 
 /// Fills in the release each of a File's commits first shipped in.

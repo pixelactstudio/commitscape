@@ -645,6 +645,13 @@ fn checked(m: &Made, dice: &mut Dice, round: usize) {
         let parents = got.why.as_deref().is_some_and(|w| w.contains("parents"));
         assert_eq!(parents, unknown && any.is_none());
     }
+    let shipped = r.shipped();
+    for at in 0..m.index.commits.len() {
+        let (stable, any, ..) = plain.released(at);
+        let first = shipped.first(at, arrival_of(&input, at));
+        let first = first.map(|n| tags[n].name.clone());
+        assert_eq!(first, stable.or(any), "round {round}: {at}");
+    }
     for _ in 0..6 {
         let some: Vec<usize> = (0..=dice.roll(2))
             .map(|_| dice.roll(m.index.commits.len()))
