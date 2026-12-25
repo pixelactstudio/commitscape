@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use super::{Asked, Held, Input};
 use crate::api::{self, role_word, wider_where, Context};
-use crate::lists::{ListPage, Lists};
+use crate::lists::{cuts_lists, reads_rows, ListPage, Lists};
 use crate::presence::{Lasts, Presence, ACTIVE_DAYS, QUIET_DAYS};
 
 pub mod areas;
@@ -116,6 +116,14 @@ impl Strength {
             Some(Strength::Weak)
         } else {
             None
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Strength::Strong => "strong",
+            Strength::Moderate => "moderate",
+            Strength::Weak => "weak",
         }
     }
 }
@@ -267,6 +275,30 @@ pub struct FolderOwners {
     pub bus_factor: u32,
     pub owners: Vec<OwnerShare>,
 }
+
+reads_rows! {
+    Hotspot: [path], [role];
+    CoupledRow: [first, second], [first_role, second_role], strength;
+    CoupledGroup: [folder], [role];
+    CoupledFile: [path], [role];
+    DepartedFolder: [folder], [];
+    Island: [folder], [];
+    FolderOwners: [folder], [];
+    components::FolderCoupledRow: [first, second], [];
+}
+
+cuts_lists!(
+    Risk: hotspots,
+    coupling,
+    coupling_same_folder,
+    groups,
+    coupled_files,
+    departed,
+    quiet,
+    islands,
+    folders,
+    folder_coupling
+);
 
 fn rounded(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0

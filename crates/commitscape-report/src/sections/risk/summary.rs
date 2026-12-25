@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use commitscape_core::{AuthorId, CommitKind, FileId};
-use commitscape_metrics::facts::{Tally, Track};
+use commitscape_metrics::facts::{Tally, Track, NONE};
 use commitscape_metrics::{is_lockfile, Analysis, Role};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -155,7 +155,13 @@ pub struct MainOwner {
 }
 
 /// Each file's main owner over the whole history up to a Window's end with their commits on it and the commits it had from people: the person with the most non-merge, non-bulk commits on the Mainline that changed it, or, of a file only Bulk Commits changed, the person with the most of those; ties to the one with the lower id.
-pub struct MainOwners(Vec<Option<MainOwner>>);
+pub struct MainOwners(Vec<MainOwner>);
+
+const NOBODY: MainOwner = MainOwner {
+    author: AuthorId(NONE),
+    commits: 0,
+    of: 0,
+};
 
 impl MainOwners {
     /// The main owners at the end of a Window, whatever its start.
@@ -187,7 +193,7 @@ impl MainOwners {
                         }
                     }
                     let made = if counted.is_empty() { bulk } else { counted };
-                    made.most().map(|o| MainOwner {
+                    made.most().map_or(NOBODY, |o| MainOwner {
                         author: o.author,
                         commits: o.commits,
                         of: made.total(),
@@ -199,7 +205,8 @@ impl MainOwners {
     }
 
     pub fn get(&self, file: FileId) -> Option<MainOwner> {
-        self.0.get(file.idx()).copied().flatten()
+        let owner = self.0.get(file.idx()).copied();
+        owner.filter(|&o| o != NOBODY)
     }
 
     pub fn who(&self, file: FileId) -> Option<AuthorId> {

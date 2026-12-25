@@ -1,9 +1,8 @@
 use commitscape_core::AuthorId;
 use commitscape_metrics::Analysis;
 use commitscape_report::api;
-use commitscape_report::sections::{self, Held};
-use serde::Serialize;
-use serde_json::Value;
+use commitscape_report::lists::{Ask, Cutter};
+use commitscape_report::sections::{self, Form, Held, ToBytes};
 
 use crate::loaded::LoadedPack;
 use crate::params::{self, Asked};
@@ -17,10 +16,6 @@ const SCREENS: [&str; 6] = [
     "/api/file",
 ];
 
-fn value(answer: impl Serialize) -> Option<Value> {
-    serde_json::to_value(answer).ok()
-}
-
 fn person_id(asked: &Asked) -> Option<AuthorId> {
     author_in(asked, "id")
 }
@@ -31,11 +26,10 @@ fn author_in(asked: &Asked, name: &str) -> Option<AuthorId> {
     (whole && (0.0..=f64::from(u32::MAX)).contains(&n)).then_some(AuthorId(n as u32))
 }
 
-/// One Data Source answer from a pack before `top` cuts its lists, exactly as `answer(view, path, askedOf(params))` works it out from the Stored Index: the screens of any Window, `/api/stats` and the Report's Sections; None where that gives null.
-pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Value> {
+fn told<F: Form>(form: &F, held: &LoadedPack, path: &str, asked: &Asked) -> Option<F::Out> {
     let pack = &held.pack;
     if path == "/api/stats" {
-        return value(api::Stats::of(
+        return form.write(api::Stats::of(
             &pack.index,
             &pack.mainline,
             pack.anchor,
@@ -44,13 +38,14 @@ pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Value> {
         ));
     }
     if !SCREENS.contains(&path) {
-        return sections::answer(&held.section_input(), held, path, &params::texts(asked));
+        let texts = params::texts(asked);
+        return sections::answer_in(form, &held.section_input(), held, path, &texts);
     }
     let asking = params::window_of(pack.anchor, asked)?;
     let cx = held.context(&asking.label);
     if path == "/api/activity" && asked.contains_key("person") {
         let person = author_in(asked, "person")?;
-        return value(api::Activity::of_person(
+        return form.write(api::Activity::of_person(
             &pack.index,
             &pack.mainline,
             asking.window,
@@ -61,28 +56,38 @@ pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Value> {
     }
     let a = Analysis::on(&pack.index, &pack.mainline, asking.window, pack.options);
     match path {
-        "/api/overview" => value(api::Overview::of(&a, &cx, &held.shared(&a))),
-        "/api/activity" => value(api::Activity::of(&a, &cx, &held.shared(&a))),
-        "/api/people" => value(api::People::of(&a, &cx, &held.shared(&a))),
+        "/api/overview" => form.cut(api::Overview::of(&a, &cx, &held.shared(&a))),
+        "/api/activity" => form.write(api::Activity::of(&a, &cx, &held.shared(&a))),
+        "/api/people" => form.cut(api::People::of(&a, &cx, &held.shared(&a))),
         "/api/person" => {
             let id = person_id(asked)?;
-            value(api::Person::of(&a, &cx, &held.shared(&a), id)?)
+            form.cut(api::Person::of(&a, &cx, &held.shared(&a), id)?)
         }
         "/api/map" => {
             let at = asked
                 .get("path")
                 .map(params::Param::text)
                 .unwrap_or_default();
-            value(api::MapLevel::of(&a, &cx, &held.shared(&a), &at)?)
+            form.cut(api::MapLevel::of(&a, &cx, &held.shared(&a), &at)?)
         }
         "/api/file" => {
             let at = asked.get("path").filter(|p| p.is_truthy())?.text();
             let mut file = api::File::of(&a, &cx, &held.coupling(&a), &at)?;
             sections::releases::fill_released(&held.section_input(), &mut file.commits);
-            value(file)
+            form.cut(file)
         }
         _ => None,
     }
+}
+
+/// The JSON of one Data Source answer from a pack before `top` cuts its lists, exactly as `answer(view, path, askedOf(params))` works it out from the Stored Index: the screens of any Window, `/api/stats` and the Report's Sections; None where that gives null.
+pub fn whole(held: &LoadedPack, path: &str, asked: &Asked) -> Option<Vec<u8>> {
+    told(&ToBytes(None), held, path, asked)
+}
+
+/// The JSON of the same answer with its lists cut to the page `ask` names, of which only the rows shown are written.
+pub fn page(held: &LoadedPack, path: &str, asked: &Asked, ask: &Ask) -> Option<Vec<u8>> {
+    told(&ToBytes(Some(Cutter::new(path, ask))), held, path, asked)
 }
 
 #[cfg(test)]

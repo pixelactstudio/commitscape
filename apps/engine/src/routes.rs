@@ -203,12 +203,16 @@ impl Engine {
                         self.keep(whole_key, stored.clone());
                         Some(stored.clone())
                     }
+                    None if params::cuts(&path) => {
+                        let made = self.made(key, held, move |held| {
+                            answer::page(held, &path, &uncut, &ask)
+                        });
+                        return Ok(made.await?);
+                    }
                     None => {
-                        let (at, ask) = (path.clone(), uncut);
-                        self.made(whole_key, held, move |held| {
-                            serde_json::to_vec(&answer::whole(held, &at, &ask)?).ok()
-                        })
-                        .await?
+                        let at = path.clone();
+                        self.made(whole_key, held, move |held| answer::whole(held, &at, &uncut))
+                            .await?
                     }
                 }
             }

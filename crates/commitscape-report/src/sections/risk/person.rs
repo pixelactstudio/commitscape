@@ -8,7 +8,7 @@ use serde::Serialize;
 use super::summary::{Code, MainOwners};
 use super::{areas, folder_name, hot, people_on, share, Hot};
 use crate::api::{self, role_word, Shared};
-use crate::lists::Lists;
+use crate::lists::{cuts_lists, reads_rows, Lists};
 use crate::presence::{Lasts, Presence};
 
 pub const PERSON_PATH: &str = "/api/risk/person";
@@ -79,6 +79,17 @@ pub struct PersonKnowledge {
     pub without_active_after: u64,
     pub without_active_after_share: f64,
 }
+
+reads_rows! {
+    PersonFolder: [folder], [];
+    PersonHotspot: [path], [role];
+    OnlyFile: [path], [role];
+    LeftFolder: [folder], [];
+    LeftFile: [path], [role];
+}
+
+cuts_lists!(RiskPerson: folders, hotspots, files);
+cuts_lists!(RiskPeople: folders, files);
 
 /// What every person's answer in one Window is worked out from: the Hotspots, each code file's main owner over the whole history, the code, and when each person last made a commit.
 pub struct Base {

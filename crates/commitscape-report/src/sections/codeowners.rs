@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::{Held, Input};
 use crate::api;
+use crate::lists::{cuts_lists, reads_rows, Lists};
 use crate::presence::{Lasts, ACTIVE_DAYS};
 
 pub const PATH: &str = "/api/codeowners";
@@ -24,7 +25,7 @@ pub struct CodeOwners {
     pub text: String,
     pub rules: Vec<OwnerRule>,
     pub basis: CodeOwnersBasis,
-    pub lists: crate::lists::Lists,
+    pub lists: Lists,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -50,6 +51,12 @@ pub struct OwnerRule {
     pub pattern: String,
     pub owners: Vec<api::PersonRef>,
 }
+
+reads_rows! {
+    OwnerRule: [], [];
+}
+
+cuts_lists!(CodeOwners: rules);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
@@ -286,7 +293,7 @@ impl CodeOwners {
                 })
                 .collect(),
             basis,
-            lists: crate::lists::Lists::new(),
+            lists: Lists::new(),
         }
     }
 }

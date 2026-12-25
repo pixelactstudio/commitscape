@@ -87,7 +87,6 @@ pub struct MadeUp {
     pub options: Options,
 }
 
-/// A history of `commits` commits by people and Bots, with merges, Bulk Commits, co-authors, commits of the same second, files changed twice in one commit, and a Mainline that leaves some commits out.
 pub fn history(seed: u64, commits: usize) -> MadeUp {
     let dice = &mut Dice::new(seed);
     let paths: Vec<String> = FOLDERS
@@ -187,7 +186,6 @@ pub fn history(seed: u64, commits: usize) -> MadeUp {
     }
 }
 
-/// Windows of every sort over a history: all of it, none of it, whole days, and ones that start or end on a commit's own second or beside it.
 pub fn windows(seed: u64, index: &Index, many: usize) -> Vec<Window> {
     let dice = &mut Dice::new(seed ^ 0xabcd);
     let last = index.commits.last().map_or(EPOCH, |c| c.time);
@@ -224,7 +222,6 @@ pub fn windows(seed: u64, index: &Index, many: usize) -> Vec<Window> {
 
 pub const SEEDS: std::ops::Range<u64> = 0..40;
 
-/// Histories of several sizes: none, one commit, a few, hundreds, and one long enough to be split between threads.
 pub fn every() -> impl Iterator<Item = (u64, MadeUp)> {
     SEEDS.map(|seed| {
         let commits = match seed {

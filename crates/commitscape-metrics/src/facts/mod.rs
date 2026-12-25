@@ -38,7 +38,17 @@ pub const NONE: u32 = u32::MAX;
 
 const HELD: usize = 4;
 
-const SPANS_KEPT: usize = 12;
+const SPANS_KEPT: usize = 8;
+
+const ROOM: usize = 64 * 1024;
+
+const COMMIT_ROOM: usize = 96;
+
+const CHANGE_ROOM: usize = 48;
+
+const PATH_ROOM: usize = 320;
+
+const AUTHOR_ROOM: usize = 512;
 
 type Slot = Mutex<Vec<Arc<Facts>>>;
 
@@ -156,6 +166,39 @@ impl Facts {
 
     fn mainline(&self) -> Mainline<'_> {
         Mainline::of(&self.on)
+    }
+
+    /// About how many bytes everything worked out from an Index and kept beside it comes to once every answer was asked: its Facts, and what the Report and the engine service keep like them.
+    pub fn room(index: &Index) -> usize {
+        ROOM + index.commits.len() * COMMIT_ROOM
+            + index.changes.len() * CHANGE_ROOM
+            + index.paths.len() * PATH_ROOM
+            + index.authors.len() * AUTHOR_ROOM
+    }
+
+    /// How many bytes the parts made so far take, without what is kept by `keep` and `for_span`.
+    pub fn heap_bytes(&self) -> usize {
+        let postings = [
+            &self.touched,
+            &self.by_file,
+            &self.by_node,
+            &self.by_author,
+        ];
+        let order = |o: &Order| (o.rank.capacity() + o.files.capacity()) * size_of::<u32>();
+        let history = |h: &Option<History>| h.as_ref().map_or(0, Vec::capacity);
+        self.on.capacity()
+            + self.track.get().map_or(0, Track::heap_bytes)
+            + self.files.get().map_or(0, Files::heap_bytes)
+            + self.shape.get().map_or(0, Shape::heap_bytes)
+            + self.subjects.get().map_or(0, Subjects::heap_bytes)
+            + self.tree.get().map_or(0, Tree::heap_bytes)
+            + self.order.get().map_or(0, order)
+            + self.history.get().map_or(0, history) * size_of::<Option<FileHistory>>()
+            + postings
+                .into_iter()
+                .filter_map(OnceLock::get)
+                .map(Postings::heap_bytes)
+                .sum::<usize>()
     }
 
     /// The commits as columns.

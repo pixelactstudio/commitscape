@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use commitscape_core::{AuthorId, FileClass, FileId, Index, PersonTraits};
+use commitscape_core::{AuthorId, FileClass, FileId, Index, PersonTraits, Role};
 use commitscape_metrics::facts::{clipped, Subjects};
 use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::{
@@ -10,7 +10,7 @@ use commitscape_metrics::{
 };
 use serde::Serialize;
 
-use crate::lists::{ListPage, Lists};
+use crate::lists::{cuts_lists, reads_rows, ListPage, Lists, Row};
 use crate::presence::{Lasts, Presence};
 
 const DAY: i64 = 86_400;
@@ -537,6 +537,36 @@ pub struct CommitLine {
     pub released: Option<String>,
 }
 
+reads_rows! {
+    PersonCommits: [], [];
+    PersonRow: [], [];
+    PathCount: [path], [role];
+    Area: [folder], [];
+    CommitLine: [], [];
+    FileOwner: [], [];
+    Coupled: [path], [role];
+}
+
+impl Row for MapBlock {
+    fn json(&self) -> serde_json::Value {
+        serde_json::to_value(self).unwrap_or_default()
+    }
+
+    fn is_under(&self, prefix: &str) -> bool {
+        self.path.starts_with(prefix)
+    }
+
+    fn roles(&self) -> [Option<Role>; 2] {
+        [self.role.as_deref().and_then(Role::of_word), None]
+    }
+}
+
+cuts_lists!(Overview: people);
+cuts_lists!(People: people);
+cuts_lists!(Person: work, areas);
+cuts_lists!(MapLevel: children);
+cuts_lists!(File: commits, owners, coupled);
+
 pub struct Context<'a> {
     pub window: &'a str,
     pub colours: &'a HashMap<AuthorId, u8>,
@@ -692,7 +722,6 @@ pub fn window_basis(a: &Analysis<'_>, people: u32) -> WindowBasis {
     }
 }
 
-/// The Role of a file's path as answers write it.
 /// The word a file's class goes by in an answer.
 pub fn class_word(class: FileClass) -> &'static str {
     match class {
@@ -705,6 +734,7 @@ pub fn class_word(class: FileClass) -> &'static str {
     }
 }
 
+/// The Role of a file's path as answers write it.
 pub fn role_word(path: &[u8]) -> String {
     commitscape_metrics::role_of(path).word().to_string()
 }

@@ -608,7 +608,58 @@ impl<'c> Cutter<'c> {
             *rows = taken(std::mem::take(rows), &shown);
         }
     }
+
+    /// An answer as JSON with its lists cut there.
+    pub fn value(&self, answer: impl Serialize) -> Option<Value> {
+        let mut value = serde_json::to_value(answer).ok()?;
+        cut(self.path, &mut value, self.ask, false);
+        Some(value)
+    }
 }
+
+/// An answer whose lists can be cut to the page asked for before it is written out.
+pub trait Cut {
+    fn cut(&mut self, cutter: &Cutter<'_>);
+}
+
+/// Reads a row's paths and Roles from the fields that hold them, and its strength when it has one.
+macro_rules! reads_rows {
+    ($($of:ty: [$($path:ident),*], [$($role:ident),*] $(, $strength:ident)?;)+) => {
+        $(impl $crate::lists::Row for $of {
+            fn json(&self) -> serde_json::Value {
+                serde_json::to_value(self).unwrap_or_default()
+            }
+
+            fn is_under(&self, prefix: &str) -> bool {
+                let paths: &[&str] = &[$(&self.$path),*];
+                paths.iter().any(|p| p.starts_with(prefix))
+            }
+
+            fn roles(&self) -> [Option<commitscape_core::Role>; 2] {
+                let roles: &[&str] = &[$(&self.$role),*];
+                let role = |n: usize| commitscape_core::Role::of_word(roles.get(n)?);
+                [role(0), role(1)]
+            }
+
+            $(fn word(&self, field: &str) -> Option<&str> {
+                (field == stringify!($strength)).then(|| self.$strength.word())
+            })?
+        })+
+    };
+}
+pub(crate) use reads_rows;
+
+/// Cuts the named lists of an answer, in the order the page's params read them.
+macro_rules! cuts_lists {
+    ($of:ty: $($list:ident),+) => {
+        impl $crate::lists::Cut for $of {
+            fn cut(&mut self, cutter: &$crate::lists::Cutter<'_>) {
+                $(cutter.cut(stringify!($list), &mut self.$list, &mut self.lists);)+
+            }
+        }
+    };
+}
+pub(crate) use cuts_lists;
 
 fn facet_defaults(
     spec: &List,

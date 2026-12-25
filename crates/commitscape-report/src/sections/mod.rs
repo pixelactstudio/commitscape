@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::api;
+use crate::lists::{Cut, Cutter};
 use crate::pack::Pack;
 use crate::report::Report;
 use crate::screens::key;
@@ -203,8 +204,62 @@ pub fn active(index: &Index, mainline: &[u8], anchor: i64) -> HashSet<AuthorId> 
     crate::presence::Lasts::of(index, mainline, anchor).active(index)
 }
 
+/// What an answer is written into once it is worked out.
+pub trait Form {
+    type Out;
+
+    /// Writes an answer as it is.
+    fn write(&self, answer: impl Serialize) -> Option<Self::Out>;
+
+    /// What cuts the lists of the answer to the page asked for; None when they stay whole.
+    fn cutter(&self) -> Option<&Cutter<'_>> {
+        None
+    }
+
+    /// Writes an answer with its lists cut before.
+    fn cut(&self, mut answer: impl Serialize + Cut) -> Option<Self::Out> {
+        if let Some(cutter) = self.cutter() {
+            answer.cut(cutter);
+        }
+        self.write(answer)
+    }
+
+    /// Writes an answer with its lists cut in its JSON.
+    fn cut_written(&self, answer: impl Serialize) -> Option<Self::Out> {
+        match self.cutter() {
+            Some(cutter) => self.write(cutter.value(answer)?),
+            None => self.write(answer),
+        }
+    }
+}
+
+pub struct ToValue;
+
+impl Form for ToValue {
+    type Out = Value;
+
+    fn write(&self, answer: impl Serialize) -> Option<Value> {
+        serde_json::to_value(answer).ok()
+    }
+}
+
+/// The bytes of an answer's JSON, with its lists cut when there is what cuts them.
+pub struct ToBytes<'c>(pub Option<Cutter<'c>>);
+
+impl Form for ToBytes<'_> {
+    type Out = Vec<u8>;
+
+    fn write(&self, answer: impl Serialize) -> Option<Vec<u8>> {
+        serde_json::to_vec(&answer).ok()
+    }
+
+    fn cutter(&self) -> Option<&Cutter<'_>> {
+        self.0.as_ref()
+    }
+}
+
 fn value(answer: impl Serialize) -> Option<Value> {
-    serde_json::to_value(answer).ok()
+    ToValue.write(answer)
 }
 
 fn number(text: &str) -> Option<f64> {
@@ -249,24 +304,25 @@ pub fn key_of(path: &str, asked: &Asked) -> String {
     key(path, &params)
 }
 
-fn windowed(
+fn windowed<F: Form>(
+    form: &F,
     input: &Input<'_>,
     held: &impl Held,
     a: &Analysis<'_>,
     label: &str,
     path: &str,
     asked: &Asked,
-) -> Option<Value> {
+) -> Option<F::Out> {
     match path {
-        risk::PATH => value(risk::Risk::of(input, held, a, label, risk::Rank::of(asked))),
-        codeowners::PATH => value(codeowners::CodeOwners::of(input, held, a, label)),
-        files::PATH => value(files::FileTable::of(input, a, label)),
-        landscape::PATH => value(landscape::Landscape::of(input, a, label)),
-        crowd::PATH => value(crowd::Crowd::of(input, a, label)),
-        days::PATH => value(days::Days::of(input, a, label)),
-        waiting::PATH => value(waiting::WaitingDays::of(input, held, a, label)),
-        folders::PATH => value(folders::Folders::of(input, a, label)),
-        land::PATH => value(land::Land::of(input, a, label)),
+        risk::PATH => form.cut(risk::Risk::of(input, held, a, label, risk::Rank::of(asked))),
+        codeowners::PATH => form.cut(codeowners::CodeOwners::of(input, held, a, label)),
+        files::PATH => form.write(files::FileTable::page(input, a, label, form.cutter())),
+        landscape::PATH => form.write(landscape::Landscape::of(input, a, label)),
+        crowd::PATH => form.write(crowd::Crowd::of(input, a, label)),
+        days::PATH => form.write(days::Days::of(input, a, label)),
+        waiting::PATH => form.write(waiting::WaitingDays::of(input, held, a, label)),
+        folders::PATH => form.write(folders::Folders::of(input, a, label)),
+        land::PATH => form.write(land::Land::of(input, a, label)),
         _ => None,
     }
 }
@@ -276,15 +332,21 @@ fn person_in(asked: &Asked) -> Option<AuthorId> {
 }
 
 /// An answer worked out when asked, for one person, folder, file or commit.
-fn on_demand(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) -> Option<Value> {
+fn on_demand<F: Form>(
+    form: &F,
+    input: &Input<'_>,
+    held: &impl Held,
+    path: &str,
+    asked: &Asked,
+) -> Option<F::Out> {
     let text = |k: &str| asked.get(k).map_or("", String::as_str);
     if path == facts::COMMIT_PATH {
-        return value(facts::CommitFacts::of(input, text("sha"))?);
+        return form.write(facts::CommitFacts::of(input, text("sha"))?);
     }
     let (label, window) = window_of(input.anchor, asked)?;
     let a = Analysis::on(input.index, input.mainline, window, input.options);
     match path {
-        yours::PATH => value(yours::Yours::of(
+        yours::PATH => form.write(yours::Yours::of(
             input,
             held,
             &a,
@@ -293,21 +355,21 @@ fn on_demand(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) -> 
         )?),
         crowd::LIVES_PATH => {
             let ids = risk::person::ids_of(asked.get("ids")?);
-            value(crowd::Lives::of(input, &a, &label, &ids))
+            form.write(crowd::Lives::of(input, &a, &label, &ids))
         }
         falls::PARTS_PATH => {
             let id = person_in(asked)?;
             let holding = falls::Holding::of(input, held);
-            value(falls::PersonParts::of(input, &holding, &a, &label, id)?)
+            form.write(falls::PersonParts::of(input, &holding, &a, &label, id)?)
         }
-        folders::FOLDER_PATH => value(folders::FolderFacts::of(
+        folders::FOLDER_PATH => form.write(folders::FolderFacts::of(
             input,
             &a,
             &label,
             text("path"),
             person_in(asked),
         )?),
-        facts::PATH => value(facts::FileFacts::of(
+        facts::PATH => form.write(facts::FileFacts::of(
             input,
             held,
             &a,
@@ -331,23 +393,34 @@ pub const ON_DEMAND: &[&str] = &[
 
 /// One Section's answer: a Window Section for the Window `asked` names, an unwindowed one for the whole history to the anchor; None for any other path.
 pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) -> Option<Value> {
+    answer_in(&ToValue, input, held, path, asked)
+}
+
+/// As `answer`, written into the form asked for.
+pub fn answer_in<F: Form>(
+    form: &F,
+    input: &Input<'_>,
+    held: &impl Held,
+    path: &str,
+    asked: &Asked,
+) -> Option<F::Out> {
     match path {
-        vitals::PATH => value(vitals::Vitals::of(input)),
-        releases::LIST_PATH => value(releases::Releases::of(input)),
-        releases::PATH => value(releases::answer(input, asked)),
-        releases::RELEASED_PATH => value(releases::released_answer(input, asked)),
-        releases::COMMITS_PATH => value(releases::commits_answer(input, asked)),
-        risk::TREND_PATH => value(risk::RiskTrend::of(input)),
-        outline::PATH => value(outline::Outline::of(input, held)),
-        ages::PATH => value(ages::Ages::of(input)),
+        vitals::PATH => form.write(vitals::Vitals::of(input)),
+        releases::LIST_PATH => form.cut_written(releases::Releases::of(input)),
+        releases::PATH => form.cut_written(releases::answer(input, asked)),
+        releases::RELEASED_PATH => form.write(releases::released_answer(input, asked)),
+        releases::COMMITS_PATH => form.cut_written(releases::commits_answer(input, asked)),
+        risk::TREND_PATH => form.write(risk::RiskTrend::of(input)),
+        outline::PATH => form.write(outline::Outline::of(input, held)),
+        ages::PATH => form.write(ages::Ages::of(input)),
         falls::PATH => {
             let only = match asked.get("id") {
                 Some(_) => Some(person_in(asked)?),
                 None => None,
             };
-            value(falls::Falls::of(input, held, only)?)
+            form.write(falls::Falls::of(input, held, only)?)
         }
-        signs::PATH => value(signs::Signs::of(input)),
+        signs::PATH => form.write(signs::Signs::of(input)),
         owners_file::COMPARE_PATH => {
             let (label, window) = window_of(input.anchor, asked)?;
             let a = Analysis::on(input.index, input.mainline, window, input.options);
@@ -361,7 +434,7 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
                 }),
                 text: text.clone(),
             });
-            value(owners_file::OwnersCompared::of(
+            form.write(owners_file::OwnersCompared::of(
                 input,
                 held,
                 &a,
@@ -375,7 +448,7 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
             let a = Analysis::on(input.index, input.mainline, window, input.options);
             let base = risk::person::Base::of(&a, input.anchor);
             let cx = input.context(&label);
-            value(risk::RiskPerson::of(
+            form.cut(risk::RiskPerson::of(
                 &a,
                 &cx,
                 &held.shared(&a),
@@ -389,7 +462,7 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
             let a = Analysis::on(input.index, input.mainline, window, input.options);
             let base = risk::person::Base::of(&a, input.anchor);
             let cx = input.context(&label);
-            value(risk::RiskPeople::of(
+            form.cut(risk::RiskPeople::of(
                 &a,
                 &cx,
                 &held.shared(&a),
@@ -397,11 +470,11 @@ pub fn answer(input: &Input<'_>, held: &impl Held, path: &str, asked: &Asked) ->
                 &ids,
             )?)
         }
-        _ if ON_DEMAND.contains(&path) => on_demand(input, held, path, asked),
+        _ if ON_DEMAND.contains(&path) => on_demand(form, input, held, path, asked),
         _ if WINDOWED.contains(&path) => {
             let (label, window) = window_of(input.anchor, asked)?;
             let a = Analysis::on(input.index, input.mainline, window, input.options);
-            windowed(input, held, &a, &label, path, asked)
+            windowed(form, input, held, &a, &label, path, asked)
         }
         _ => None,
     }
