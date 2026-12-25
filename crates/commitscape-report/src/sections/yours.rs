@@ -113,7 +113,7 @@ impl Yours {
         let made = theirs.len() as u32;
         let lasts = Lasts::at_end(a);
         let shipping = Shipping::held(input, held);
-        let releases = shipping.iter().flat_map(|s| s.releases(a, Some(id)));
+        let releases = shipping.iter().flat_map(|s| s.releases(input, a, Some(id)));
         Some(Yours {
             window: label.to_string(),
             person: cx.person(index, id),
