@@ -12,7 +12,12 @@ const listening = (on: boolean) => {
     else window.removeEventListener(sign, wake, ONCE);
 };
 
-function wake() {
+/** Whether an event comes from somebody at the page. A browser also tells of a pointer that moved by nothing, when a page is drawn under one that rests. */
+export const isSign = (e: { type: string; movementX?: number; movementY?: number }): boolean =>
+  e.type !== "pointermove" || !!e.movementX || !!e.movementY;
+
+function wake(e: Event) {
+  if (!isSign(e)) return;
   awake = true;
   listening(false);
   for (const tell of told) tell();
