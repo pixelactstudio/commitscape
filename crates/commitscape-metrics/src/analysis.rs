@@ -6,8 +6,8 @@ use commitscape_core::{AuthorId, CommitFlags, CommitMeta, FileHistory, FileId, H
 use serde::{Deserialize, Serialize};
 
 use crate::facts::{
-    churn_in, ByNode, Facts, Files, Folders, Listing, Made, Order, Postings, Shape, Subjects, Track,
-    Tree,
+    churn_in, ByNode, Facts, Files, Folders, Listing, Made, Order, Postings, Shape, Subjects,
+    Track, Tree,
 };
 use crate::mainline::Mainline;
 use crate::window::Window;

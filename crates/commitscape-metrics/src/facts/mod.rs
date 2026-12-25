@@ -190,7 +190,12 @@ impl Facts {
 
     /// How many bytes the parts made so far take, without what is kept by `keep` and `for_span`.
     pub fn heap_bytes(&self) -> usize {
-        let postings = [&self.touched, &self.by_file, &self.by_folder, &self.by_author];
+        let postings = [
+            &self.touched,
+            &self.by_file,
+            &self.by_folder,
+            &self.by_author,
+        ];
         let order = |o: &Order| (o.rank.capacity() + o.files.capacity()) * size_of::<u32>();
         let history = |h: &Option<History>| h.as_ref().map_or(0, Vec::capacity);
         self.on.capacity()
