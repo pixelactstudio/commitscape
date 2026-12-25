@@ -401,7 +401,7 @@ pub fn run(args: RiskArgs) -> anyhow::Result<()> {
         releases: &[],
         release_commits: &[],
         mainline: &report.mainline,
-        arrival: &[],
+        arrival: Default::default(),
         parents: commitscape_core::ParentTable::unknown(),
         lines_counted: false,
         commit_link: None,

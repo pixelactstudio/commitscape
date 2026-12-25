@@ -14,6 +14,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::api;
+use crate::arrivals::Arrived;
 use crate::report::Known;
 
 pub const FORMAT: u32 = 5;
@@ -70,7 +71,7 @@ pub struct Lines<'a> {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Mainline<'a> {
     pub bits: &'a [u8],
-    pub arrival: &'a [Option<i64>],
+    pub arrival: Arrived<'a>,
 }
 
 impl Mainline<'_> {
@@ -79,7 +80,7 @@ impl Mainline<'_> {
     }
 
     fn arrival(&self, at: usize) -> Option<i64> {
-        self.arrival.get(at).copied().flatten()
+        self.arrival.at(at)
     }
 }
 
@@ -775,7 +776,7 @@ mod tests {
             REACHABLE,
             REACHABLE | FIRST_PARENT,
         ];
-        let arrival = [Some(DAY0), Some(DAY0 + 2 * DAY), Some(DAY0 + 2 * DAY)];
+        let arrival = vec![Some(DAY0), Some(DAY0 + 2 * DAY), Some(DAY0 + 2 * DAY)];
         write(
             &Export {
                 index,
@@ -787,7 +788,7 @@ mod tests {
                 lines,
                 mainline: Mainline {
                     bits: &bits,
-                    arrival: &arrival,
+                    arrival: (&arrival).into(),
                 },
                 known,
                 since,
@@ -959,7 +960,7 @@ mod tests {
         let index = index_of(&repo());
         let dir = scratch("mainline");
         let bits = [REACHABLE | FIRST_PARENT, 0, REACHABLE | FIRST_PARENT];
-        let arrival = [Some(DAY0), None, Some(DAY0 + 2 * DAY)];
+        let arrival = vec![Some(DAY0), None, Some(DAY0 + 2 * DAY)];
         let settled = [true, false, true];
         let m = write(
             &Export {
@@ -976,7 +977,7 @@ mod tests {
                 }),
                 mainline: Mainline {
                     bits: &bits,
-                    arrival: &arrival,
+                    arrival: (&arrival).into(),
                 },
                 known: None,
                 since: Since::default(),

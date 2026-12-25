@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::api;
+use crate::arrivals::Arrived;
 use crate::pack::Pack;
 use crate::report::Report;
 use crate::screens::key;
@@ -87,7 +88,7 @@ pub struct Input<'a> {
     pub releases: &'a [(String, i64)],
     pub release_commits: &'a [(String, String)],
     pub mainline: &'a [u8],
-    pub arrival: &'a [Option<i64>],
+    pub arrival: Arrived<'a>,
     pub parents: &'a ParentTable,
     pub lines_counted: bool,
     pub commit_link: Option<&'a str>,
@@ -124,7 +125,7 @@ impl<'a> Input<'a> {
             releases: &pack.releases,
             release_commits: &pack.release_commits,
             mainline: &pack.mainline,
-            arrival: &pack.arrival,
+            arrival: (&pack.arrival).into(),
             parents: &pack.parents,
             lines_counted: pack.lines_mainline,
             commit_link: None,
@@ -143,7 +144,7 @@ impl<'a> Input<'a> {
             releases: &r.releases,
             release_commits: &r.release_commits,
             mainline: &r.mainline,
-            arrival: &r.arrival,
+            arrival: (&r.arrival).into(),
             parents: &r.parents,
             lines_counted: r.lines_counted,
             commit_link: r.commit_link.as_deref(),
@@ -696,7 +697,7 @@ mod tests {
             releases: &[],
             release_commits: &[],
             mainline: &[],
-            arrival: &[],
+            arrival: Arrived::default(),
             parents: commitscape_core::ParentTable::unknown(),
             lines_counted: false,
             commit_link: None,

@@ -781,7 +781,7 @@ fn pack_rows(pack: &Pack, names: &Names) -> Tables {
             index.subject_of(c),
             changes.join(" "),
             pack.mainline.get(i),
-            pack.arrival.get(i)
+            pack.arrival.at(i)
         );
         add(&mut t, "commits", row);
         order.push(c.id.to_hex());

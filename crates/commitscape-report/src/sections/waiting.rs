@@ -48,7 +48,7 @@ fn arrival_at(input: &Input<'_>, at: usize) -> Option<i64> {
     if input.mainline.get(at).copied().unwrap_or(0) & ON_MAINLINE == 0 {
         return None;
     }
-    input.arrival.get(at).copied().flatten()
+    input.arrival.at(at)
 }
 
 /// The commits of the Mainline in the order they reached the default branch, and the stable releases of the main family on it, each where its commit did.

@@ -60,7 +60,7 @@ struct Header {
 fn arrived(pack: &Pack, mainline: bool, at: usize) -> i64 {
     let time = pack.index.commits.get(at).map_or(0, |c| c.time);
     if mainline {
-        pack.arrival.get(at).copied().flatten().unwrap_or(time)
+        pack.arrival.at(at).unwrap_or(time)
     } else {
         time
     }
@@ -250,7 +250,7 @@ fn people(pack: &Pack) -> Vec<PersonRow> {
 
 fn releases(pack: &Pack) -> Vec<(String, i64)> {
     let index = &pack.index;
-    let arrival = |at: usize| pack.arrival.get(at).copied().flatten();
+    let arrival = |at: usize| pack.arrival.at(at);
     let commit_of: HashMap<&str, Oid> = pack
         .release_commits
         .iter()

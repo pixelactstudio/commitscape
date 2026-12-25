@@ -173,7 +173,7 @@ fn build_writes_the_export_the_pack_and_the_meta_from_one_reading() {
         .index
         .commits
         .iter()
-        .zip(pack.mainline.iter().zip(&pack.arrival))
+        .zip(pack.mainline.iter().zip(pack.arrival.iter()))
     {
         let row = mainline
             .iter()

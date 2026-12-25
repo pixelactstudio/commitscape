@@ -261,7 +261,7 @@ fn write_export(e: &Exporting<'_>, args: &ExportArgs, anchor: i64) -> anyhow::Re
             }),
             mainline: export::Mainline {
                 bits: &e.pack.mainline,
-                arrival: &e.pack.arrival,
+                arrival: (&e.pack.arrival).into(),
             },
             known: e.known,
             since: e.since,

@@ -94,14 +94,16 @@ pub fn addresses(index: &Index, mailmap: &Mailmap) -> Vec<Address> {
 /// How many commits each signature made, and the place of its newest.
 fn made_by(index: &Index) -> Vec<(u32, usize)> {
     let none = || vec![(0u32, 0usize); index.authors.signature_count()];
+    let each = index.commits.len().div_ceil(rayon::current_num_threads());
+    let each = each.max(AT_ONCE);
     index
         .commits
-        .par_chunks(AT_ONCE)
+        .par_chunks(each)
         .enumerate()
         .fold(none, |mut made, (chunk, commits)| {
             for (at, c) in commits.iter().enumerate() {
                 if let Some(m) = made.get_mut(c.signature.idx()) {
-                    *m = (m.0 + 1, m.1.max(chunk * AT_ONCE + at));
+                    *m = (m.0 + 1, m.1.max(chunk * each + at));
                 }
             }
             made
