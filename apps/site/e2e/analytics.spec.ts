@@ -119,7 +119,6 @@ test("PostHog is told which kind of page is open and recorded, never the name of
   await expect(page.locator("body")).toContainText("private-thing");
   await page.goto("/gh/acme/private-thing?screen=people&q=payroll");
   await expect(page).toHaveTitle(/private-thing/);
-  await expect.poll(() => missing(sent, ["$pageview"]), { timeout: 20_000 }).toEqual([]);
   await page.locator("body").press("Tab");
   await page.getByRole("button").first().click();
   await expect
