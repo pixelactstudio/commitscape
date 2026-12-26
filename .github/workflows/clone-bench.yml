@@ -1,0 +1,26 @@
+name: Clone bench
+
+on:
+  push:
+    branches: ["perf/r2-clone"]
+
+permissions:
+  contents: read
+
+jobs:
+  clones:
+    name: clones of ${{ matrix.repo }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: [facebook/react, rust-lang/rust]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 .github/scripts/perf/clones.py ${{ matrix.repo }} "$RUNNER_TEMP/host"
+      - name: The same with the git the Builder's image ships
+        run: >
+          docker run --rm -v "$PWD/.github/scripts/perf:/scripts:ro" node:26-trixie-slim sh -c
+          "apt-get update -qq && apt-get install -y -qq git ca-certificates python3 >/dev/null &&
+          python3 -I /scripts/clones.py ${{ matrix.repo }} /tmp/clones"
