@@ -17,22 +17,19 @@ env:
 
 jobs:
   ab:
-    name: audit code, then this branch, on ${{ matrix.name }}, ${{ matrix.mode }}
+    name: round one and this branch in turn, on ${{ matrix.name }}, ${{ matrix.mode }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: react, clone: "sharkdp/hexyl facebook/react", mode: audit }
-          - { name: rust, clone: "rust-lang/rust", mode: audit }
-          - { name: react, clone: "sharkdp/hexyl facebook/react", mode: real }
-          - { name: rust, clone: "rust-lang/rust", mode: real }
+          - { name: react, clone: "facebook/react", mode: real }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 79f661aad6af35c23f9055ee0aae31d552ba3ead
-          path: audit
+          ref: c0509eb8846394f08397620e8e7c71afc1bf6fcb
+          path: round1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: now
@@ -42,7 +39,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
-            audit -> target
+            round1 -> target
             now -> target
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -79,7 +76,7 @@ jobs:
           PULLS_TIME_LIMIT_SECONDS: "600"
           MODE: ${{ matrix.mode }}
         run: |
-          for tree in audit now; do
+          for pass in 1 2 3; do for tree in round1 now; do
             cd "$GITHUB_WORKSPACE/$tree"
             cargo build --release -p commitscape -p commitscape-engine
             cargo xtask fixtures --force
@@ -92,7 +89,7 @@ jobs:
             (cd apps/site && pnpm exec playwright install --with-deps chromium)
             (
               cd apps/site
-              export PERF_OUT="$GITHUB_WORKSPACE/perf/$tree" PERF_LOG="$GITHUB_WORKSPACE/perf/$tree/stack.log"
+              export PERF_OUT="$GITHUB_WORKSPACE/perf/$pass/$tree" PERF_LOG="$GITHUB_WORKSPACE/perf/$pass/$tree/stack.log" PERF_ONLY=browser
               mkdir -p "$PERF_OUT"
               docs="$(find ../docs -maxdepth 4 -name index.html -not -path '*/node_modules/*' | head -1)"
               if [ -n "$docs" ]; then export PERF_DOCS="apps/docs/$(dirname "${docs#../docs/}")"; fi
@@ -108,7 +105,7 @@ jobs:
               pkill -f commitscape-engine || true
             )
             docker compose -f compose.dev.yaml down -v
-          done
+          done; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
