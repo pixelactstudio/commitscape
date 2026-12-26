@@ -28,6 +28,7 @@ export type Warming = {
     site: () => void;
     repository: (owner: string, name: string) => void;
     files: (repoId: string) => void;
+    screens: (owner: string, name: string) => void;
   };
 };
 
@@ -78,10 +79,16 @@ function makeFilesAhead(w: Warming, repo: Warmable): void {
   if (repo.status === "ok" && (!repo.isPrivate || viewedLately(repo))) w.ahead?.files(repo.id);
 }
 
-async function makeAhead(w: Warming, repo: Warmable): Promise<void> {
-  if (repo.isPrivate || repo.status !== "ok") return;
+async function drawable(w: Warming, repo: Warmable): Promise<boolean> {
+  if (repo.isPrivate || repo.status !== "ok") return false;
   const pack = await packOf(w.db, repo.indexId, { waits: 0 });
-  if (pack && !isQuickPack(pack)) w.ahead?.repository(repo.owner, repo.name);
+  return pack !== null && !isQuickPack(pack);
+}
+
+async function makeAhead(w: Warming, repo: Warmable): Promise<void> {
+  if (!(await drawable(w, repo))) return;
+  w.ahead?.repository(repo.owner, repo.name);
+  w.ahead?.screens(repo.owner, repo.name);
 }
 
 async function warmRepo(w: Warming, repo: Warmable): Promise<number> {
@@ -101,7 +108,10 @@ export async function warmRecent(w: Warming, count = RECENT): Promise<number> {
     .orderBy(desc(repositories.viewedAt))
     .limit(count);
   let warmed = 0;
-  for (const repo of recent) if ((await warmRepo(w, repo).catch(() => 0)) > 0) warmed += 1;
+  for (const repo of recent) {
+    if ((await warmRepo(w, repo).catch(() => 0)) > 0) warmed += 1;
+    if (await drawable(w, repo).catch(() => false)) w.ahead?.screens(repo.owner, repo.name);
+  }
   return warmed;
 }
 

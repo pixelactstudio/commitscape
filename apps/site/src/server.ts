@@ -55,6 +55,26 @@ const draw = (path: string) =>
     });
     await (await answered(request)).arrayBuffer();
   });
+const SCREENS = [
+  "",
+  "?screen=universe",
+  "?screen=people",
+  "?screen=people&view=all",
+  "?screen=people&id=1",
+  "?screen=activity",
+  "?screen=pulls",
+  "?screen=pulls&state=merged",
+  "?screen=pulls&tab=time",
+  "?screen=commits",
+  "?screen=branches",
+  "?screen=releases",
+  "?screen=risk",
+  "?screen=deps",
+  "?screen=vitals",
+  "?screen=digest",
+  "?screen=issues&window=all",
+];
+let screensDrawn = false;
 const ahead = {
   site: () => {
     made.later("card drawing", async () => (await import("./server/cards")).warmDrawing());
@@ -71,6 +91,16 @@ const ahead = {
         );
     }),
   files: (repoId: string) => made.later(`files ${repoId}`, () => makeGitFiles(deps(), repoId)),
+  screens: (owner: string, name: string) => {
+    if (screensDrawn) return;
+    screensDrawn = true;
+    for (const screen of SCREENS)
+      made.later(`screen ${screen}`, async () => {
+        const url = new URL(`/gh/${owner}/${name}${screen}`, env.BETTER_AUTH_URL);
+        const page = await handler.fetch(new Request(url, { headers: { accept: "text/html" } }));
+        await page.arrayBuffer();
+      });
+  },
 };
 
 const site = wrapFetchWithSentry({

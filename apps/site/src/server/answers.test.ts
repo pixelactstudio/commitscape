@@ -451,7 +451,9 @@ describe("warming", () => {
     const { deps, si, pack, engine } = await stored();
     const made: string[] = [];
     const files: string[] = [];
+    const drawn: string[] = [];
     const ahead = {
+      screens: (owner: string, name: string) => drawn.push(`${owner}/${name}`),
       site: () => undefined,
       repository: (owner: string, name: string) => made.push(`${owner}/${name}`),
       files: (repoId: string) => files.push(repoId),
@@ -462,8 +464,10 @@ describe("warming", () => {
     expect(await warmLoaded(w, si)).toBe(false);
     expect(engine.asked).toEqual([]);
     expect(made).toEqual(["acme/rocket"]);
+    expect(drawn).toEqual(["acme/rocket"]);
     expect(files).toEqual(["acme/rocket"]);
     made.length = 0;
+    drawn.length = 0;
     await deps.db
       .update(storedIndexes)
       .set({ pack: pack.replace(/\.pack$/, "-quick.pack") })
@@ -477,6 +481,7 @@ describe("warming", () => {
     await warmLoaded(w, si);
     await warmGit(w, "acme/rocket");
     expect(made).toEqual([]);
+    expect(drawn).toEqual([]);
     expect(files).toEqual([]);
     await deps.db
       .update(repositories)

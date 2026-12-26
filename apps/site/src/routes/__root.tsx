@@ -13,12 +13,14 @@ import {
   useRouteContext,
   useRouter,
 } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { PRODUCT } from "@commitscape/data";
 import { MODE_COOKIE, ModeContext, SiteTheme, THEME_NAME, type Mode } from "@commitscape/ui";
 import { ServerClockContext, ToastHost } from "@commitscape/ui/ds";
 import styles from "@commitscape/ui/styles.css?url";
 import type { getViewer } from "#/functions/account";
+import { isQuiet } from "#/server/ahead";
 import { isOpenPage, isRouted, returnTo } from "#/lib/access";
 import { rememberViewer, viewer } from "#/lib/viewer";
 import { Analytics } from "#/integrations/posthog";
@@ -43,11 +45,15 @@ type Viewer = Awaited<ReturnType<typeof getViewer>>;
 
 const PLACES_WAIT = 1200;
 
+const drawingAhead = createIsomorphicFn()
+  .server(() => isQuiet())
+  .client(() => false);
+
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & Partial<Viewer>>()({
   beforeLoad: async ({ location }) => {
     const v = await viewer();
     const { pathname } = location;
-    if (!v.user && pathname !== "/" && !isOpenPage(pathname) && isRouted(pathname))
+    if (!v.user && !drawingAhead() && pathname !== "/" && !isOpenPage(pathname) && isRouted(pathname))
       throw redirect({ to: "/sign-in", search: { next: returnTo(location.href) } });
     return v;
   },
