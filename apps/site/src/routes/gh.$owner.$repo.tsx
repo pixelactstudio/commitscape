@@ -241,8 +241,7 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
         ? `${TITLES[loaderData.screen]} · ${name} · ${PRODUCT}`
         : `${name} on ${PRODUCT}`;
     const words = loaderData?.description || "Who built it, and how each of them stands.";
-    const code =
-      import.meta.env.SSR && loaderData?.drawn ? screenFiles(toRoute(match.search)) : [];
+    const code = import.meta.env.SSR && loaderData?.drawn ? screenFiles(toRoute(match.search)) : [];
     return {
       links: [
         ...code.map((href) => ({
