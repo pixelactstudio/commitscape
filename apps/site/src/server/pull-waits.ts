@@ -227,21 +227,14 @@ async function lateOf(
 
 const kept = new WeakMap<Db, Map<string, Promise<unknown>>>();
 
-type Timed = <T>(run: (db: Db) => Promise<T>) => Promise<T>;
-
-const inOne =
-  <T>(run: (db: Db) => Promise<T>) =>
-  (timed: Timed) =>
-    timed(run);
-
-/** A repository's numbers over all its pull requests, each query for `WAITS_MS` at most, and kept for up to `KEPT_FOR` seconds, for everyone who asks meanwhile; what `count` runs through `timed` apart is worked out side by side. */
+/** A repository's numbers over all its pull requests, worked out on one connection, each query for `WAITS_MS` at most, and kept for up to `KEPT_FOR` seconds, for everyone who asks meanwhile. */
 function counted<T>(
   { db }: Deps,
   row: { id: string; pullsReadAt: number | null },
   what: string,
   ask: PullStatsAsk,
   at: number,
-  count: (timed: Timed) => Promise<T>,
+  count: (db: Db) => Promise<T>,
 ): Promise<T> {
   const held = kept.get(db) ?? new Map<string, Promise<unknown>>();
   kept.set(db, held);
@@ -257,12 +250,12 @@ function counted<T>(
   holdsUntil((Math.floor(at / KEPT_FOR) + 1) * KEPT_FOR * 1000);
   const known = held.get(key) as Promise<T> | undefined;
   if (known) return known;
-  const timed: Timed = (run) =>
+  const made = aside(() =>
     db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('statement_timeout', ${String(WAITS_MS)}, true)`);
-      return run(tx);
-    });
-  const made = aside(() => count(timed)).catch((e: unknown) => {
+      return count(tx);
+    }),
+  ).catch((e: unknown) => {
     held.delete(key);
     throw stopped(e) ? new SiteError(503, TOO_LONG) : e;
   });
@@ -290,20 +283,12 @@ export async function pullWaits(
   const row = await readable(deps, viewer, owner, name);
   const span = spanOf(ask, at);
   const before = yearBefore(span);
-  const waits = counted(deps, row, "waits", ask, at, async (timed) => {
-    const [merged, then, [first, firstThen], opened] = await Promise.all([
-      timed((db) => mergedIn(db, row.id, span)),
-      before && timed((db) => mergedIn(db, row.id, before)),
-      timed(
-        async (db) =>
-          [
-            await firstReviewIn(db, row.id, span),
-            before && (await firstReviewIn(db, row.id, before)),
-          ] as const,
-      ),
-      timed((db) => openedIn(db, row.id, span)),
-    ]);
-    const { checks, months, folders, folderPulls } = opened;
+  const waits = counted(deps, row, "waits", ask, at, async (db) => {
+    const merged = await mergedIn(db, row.id, span);
+    const then = before && (await mergedIn(db, row.id, before));
+    const first = await firstReviewIn(db, row.id, span);
+    const firstThen = before && (await firstReviewIn(db, row.id, before));
+    const { checks, months, folders, folderPulls } = await openedIn(db, row.id, span);
     const total = (of: { sizes: { merged: number }[] }) =>
       of.sizes.reduce((n, s) => n + s.merged, 0);
     const stepOf = (id: CycleStage, of: typeof merged, review: FirstReview): Waits => {
@@ -325,9 +310,7 @@ export async function pullWaits(
       folders,
       folderPulls,
       months,
-      late: await timed((db) =>
-        lateOf(db, row.id, first.n >= REVIEWS_USUAL ? first.median : null, at),
-      ),
+      late: await lateOf(db, row.id, first.n >= REVIEWS_USUAL ? first.median : null, at),
     };
   });
   const [state, found] = await Promise.all([pullsStateOf(deps, viewer, row), waits]);
@@ -345,58 +328,49 @@ export async function reviewPairs(
 ): Promise<ReviewPairs> {
   const row = await readable(deps, viewer, owner, name);
   const span = spanOf(ask, at);
-  return counted(
-    deps,
-    row,
-    "pairs",
-    ask,
-    at,
-    inOne(async (db) => {
-      const pairs = await db.execute(sql`
+  return counted(deps, row, "pairs", ask, at, async (db) => {
+    const pairs = await db.execute(sql`
         select r.reviewer, p.author, count(*)::int as pulls, (count(*) over ())::int as total
         from ${pullReviews} r join ${pullRequests} p on p.repo_id = r.repo_id and p.number = r.number
         where r.repo_id = ${row.id} and ${human("r.reviewer")} and ${human("p.author")}
           and r.reviewer <> p.author and ${inside(sql`r.first_at`, span)}
         group by r.reviewer, p.author order by pulls desc, r.reviewer, p.author limit ${PAIRS_SHOWN}`);
-      const authors = await db.execute(sql`
+    const authors = await db.execute(sql`
         select p.author as login, (count(*) filter (where ${inside(sql`p.created_at`, span)}))::int as opened,
           (count(*) filter (where p.state = 'MERGED' and ${inside(sql`p.merged_at`, span)}))::int as merged
         from ${pullRequests} p where p.repo_id = ${row.id} and ${human("p.author")} group by p.author`);
-      const reviewers = await db.execute(sql`
+    const reviewers = await db.execute(sql`
         select r.reviewer as login, count(*)::int as reviewed from ${pullReviews} r
         left join ${pullRequests} p on p.repo_id = r.repo_id and p.number = r.number
         where r.repo_id = ${row.id} and ${human("r.reviewer")} and r.reviewer is distinct from p.author
           and ${inside(sql`r.first_at`, span)} group by r.reviewer`);
-      const people = new Map<string, ReviewPairs["people"][number]>();
-      const of = (login: string) => {
-        const seen = people.get(login) ?? { login, opened: 0, merged: 0, reviewed: 0 };
-        people.set(login, seen);
-        return seen;
-      };
-      for (const a of rowsOf<{ login: string; opened: number; merged: number }>(authors))
-        if (num(a.opened) + num(a.merged) > 0)
-          Object.assign(of(a.login), { opened: num(a.opened), merged: num(a.merged) });
-      for (const r of rowsOf<{ login: string; reviewed: number }>(reviewers))
-        of(r.login).reviewed = num(r.reviewed);
-      const ranked = [...people.values()].sort(
-        (a, b) =>
-          b.reviewed + b.merged - (a.reviewed + a.merged) ||
-          b.opened - a.opened ||
-          a.login.localeCompare(b.login),
-      );
-      const found = rowsOf<{ reviewer: string; author: string; pulls: number; total: number }>(
-        pairs,
-      );
-      return {
-        span,
-        read: row.pullsReadAt !== null || found.length > 0 || ranked.length > 0,
-        people: ranked.slice(0, PEOPLE_SHOWN),
-        peopleTotal: ranked.length,
-        pairs: found.map((p) => ({ reviewer: p.reviewer, author: p.author, pulls: num(p.pulls) })),
-        pairsTotal: num(found[0]?.total),
-      };
-    }),
-  );
+    const people = new Map<string, ReviewPairs["people"][number]>();
+    const of = (login: string) => {
+      const seen = people.get(login) ?? { login, opened: 0, merged: 0, reviewed: 0 };
+      people.set(login, seen);
+      return seen;
+    };
+    for (const a of rowsOf<{ login: string; opened: number; merged: number }>(authors))
+      if (num(a.opened) + num(a.merged) > 0)
+        Object.assign(of(a.login), { opened: num(a.opened), merged: num(a.merged) });
+    for (const r of rowsOf<{ login: string; reviewed: number }>(reviewers))
+      of(r.login).reviewed = num(r.reviewed);
+    const ranked = [...people.values()].sort(
+      (a, b) =>
+        b.reviewed + b.merged - (a.reviewed + a.merged) ||
+        b.opened - a.opened ||
+        a.login.localeCompare(b.login),
+    );
+    const found = rowsOf<{ reviewer: string; author: string; pulls: number; total: number }>(pairs);
+    return {
+      span,
+      read: row.pullsReadAt !== null || found.length > 0 || ranked.length > 0,
+      people: ranked.slice(0, PEOPLE_SHOWN),
+      peopleTotal: ranked.length,
+      pairs: found.map((p) => ({ reviewer: p.reviewer, author: p.author, pulls: num(p.pulls) })),
+      pairsTotal: num(found[0]?.total),
+    };
+  });
 }
 
 /** Of pull requests in order of their wait, those opened in the year up to each end: how many and the median of their waits, between the two in the middle. */
@@ -434,22 +408,15 @@ export async function reviewTrend(
       ? at
       : Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - TREND_MONTHS + 2 + i, 1) / 1000 - 1,
   );
-  return counted(
-    deps,
-    row,
-    "trend",
-    {},
-    at,
-    inOne(async (db) => {
-      const [all] = rowsOf<{ created: number[]; waits: number[] }>(
-        await db.execute(sql`
-        select coalesce(array_agg(o.created_at::float8 order by o.wait), '{}') as created,
-          coalesce(array_agg(o.wait::float8 order by o.wait), '{}') as waits
-        from ${openedWaits(row.id, { since: (ends[0] ?? at) - YEAR, until: at })} o
-        where o.wait is not null`),
-      );
-      const months = trailingMedians(all?.created ?? [], all?.waits ?? [], ends);
-      return { read: row.pullsReadAt !== null || months.some((m) => m.pulls > 0), months };
-    }),
-  );
+  return counted(deps, row, "trend", {}, at, async (db) => {
+    const [all] = rowsOf<{ created: number[]; waits: number[] }>(
+      await db.execute(sql`
+      select coalesce(array_agg(o.created_at::float8 order by o.wait), '{}') as created,
+        coalesce(array_agg(o.wait::float8 order by o.wait), '{}') as waits
+      from ${openedWaits(row.id, { since: (ends[0] ?? at) - YEAR, until: at })} o
+      where o.wait is not null`),
+    );
+    const months = trailingMedians(all?.created ?? [], all?.waits ?? [], ends);
+    return { read: row.pullsReadAt !== null || months.some((m) => m.pulls > 0), months };
+  });
 }
