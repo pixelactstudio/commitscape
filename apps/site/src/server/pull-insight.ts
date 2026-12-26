@@ -48,6 +48,10 @@ export async function pullInsights(
     .where(and(eq(pullRequests.repoId, row.id), inArray(pullRequests.number, [...numbers])));
   const merged = numbers.map((n) => pulls.find((p) => p.number === n)?.mergeCommit ?? "");
   const own = scoped(deps.db, [row.id], [si]);
+  const mentions =
+    numbers.length === 1
+      ? sql`subject like ${`%#${numbers[0]}%`}`
+      : sql`subject ~ ${`#(${numbers.join("|")})`}`;
   const found = rowsOf<{ number: number; sha: string; at: number | string; subject: string }>(
     await own.execute(sql`
       select number, sha, at, subject from (
@@ -55,7 +59,7 @@ export async function pullInsights(
           row_number() over (partition by n.number order by c.at desc) as place
         from (
           select encode(sha, 'hex') as sha, at, subject from ${indexCommits}
-          where si = ${si} and (subject ~ ${`#(${numbers.join("|")})`} or sha in (select decode(m, 'hex') from unnest(${sql.param(merged)}::text[]) m))
+          where si = ${si} and (${mentions} or sha in (select decode(m, 'hex') from unnest(${sql.param(merged)}::text[]) m))
             and ((${indexCommits.flags} & ${MAINLINE}) = ${MAINLINE} or not exists (select 1 from ${indexCommits} m where m.si = ${si} and (m.flags & ${MAINLINE}) <> 0))
         ) c
         join unnest(${sql.param([...numbers])}::int[], ${sql.param(merged)}::text[]) n(number, merged)
