@@ -1102,75 +1102,6 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
   await browser.close();
 }
 
-async function experiments(k: Known): Promise<void> {
-  const executablePath = process.env.CHROMIUM || undefined;
-  const names = ["overview", "terrain", "one person", "one file", "risk, all time", "files", "issues"];
-  const targets = screensOf(k).filter(([name]) => names.includes(name));
-  const split = cookie.indexOf("=");
-  const variants = ["preloads", "no preloads"];
-  for (const [name, query] of targets) {
-    const url = `${site}/gh/${k.id}${query ? `?${query}` : ""}`;
-    const got = new Map<string, number[][]>();
-    for (let i = 0; i < 12; i++)
-      for (const variant of i % 2 ? variants : [...variants].reverse()) {
-        const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
-        const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-        await context.addCookies([
-          { name: cookie.slice(0, split), value: cookie.slice(split + 1), url: site },
-        ]);
-        const page = await context.newPage();
-        let links = 0;
-        await page.route(/\/gh\/[^/]+\/[^/?]+(\?|$)/, async (r) => {
-          const res = await r.fetch();
-          let body = await res.text();
-          const found = /<link rel="(modulepreload"|preload" as="fetch")[^>]*fetchPriority="low"[^>]*>/gi;
-          links = body.match(found)?.length ?? 0;
-          if (variant === "no preloads") body = body.replace(found, "");
-          await r.fulfill({ response: res, body });
-        });
-        const cdp = await context.newCDPSession(page);
-        await cdp.send("Network.enable");
-        await cdp.send("Network.emulateNetworkConditions", {
-          offline: false,
-          latency: 80,
-          downloadThroughput: -1,
-          uploadThroughput: -1,
-        });
-        const started = performance.now();
-        await page.goto(url, { waitUntil: "load" });
-        await quiet(page);
-        const ready = performance.now() - started;
-        const [fcp, own, requests] = await page.evaluate(() => {
-          const read = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
-          return [
-            performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0,
-            Math.max(
-              0,
-              ...read.filter((e) => !e.name.includes("github")).map((e) => e.responseEnd),
-            ),
-            read.length,
-          ];
-        });
-        got.set(variant, [...(got.get(variant) ?? []), [fcp ?? 0, ready, own ?? 0, requests ?? 0, links]]);
-        await browser.close();
-      }
-    for (const [variant, runs] of got) {
-      const column = (n: number) => runs.map((r) => r[n] ?? 0);
-      add("exp", `${name}, ${variant}`, {
-        repo: k.id,
-        n: runs.length,
-        fcp_p50: round(at(column(0), 0.5), 0),
-        ready_p25: round(at(column(1), 0.25), 0),
-        ready_p50: round(at(column(1), 0.5), 0),
-        ready_p75: round(at(column(1), 0.75), 0),
-        own_p50: round(at(column(2), 0.5), 0),
-        requests: round(at(column(3), 0.5), 0),
-        links: round(at(column(4), 0.5), 0),
-      });
-    }
-  }
-}
-
 async function database(): Promise<void> {
   for (const t of await rows(
     `SELECT schemaname || '.' || relname AS name, n_live_tup::int AS rows, round(pg_table_size(relid) / 1e6, 2)::float AS table_mb, round(pg_indexes_size(relid) / 1e6, 2)::float AS index_mb, seq_scan::int AS seq_scans, seq_tup_read::bigint::float AS seq_rows, idx_scan::int AS index_scans FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 40`,
@@ -1424,10 +1355,6 @@ await phase("browser", async () => {
     child.kill();
   }
 });
-if (wanted("exp"))
-  await phase("experiments", async () => {
-    for (const k of known) await experiments(k);
-  });
 await database();
 add(
   "engine",
