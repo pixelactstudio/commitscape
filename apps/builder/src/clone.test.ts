@@ -1,5 +1,7 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "vite-plus/test";
-import { clonedRefs, ensureClone, hearing, remoteRefs } from "./clone";
+import { clonedRefs, ensureClone, gitEnv, hearing, remoteRefs } from "./clone";
 import { repo } from "./gitdata/fixture";
 import { run } from "./run";
 
@@ -75,4 +77,19 @@ test("a clone just made tells the same branches and tags as its remote does, ann
     (await remoteRefs(run, url, env, 30_000))?.refs,
   );
   expect(await clonedRefs(run, "/nowhere", env, 30_000)).toBeNull();
+});
+
+test("a clone's pack is indexed without a reverse index, which no Build reads", async () => {
+  const r = repo();
+  r.commit({ "a.rs": "1\n" }, "first");
+  await ensureClone(run, {
+    url: `file://${r.origin}`,
+    dir: r.clone,
+    blobless: false,
+    env: gitEnv(null),
+    timeoutMs: 60_000,
+  });
+  const packs = readdirSync(join(r.clone, ".git", "objects", "pack"));
+  expect(packs.filter((f) => f.endsWith(".idx"))).toHaveLength(1);
+  expect(packs.filter((f) => f.endsWith(".rev"))).toEqual([]);
 });

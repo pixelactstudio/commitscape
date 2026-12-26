@@ -14,13 +14,14 @@ export type Cloned =
 
 const EVERY_CORE = 8;
 
-/** The environment git runs in: no prompts, a commit-graph kept up to date on every fetch, a pack's deltas worked out on every core of a machine with few (git takes half of them), and a private repository's token as a header, never in an argument, a URL or the clone's config. */
+/** The environment git runs in: no prompts, a commit-graph kept up to date on every fetch, a pack's deltas worked out on every core of a machine with few (git takes half of them), no reverse index written for a pack (no Build reads one, and a clone waits for it), and a private repository's token as a header, never in an argument, a URL or the clone's config. */
 export function gitEnv(token: string | null): NodeJS.ProcessEnv {
   const config: [string, string][] = [
     ["fetch.writeCommitGraph", "true"],
     ["core.commitGraph", "true"],
     ["gc.auto", "0"],
     ["maintenance.auto", "false"],
+    ["pack.writeReverseIndex", "false"],
     ["pack.threads", String(availableParallelism() <= EVERY_CORE ? availableParallelism() : 0)],
   ];
   if (token)
