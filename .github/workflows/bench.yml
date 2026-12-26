@@ -5,7 +5,7 @@ on:
     branches: ["perf/**"]
 
 concurrency:
-  group: bench-${{ github.ref }}
+  group: ab-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -14,269 +14,95 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   COMMITSCAPE_TELEMETRY: "0"
-  BASE: 62e178dfc2372193455de7ab2cb08bf515ae076b
 
 jobs:
-  plan:
-    name: what this commit asks for
+  ab:
+    name: audit code, then this branch, on ${{ matrix.name }}
     runs-on: ubuntu-latest
-    outputs:
-      rust: ${{ steps.plan.outputs.rust }}
-      web: ${{ steps.plan.outputs.web }}
-      binaries: ${{ steps.plan.outputs.binaries }}
-      engine: ${{ steps.plan.outputs.engine }}
-      stack: ${{ steps.plan.outputs.stack }}
-      skip: ${{ steps.plan.outputs.skip }}
-      only: ${{ steps.plan.outputs.only }}
-      filter: ${{ steps.plan.outputs.filter }}
-      old: ${{ steps.plan.outputs.old }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: plan
-        run: python3 .github/scripts/perf/plan.py | tee -a "$GITHUB_OUTPUT"
-
-  rust:
-    name: Rust checks
-    needs: plan
-    if: needs.plan.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    env:
-      RUSTFLAGS: -D warnings
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
-        with:
-          toolchain: stable
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Fixtures
-        run: |
-          git config --global user.name "commitscape ci"
-          git config --global user.email "ci@example.invalid"
-          git config --global init.defaultBranch main
-          cargo xtask fixtures --force
-      - name: Check the walk against git
-        run: |
-          for f in linear coupling ownership renames bulk merges conflict rhythm detached shallow; do
-            cargo xtask verify-walk "fixtures/$f" --every 1
-          done
-      - name: Test
-        env:
-          INSTA_UPDATE: "no"
-        run: cargo test --workspace --all-targets --no-fail-fast
-      - name: Clippy and layering
-        if: ${{ !cancelled() }}
-        run: |
-          cargo clippy --workspace --all-targets -- -D warnings
-          cargo xtask check-layering
-      - name: Format, types and lockfile
-        if: ${{ !cancelled() }}
-        run: |
-          cargo fmt --all
-          git diff --binary > "$RUNNER_TEMP/regenerated.patch"
-          git diff --stat
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: regenerated-rust
-          path: ${{ runner.temp }}/regenerated.patch
-          retention-days: 3
-
-  web:
-    name: Web checks
-    needs: plan
-    if: needs.plan.outputs.web == 'true'
-    runs-on: ubuntu-latest
-    env:
-      TEST_DATABASE_URL: postgres://commitscape:commitscape@localhost:5434/commitscape
-      TEST_S3_ENDPOINT: http://localhost:9100
-      CARD_BUDGET_MS: "1000"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: docker compose -f compose.dev.yaml up -d --wait
-      - run: pnpm install --no-frozen-lockfile
-      - name: Migrations, format and lockfile
-        run: |
-          pnpm db:generate
-          pnpm format:fix
-          git add -A -N
-          git diff --binary > "$RUNNER_TEMP/regenerated.patch"
-          git diff --stat
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: regenerated-web
-          path: ${{ runner.temp }}/regenerated.patch
-          retention-days: 3
-      - run: pnpm check
-
-  binaries:
-    name: both binaries, old and new
-    needs: plan
-    if: needs.plan.outputs.binaries == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - id: old
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: bin/old
-          key: bench-old-${{ env.BASE }}
-      - if: steps.old.outputs.cache-hit != 'true'
-        run: |
-          git worktree add "$RUNNER_TEMP/base" "$BASE"
-          (cd "$RUNNER_TEMP/base" && cargo build --release -p commitscape -p commitscape-engine --target-dir "$RUNNER_TEMP/base-target")
-          mkdir -p bin/old
-          cp "$RUNNER_TEMP/base-target/release/commitscape" "$RUNNER_TEMP/base-target/release/commitscape-engine" bin/old/
-      - run: |
-          cargo build --profile dist -p commitscape -p commitscape-engine
-          mkdir -p bin/new
-          cp target/dist/commitscape target/dist/commitscape-engine bin/new/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: bench-binaries
-          path: bin
-          retention-days: 3
-
-  engine:
-    name: engine on ${{ matrix.name }}
-    needs: [plan, binaries]
-    if: needs.plan.outputs.engine != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.engine) }}
-    env:
-      PERF_SKIP: ${{ needs.plan.outputs.skip }}
-      PERF_KEEP: "1"
-      GITHUB_TOKEN: ${{ github.token }}
+        include:
+          - { name: react, clone: "sharkdp/hexyl facebook/react" }
+          - { name: rust, clone: "rust-lang/rust" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: bench-binaries
-          path: bin
-      - name: Ready the machine
-        run: |
-          chmod +x bin/*/*
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
-          sudo apt-get update -qq && sudo apt-get install -y -qq time wrk >/dev/null
-          mkdir -p perf
-      - name: Every command of the build before, timed
-        if: needs.plan.outputs.old == 'true'
-        env:
-          PERF_KEEP: ""
-        run: |
-          python3 .github/scripts/perf/cli.py --name ${{ matrix.name }} --url ${{ matrix.url }} --scale ${{ matrix.scale }} --binary "$PWD/bin/old/commitscape" --work "$RUNNER_TEMP/old" --rows "$PWD/perf/cli-${{ matrix.name }}-old.jsonl"
-          rm -rf "$RUNNER_TEMP/old"
-      - name: Every command, timed
-        run: python3 .github/scripts/perf/cli.py --name ${{ matrix.name }} --url ${{ matrix.url }} --scale ${{ matrix.scale }} --binary "$PWD/bin/new/commitscape" --work "$RUNNER_TEMP/work" --rows "$PWD/perf/cli-${{ matrix.name }}.jsonl"
-      - name: The engine service, every question
-        run: python3 .github/scripts/perf/engine.py --name ${{ matrix.name }} --binary "$PWD/bin/new/commitscape-engine" --cli "$PWD/bin/new/commitscape" --work "$RUNNER_TEMP/work" --rows "$PWD/perf/engine-${{ matrix.name }}.jsonl"
-      - name: Every answer, old against new
-        if: matrix.name != 'linux'
-        run: python3 .github/scripts/perf/parity.py --name ${{ matrix.name }} --old "$PWD/bin/old" --new "$PWD/bin/new" --work "$RUNNER_TEMP/work" --rows "$PWD/perf/parity-${{ matrix.name }}.jsonl" ${{ matrix.name != 'rust' && '--surviving' || '' }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: bench-engine-${{ matrix.name }}
-          path: perf
-          retention-days: 30
-
-  stack:
-    name: Site and Builder on ${{ matrix.name }}
-    needs: [plan, binaries]
-    if: needs.plan.outputs.stack != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 300
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.stack) }}
-    steps:
+          ref: 79f661aad6af35c23f9055ee0aae31d552ba3ead
+          path: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: now
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            audit -> target
+            now -> target
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: now/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-          cache: pnpm
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: bench-binaries
-          path: bin
-      - name: Fixtures, tools, Postgres and S3
-        run: |
-          mkdir -p target/release perf
-          cp bin/new/* target/release/ && chmod +x target/release/commitscape target/release/commitscape-engine
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
-          sudo apt-get update -qq && sudo apt-get install -y -qq time wrk >/dev/null
-          git config --global user.name "commitscape ci"
-          git config --global user.email "ci@example.invalid"
-          git config --global init.defaultBranch main
-          cargo xtask fixtures --force
-          docker compose -f compose.dev.yaml up -d --wait
-          docker compose -f compose.dev.yaml exec -T postgres psql -U commitscape -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'" -c "ALTER SYSTEM SET track_io_timing = on"
-          docker compose -f compose.dev.yaml restart postgres
-          docker compose -f compose.dev.yaml up -d --wait
-          pnpm install --no-frozen-lockfile
-          pnpm exec turbo run build --filter=@commitscape/site --filter=@commitscape/builder --filter=@commitscape/landing --filter=@commitscape/docs
-      - name: Clone the repositories with their whole history
+      - name: Tools and repositories
         env:
           CLONE: ${{ matrix.clone }}
-          FILTER: ${{ needs.plan.outputs.filter }}
         run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -qq && sudo apt-get install -y -qq time wrk >/dev/null
+          git config --global user.name "commitscape ci"
+          git config --global user.email "ci@example.invalid"
+          git config --global init.defaultBranch main
           remotes=""
           for repo in $CLONE; do
             dir="$RUNNER_TEMP/remotes/${repo#*/}.git"
             git clone --bare --quiet "https://github.com/$repo" "$dir"
-            if [ "$FILTER" = true ]; then
-              git -C "$dir" config uploadpack.allowFilter true
-              git -C "$dir" config uploadpack.allowAnySHA1InWant true
-            fi
             remotes="${remotes:+$remotes,}$repo=$dir"
           done
           echo "E2E_REMOTES=$remotes" >> "$GITHUB_ENV"
-          (cd apps/site && pnpm exec playwright install --with-deps chromium)
-      - name: The whole stack, measured
-        working-directory: apps/site
+      - name: Each tree, built and measured in turn
         env:
           E2E_TIME_LIMIT_SECONDS: "900"
           E2E_MAX_REPOSITORY_MB: "20000"
           E2E_BUILDER_GITHUB_TOKEN: ${{ github.token }}
-          E2E_SITE_GITHUB_TOKEN: ${{ matrix.name == 'github' && github.token || '' }}
           PULLS_TIME_LIMIT_SECONDS: "600"
-          PERF_ONLY: ${{ needs.plan.outputs.only }}
         run: |
-          export PERF_OUT="$GITHUB_WORKSPACE/perf" PERF_LOG="$GITHUB_WORKSPACE/perf/stack.log"
-          docs="$(find ../docs -maxdepth 4 -name index.html -not -path '*/node_modules/*' | head -1)"
-          if [ -n "$docs" ]; then
-            PERF_DOCS="apps/docs/$(dirname "${docs#../docs/}")"
-            export PERF_DOCS
-          fi
-          node e2e/start.ts > "$PERF_LOG" 2>&1 &
-          for _ in $(seq 240); do curl -sf -o /dev/null http://127.0.0.1:8790/privacy && break; sleep 0.5; done
-          sudo python3 "$GITHUB_WORKSPACE/.github/scripts/perf/sample.py" "$PERF_OUT/samples.jsonl" &
-          node e2e/perf.ts
-          sudo pkill -f perf/sample.py || true
+          for tree in audit now; do
+            cd "$GITHUB_WORKSPACE/$tree"
+            cargo build --release -p commitscape -p commitscape-engine
+            cargo xtask fixtures --force
+            docker compose -f compose.dev.yaml up -d --wait
+            docker compose -f compose.dev.yaml exec -T postgres psql -U commitscape -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'" -c "ALTER SYSTEM SET track_io_timing = on"
+            docker compose -f compose.dev.yaml restart postgres
+            docker compose -f compose.dev.yaml up -d --wait
+            pnpm install --no-frozen-lockfile
+            pnpm exec turbo run build --filter=@commitscape/site --filter=@commitscape/builder --filter=@commitscape/landing --filter=@commitscape/docs
+            (cd apps/site && pnpm exec playwright install --with-deps chromium)
+            (
+              cd apps/site
+              export PERF_OUT="$GITHUB_WORKSPACE/perf/$tree" PERF_LOG="$GITHUB_WORKSPACE/perf/$tree/stack.log"
+              mkdir -p "$PERF_OUT"
+              docs="$(find ../docs -maxdepth 4 -name index.html -not -path '*/node_modules/*' | head -1)"
+              if [ -n "$docs" ]; then export PERF_DOCS="apps/docs/$(dirname "${docs#../docs/}")"; fi
+              node e2e/start.ts > "$PERF_LOG" 2>&1 &
+              for _ in $(seq 240); do curl -sf -o /dev/null http://127.0.0.1:8790/privacy && break; sleep 0.5; done
+              sudo python3 "$GITHUB_WORKSPACE/$tree/.github/scripts/perf/sample.py" "$PERF_OUT/samples.jsonl" &
+              node e2e/perf.ts || echo "::warning::$tree measuring stopped early"
+              sudo pkill -f perf/sample.py || true
+              pkill -f e2e/start.ts || true
+              pkill -f output/server/index.mjs || true
+              pkill -f builder.mjs || true
+              pkill -f commitscape-engine || true
+            )
+            docker compose -f compose.dev.yaml down -v
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: bench-stack-${{ matrix.name }}
+          name: ab-${{ matrix.name }}
           path: perf
-          retention-days: 30
+          retention-days: 7
