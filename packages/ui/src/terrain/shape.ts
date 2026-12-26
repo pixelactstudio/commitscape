@@ -259,18 +259,9 @@ function built(island: IslandWanted): Built {
 
 type Room = { width: number; depth: number };
 
-/** Gives every island a place on the water, the biggest first and near the middle, with a channel between them and room under each for its name. */
-function anchored(
-  islands: readonly Built[],
-  names: readonly Room[],
-  stretch: number,
-): { row: number; col: number }[] {
-  const taken = new Set<number>();
-  const channel = near(CHANNEL);
-  const out: { row: number; col: number }[] = islands.map(() => ({ row: 0, col: 0 }));
-  const order = islands
-    .map((_, i) => i)
-    .sort((a, b) => islands[b]!.all.length - islands[a]!.all.length || a - b);
+type Water = { far: number; spots: readonly Cell[] };
+
+function water(islands: readonly Built[], stretch: number): Water {
   const total = islands.reduce((n, i) => n + i.all.length + 40, 0);
   const far = Math.sqrt(total * CELL_AREA) * 1.8 + 20;
   const spots: { row: number; col: number; cost: number }[] = [];
@@ -279,6 +270,21 @@ function anchored(
     for (let col = -Math.ceil((far * stretch) / SQRT3); col * SQRT3 <= far * stretch; col += step)
       spots.push({ row, col, cost: Math.hypot((col * SQRT3) / stretch, row * ROW) });
   spots.sort((a, b) => a.cost - b.cost);
+  return { far, spots };
+}
+
+/** Gives every island a place on the water, the biggest first and near the middle, with a channel between them and room under each for its name. */
+function anchored(
+  islands: readonly Built[],
+  names: readonly Room[],
+  { far, spots }: Water,
+): { row: number; col: number }[] {
+  const taken = new Set<number>();
+  const channel = near(CHANNEL);
+  const out: { row: number; col: number }[] = islands.map(() => ({ row: 0, col: 0 }));
+  const order = islands
+    .map((_, i) => i)
+    .sort((a, b) => islands[b]!.all.length - islands[a]!.all.length || a - b);
   let sx = 0;
   let sz = 0;
   let weight = 0;
@@ -293,8 +299,18 @@ function anchored(
     for (let z = zOf(island.high) + ROW; z <= zOf(island.high) + room.depth; z += ROW)
       for (let x = -half; x <= half; x += SQRT3) under.push(cellAt(middle + x, z));
     const probe = [...island.coast, ...under];
-    const fits = (row: number, col: number) =>
-      probe.every((c) => !taken.has(keyOf(c.row + row, c.col + col)));
+    let blocking = 0;
+    const fits = (row: number, col: number) => {
+      for (let k = 0; k < probe.length; k++) {
+        const at = (blocking + k) % probe.length;
+        const c = probe[at] as Cell;
+        if (taken.has(keyOf(c.row + row, c.col + col))) {
+          blocking = at;
+          return false;
+        }
+      }
+      return true;
+    };
     const cx = weight ? sx / weight : 0;
     const cz = weight ? sz / weight : 0;
     const row0 = 2 * Math.round(cz / ROW / 2);
@@ -366,7 +382,8 @@ export function shapeOf(
     return b;
   };
   const none = islands.map(() => ({ width: 0, depth: 0 }));
-  let at = anchored(islands, none, stretch);
+  const sea = water(islands, stretch);
+  let at = anchored(islands, none, sea);
   for (let pass = 0; pass < 2 && wanted.some((w) => w.name); pass++) {
     const b = extent(at);
     const pixels = Math.min(
@@ -379,7 +396,7 @@ export function shapeOf(
         width: (w.name ?? 0) / pixels,
         depth: w.name ? Math.max(NAME_LEAST, NAME_HEIGHT / (pixels * SQUASH)) : 0,
       })),
-      stretch,
+      sea,
     );
   }
   const b = extent(at);
