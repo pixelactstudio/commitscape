@@ -53,7 +53,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & P
   beforeLoad: async ({ location }) => {
     const v = await viewer();
     const { pathname } = location;
-    if (!v.user && !drawingAhead() && pathname !== "/" && !isOpenPage(pathname) && isRouted(pathname))
+    if (
+      !v.user &&
+      !drawingAhead() &&
+      pathname !== "/" &&
+      !isOpenPage(pathname) &&
+      isRouted(pathname)
+    )
       throw redirect({ to: "/sign-in", search: { next: returnTo(location.href) } });
     return v;
   },
