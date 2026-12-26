@@ -943,6 +943,18 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
           perf: { lcp: number; cls: number; long: number; n: number };
         };
         w.perf = { lcp: 0, cls: 0, long: 0, n: 0 };
+        const seen = ((window as unknown as { seen: unknown[] }).seen = [] as unknown[]);
+        const note = (type: string) =>
+          new PerformanceObserver((l) =>
+            l.getEntries().forEach((e) => seen.push(e.toJSON())),
+          ).observe({ type, buffered: true });
+        for (const type of ["paint", "longtask", "long-animation-frame", "resource"]) note(type);
+        let frames = 0;
+        const frame = () => {
+          seen.push({ entryType: "frame", startTime: performance.now() });
+          if (++frames < 6) requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
         const watch = (type: string, fn: (e: PerformanceEntry) => void) =>
           new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({
             type,
@@ -976,11 +988,28 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
         functionsSeen.set(known, [...(functionsSeen.get(known) ?? []), r.timing().responseEnd]);
       });
       const started = performance.now();
+      let html = "";
       const ok = await page
         .goto(`${base}${path}`, { waitUntil: "load", timeout: 60_000 })
-        .then(() => quiet(page))
+        .then(async (answer) => {
+          if (i === 2) html = (await answer?.text().catch(() => "")) ?? "";
+          return quiet(page);
+        })
         .catch(() => false);
       const ready = performance.now() - started;
+      if (i === 2 && wanted("trace")) {
+        const trace = await page
+          .evaluate(() => ({
+            nav: performance.getEntriesByType("navigation")[0]?.toJSON(),
+            seen: (window as unknown as { seen: unknown[] }).seen,
+          }))
+          .catch(() => null);
+        appendFileSync(
+          join(out, "trace.jsonl"),
+          `${JSON.stringify({ name, repo: k?.id ?? null, base, ready, html: html.length, trace })}\n`,
+        );
+        writeFileSync(join(out, `page-${(k?.id ?? "site").replace("/", "-")}-${name.replace(/[^a-z0-9]+/gi, "-")}.html`), html);
+      }
       const seen = await page
         .evaluate(() => {
           const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
