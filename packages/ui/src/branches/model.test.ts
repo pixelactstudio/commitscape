@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { GIT_FORMAT, type GitBranch, type GitBranches, type PersonRow } from "@commitscape/data";
+import { GIT_FORMAT, type GitBranch, type GitBranches } from "@commitscape/data";
 import {
   branchesOf,
   branchLine,
@@ -48,20 +48,10 @@ const read = (branches: GitBranch[]): GitBranches => ({
   pullsRead: true,
 });
 
-const person = (login: string, days: number): PersonRow => ({
-  person: { id: 1, name: "Ana Vale", colour: null, login },
-  commits: 1,
-  co_authored: 0,
-  active_days: 1,
-  first: NOW - 900 * DAY,
+const person = (login: string, days: number) => ({
+  login,
+  name: "Ana Vale",
   last: NOW - days * DAY,
-  lines_added: null,
-  lines_removed: null,
-  areas: 0,
-  identities: 1,
-  state: null,
-  last_commit: NOW - days * DAY,
-  bulk: 0,
 });
 
 describe("branchesOf", () => {

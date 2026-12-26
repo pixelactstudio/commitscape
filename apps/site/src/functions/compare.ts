@@ -5,17 +5,17 @@ import { MAX_COMPARED, MIN_COMPARED } from "@commitscape/data";
 import { comparisonOf } from "#/server/comparison";
 import { deps, profileViewer } from "#/server/viewer";
 
-export const compareInput = z.object({
-  repos: z
-    .array(z.string().regex(/^[^/\s]{1,100}\/[^/\s]{1,100}$/))
-    .min(MIN_COMPARED)
-    .max(MAX_COMPARED)
-    .refine((r) => new Set(r.map((n) => n.toLowerCase())).size === r.length),
-});
-
 /** The input of a comparison, or a 400 when it is not two to four distinct owner/name names. */
-export function comparedInput(input: unknown): z.infer<typeof compareInput> {
-  const parsed = compareInput.safeParse(input);
+export function comparedInput(input: unknown): { repos: string[] } {
+  const parsed = z
+    .object({
+      repos: z
+        .array(z.string().regex(/^[^/\s]{1,100}\/[^/\s]{1,100}$/))
+        .min(MIN_COMPARED)
+        .max(MAX_COMPARED)
+        .refine((r) => new Set(r.map((n) => n.toLowerCase())).size === r.length),
+    })
+    .safeParse(input);
   if (!parsed.success)
     throw Object.assign(
       new Error(`Compare ${MIN_COMPARED} to ${MAX_COMPARED} repositories, each named owner/name.`),

@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use commitscape_core::{AuthorId, FileId, Oid};
+use commitscape_metrics::facts::Track;
+use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::{is_lockfile, looks_generated, Analysis, Span};
 use commitscape_report::api::PersonRef;
 use commitscape_report::presence::{Lasts, Presence};
@@ -9,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::loaded::LoadedPack;
 use crate::params::is_js_space;
-use crate::view::{compare_text, counts, joined, lines_of, person_of};
+use crate::view::{compare_text, files_named, joined, lines_of, path_of};
 
 const HOLDERS_KEPT: usize = 6;
 const PARTNERS_KEPT: usize = 8;
@@ -17,7 +19,6 @@ const PARTNER_TOGETHER: u32 = 3;
 const PARTNER_SHARE: f64 = 0.3;
 const LANDED_KEPT: usize = 8;
 const FILES_KEPT: usize = 300;
-const MAINLINE: u8 = 8;
 const PULL_DIGITS: usize = 7;
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -175,19 +176,6 @@ fn landed_of(held: &LoadedPack, named: &[Named]) -> Landed {
     let index = &pack.index;
     let view = held.view();
     let lines = pack.lines_mainline;
-    let distinct: HashSet<&str> = named.iter().map(|n| n.sha.as_str()).collect();
-    let wanted: HashSet<Oid> = distinct.iter().filter_map(|s| oid_of(s)).collect();
-    let mut at: HashMap<Oid, usize> = HashMap::new();
-    if !wanted.is_empty() {
-        for (i, c) in index.commits.iter().enumerate() {
-            if at.len() >= wanted.len() {
-                break;
-            }
-            if wanted.contains(&c.id) {
-                at.insert(c.id, i);
-            }
-        }
-    }
     let mut newest: Vec<&Named> = named.iter().collect();
     newest.sort_by_key(|n| std::cmp::Reverse(n.at));
     newest.truncate(LANDED_KEPT);
@@ -197,10 +185,10 @@ fn landed_of(held: &LoadedPack, named: &[Named]) -> Landed {
         changes: Vec::new(),
     };
     let mut change_at: HashMap<String, usize> = HashMap::new();
+    let starts = held.facts().starts(index);
     for n in newest {
-        let c = oid_of(&n.sha)
-            .and_then(|o| at.get(&o))
-            .and_then(|&i| index.commits.get(i));
+        let at = oid_of(&n.sha).and_then(|_| starts.named(index, &n.sha).next());
+        let c = at.and_then(|at| index.commits.get(at));
         let mut touched = 0;
         if let Some(c) = c {
             for ch in index.changes_of(c) {
@@ -209,12 +197,13 @@ fn landed_of(held: &LoadedPack, named: &[Named]) -> Landed {
                     .filter(|_| lines)
                     .map(|l| (u64::from(l.added), u64::from(l.removed)));
                 touched += 1;
-                let path = view.path(ch.file);
+                let path = path_of(index, ch.file);
                 if path.is_empty() {
                     continue;
                 }
                 out.files.push(path.to_string());
-                match change_at.get(path).and_then(|&i| out.changes.get_mut(i)) {
+                let known = change_at.get(&*path);
+                match known.and_then(|&i| out.changes.get_mut(i)) {
                     Some(held) => {
                         let both = joined(held.added.zip(held.removed), counted);
                         held.added = both.map(|l| l.0);
@@ -248,11 +237,28 @@ fn landed_of(held: &LoadedPack, named: &[Named]) -> Landed {
     out
 }
 
+fn made_by(people: impl Iterator<Item = AuthorId>) -> Vec<(AuthorId, u32)> {
+    let mut out: Vec<(AuthorId, u32)> = Vec::new();
+    let mut at: QuickMap<u32, usize> = QuickMap::default();
+    for who in people {
+        let own = *at.entry(who.0).or_insert_with(|| {
+            out.push((who, 0));
+            out.len() - 1
+        });
+        if let Some((_, commits)) = out.get_mut(own) {
+            *commits += 1;
+        }
+    }
+    out
+}
+
 fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Found {
     let pack = &held.pack;
     let index = &pack.index;
     let view = held.view();
-    let ids: HashSet<FileId> = paths.iter().filter_map(|p| view.file_named(p)).collect();
+    let asked: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let named = files_named(index, &asked);
+    let ids: HashSet<FileId> = named.into_iter().flatten().collect();
     if ids.is_empty() {
         return Found {
             known: 0,
@@ -262,79 +268,62 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
             owners: Vec::new(),
         };
     }
-    let mut per = vec![0u32; index.paths.len()];
-    let mut with_them: HashMap<FileId, u32> = HashMap::new();
-    let mut people: HashMap<AuthorId, (u32, i64)> = HashMap::new();
+    let facts = held.facts();
+    let (track, by_file) = (facts.track(index), facts.by_file(index));
+    let counted = |p: u32| track.is_counted(p as usize);
+    let maker = |p: u32| {
+        let who = track.who.get(p as usize);
+        who.and_then(|&w| Track::person(w))
+    };
     let mut per_file: HashMap<FileId, Vec<(AuthorId, u32)>> = HashMap::new();
-    let mut bulk_people: HashMap<AuthorId, (u32, i64)> = HashMap::new();
-    let mut bulk_file: HashMap<FileId, Vec<(AuthorId, u32)>> = HashMap::new();
-    let mut together = 0u32;
-    let made =
-        |by: &mut Vec<(AuthorId, u32)>, who: AuthorId| match by.iter_mut().find(|(p, _)| *p == who)
-        {
-            Some((_, n)) => *n += 1,
-            None => by.push((who, 1)),
-        };
-    for (at, c) in index.commits.iter().enumerate() {
-        let on_mainline = pack.mainline.get(at).copied().unwrap_or(0) & MAINLINE != 0;
-        if c.is_merge() || (view.mainline && !on_mainline) {
-            continue;
+    let mut touched: Vec<u32> = Vec::new();
+    for &file in &ids {
+        let all = by_file.of(file.idx());
+        touched.extend_from_slice(all);
+        let mut by = made_by(
+            all.iter()
+                .filter(|&&p| counted(p))
+                .filter_map(|&p| maker(p)),
+        );
+        if by.is_empty() {
+            by = made_by(all.iter().filter_map(|&p| maker(p)));
         }
-        let changes = index.changes_of(c);
-        if !counts(&pack.options, c) {
-            let Some(who) = person_of(index, c) else {
-                continue;
-            };
-            let mut hit = false;
-            for ch in changes.iter().filter(|ch| ids.contains(&ch.file)) {
-                made(bulk_file.entry(ch.file).or_default(), who);
-                hit = true;
-            }
-            if hit {
-                let p = bulk_people.entry(who).or_insert((0, 0));
-                p.0 += 1;
-                p.1 = p.1.max(c.time);
-            }
-            continue;
-        }
-        let mut hit = false;
-        for ch in changes {
-            if let Some(n) = per.get_mut(ch.file.idx()) {
-                *n += 1;
-            }
-            hit |= ids.contains(&ch.file);
-        }
-        if !hit {
-            continue;
-        }
-        together += 1;
-        let who = person_of(index, c);
-        if let Some(who) = who {
-            let p = people.entry(who).or_insert((0, 0));
-            p.0 += 1;
-            p.1 = p.1.max(c.time);
-        }
-        for ch in changes {
-            if ids.contains(&ch.file) {
-                let Some(who) = who else {
-                    continue;
-                };
-                made(per_file.entry(ch.file).or_default(), who);
-            } else {
-                *with_them.entry(ch.file).or_insert(0) += 1;
-            }
+        if !by.is_empty() {
+            per_file.insert(file, by);
         }
     }
-    for (file, by) in bulk_file {
-        per_file.entry(file).or_insert(by);
+    touched.sort_unstable();
+    touched.dedup();
+    let mut people: HashMap<AuthorId, (u32, i64)> = HashMap::new();
+    let mut bulk_people: HashMap<AuthorId, (u32, i64)> = HashMap::new();
+    let mut with_them: QuickMap<u32, u32> = QuickMap::default();
+    let mut together = 0u32;
+    for &p in &touched {
+        let by = if counted(p) {
+            together += 1;
+            for ch in track.changes(index, p as usize) {
+                if !ids.contains(&ch.file) {
+                    *with_them.entry(ch.file.0).or_insert(0) += 1;
+                }
+            }
+            &mut people
+        } else {
+            &mut bulk_people
+        };
+        if let Some(who) = maker(p) {
+            let time = track.time.get(p as usize).copied().unwrap_or(0);
+            let own = by.entry(who).or_insert((0, 0));
+            own.0 += 1;
+            own.1 = own.1.max(time);
+        }
     }
     for (who, held) in bulk_people {
         people.entry(who).or_insert(held);
     }
     let mine = author.map(str::to_lowercase);
     let is_author = |p: AuthorId| {
-        mine.as_deref()
-            .is_some_and(|m| held.person(p).login.unwrap_or_default().to_lowercase() == m)
+        let login = || held.login(p).unwrap_or_default().to_lowercase();
+        mine.as_deref().is_some_and(|m| login() == m)
     };
     let mut held_files: HashMap<AuthorId, u32> = HashMap::new();
     for by in per_file.values() {
@@ -355,7 +344,7 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
             let total: u32 = by.iter().map(|&(_, n)| n).sum();
             let &(p, n) = by.iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))?;
             (total > 0).then(|| PullFileOwner {
-                path: view.path(f).to_string(),
+                path: path_of(index, f).into_owned(),
                 person: held.person(p),
                 commits: n,
                 share: f64::from(n) / f64::from(total),
@@ -372,7 +361,7 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
                 files: *held_files.get(&p)?,
                 commits,
                 last,
-                maintainer: view.maintainers.contains(&p),
+                maintainer: view.maintainers(index).contains(&p),
                 state: lasts.presence(p),
             })
         })
@@ -393,19 +382,19 @@ fn insight_of(held: &LoadedPack, paths: &[String], author: Option<&str>) -> Foun
     holders.truncate(HOLDERS_KEPT);
     let mut partners: Vec<PullPartner> = with_them
         .iter()
+        .filter(|&(_, &n)| n >= PARTNER_TOGETHER)
         .filter_map(|(&f, &n)| {
-            let total = per.get(f.idx()).copied().unwrap_or(0);
-            let path = view.path(f);
+            let f = FileId(f);
+            let total = by_file.of(f.idx()).iter().filter(|&&p| counted(p)).count() as u32;
             let raw = index.paths.path(f).unwrap_or(&[]);
-            let kept = !path.is_empty()
+            let kept = !raw.is_empty()
                 && view.head(index, f).is_some()
                 && !is_lockfile(raw)
                 && !looks_generated(raw)
-                && n >= PARTNER_TOGETHER
                 && total != 0
                 && f64::from(n) / f64::from(total) >= PARTNER_SHARE;
             kept.then(|| PullPartner {
-                path: path.to_string(),
+                path: String::from_utf8_lossy(raw).into_owned(),
                 together: n,
                 commits: total,
             })
@@ -477,10 +466,8 @@ pub fn insight(
             pack.options,
         );
         let alive = |p: &[u8]| {
-            std::str::from_utf8(p)
-                .ok()
-                .and_then(|p| view.file_named(p))
-                .is_some_and(|f| view.head(index, f).is_some())
+            let path = std::str::from_utf8(p).ok();
+            path.is_some_and(|p| view.live_file(index, p).is_some())
         };
         Companion::of(&a, &held.context(Span::Year.label()), &paths, &alive)
     });

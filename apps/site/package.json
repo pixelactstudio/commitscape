@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env --import ./instrument.server.mjs node_modules/vite-plus/bin/vp dev --port 3100",
     "build": "vp build && cp instrument.server.mjs .output/server/",
-    "start": "node --import ./.output/server/instrument.server.mjs .output/server/index.mjs",
+    "start": "NODE_ENV=production node --import ./.output/server/instrument.server.mjs .output/server/index.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vp test run",
     "e2e": "playwright test"
@@ -25,7 +25,6 @@
     "@fontsource/ibm-plex-sans": "5.3.1",
     "@fontsource/ibm-plex-sans-condensed": "5.3.1",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@posthog/react": "1.11.3",
     "@resvg/resvg-js": "2.6.2",
     "@sentry/tanstackstart-react": "11.23.0",
     "@stylexjs/stylex": "catalog:",
@@ -39,7 +38,6 @@
     "@untitledui/icons": "0.0.23",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
-    "motion": "15.0.1",
     "pdfkit": "0.21.0",
     "posthog-js": "1.457.11",
     "posthog-node": "6.7.0",

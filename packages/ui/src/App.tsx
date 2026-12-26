@@ -1,44 +1,24 @@
 import {
+  memo,
   Suspense,
+  useCallback,
   useDeferredValue,
+  useEffect,
   useMemo,
   useRef,
-  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import {
-  Activity,
-  ActivityHeart,
-  AlertCircle,
-  CalendarCheck01,
-  Folder,
-  GitBranch01,
-  GitCommit,
-  GitPullRequest,
-  Hexagon01,
-  Map01,
-  Package,
-  ShieldTick,
-  Tag01,
-  Users01,
-} from "@untitledui/icons";
-import { useQuery } from "@tanstack/react-query";
-import { OVERVIEW_TOP, type Dependencies, type Overview } from "@commitscape/data";
-import type { Icon } from "./ds/Button";
-import { Frame } from "./ds/frame/Frame";
-import type { FrameNav, ReadModel, Visitor } from "./ds/frame/model";
-import { PageBar } from "./ds/frame/PageBar";
-import { PageBarContext } from "./pageBar";
-import { useSiteParts } from "./ds/frame/site";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { depsNeeds, historyDays, recentDays, WHOLE, type RecentDays } from "./briefs";
 import { WindowControl } from "./ds/frame/WindowControl";
 import { WindowButton } from "./ds/WindowButton";
 import { Reading, Refreshing, useReading } from "./ds/waiting";
 import type { Meta } from "@commitscape/data";
 import { useFocusHeading } from "./focus";
-import { dataQuery, StaleContext, useLazySection, useSource } from "./data";
-import { needing } from "./screens/deps/model";
+import { briefQuery, StaleContext, useLazyBrief, useSource } from "./data";
 import { day, dayAt } from "./format";
+import { useAwake } from "./ds/awake";
 import { ReportOffsetContext, useReportClock } from "./ds/now";
 import { useShortcuts } from "./keys";
 import { useReportSearch } from "./search/report";
@@ -50,7 +30,6 @@ import {
   paramsOf,
   screenRoute,
   screensOf,
-  TITLES,
   UNWINDOWED,
   windowOf,
   type Go,
@@ -62,10 +41,11 @@ import { ReportHrefContext, type UseReportHref } from "./reportHref";
 import { codePath, isFolderPath } from "./code/address";
 import { LinkContext } from "./entityLink";
 import { FocusBar } from "./screens/FocusBar";
-import type { ScreenBar } from "./screens/props";
-import { SCREEN_VIEWS } from "./screens/registry";
+import type { ScreenProps } from "./screens/props";
+import { loadRoute, useScreen, type ScreenView } from "./screens/registry";
 import { routeTo } from "./to";
 import { RepoContext } from "./repo";
+import { SCREEN_ICONS, Workspace, type WorkspaceSlots } from "./workspace";
 
 const WINDOW_BUTTONS: Record<string, string> = {
   "30d": "30 days",
@@ -76,43 +56,13 @@ const WINDOW_BUTTONS: Record<string, string> = {
 
 const WINDOW_DAYS: Record<string, number> = { "30d": 30, "90d": 90, "1y": 365 };
 
-const noChange = () => () => {};
+const SETTLE_MS = 200;
 
-export type BuildState = {
-  state: "built" | "failed" | "running" | "queued" | "none";
-  title: string;
-  detail?: string;
-  progress?: number | null;
-  at?: number | null;
-  onRebuild?: () => void;
-  rebuilding?: boolean;
-};
+const noChange = () => () => {};
 
 const NO_LOGINS: ReadonlyMap<number, string> = new Map();
 
 export type Extras = Partial<Record<Screen, ReactNode>>;
-
-export type WorkspaceSlots = {
-  label: string;
-  owner: string;
-  ownerHref?: string;
-  name: string;
-  visibility?: string | null;
-  language?: string | null;
-  stars?: number | null;
-  license?: string | null;
-  archived?: boolean;
-  build?: BuildState | null;
-  head?: string | null;
-  actions?: ReactNode;
-  share?: ReactNode;
-  hero?: ReactNode;
-  about?: string | null;
-  viewer?: string | null;
-  visitor?: Partial<Visitor>;
-  link: (route: Route) => string;
-  counts?: Partial<Record<Screen, { n: number; noun: string }>>;
-};
 
 /** Every screen of a Report in its workspace: the sidebar with the repository, the Window and the screens, and the screen beside it; the page owns the route. */
 export default function App({
@@ -207,13 +157,24 @@ function Shell({
     licence: slots.license ?? null,
     ...(slots.about === undefined ? {} : { about: slots.about }),
   };
-  const setWindow = (w: string) => go({ window: w, from: undefined, to: undefined });
+  const setWindow = useCallback(
+    (w: string) => go({ window: w, from: undefined, to: undefined }),
+    [go],
+  );
   const step = (by: number) => {
     const i = meta.windows.indexOf(span);
     const next = meta.windows[(i + by + meta.windows.length) % meta.windows.length];
     if (next) setWindow(next);
   };
   const screens = screensOf(git !== null);
+  const awake = useAwake();
+  useEffect(() => {
+    if (!awake) return;
+    const waiting = setTimeout(() => {
+      for (const screen of screensOf(git !== null)) loadRoute({ screen }).catch(() => undefined);
+    }, SETTLE_MS);
+    return () => clearTimeout(waiting);
+  }, [awake, git]);
   const choose = (s: Screen) => go(screenRoute(route, s));
   const shortcuts: Record<string, () => void> = {
     w: () => !UNWINDOWED.has(route.screen) && step(1),
@@ -232,7 +193,7 @@ function Shell({
   const file =
     git && route.screen === "code" && !isFolderPath(codePath(route)) ? codePath(route) : null;
   useFocusHeading(commit ?? (file ? `code:${file}` : route.screen));
-  const { Skeleton, View, ownBar, named } = SCREEN_VIEWS[shown.screen];
+  const { Skeleton, View, ownBar, named } = useScreen(shown.screen);
   const target = arriving ?? route.screen;
   const leaving = target !== shown.screen;
   const reading = leaving || deferredParams !== params || shown !== asked;
@@ -241,31 +202,56 @@ function Shell({
   const today = dayAt(meta.anchor, offset);
   const drawn = View && (git || !GIT_SCREENS.includes(shown.screen));
   const windowed = !UNWINDOWED.has(route.screen) && !file;
-  const overview = useQuery(
-    dataQuery<Overview>(source, "/api/overview", { window: "all", top: OVERVIEW_TOP }),
-  );
-  const history = historyOf(overview.data?.data ?? undefined);
-  const dependencies = useLazySection<Dependencies>("/api/deps", {}).data;
+  const client = useQueryClient();
+  const recent = useQuery(briefQuery(source, recentDays, WHOLE)).data?.data;
+  const history = recent && recent.days.length > 0 ? recent : null;
+  const every = useMemo(() => briefQuery(source, historyDays, WHOLE), [source]);
+  const everyDay = useQuery({ ...every, enabled: false }).data?.data;
+  const dependencies = useLazyBrief(depsNeeds, {}).data;
   const hydrated = useSyncExternalStore(
     noChange,
     () => true,
     () => false,
   );
-  const needed = hydrated && dependencies ? needing(dependencies.packages) : 0;
+  const needed = hydrated && dependencies ? dependencies.needed : 0;
   const wide = shown.screen === "universe" || shown.screen === "code";
-  const young = history !== null && today - history.firstDay < 14;
-  const windowControl = !windowed ? undefined : young && route.screen === "overview" ? (
-    <WindowButton label="All of it" since={`since ${day(history.firstDay)}`} fixed />
-  ) : (
-    <WindowControl
-      {...windowOfPage({ history, last: today, windows: meta.windows, span, route })}
-      value={ranged ? null : span}
-      onSpan={setWindow}
-      onRange={ranges ? (from, to) => go({ from, to, window: undefined }) : undefined}
-    />
+  const young = history !== null && today - history.first_day < 14;
+  const begun = young && route.screen === "overview" ? history.first_day : null;
+  const windowControl = useMemo(
+    () =>
+      !windowed ? undefined : begun !== null ? (
+        <WindowButton label="All of it" since={`since ${day(begun)}`} fixed />
+      ) : (
+        <WindowControl
+          {...windowOfPage({ history, last: today, windows: meta.windows, span, from, to })}
+          history={everyDay ? { firstDay: everyDay.first_day, days: everyDay.days } : null}
+          onWake={() => client.prefetchQuery(every)}
+          value={ranged ? null : span}
+          onSpan={setWindow}
+          onRange={ranges ? (from, to) => go({ from, to, window: undefined }) : undefined}
+        />
+      ),
+    [
+      windowed,
+      begun,
+      history,
+      today,
+      meta.windows,
+      span,
+      from,
+      to,
+      everyDay,
+      client,
+      every,
+      ranged,
+      setWindow,
+      ranges,
+      go,
+    ],
   );
+  const heldControl = useDeferredValue(windowControl);
 
-  const links = useMemo(() => ({ route, go, link: slots.link }), [route, go, slots.link]);
+  const links = useMemo(() => ({ route: shown, go, link: slots.link }), [shown, go, slots.link]);
   useSearchSource(
     useReportSearch({
       data: source,
@@ -348,7 +334,10 @@ function Shell({
         >
           {shown.screen === "overview" && slots.hero}
           {notice}
-          <div className={wide ? "px-4 pt-3 empty:hidden sm:px-9" : "px-4 empty:hidden sm:px-9"}>
+          <div
+            data-report
+            className={wide ? "px-4 pt-3 empty:hidden sm:px-9" : "px-4 empty:hidden sm:px-9"}
+          >
             {shown.screen !== "universe" && <FocusBar route={shown} go={go} />}
           </div>
           <StaleContext value={deferredParams !== params || shown !== asked}>
@@ -356,15 +345,12 @@ function Shell({
               busy={reading}
               className={shown.screen === "universe" ? "flex flex-1 flex-col" : undefined}
             >
-              <Suspense
-                fallback={
-                  <Reading>
-                    <Skeleton route={shown} />
-                  </Reading>
-                }
-              >
-                {drawn && <View {...props} windowControl={windowControl} />}
-              </Suspense>
+              <Shown
+                {...props}
+                View={drawn ? View : null}
+                Skeleton={Skeleton}
+                windowControl={route.screen === shown.screen ? windowControl : heldControl}
+              />
               {extras?.[shown.screen] && (
                 <div className="flex w-full flex-col pb-8">{extras[shown.screen]}</div>
               )}
@@ -376,24 +362,28 @@ function Shell({
   );
 }
 
-/** The column a workspace screen reads in: the sheet's width, or the whole main area for the Universe and Code. */
-export function ScreenColumn({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
-  return <div className={wide ? "w-full" : "w-full pb-8"}>{children}</div>;
-}
+const Shown = memo(function Shown({
+  View,
+  Skeleton,
+  ...props
+}: ScreenProps & Pick<ScreenView, "View" | "Skeleton">) {
+  return (
+    <Suspense
+      fallback={
+        <Reading>
+          <Skeleton route={props.route} />
+        </Reading>
+      }
+    >
+      {View && <View {...props} />}
+    </Suspense>
+  );
+});
 
-type History = { firstDay: number; days: readonly number[] };
+const between = ({ from: start, days }: RecentDays, from: number, to: number) =>
+  days.slice(Math.max(0, from - start), Math.max(0, to - start + 1)).reduce((a, b) => a + b, 0);
 
-function historyOf(overview: Overview | undefined): History | null {
-  if (!overview || overview.days.length === 0) return null;
-  return { firstDay: overview.first_day, days: overview.days };
-}
-
-const between = ({ firstDay, days }: History, from: number, to: number) =>
-  days
-    .slice(Math.max(0, from - firstDay), Math.max(0, to - firstDay + 1))
-    .reduce((a, b) => a + b, 0);
-
-function weeksOf(history: History, last: number): number[] {
+function weeksOf(history: RecentDays, last: number): number[] {
   return Array.from({ length: 52 }, (_, i) => {
     const end = last - (51 - i) * 7;
     return between(history, end - 6, end);
@@ -405,176 +395,38 @@ function windowOfPage({
   last,
   windows,
   span,
-  route,
+  from: asked,
+  to: until,
 }: {
-  history: History | null;
+  history: RecentDays | null;
   last: number;
   windows: readonly string[];
   span: string;
-  route: Route;
+  from: number | undefined;
+  to: number | undefined;
 }) {
-  const first = history?.firstDay ?? null;
+  const first = history?.first_day ?? null;
   const startOf = (w: string) => {
     const length = WINDOW_DAYS[w];
     if (length === undefined) return first;
     return first === null ? last - length + 1 : Math.max(first, last - length + 1);
   };
-  const ranged = route.from !== undefined || route.to !== undefined;
-  const from = ranged ? (route.from ?? first) : startOf(span);
-  const to = ranged ? (route.to ?? last) : last;
+  const countOf = (w: string) => {
+    if (!history) return null;
+    const start = startOf(w) ?? history.first_day;
+    return start < history.from ? history.commits : between(history, start, last);
+  };
+  const ranged = asked !== undefined || until !== undefined;
+  const from = ranged ? (asked ?? first) : startOf(span);
+  const to = ranged ? (until ?? last) : last;
   return {
     label: ranged ? "Your dates" : (WINDOW_BUTTONS[span] ?? span),
     since: from === null ? undefined : ranged ? `${day(from)} to ${day(to)}` : `since ${day(from)}`,
     range: from === null ? null : { from, to },
-    history,
     spans: windows.map((w) => ({
       value: w,
       label: WINDOW_BUTTONS[w] ?? w,
-      commits: history ? between(history, startOf(w) ?? history.firstDay, last) : null,
+      commits: countOf(w),
     })),
   };
-}
-
-const SCREEN_ICONS: Record<Screen, Icon> = {
-  overview: Map01,
-  universe: Hexagon01,
-  people: Users01,
-  activity: Activity,
-  pulls: GitPullRequest,
-  commits: GitCommit,
-  branches: GitBranch01,
-  releases: Tag01,
-  issues: AlertCircle,
-  digest: CalendarCheck01,
-  code: Folder,
-  risk: ShieldTick,
-  deps: Package,
-  vitals: ActivityHeart,
-};
-
-function readOf(
-  build: BuildState | null | undefined,
-  head: string | null | undefined,
-): ReadModel | null {
-  if (!build) return null;
-  const again = build.onRebuild
-    ? { label: "Read again", onClick: build.onRebuild, busy: build.rebuilding }
-    : undefined;
-  if (build.state === "running" || build.state === "queued")
-    return {
-      words: build.detail ? `${build.title}: ${build.detail}` : build.title,
-      progress: build.progress ?? 0,
-    };
-  return {
-    words: build.title,
-    sha: head,
-    failed: build.state === "failed",
-    ...(build.at == null ? {} : { at: build.at }),
-    again,
-  };
-}
-
-/** A Report's page in the frame: the repository in the sidebar with its pages and what was read, and the sheet with the page's name, the Window and the actions. */
-export function Workspace({
-  slots,
-  route,
-  current,
-  screens,
-  windowControl,
-  weeks,
-  onSearch,
-  named,
-  bar,
-  page,
-  children,
-}: {
-  slots: WorkspaceSlots;
-  route: Pick<Route, "screen"> & Partial<Route>;
-  /** The screen shown as current in the sidebar, when it is not the one on show yet. */
-  current?: Screen;
-  screens: readonly Screen[];
-  windowControl?: ReactNode;
-  weeks?: readonly number[] | null;
-  onSearch?: () => void;
-  /** What the screen itself puts in the page bar. */
-  named?: ScreenBar;
-  /** A page bar of the screen's own, in place of the screen's name and actions. */
-  bar?: ReactNode;
-  /** What the phone's bar names the page. */
-  page?: string;
-  children: ReactNode;
-}) {
-  const site = useSiteParts();
-  const [tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null);
-  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
-  const slotsOfBar = useMemo(
-    () => ({ tabs: tabsSlot, actions: actionsSlot }),
-    [tabsSlot, actionsSlot],
-  );
-  const groups = GROUPS.map((g) => ({
-    label: g.title === "Story" ? undefined : g.title,
-    items: g.screens
-      .filter((s) => screens.includes(s))
-      .map((s) => ({
-        id: s,
-        label: TITLES[s],
-        icon: SCREEN_ICONS[s],
-        href: slots.link(screenRoute({ ...route } as Route, s)),
-        current: (current ?? route.screen) === s,
-        count: slots.counts?.[s]?.n || null,
-      })),
-  })).filter((g) => g.items.length > 0);
-  const full = `${slots.owner}/${slots.name}`;
-  const nav: FrameNav = {
-    home: site.home,
-    onSearch: onSearch ?? site.onSearch,
-    top: site.top,
-    groups,
-    switcher: {
-      kind: "repository",
-      owner: slots.owner,
-      name: slots.name,
-      weeks: weeks === undefined ? [] : weeks,
-      choices: site.choices.map((c) => ({ ...c, current: c.id === full.toLowerCase() })),
-      organisations: site.organisations,
-      add: site.add,
-      all: site.all,
-      onUnpin: site.onUnpin,
-    },
-    account: site.account,
-    visitor: site.visitor && { ...site.visitor, repository: slots.name, ...slots.visitor },
-    read: readOf(slots.build, slots.head),
-    extra: site.extra,
-    place: full,
-    page: page ?? named?.title ?? TITLES[route.screen],
-    homeEntry: site.homeEntry,
-    others: site.others,
-  };
-  return (
-    <Frame nav={nav}>
-      {bar ?? (
-        <PageBar
-          title={named?.title ?? TITLES[route.screen]}
-          crumb={named?.crumb}
-          phoneActions={named?.phoneActions}
-          tabs={
-            SCREEN_VIEWS[route.screen].tabs ? (
-              <div ref={setTabsSlot} className="contents" />
-            ) : undefined
-          }
-          actions={
-            <>
-              {named?.actions}
-              <span ref={setActionsSlot} className="contents" />
-              {windowControl}
-              {named?.instead ?? slots.actions}
-            </>
-          }
-        />
-      )}
-      <div className="flex w-full flex-1 flex-col">
-        <PageBarContext value={slotsOfBar}>{children}</PageBarContext>
-      </div>
-    </Frame>
-  );
 }

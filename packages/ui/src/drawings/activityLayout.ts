@@ -114,7 +114,7 @@ export function layoutActivity(
   const below = removed ? Math.min(cutAt, peak(fall)) : 0;
   const scale = o.room ? o.room / (ceiling + below) : o.up / ceiling;
   const down = below * scale;
-  const zero = o.room ? ceiling * scale : o.up;
+  const zero = f1(o.room ? ceiling * scale : o.up);
   const thin = Math.max(0.6, bar - (bar > 4 ? 1.4 : 0.7));
   let up = "";
   rise.forEach((v, i) => {

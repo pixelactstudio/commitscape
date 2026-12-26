@@ -7,8 +7,8 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight, File02, Folder } from "@untitledui/icons";
-import { Menu, MenuContent, MenuItem as Item, MenuTrigger } from "@ui-sdk/react/menu";
 import type { PersonRef, RowMain } from "@commitscape/data";
 import { FolderStrip, SmallHill, smallScale, type StripFolder } from "../drawings";
 import { count, num } from "../drawings/format";
@@ -17,10 +17,11 @@ import { Button } from "../ds/Button";
 import { Choice } from "../ds/Choice";
 import { cx, ringInside } from "../ds/cx";
 import { Filter } from "../ds/Filter";
-import { MenuItem } from "../ds/MenuItem";
+import { useGrowing } from "../ds/growing";
 import { Person } from "../ds/Person";
 import { useReportClock } from "../ds/now";
 import { PhoneChoice } from "../ds/PhoneChoice";
+import { PickMenu } from "../ds/PickMenu";
 import { Presence } from "../ds/Presence";
 import { Pressable } from "../ds/Pressable";
 import { SearchField } from "../ds/SearchField";
@@ -80,6 +81,8 @@ export type FilesViewProps = {
 };
 
 const RAMP = [2, 3, 4, 5, 6];
+
+const BEYOND = 8;
 
 const modified = (e: MouseEvent) =>
   e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
@@ -361,9 +364,11 @@ export function FilesView(p: FilesViewProps) {
   const tree = p.found ? null : p.rows;
   const size = p.found ? p.found.rows.length : (p.rows?.length ?? 0);
   const cursor = Math.min(at, Math.max(0, size - 1));
+  const chosen = p.selected ? rowOf(tree, p.selected) : -1;
+  const { count: drawn, rest, room } = useGrowing(size, Math.max(cursor, chosen) + BEYOND);
   const focusRow = (i: number) => {
     const next = Math.max(0, Math.min(size - 1, i));
-    setAt(next);
+    flushSync(() => setAt(next));
     grid.current?.querySelector<HTMLElement>(`[data-row="${next}"]`)?.focus();
   };
   const seen = useRef<string | null>(null);
@@ -511,30 +516,33 @@ export function FilesView(p: FilesViewProps) {
           ref={grid}
           role="treegrid"
           aria-label={p.found ? p.found.words : "Folders and files"}
+          aria-rowcount={rest > 0 ? size + 1 : undefined}
           onKeyDown={onKey}
         >
           <Columns columns={p.columns} flat={p.mode === "folders" && !!p.found} />
           <PhoneColumns columns={p.columns} />
           {p.instead ??
             (p.found
-              ? p.found.rows.map((row, i) => (
-                  <FindRow
-                    key={row.path}
-                    row={row}
-                    i={i}
-                    cursor={i === cursor}
-                    onFocus={setAt}
-                    isYou={p.isYou}
-                    now={p.now}
-                    since={p.since}
-                    per={p.per}
-                    max={max}
-                    onFile={p.onFile}
-                    fileHref={p.fileHref}
-                    personHref={p.personHref}
-                  />
-                ))
-              : (tree ?? []).map((row, i) => {
+              ? p.found.rows
+                  .slice(0, drawn)
+                  .map((row, i) => (
+                    <FindRow
+                      key={row.path}
+                      row={row}
+                      i={i}
+                      cursor={i === cursor}
+                      onFocus={setAt}
+                      isYou={p.isYou}
+                      now={p.now}
+                      since={p.since}
+                      per={p.per}
+                      max={max}
+                      onFile={p.onFile}
+                      fileHref={p.fileHref}
+                      personHref={p.personHref}
+                    />
+                  ))
+              : (tree ?? []).slice(0, drawn).map((row, i) => {
                   if (row.kind === "more")
                     return (
                       <div
@@ -723,6 +731,14 @@ export function FilesView(p: FilesViewProps) {
                     </div>
                   );
                 }))}
+          {!p.instead && rest > 0 && (
+            <div
+              ref={room}
+              role="none"
+              style={{ "--rest": rest } as CSSProperties}
+              className="h-[calc(var(--rest)*2.875rem)] @max-2xl:h-[calc(var(--rest)*4rem)]"
+            />
+          )}
         </div>
       </Refreshing>
       {p.found && !p.instead && (
@@ -752,35 +768,20 @@ const countsOf = (row: Row): number[] =>
 
 function Narrow({ choice, onPick }: { choice: FilterChoice; onPick: (v: string | null) => void }) {
   return (
-    <Menu modal>
-      <MenuTrigger
-        render={
-          <Filter
-            name={choice.name}
-            value={choice.options.find((o) => o.value === choice.value)?.label ?? choice.value}
-            onClear={() => onPick(null)}
-          />
-        }
-      />
-      <MenuContent
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        className="z-60 flex max-h-80 w-56 flex-col overflow-y-auto rounded-lg border border-line-strong bg-surface-raised p-1.5 shadow-pop outline-none data-closed:hidden"
-      >
-        {choice.options.length === 0 && (
-          <span className="px-2.5 py-2 type-small-13 text-secondary">Nothing to choose yet</span>
-        )}
-        {choice.options.map((o) => (
-          <Item
-            key={o.value}
-            value={o.value}
-            onSelect={() => onPick(o.value)}
-            render={<MenuItem label={o.label} />}
-          />
-        ))}
-      </MenuContent>
-    </Menu>
+    <PickMenu
+      align="start"
+      className="z-60 flex max-h-80 w-56 flex-col overflow-y-auto rounded-lg border border-line-strong bg-surface-raised p-1.5 shadow-pop outline-none data-closed:hidden"
+      options={choice.options}
+      none="Nothing to choose yet"
+      onPick={onPick}
+      face={
+        <Filter
+          name={choice.name}
+          value={choice.options.find((o) => o.value === choice.value)?.label ?? choice.value}
+          onClear={() => onPick(null)}
+        />
+      }
+    />
   );
 }
 

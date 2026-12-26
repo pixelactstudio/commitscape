@@ -54,7 +54,8 @@ const escaped = (word: string) => word.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 type Who = { signature: number; person: number | null; ref: PersonRef };
 
-async function peopleOf(db: Db, si: number): Promise<Who[]> {
+async function peopleOf(db: Db, si: number, signatures?: number[]): Promise<Who[]> {
+  if (signatures?.length === 0) return [];
   const rows = await db
     .select({
       signature: indexPeople.signature,
@@ -64,7 +65,12 @@ async function peopleOf(db: Db, si: number): Promise<Who[]> {
       login: indexPeople.login,
     })
     .from(indexPeople)
-    .where(eq(indexPeople.si, si));
+    .where(
+      and(
+        eq(indexPeople.si, si),
+        signatures ? inArray(indexPeople.signature, signatures) : undefined,
+      ),
+    );
   return rows.map((r) => ({
     signature: r.signature,
     person: r.person,
@@ -139,8 +145,9 @@ export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<Comm
     .from(storedIndexes)
     .where(eq(storedIndexes.id, ask.si));
   if (!index) return null;
-  const who = await peopleOf(db, ask.si);
-  const where = conditions(ask, who, index.snapshot?.offset);
+  const byName = ask.person !== undefined || wordsOf(ask.q).length > 0;
+  const named = byName ? await peopleOf(db, ask.si) : [];
+  const where = conditions(ask, named, index.snapshot?.offset);
   const time = sql`(${indexCommits.at} + ${indexCommits.authorDelta})`;
   const filtered = where.length > 1;
   const after = afterOf(ask.cursor);
@@ -189,6 +196,9 @@ export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<Comm
             .then((r) => r[0]?.n ?? 0)
         : index.commits,
   ]);
+  const who = byName
+    ? named
+    : await peopleOf(db, ask.si, [...new Set(rows.map((r) => r.signature))]);
   const bySignature = new Map(who.map((w) => [w.signature, w]));
   const unknown: PersonRef = {
     id: UNKNOWN_PERSON,

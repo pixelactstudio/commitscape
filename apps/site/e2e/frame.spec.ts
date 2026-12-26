@@ -46,6 +46,7 @@ test("Home and Repositories stand in the sidebar of a repository, and your repos
 });
 
 test("the switcher opens on a search field and goes by the keyboard", async ({ page }) => {
+  await ready(page, "/gh/acme/engines");
   await ready(page, "/gh/acme/ownership");
   await sidebar(page).getByTitle("acme/ownership").click();
   const find = page.getByRole("searchbox", { name: "Find a repository" });

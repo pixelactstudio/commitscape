@@ -4,11 +4,13 @@
   "private": true,
   "description": "Every screen, chart and component the Site shows a Report with.",
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./styles.css": "./src/index.css",
     "./mode": "./src/mode.ts",
-    "./motion": "./src/motion/index.ts",
     "./drawings": "./src/drawings/index.ts",
     "./cards/render": "./src/cards/render.tsx",
     "./cards/fonts": "./src/cards/fonts.ts",
@@ -48,10 +50,8 @@
     "@ui-sdk/core": "0.1.0-beta.24",
     "@ui-sdk/react": "0.1.0-beta.24",
     "@untitledui/icons": "0.0.23",
-    "motion": "15.0.1",
     "satori": "0.64.3",
-    "shiki": "4.6.0",
-    "three": "0.187.0"
+    "shiki": "4.6.0"
   },
   "devDependencies": {
     "@commitscape/typescript-config": "workspace:*",
@@ -61,7 +61,6 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@types/three": "0.187.0",
     "@vitest/coverage-v8": "catalog:",
     "jsqr": "1.4.0",
     "react": "catalog:",

@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
-import { passed } from "../run";
+import { lowered, passed } from "../run";
 
 export type Git = {
   dir: string;
   env: NodeJS.ProcessEnv;
   deadline: number;
+  nice?: number;
 };
 
 export type Out = {
@@ -37,7 +38,7 @@ const ARGS = [
 const left = (g: Git, ms?: number) =>
   Math.max(0, Math.min(g.deadline - Date.now(), ms ?? Infinity));
 
-/** Runs git in the clone with only safe environment variables, killing it and its children at the step's deadline; `onData` takes the output as it arrives instead of it being kept. */
+/** Runs git in the clone with only safe environment variables, at a lower priority when `nice` is given, killing it and its children at the step's deadline; `onData` takes the output as it arrives instead of it being kept. */
 export function git(
   g: Git,
   args: string[],
@@ -57,6 +58,7 @@ export function git(
       stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       detached: true,
     });
+    if (g.nice !== undefined && child.pid) lowered(child.pid, g.nice);
     const chunks: Buffer[] = [];
     let size = 0;
     let err = "";
@@ -124,7 +126,7 @@ export async function text(
 
 /** Runs `fn` over `items` a few at a time and returns the results in order; stops starting new ones at the deadline. */
 export async function pooled<T, R>(
-  g: Git,
+  g: Pick<Git, "deadline">,
   items: T[],
   size: number,
   fn: (item: T) => Promise<R>,

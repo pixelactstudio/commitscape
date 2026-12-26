@@ -1,5 +1,6 @@
 import { useContext } from "react";
 import type { Activity as ActivityAnswer, Days } from "@commitscape/data";
+import { activityWeek } from "../briefs";
 import { ActivityView } from "../activity/ActivityView";
 import {
   kindsOf,
@@ -9,9 +10,10 @@ import {
   sizeSentence,
   weekFinding,
   windowWords,
+  type Series,
   type Show,
 } from "../activity/model";
-import { StaleContext, useData } from "../data";
+import { StaleContext, useBrief, useData } from "../data";
 import { Notice, SkeletonRow, useReportClock } from "../ds";
 import { useTo } from "../entityLink";
 import { dayAt } from "../format";
@@ -28,11 +30,12 @@ export function Activity(props: ScreenProps) {
 
 function EveryDay(props: ScreenProps) {
   const days = useData<Days>("/api/days", props.params);
-  const activity = useData<ActivityAnswer>(
-    "/api/activity",
-    activityAsked(props.route, props.params),
-  );
-  return <Page {...props} days={days.data} activity={activity.data} error={days.error} />;
+  return days.data ? <WithDays {...props} days={days.data} /> : <OnePerson {...props} />;
+}
+
+function WithDays({ days, ...props }: ScreenProps & { days: Days }) {
+  const week = useBrief(activityWeek, activityAsked(props.route, props.params)).data;
+  return <Page {...props} series={seriesOf(days, null)} everyDay week={week} error={null} />;
 }
 
 function OnePerson(props: ScreenProps) {
@@ -40,21 +43,33 @@ function OnePerson(props: ScreenProps) {
     "/api/activity",
     activityAsked(props.route, props.params),
   );
-  return <Page {...props} days={null} activity={activity.data} error={activity.error} />;
+  return (
+    <Page
+      {...props}
+      series={seriesOf(null, activity.data)}
+      week={activity.data}
+      error={activity.error}
+    />
+  );
 }
 
 function Page({
   meta,
   route,
   go,
-  days,
-  activity,
+  series,
+  everyDay = false,
+  week,
   error,
-}: ScreenProps & { days: Days | null; activity: ActivityAnswer | null; error: string | null }) {
+}: ScreenProps & {
+  series: Series | null;
+  everyDay?: boolean;
+  week: Pick<ActivityAnswer, "week" | "sizes"> | null;
+  error: string | null;
+}) {
   const stale = useContext(StaleContext);
   const link = useTo();
   const { offset } = useReportClock();
-  const series = seriesOf(days, activity);
   if (!series)
     return (
       <div className="px-6 py-7 max-sm:px-4">
@@ -71,7 +86,7 @@ function Page({
   ];
   const asked = showOf(route.view);
   const show: Show = shows.includes(asked) ? asked : "commits";
-  const lead = leadOf(series, days && !lines ? asked : show, windowWords(window, ranged));
+  const lead = leadOf(series, everyDay && !lines ? asked : show, windowWords(window, ranged));
   const last = series.first + series.commits.length - 1;
   const inSpan = (day: number) => day >= series.first && day <= last;
   const commits = (drill: Drill) => ({
@@ -103,11 +118,11 @@ function Page({
       onDays={(from, until) =>
         go(commits({ since: series.first + from, until: series.first + until }))
       }
-      week={activity?.week.length ? activity.week : null}
-      weekTitle={activity?.week.length ? weekFinding(activity.week) : null}
+      week={week?.week.length ? week.week : null}
+      weekTitle={week?.week.length ? weekFinding(week.week) : null}
       onWeek={({ day, hour }) => go(commits({ ...within, weekday: day, hour }))}
       kinds={kindsOf(series)}
-      sizes={sizeSentence(activity?.sizes ?? null)}
+      sizes={sizeSentence(week?.sizes ?? null)}
       kindHref={(kind) => link.href(to.routeTo(route, commits({ ...within, kind: String(kind) })))}
       stale={stale}
     />

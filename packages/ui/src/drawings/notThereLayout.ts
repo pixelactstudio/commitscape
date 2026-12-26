@@ -1,4 +1,5 @@
-import { f1, mono, type Point } from "./math";
+import { mono } from "./curve";
+import { f1, type Point } from "./math";
 
 export type Outline = "hills" | "river" | "strata" | "land";
 

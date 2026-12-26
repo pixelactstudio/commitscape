@@ -1,11 +1,16 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use commitscape_core::{AuthorId, Index};
+use commitscape_metrics::facts::NONE;
 use commitscape_metrics::{Analysis, DirectoryOwnership, Span};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::codeowners;
+use super::codeowners::{self, Shared};
+use super::files::ByPath;
 use super::{Held, Input};
 use crate::api;
 use crate::presence::{Lasts, Presence};
@@ -17,6 +22,8 @@ pub const COMPARE_PATH: &str = "/api/codeowners/compare";
 pub const PLACES: [&str; 3] = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"];
 
 pub const LISTED: usize = 50;
+
+const DEEP: usize = 24;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -114,6 +121,7 @@ pub fn parse(text: &str) -> Vec<FileRule> {
 fn glob(pattern: &[u8], text: &[u8]) -> bool {
     match pattern.split_first() {
         None => text.is_empty(),
+        Some((&b'*', [])) => true,
         Some((&b'*', rest)) => (0..=text.len()).any(|i| glob(rest, text.get(i..).unwrap_or(&[]))),
         Some((&b'?', rest)) => text.split_first().is_some_and(|(_, t)| glob(rest, t)),
         Some((c, rest)) => text
@@ -134,23 +142,66 @@ fn segments(pattern: &[&str], path: &[&str], directory: bool, within: bool) -> b
     }
 }
 
+struct Matcher<'p> {
+    parts: Vec<&'p str>,
+    anchored: bool,
+    directory: bool,
+    within: bool,
+}
+
+impl<'p> Matcher<'p> {
+    fn of(pattern: &'p str) -> Matcher<'p> {
+        let core = pattern.trim_end_matches('/');
+        let named = core.trim_start_matches('/');
+        let parts: Vec<&str> = if named.is_empty() {
+            Vec::new()
+        } else {
+            named.split('/').collect()
+        };
+        Matcher {
+            anchored: core.contains('/'),
+            directory: pattern.ends_with('/'),
+            within: parts.last() != Some(&"*"),
+            parts,
+        }
+    }
+
+    fn covers_all(&self) -> bool {
+        let anywhere = !self.anchored && !self.directory;
+        self.parts.is_empty() || anywhere && self.parts.as_slice() == ["*"]
+    }
+
+    fn covers(&self, path: &[&str]) -> bool {
+        let from = |i: usize| {
+            let rest = path.get(i..).unwrap_or(&[]);
+            segments(&self.parts, rest, self.directory, self.within)
+        };
+        if self.parts.is_empty() {
+            true
+        } else if self.anchored {
+            from(0)
+        } else {
+            (0..path.len()).any(from)
+        }
+    }
+}
+
+fn in_parts<'p, T>(path: &'p str, then: impl FnOnce(&[&'p str]) -> T) -> T {
+    let mut parts = [""; DEEP];
+    let mut many = 0;
+    for part in path.split('/') {
+        let Some(slot) = parts.get_mut(many) else {
+            return then(&path.split('/').collect::<Vec<&str>>());
+        };
+        *slot = part;
+        many += 1;
+    }
+    then(parts.get(..many).unwrap_or_default())
+}
+
 /// Whether a CODEOWNERS pattern covers a file, as GitHub reads one: a pattern with a slash at its start or in its middle is matched from the root, any other at any depth; `*` stays within a folder and `**` crosses folders; a pattern ending in `/`, or naming a folder, covers everything in it, except one ending in `/*`, which covers only the files directly in it.
 pub fn matches(pattern: &str, path: &str) -> bool {
-    let directory = pattern.ends_with('/');
-    let core = pattern.trim_end_matches('/');
-    let anchored = core.starts_with('/') || core.contains('/');
-    let core = core.trim_start_matches('/');
-    if core.is_empty() {
-        return true;
-    }
-    let pattern: Vec<&str> = core.split('/').collect();
-    let within = pattern.last() != Some(&"*");
-    let path: Vec<&str> = path.split('/').collect();
-    if anchored {
-        segments(&pattern, &path, directory, within)
-    } else {
-        (0..path.len()).any(|i| segments(&pattern, path.get(i..).unwrap_or(&[]), directory, within))
-    }
+    in_parts(path, |path| Matcher::of(pattern).covers(path))
 }
 
 /// The rule that decides who owns a file: the last one in the file whose pattern covers it.
@@ -162,36 +213,125 @@ fn is_team(name: &str) -> bool {
     name.starts_with('@') && name.contains('/')
 }
 
-fn people_named(index: &Index, login_of: &HashMap<AuthorId, String>, name: &str) -> Vec<AuthorId> {
-    let wanted = name.trim_start_matches('@').to_lowercase();
-    if name.starts_with('@') {
-        let mut ids: Vec<AuthorId> = login_of
-            .iter()
-            .filter(|(_, l)| l.to_lowercase() == wanted)
-            .map(|(&id, _)| id)
-            .collect();
-        ids.sort_by_key(|id| id.0);
-        ids
-    } else {
-        index
-            .authors
-            .iter()
-            .filter(|(_, a)| !a.email.is_empty() && a.email.to_lowercase() == wanted)
-            .map(|(id, _)| id)
-            .collect()
+struct Known {
+    logins: HashMap<String, Vec<AuthorId>>,
+    emails: HashMap<String, Vec<AuthorId>>,
+}
+
+impl Known {
+    fn to(names: &[String], index: &Index, login_of: &HashMap<AuthorId, String>) -> Known {
+        let mut out = Known {
+            logins: HashMap::new(),
+            emails: HashMap::new(),
+        };
+        let people = || names.iter().filter(|n| !is_team(n));
+        if people().any(|n| n.starts_with('@')) {
+            for (&id, login) in login_of {
+                out.logins.entry(login.to_lowercase()).or_default().push(id);
+            }
+        }
+        if people().any(|n| !n.starts_with('@')) {
+            for (id, a) in index.authors.iter().filter(|(_, a)| !a.email.is_empty()) {
+                out.emails
+                    .entry(a.email.to_lowercase())
+                    .or_default()
+                    .push(id);
+            }
+        }
+        out
+    }
+
+    fn named(&self, name: &str) -> &[AuthorId] {
+        let wanted = name.trim_start_matches('@').to_lowercase();
+        let known = if name.starts_with('@') {
+            &self.logins
+        } else {
+            &self.emails
+        };
+        known.get(&wanted).map_or(&[], Vec::as_slice)
     }
 }
 
-fn folder_owners(owned: &[(&String, Option<&FileRule>)], dir: &str) -> Option<Vec<String>> {
-    let mut counts: BTreeMap<Vec<String>, u32> = BTreeMap::new();
-    for (_, rule) in owned.iter().filter(|(p, _)| p.starts_with(dir)) {
-        let owners = rule.map(|r| r.owners.clone()).unwrap_or_default();
-        *counts.entry(owners).or_insert(0) += 1;
+struct Owned<'r, 'i> {
+    index: &'i Index,
+    by_path: Arc<ByPath>,
+    rule: Vec<u32>,
+    rules: &'r [FileRule],
+    lists: Vec<&'r [String]>,
+    list_of: Vec<usize>,
+}
+
+fn path_at(index: &Index, row: u32) -> Cow<'_, str> {
+    let head = index.head.get(row as usize);
+    head.and_then(|h| index.paths.path(h.file))
+        .map(String::from_utf8_lossy)
+        .unwrap_or_default()
+}
+
+impl<'r, 'i> Owned<'r, 'i> {
+    fn of(a: &Analysis<'i>, rules: &'r [FileRule]) -> Owned<'r, 'i> {
+        let index = a.index();
+        let matchers: Vec<Matcher<'_>> = rules.iter().map(|r| Matcher::of(&r.pattern)).collect();
+        let all = matchers.iter().rposition(Matcher::covers_all);
+        let after = all.map_or(0, |at| at + 1);
+        let others = matchers.get(after..).unwrap_or_default();
+        let otherwise = all.map_or(NONE, |at| at as u32);
+        let rule_of = |path: &str| {
+            in_parts(path, |path| others.iter().rposition(|m| m.covers(path)))
+                .map_or(otherwise, |at| (after + at) as u32)
+        };
+        let by_path = ByPath::of(a);
+        let rule = if others.is_empty() {
+            vec![otherwise; by_path.rows.len()]
+        } else {
+            let rows = by_path.rows.par_iter().with_min_len(256);
+            rows.map(|&row| rule_of(&path_at(index, row))).collect()
+        };
+        let mut lists: Vec<&[String]> = rules.iter().map(|r| r.owners.as_slice()).collect();
+        lists.push(&[]);
+        lists.sort_unstable();
+        lists.dedup();
+        let list_of = rules
+            .iter()
+            .map(|r| lists.partition_point(|l| *l < r.owners.as_slice()))
+            .collect();
+        Owned {
+            index,
+            by_path,
+            rule,
+            rules,
+            lists,
+            list_of,
+        }
     }
-    counts
-        .into_iter()
-        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
-        .map(|(o, _)| o)
+
+    fn covers(&self) -> Vec<u32> {
+        let mut out = vec![0u32; self.rules.len()];
+        for &rule in &self.rule {
+            if let Some(n) = out.get_mut(rule as usize) {
+                *n += 1;
+            }
+        }
+        out
+    }
+
+    fn folder(&self, dir: &str) -> Option<&'r [String]> {
+        let rows = &self.by_path.rows;
+        let path = |row: u32| path_at(self.index, row);
+        let from = rows.partition_point(|&row| path(row).as_ref() < dir);
+        let after = rows.get(from..)?;
+        let inside = after.partition_point(|&row| path(row).starts_with(dir));
+        let mut counts = vec![0u32; self.lists.len()];
+        for &rule in self.rule.get(from..from + inside)? {
+            let list = self.list_of.get(rule as usize).copied().unwrap_or(0);
+            if let Some(n) = counts.get_mut(list) {
+                *n += 1;
+            }
+        }
+        let most = counts.iter().copied().max().filter(|&n| n > 0)?;
+        let first = counts.iter().position(|&n| n == most)?;
+        self.lists.get(first).copied()
+    }
 }
 
 impl OwnersCompared {
@@ -205,42 +345,30 @@ impl OwnersCompared {
     ) -> OwnersCompared {
         let cx = input.context(label);
         let lasts = Lasts::of(input.index, input.mainline, input.anchor);
-        OwnersCompared::with(
-            a,
-            &cx,
-            &lasts,
-            |w| held.shared(w).ownership.directories.clone(),
-            file,
-        )
+        OwnersCompared::with(a, &cx, &lasts, |w| Shared::of(held, w), file)
     }
 
     /// The same comparison from its parts: the Window's Analysis, the context people are drawn in (whose logins name them), where each person stands, and how a Window's Ownership is worked out.
-    pub fn with(
+    pub fn with<D: AsRef<[DirectoryOwnership]>>(
         a: &Analysis<'_>,
         cx: &api::Context<'_>,
         lasts: &Lasts,
-        ownership: impl Fn(&Analysis<'_>) -> Vec<DirectoryOwnership>,
+        ownership: impl Fn(&Analysis<'_>) -> D,
         file: Option<&OwnersFile>,
     ) -> OwnersCompared {
         let index = a.index();
         let label = cx.window;
         let rules = file.map(|f| parse(&f.text)).unwrap_or_default();
-        let paths: Vec<String> = index
-            .head
-            .iter()
-            .filter_map(|h| index.paths.path(h.file))
-            .map(|p| String::from_utf8_lossy(p).into_owned())
-            .collect();
-        let owned: Vec<(&String, Option<&FileRule>)> =
-            paths.iter().map(|p| (p, owning(&rules, p))).collect();
-        let mut by_owner: HashMap<String, u32> = HashMap::new();
+        let owned = file.map(|_| Owned::of(a, &rules));
+        let mut by_owner: HashMap<&str, u32> = HashMap::new();
         let mut covered = 0u32;
-        for (_, rule) in &owned {
-            if let Some(r) = rule.filter(|r| !r.owners.is_empty()) {
-                covered += 1;
-                for o in &r.owners {
-                    *by_owner.entry(o.clone()).or_insert(0) += 1;
-                }
+        let covers = owned.as_ref().map(Owned::covers).unwrap_or_default();
+        for (rule, files) in rules.iter().zip(covers) {
+            if !rule.owners.is_empty() {
+                covered += files;
+            }
+            for owner in &rule.owners {
+                *by_owner.entry(owner).or_insert(0) += files;
             }
         }
         let mut names: Vec<String> = rules
@@ -249,6 +377,7 @@ impl OwnersCompared {
             .collect();
         names.sort();
         names.dedup();
+        let known = Known::to(&names, index, cx.login_of);
         let mut owners: Vec<NamedOwner> = names
             .into_iter()
             .map(|name| {
@@ -256,12 +385,11 @@ impl OwnersCompared {
                 let found = if team {
                     None
                 } else {
-                    people_named(index, cx.login_of, &name)
-                        .into_iter()
-                        .max_by_key(|&id| (lasts.last(id), std::cmp::Reverse(id.0)))
+                    let people = known.named(&name).iter().copied();
+                    people.max_by_key(|&id| (lasts.last(id), std::cmp::Reverse(id.0)))
                 };
                 NamedOwner {
-                    files: by_owner.get(&name).copied().unwrap_or(0),
+                    files: by_owner.get(name.as_str()).copied().unwrap_or(0),
                     person: found.map(|id| cx.person(index, id)),
                     state: found.map(|id| lasts.presence(id)),
                     last_commit: found.and_then(|id| lasts.last(id)),
@@ -298,10 +426,10 @@ impl OwnersCompared {
         let mut checked = 0u32;
         let mut folders_teams = 0u32;
         let mut disagree: Vec<FolderDisagrees> = Vec::new();
-        if file.is_some() {
+        if let Some(owned) = &owned {
             for r in &history {
                 let dir = String::from_utf8_lossy(&r.dir).into_owned();
-                let Some(said) = folder_owners(&owned, &dir) else {
+                let Some(said) = owned.folder(&dir) else {
                     continue;
                 };
                 let lower: Vec<String> = said.iter().map(|s| s.to_lowercase()).collect();
@@ -314,7 +442,7 @@ impl OwnersCompared {
                 if !shared {
                     disagree.push(FolderDisagrees {
                         folder: if dir.is_empty() { "/".to_string() } else { dir },
-                        file_owners: said,
+                        file_owners: said.to_vec(),
                         history: r.people.iter().map(|&id| cx.person(index, id)).collect(),
                         history_names: r.names.clone(),
                     });
@@ -323,7 +451,10 @@ impl OwnersCompared {
         }
         let disagree_total = disagree.len() as u32;
         disagree.truncate(LISTED);
-        let files = paths.len() as u32;
+        let head = index.head.iter();
+        let files = head
+            .filter(|h| index.paths.path_id(h.file).is_some())
+            .count() as u32;
         OwnersCompared {
             window: label.to_string(),
             path: file.map(|f| f.path.clone()),
@@ -448,5 +579,77 @@ mod tests {
         assert_eq!(none.path, None);
         assert_eq!(none.covered, 0);
         assert!(none.disagree.is_empty());
+    }
+
+    #[test]
+    fn files_and_folders_have_the_owners_each_path_alone_gives() {
+        const PATTERNS: [&str; 16] = [
+            "*",
+            "*.rs",
+            "/src/",
+            "src/",
+            "docs/*",
+            "/docs",
+            "**/deep",
+            "/src/**/c.rs",
+            "**",
+            "/*",
+            "*/",
+            "a?.md",
+            "/",
+            "lib",
+            "/src/core/c.rs",
+            "**/",
+        ];
+        const OWNERS: [&str; 3] = ["", " @ann", " @bob @ann"];
+        let deep = format!("{}z.rs", "deep/".repeat(DEEP + 2));
+        let paths = [
+            "a.rs",
+            "ab.md",
+            "src/main.rs",
+            "src/core/c.rs",
+            "src/core/deep/c.rs",
+            "src-gen/x.rs",
+            "docs/guide.md",
+            "docs/deep/ab.md",
+            "lib/src/a.rs",
+            deep.as_str(),
+        ];
+        let index = Script::new().commits(1, 5, ANN, &paths).index();
+        let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+        for seed in 0..600usize {
+            let text: String = (0..seed % 6)
+                .map(|n| {
+                    let pattern = PATTERNS[(seed / 6 + n * (seed % 7 + 1)) % PATTERNS.len()];
+                    format!("{pattern}{}\n", OWNERS[(seed + n) % OWNERS.len()])
+                })
+                .collect();
+            let rules = parse(&text);
+            let owned = Owned::of(&a, &rules);
+            let line = |path: &str| owning(&rules, path).map(|r| r.line);
+            let covers: Vec<u32> = rules
+                .iter()
+                .map(|r| paths.iter().filter(|p| line(p) == Some(r.line)).count() as u32)
+                .collect();
+            assert_eq!(owned.covers(), covers, "{text}");
+            for dir in [
+                "",
+                "src/",
+                "src/core/",
+                "docs/",
+                "deep/",
+                "lib/src/",
+                "none/",
+            ] {
+                let mut by: BTreeMap<&[String], u32> = BTreeMap::new();
+                for path in paths.iter().filter(|p| p.starts_with(dir)) {
+                    let owners = owning(&rules, path).map_or(&[][..], |r| r.owners.as_slice());
+                    *by.entry(owners).or_default() += 1;
+                }
+                let most = by.values().copied().max();
+                let first = by.into_iter().find(|(_, n)| Some(*n) == most);
+                assert_eq!(owned.folder(dir), first.map(|(o, _)| o), "{dir} of {text}");
+            }
+        }
     }
 }

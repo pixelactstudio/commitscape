@@ -2,7 +2,7 @@ import "@tanstack/react-start/server-only";
 import { setTimeout as sleep } from "node:timers/promises";
 import { eq } from "drizzle-orm";
 import { askedOf, key as keyOf, type Params } from "@commitscape/data";
-import { now, schema, type Db } from "@commitscape/server";
+import { isHearing, moment, now, restsOn, schema, stillAs, type Db } from "@commitscape/server";
 import { NoPack } from "./engine-service";
 import { heldBy, pack, packed, type Packed } from "./packed";
 import { Sized } from "./sized";
@@ -29,7 +29,7 @@ const entries = new Sized<Kept>(
   (k) => k.bytes * 2 + (k.packed ? heldBy(k.packed) : 0),
 );
 
-type KnownPack = { pack: string; at: number };
+type KnownPack = { pack: string; at: number; since: number };
 
 const knownBy = new WeakMap<Db, Map<number, KnownPack>>();
 
@@ -41,19 +41,24 @@ const knownOf = (db: Db): Map<number, KnownPack> => {
 
 export type PackAsk = { waits?: number; after?: number | null };
 
-/** The key of the pack the engine service answers a Stored Index's questions from, remembered for ten seconds unless read before `after` (in seconds, when the Report was last published); for a Stored Index loaded in the last two minutes and not published yet, waited for up to `waits` quarter seconds. Null when it has none. */
+/** The key of the pack the engine service answers a Stored Index's questions from, remembered while its row is heard to be as it was, else for ten seconds unless read before `after` (in seconds, when the Report was last published); for a Stored Index loaded in the last two minutes and not published yet, waited for up to `waits` quarter seconds. Null when it has none. */
 export async function packOf(db: Db, si: number | null, ask: PackAsk = {}): Promise<string | null> {
   if (si === null) return null;
   const known = knownOf(db);
   const memo = known.get(si);
-  if (
+  const fresh =
     memo &&
-    Date.now() - memo.at < FRESH_FOR &&
-    (ask.after === undefined || ask.after === null || memo.at > (ask.after + 1) * 1000)
-  )
+    (isHearing()
+      ? stillAs("stored_indexes", String(si), memo.since)
+      : Date.now() - memo.at < FRESH_FOR &&
+        (ask.after === undefined || ask.after === null || memo.at > (ask.after + 1) * 1000));
+  if (memo && fresh) {
+    restsOn("stored_indexes", String(si), memo.since);
     return memo.pack;
+  }
   const waits = ask.waits ?? WAITS;
   for (let tries = 0; ; tries++) {
+    const since = moment();
     const [row] = await db
       .select({ pack: storedIndexes.pack, loadedAt: storedIndexes.loadedAt })
       .from(storedIndexes)
@@ -61,7 +66,7 @@ export async function packOf(db: Db, si: number | null, ask: PackAsk = {}): Prom
     if (!row) return null;
     if (row.pack !== null) {
       if (known.size >= KNOWN_MAX) known.clear();
-      known.set(si, { pack: row.pack, at: Date.now() });
+      known.set(si, { pack: row.pack, at: Date.now(), since });
       return row.pack;
     }
     if (tries >= waits || (row.loadedAt ?? 0) < now() - FRESH_LOAD) return null;

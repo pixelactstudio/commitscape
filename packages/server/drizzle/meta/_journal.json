@@ -386,6 +386,34 @@
       "when": 1798020550581,
       "tag": "0054_complete_mister_sinister",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798151100000,
+      "tag": "0055_daily_quicksilver",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798151101000,
+      "tag": "0056_listening_banshee",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798151102000,
+      "tag": "0057_direct_load",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798241080448,
+      "tag": "0058_closed_logan",
+      "breakpoints": true
     }
   ]
 }

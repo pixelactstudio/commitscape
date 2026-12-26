@@ -1,10 +1,11 @@
 import "@tanstack/react-start/server-only";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { PrivateShow, Profile, ProfileRepo } from "@commitscape/data";
 import { schema, type Db } from "@commitscape/server";
+import { keptProfile } from "./kept-profiles";
 import { choicesOf } from "./people";
 
-const { privateWork, profiles } = schema;
+const { privateWork } = schema;
 
 export type PrivateRepo = {
   repo: string;
@@ -20,12 +21,8 @@ export type PrivateRepo = {
 const nameOf = (r: ProfileRepo) => `${r.owner}/${r.name}`.toLowerCase();
 
 async function ownPrivate(db: Db, login: string): Promise<ProfileRepo[]> {
-  const [row] = await db
-    .select({ data: profiles.data })
-    .from(profiles)
-    .where(and(eq(profiles.login, login.toLowerCase()), eq(profiles.scope, "self")));
-  if (!row?.data) return [];
-  return (JSON.parse(row.data) as Profile).repositories.filter((r) => r.private);
+  const own = await keptProfile(db, login, "self");
+  return own?.profile?.repositories.filter((r) => r.private) ?? [];
 }
 
 /** What each of a person's private repositories shows to everyone else: what they chose for it, else what they chose for all of them. */
@@ -65,10 +62,10 @@ export async function forgetPrivateChoices(db: Db, login: string): Promise<void>
 
 /** A public Profile with the private work its person chose to show: every shown repository's numbers summed apart from the public totals, and those to be named listed with a lock, only for a reader who could open them anyway. */
 export async function withPrivateWork(db: Db, p: Profile, sees?: Sees): Promise<Profile> {
+  const theirs = await ownPrivate(db, p.identity.login);
+  if (theirs.length === 0) return p;
   const showOf = await shownBy(db, p.identity.login);
-  const shown = (await ownPrivate(db, p.identity.login)).filter(
-    (r) => showOf(nameOf(r)) !== "hidden",
-  );
+  const shown = theirs.filter((r) => showOf(nameOf(r)) !== "hidden");
   if (shown.length === 0) return p;
   const listed = new Set(p.repositories.map(nameOf));
   const opens = await Promise.all(

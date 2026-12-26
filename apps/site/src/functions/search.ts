@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { SEARCH_KINDS, type SearchKind } from "@commitscape/data";
+import { holdsUntil } from "@commitscape/server";
 import { auth, githubTokenOf } from "#/server/auth";
 import { db, siteGitHub } from "#/server/context";
 import { repositoriesOf, type DashboardRepo } from "#/server/dashboard";
@@ -45,7 +46,10 @@ function openedBy(
   headers: Headers,
 ): Promise<DashboardRepo[]> {
   const hit = lists.get(person.id);
-  if (hit && hit.at > Date.now() - LISTED_FOR) return hit.repos;
+  if (hit && hit.at > Date.now() - LISTED_FOR) {
+    holdsUntil(hit.at + LISTED_FOR);
+    return hit.repos;
+  }
   const repos = (async () => {
     const token = await githubTokenOf(person.id, headers);
     const login = await loginOf(profileDeps(), person.id, async () => token);

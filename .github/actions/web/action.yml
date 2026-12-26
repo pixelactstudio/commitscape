@@ -1,0 +1,28 @@
+name: Node, pnpm and Turborepo
+description: >-
+  Installs the workspace and brings back the Turborepo cache kept for this
+  job, after the repository is checked out.
+inputs:
+  cache:
+    description: The name this job's Turborepo cache is kept under.
+    required: true
+  lockfile:
+    description: "The pnpm install flag: --frozen-lockfile, or --no-frozen-lockfile to rewrite the lockfile."
+    default: --frozen-lockfile
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 26
+        cache: pnpm
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-${{ inputs.cache }}-${{ github.sha }}
+        restore-keys: turbo-${{ runner.os }}-${{ inputs.cache }}-
+    - shell: bash
+      env:
+        LOCKFILE: ${{ inputs.lockfile }}
+      run: pnpm install "$LOCKFILE"

@@ -25,12 +25,13 @@ export async function feedOf(
   if (!holder) throw new SiteError(401, BAD_TOKEN, { reason: "bad_token" });
   const viewer = tokenViewer(holder, f.address, f.githubToken);
   const latest = lastWeek(now());
-  const digests: Digest[] = [];
-  for (let i = 0; i < FEED_WEEKS; i++) {
-    const from = latest - i * WEEK;
-    const d = await reportEntry(f.deps, viewer, owner, name, keyOf(DIGEST_PATH, { from }), i === 0);
-    if (d) digests.push(d as Digest);
-  }
+  const weeks = Array.from({ length: FEED_WEEKS }, (_, i) => latest - i * WEEK);
+  const read = await Promise.all(
+    weeks.map((from, i) =>
+      reportEntry(f.deps, viewer, owner, name, keyOf(DIGEST_PATH, { from }), i === 0),
+    ),
+  );
+  const digests = read.filter((d) => !!d) as Digest[];
   const home = `${f.site}/gh/${owner}/${name}`;
   return new Response(
     rssOf(

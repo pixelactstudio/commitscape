@@ -48,6 +48,7 @@ const profile: CopyOf<"profile"> = {
         prs: { merged: 172, open: 4, closed: 6 },
       },
     ],
+    read: { prs: 182, prsTotal: 182, requests: 4, complete: true },
   } as unknown as Profile,
   engine: {
     repos: [{ owner: "northwind", name: "atlas" }],

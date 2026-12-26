@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { lastWeek, madeBy, WEEK, type Monday, type NeedItem } from "@commitscape/data";
-import { now, schema, type Db } from "@commitscape/server";
+import { now, schema, scoped, type Db } from "@commitscape/server";
 import { BAD_TOKEN, feedHolderOf, tokenViewer } from "./api-tokens";
 import { repositoriesOf, type DashboardRepo } from "./dashboard";
 import { escapeXml } from "./digest";
@@ -56,7 +56,7 @@ export async function mondayOf(
             ),
           )
           .orderBy(githubReleases.publishedAt),
-    db.execute(sql`
+    scoped(db, everywhere).execute(sql`
       select
         (select count(*) from ${pullRequests} where repo_id = any(${sql.param(everywhere)}::text[]) and author = ${login} and state = 'MERGED' and merged_at between ${from} and ${to})::int as merged,
         (select count(*) from ${pullReviews} where repo_id = any(${sql.param(everywhere)}::text[]) and reviewer = ${login} and first_at between ${from} and ${to})::int as reviewed`),

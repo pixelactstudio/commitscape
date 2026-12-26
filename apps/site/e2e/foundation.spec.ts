@@ -82,7 +82,12 @@ test("the theme chosen is drawn by the server, so the page never flashes the oth
     await request.get("/privacy", { headers: { cookie: "commitscape-theme=dark" } })
   ).text();
   expect(html).toMatch(/<html[^>]*data-theme="dark"/);
-  expect(html).toContain("@layer astryx-theme");
+  const head = /<head\b[^>]*>([\s\S]*?)<\/head>/.exec(html)?.[1] ?? "";
+  const sheets = [...head.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>/g)].map(
+    ([link]) => /\bhref="([^"]+)"/.exec(link)?.[1] ?? "",
+  );
+  const css = await Promise.all(sheets.map(async (href) => (await request.get(href)).text()));
+  expect(css.some((sheet) => /@layer astryx-theme\s*\{/.test(sheet))).toBe(true);
   await page.context().addCookies([
     {
       name: "commitscape-theme",

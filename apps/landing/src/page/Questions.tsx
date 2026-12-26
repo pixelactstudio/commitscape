@@ -29,7 +29,7 @@ export const QUESTIONS: Question[] = [
   },
 ];
 
-const FIRST = "branches";
+export const FIRST = "branches";
 
 const picked = `.pages:has([data-question=ID] :checked) [data-view=ID]{visibility:visible}`;
 const pointed = `.pages:has([data-question=ID]:hover) [data-view=ID]{visibility:visible}`;
@@ -70,8 +70,8 @@ function List() {
   );
 }
 
-/** A page for each question, and the one picked beside it at its own size. */
-export function Questions() {
+/** A page for each question, and the one picked beside it at its own size: the first is in the page, `later` says which files the others are in. */
+export function Questions({ later }: { later: Record<string, string> }) {
   return (
     <section aria-labelledby="questions" className="pages overflow-hidden bg-surface-selected">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
@@ -90,8 +90,9 @@ export function Questions() {
                 <Fit
                   label={`The ${q.page} page of northwind/atlas`}
                   className="max-w-225 [--h:716] [--w:728] max-sm:[--h:546] max-sm:[--w:358] xl:[--w:900]"
+                  later={later[q.id]}
                 >
-                  {PICTURES[q.id]}
+                  {later[q.id] ? null : PICTURES[q.id]}
                 </Fit>
               </div>
             ))}

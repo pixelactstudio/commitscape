@@ -15,6 +15,7 @@ import {
   needsQuery,
   personDaysQuery,
 } from "#/lib/queries";
+import { soon } from "#/lib/soon";
 import { youSearch } from "#/lib/you-span";
 
 type Part = "needs" | "lately" | "repositories" | "days";
@@ -53,7 +54,7 @@ export const Route = createFileRoute("/dashboard")({
       }),
     );
     if (typeof window === "undefined") await listed;
-    await Promise.race([Promise.all(settled), new Promise<void>((go) => setTimeout(go, SETTLE))]);
+    await soon(Promise.all(settled), SETTLE);
     return { drawn: [...done] };
   },
   head: () => ({ meta: [{ title: `Home · ${PRODUCT}` }] }),

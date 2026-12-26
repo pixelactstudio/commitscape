@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
-import type { PullBoard, PullSize, PullWaits } from "@commitscape/data";
+import type { PullSize, PullWaits } from "@commitscape/data";
 import { ChevronRight } from "@untitledui/icons";
 import { Stems, Steps, type Step } from "../drawings";
 import { Button, cx, PaneHeader, Person, PhonePullRow, ringInside, Size, SkeletonRow } from "../ds";
 import { grouped } from "../format";
 import { checksOf } from "./board";
+import type { BoardAbout } from "./briefs";
 import {
   cycleLead,
   folderFinding,
@@ -71,7 +72,7 @@ function Bar({ value, most }: { value: number; most: number }) {
 export type CycleViewProps = {
   waits: PullWaits;
   window: string;
-  board?: PullBoard | null | undefined;
+  board?: BoardAbout | null | undefined;
   links: PullLinks;
   now: number;
   allUnreviewed?: string | undefined;
@@ -102,7 +103,7 @@ export function CycleView({
   const folder = folderFinding(waits);
   const usual = waits.steps.find((s) => s.stage === "pickup")?.before?.median ?? null;
   const rowOf = (n: number) => board?.rows.find((r) => r.number === n);
-  const unreviewed = board?.rows.filter((r) => r.reviewers.length === 0 && !r.draft).length ?? 0;
+  const unreviewed = board?.unreviewed ?? 0;
   const steps = stepsOf(waits);
   const all =
     allUnreviewed && unreviewed > 0

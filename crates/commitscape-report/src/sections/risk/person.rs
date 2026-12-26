@@ -1,13 +1,14 @@
-use std::collections::HashMap;
+use std::sync::Arc;
 
 use commitscape_core::{AuthorId, FileId};
-use commitscape_metrics::{Analysis, DirectoryOwnership, Owner, Window};
+use commitscape_metrics::facts::{Seen, Tally};
+use commitscape_metrics::{Analysis, DirectoryOwnership, Window};
 use serde::Serialize;
 
-use super::summary::{code_files, main_owners};
-use super::{areas, folder_name, hot, people_by_file, share, source_lines, HotFile};
+use super::summary::{Code, MainOwners};
+use super::{areas, folder_name, hot, people_on, share, Hot};
 use crate::api::{self, role_word, Shared};
-use crate::lists::Lists;
+use crate::lists::{cuts_lists, reads_rows, Lists};
 use crate::presence::{Lasts, Presence};
 
 pub const PERSON_PATH: &str = "/api/risk/person";
@@ -79,30 +80,65 @@ pub struct PersonKnowledge {
     pub without_active_after_share: f64,
 }
 
-/// What every person's answer in one Window is worked out from, worked out once: the Hotspots, who changed each file in the Window, each code file's main owner over the whole history, and the Source lines under each folder.
+reads_rows! {
+    PersonFolder: [folder], [];
+    PersonHotspot: [path], [role];
+    OnlyFile: [path], [role];
+    LeftFolder: [folder], [];
+    LeftFile: [path], [role];
+}
+
+cuts_lists!(RiskPerson: folders, hotspots, files);
+cuts_lists!(RiskPeople: folders, files);
+
+/// What every person's answer in one Window is worked out from: the Hotspots, each code file's main owner over the whole history, the code, and when each person last made a commit.
 pub struct Base {
-    hot: Vec<HotFile>,
-    people: HashMap<FileId, Vec<Owner>>,
-    main: HashMap<FileId, AuthorId>,
-    code: Vec<(FileId, u32)>,
-    lines: HashMap<Vec<u8>, u64>,
+    hot: Arc<Hot>,
+    main: Arc<MainOwners>,
+    code: Arc<Code>,
     lasts: Lasts,
 }
 
 impl Base {
     /// The shared part of every person's answer for the Window `a` is over.
     pub fn of(a: &Analysis<'_>, anchor: i64) -> Base {
-        let index = a.index();
-        let whole = Analysis::on(index, a.mainline().bits(), Window::all(anchor), a.options());
+        let whole = a.over(Window::all(anchor));
         Base {
-            hot: hot(a).found,
-            people: people_by_file(a, None),
-            main: main_owners(&whole),
-            code: code_files(index),
-            lines: source_lines(index),
-            lasts: Lasts::of(index, a.mainline().bits(), anchor),
+            hot: hot(a),
+            main: MainOwners::of(&whole),
+            code: Code::of(a),
+            lasts: Lasts::at_end(&whole),
         }
     }
+}
+
+fn changed_by(a: &Analysis<'_>, id: AuthorId) -> (Vec<FileId>, u32) {
+    let (index, track) = (a.index(), a.track());
+    let mut seen = Seen::new(index.paths.len());
+    let mut files = Vec::new();
+    let mut commits = 0;
+    for &p in a.by_author().within(id.idx(), a.span()) {
+        if !track.is_counted(p as usize) {
+            continue;
+        }
+        commits += 1;
+        let changed = track.changes(index, p as usize).iter().map(|c| c.file);
+        files.extend(changed.filter(|f| seen.add(f.0)));
+    }
+    (files, commits)
+}
+
+fn only_by(a: &Analysis<'_>, file: FileId, id: AuthorId) -> Option<u32> {
+    let track = a.track();
+    let mut commits = 0;
+    let touched = a.by_file().within(file.idx(), a.span()).iter();
+    for who in touched.filter_map(|&p| track.maker_of(p as usize)) {
+        if who != id {
+            return None;
+        }
+        commits += 1;
+    }
+    (commits > 0).then_some(commits)
 }
 
 fn ratio(part: u64, whole: u64) -> f64 {
@@ -127,8 +163,10 @@ impl RiskPerson {
         if author.traits.is_bot() {
             return None;
         }
+        let (tree, source) = (a.tree(), &base.code.source);
+        let lines_of = |d: &DirectoryOwnership| source.get(d.node as usize).copied().unwrap_or(0);
         let led: Vec<(&DirectoryOwnership, f64)> = shared
-            .ownership
+            .ownership(a)
             .directories
             .iter()
             .filter_map(|d| {
@@ -142,15 +180,13 @@ impl RiskPerson {
             .filter(|(d, _)| d.bus_factor == 1)
             .copied()
             .collect();
-        let mut picked = areas(led, &base.lines);
-        for (d, s) in areas(alone, &base.lines) {
-            if !picked.iter().any(|(p, _)| p.dir == d.dir) {
+        let mut picked = areas(tree, led, source);
+        for (d, s) in areas(tree, alone, source) {
+            if !picked.iter().any(|(p, _)| p.node == d.node) {
                 picked.push((d, s));
             }
         }
-        let weight = |(d, s): &(&DirectoryOwnership, f64)| {
-            base.lines.get(&d.dir).copied().unwrap_or(0) as f64 * s
-        };
+        let weight = |(d, s): &(&DirectoryOwnership, f64)| lines_of(d) as f64 * s;
         picked.sort_by(|x, y| {
             weight(y)
                 .total_cmp(&weight(x))
@@ -162,7 +198,7 @@ impl RiskPerson {
                 let theirs = d.owners.first().map_or(0, |o| o.commits);
                 PersonFolder {
                     folder: folder_name(&d.dir),
-                    lines: base.lines.get(&d.dir).copied().unwrap_or(0),
+                    lines: lines_of(d),
                     commits: d.commits,
                     theirs,
                     share: share(theirs, d.commits),
@@ -171,42 +207,48 @@ impl RiskPerson {
                 }
             })
             .collect();
+        let (changed, commits) = changed_by(a, id);
+        let mut touched = Seen::new(index.paths.len());
+        for f in &changed {
+            touched.add(f.0);
+        }
+        let mut tally = Tally::new(index.authors.len());
         let hotspots: Vec<PersonHotspot> = base
             .hot
+            .found
             .iter()
+            .filter(|h| touched.has(h.file.0))
             .filter_map(|h| {
-                let owners = base.people.get(&h.file)?;
-                let first = owners.first().filter(|o| o.author == id)?;
-                let people: u32 = owners.iter().map(|o| o.commits).sum();
+                people_on(a, h.file, &mut tally);
+                let first = tally.most().filter(|o| o.author == id)?;
+                let path = h.path(index).into_owned();
                 Some(PersonHotspot {
-                    path: h.path.clone(),
-                    role: role_word(h.path.as_bytes()),
+                    role: role_word(path.as_bytes()),
+                    path,
                     lines: h.loc,
                     churn: h.churn,
                     complexity: h.complexity,
                     theirs: first.commits,
-                    share: share(first.commits, people),
+                    share: share(first.commits, tally.total()),
                 })
             })
             .collect();
-        let mut files: Vec<OnlyFile> = index
-            .head
-            .iter()
-            .filter(|h| h.class.is_rankable())
-            .filter_map(|h| {
-                let owners = base.people.get(&h.file)?;
-                match owners.as_slice() {
-                    [only] if only.author == id => {
-                        let path = index.paths.path(h.file).unwrap_or_default();
-                        Some(OnlyFile {
-                            path: String::from_utf8_lossy(path).into_owned(),
-                            role: role_word(path),
-                            lines: h.loc,
-                            commits: only.commits,
-                        })
-                    }
-                    _ => None,
+        let mut files: Vec<OnlyFile> = changed
+            .into_iter()
+            .filter_map(|file| {
+                let row = a.files().head.get(file.idx()).copied()?;
+                let h = index.head.get(row as usize)?;
+                if !h.class.is_rankable() {
+                    return None;
                 }
+                let commits = only_by(a, file, id)?;
+                let path = index.paths.path(file).unwrap_or_default();
+                Some(OnlyFile {
+                    path: String::from_utf8_lossy(path).into_owned(),
+                    role: role_word(path),
+                    lines: h.loc,
+                    commits,
+                })
             })
             .collect();
         files.sort_by(|x, y| {
@@ -215,17 +257,12 @@ impl RiskPerson {
                 .then(y.lines.cmp(&x.lines))
                 .then_with(|| x.path.cmp(&y.path))
         });
-        let commits = a
-            .window_commits()
-            .filter(|c| !c.is_merge() && !a.options().is_bulk(c))
-            .filter(|c| a.person_of(c) == Some(id))
-            .count() as u32;
         let state = base.lasts.presence(id);
         let mut k = (0u64, 0u32, 0u64, 0u64, 0u64);
-        for &(file, loc) in &base.code {
+        for &(file, loc) in &base.code.files {
             let loc = u64::from(loc);
             k.0 += loc;
-            let owner = base.main.get(&file).copied();
+            let owner = base.main.who(file);
             let active = owner.is_some_and(|o| base.lasts.presence(o) == Presence::Active);
             if owner == Some(id) {
                 k.1 += 1;
@@ -322,8 +359,9 @@ impl RiskPeople {
             return None;
         }
         let active = |id: AuthorId| base.lasts.presence(id) == Presence::Active;
+        let source = &base.code.source;
         let mut folders: Vec<LeftFolder> = shared
-            .ownership
+            .ownership(a)
             .directories
             .iter()
             .filter_map(|d| {
@@ -336,7 +374,7 @@ impl RiskPeople {
                 (!holders.is_empty() && holders.iter().all(|h| set.contains(h))).then(|| {
                     LeftFolder {
                         folder: folder_name(&d.dir),
-                        lines: base.lines.get(&d.dir).copied().unwrap_or(0),
+                        lines: source.get(d.node as usize).copied().unwrap_or(0),
                         commits: d.commits,
                         holders: holders.iter().map(|h| h.0).collect(),
                     }
@@ -351,10 +389,10 @@ impl RiskPeople {
         });
         let mut files: Vec<LeftFile> = Vec::new();
         let mut k = (0u64, 0u32, 0u64, 0u64, 0u64);
-        for &(file, loc) in &base.code {
+        for &(file, loc) in &base.code.files {
             let lines = u64::from(loc);
             k.0 += lines;
-            let owner = base.main.get(&file).copied();
+            let owner = base.main.who(file);
             let held = owner.filter(|o| set.contains(o));
             let now = owner.is_some_and(active);
             if held.is_some() {

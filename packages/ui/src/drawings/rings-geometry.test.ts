@@ -1,4 +1,5 @@
 import { expect, test } from "vite-plus/test";
+import { drawn } from "./drawn";
 import {
   monthAt,
   ringAt,
@@ -138,8 +139,9 @@ test("an empty year is a thin ring of its own, not a hole or a NaN", () => {
 
 test("one year is an open ring that stays inside its box, whatever one month holds", () => {
   const layout = ringLayout([spike(2026, 0, 100)], 160);
-  const numbers = layout.first!.d.match(/-?\d+(\.\d+)?/g)!.map(Number);
-  expect(numbers.every((n) => n >= 0 && n <= 160)).toBe(true);
+  const places = drawn(layout.first!.d).through.flat();
+  expect(places.length).toBeGreaterThan(100);
+  expect(places.every((n) => n >= 0 && n <= 160)).toBe(true);
   expect(layout.first!.d).not.toContain("NaN");
 });
 

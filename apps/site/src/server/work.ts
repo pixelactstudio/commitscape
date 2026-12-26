@@ -9,7 +9,7 @@ import {
   type WorkItem,
   type WorkUnread,
 } from "@commitscape/data";
-import { closedAmong, noteSeenClosed, schema } from "@commitscape/server";
+import { closedAmong, notAgain, noteSeenClosed, schema } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { SiteError } from "./http";
 import { isHidden } from "./people";
@@ -610,7 +610,9 @@ export async function workSoFar(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waited = new Promise<null>((go) => (timer = setTimeout(() => go(null), soon)));
   try {
-    return (await Promise.race([read.running.done, waited])) ?? read.running.soFar();
+    const whole = await Promise.race([read.running.done, waited]);
+    if (!whole) notAgain();
+    return whole ?? read.running.soFar();
   } catch (e) {
     failures.delete(read.key);
     throw e;

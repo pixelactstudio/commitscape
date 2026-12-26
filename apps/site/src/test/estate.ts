@@ -12,6 +12,16 @@ export const hub = (name: string, rest: Omit<Hub, "name"> = {}): Hub => ({ name,
 
 const author = (name: string) => ({ author: { name, user: { login: name.toLowerCase() } } });
 
+/** A GitHub that answers nothing until it is let go. */
+export function heldBack(fetcher: typeof fetch): { fetcher: typeof fetch; go: () => void } {
+  let go = () => undefined as void;
+  const until = new Promise<void>((done) => (go = done));
+  return {
+    fetcher: ((input, init) => until.then(() => fetcher(input, init))) as typeof fetch,
+    go,
+  };
+}
+
 export function graphqlOf(repos: Hub[]) {
   return (async (_input: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body)) as { query: string; variables: any };

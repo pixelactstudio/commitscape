@@ -1,16 +1,19 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use anyhow::Context;
 use clap::Args;
 use commitscape_core::{AuthorId, Index, Oid};
+use commitscape_index::graph::CommitGraph;
+use commitscape_index::surviving::Counted;
 use commitscape_index::{
     load, BlameCommit, BlameSource, BlameThreads, GixError, GixRepo, GixThreads, InParent, Moves,
-    RepoSource, Survival, Survived,
+    OwnError, Past, RepoSource, Standing, Standings, Survival, Survived,
 };
-use commitscape_metrics::{Analysis, Window};
+use commitscape_metrics::{skipped_files, Analysis, Window};
 use commitscape_report::api::{Surviving, SurvivingPerson, SurvivingStatus};
 use commitscape_report::sections::ages::{Ages, AgesBy, AgesCounter};
 
@@ -18,6 +21,8 @@ use crate::format::{chosen, render, Format};
 use crate::{
     count_lines_kept, now, read_accounts, repo_source, with_accounts, Common, ProgressLine,
 };
+
+const FETCHED_AT_ONCE: usize = 20_000;
 
 #[derive(Args)]
 pub struct SurvivingArgs {
@@ -58,6 +63,11 @@ pub struct SurvivingArgs {
     /// give the same file to get the same person ids.
     #[arg(long, value_name = "FILE")]
     accounts: Option<PathBuf>,
+
+    /// How many file versions a blobless clone may fetch for the count: the
+    /// run fails when it lacks more, which a full clone brings sooner.
+    #[arg(long, value_name = "N", hide = true)]
+    fetch_at_most: Option<usize>,
 
     /// The commit the repository's head must be: the run stops with exit
     /// code 3 when it is another, so a count is never kept for a head it was
@@ -129,14 +139,25 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
     if count_lines {
         count_lines_kept(&repo, &options, &mut loaded, metrics, None, None)?;
     }
-    let index = &loaded.index;
-    let added = if count_lines {
-        let mainline = commitscape_index::mainline(&repo, index)?;
-        Some(added_by_person(index, &mainline.bits, metrics)?)
-    } else {
-        None
-    };
     let ignored = repo.blame_ignore_revs()?;
+    let standings = args
+        .everyone
+        .then(|| Standings::of(&loaded, &ignored, metrics.max_changeset_size, &options));
+    let kept = standings.as_ref().and_then(Standings::read);
+    let trail = (args.everyone && kept.is_none())
+        .then(|| loaded.trail(&repo, &options))
+        .transpose()?;
+    let index = &loaded.index;
+    let mut graph = (count_lines || args.everyone)
+        .then(|| CommitGraph::of(&repo, &options, index, loaded.lineage))
+        .transpose()?;
+    let mainline = graph
+        .as_mut()
+        .map(|g| g.mainline_since(index, None).0.bits)
+        .unwrap_or_default();
+    let added = count_lines
+        .then(|| added_by_person(index, &mainline, metrics))
+        .transpose()?;
     let mut survival = Survival::new(index, &ignored, metrics.max_changeset_size, &options)
         .ok_or_else(|| anyhow::anyhow!("the repository has no commit at its head"))?;
     let budget = Duration::from_secs(args.budget_seconds);
@@ -145,33 +166,56 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
         threads: repo.threads(),
         dir: path.clone(),
         offline: args.common.offline,
+        most: args.fetch_at_most.unwrap_or(usize::MAX),
     };
 
-    if args.everyone {
+    if let (Some(standings), Some(graph)) = (&standings, &graph) {
         let started = Instant::now();
-        let previous = survival.previous();
-        let deadline = started.checked_add(budget);
-        let (ownership, everyone) = if args.partial || repo.is_partial() {
-            let mut ownership = survival.own(&fetching, previous, deadline)?;
-            let everyone = survival.everyone(&fetching.local(), &mut ownership)?;
-            (ownership, everyone)
-        } else {
-            let mut ownership = survival.own(&threads, previous, deadline)?;
-            let everyone = survival.everyone(&repo, &mut ownership)?;
-            (ownership, everyone)
+        let (complete, standing) = match (kept, &trail) {
+            (Some(kept), _) => (true, kept),
+            (None, None) => (false, Standing::default()),
+            (None, Some(trail)) => {
+                let parents = graph.parent_table();
+                let past = Past {
+                    trail,
+                    parents: &parents,
+                };
+                let deadline = started.checked_add(budget);
+                if index.history_truncated {
+                    survival.blame_all(&fetching, deadline)?;
+                }
+                let (ownership, everyone) = counted(&repo, &fetching, &survival, past, deadline)?;
+                match everyone {
+                    Some(everyone) => {
+                        let apart = skipped_files(index);
+                        let standing = survival.standing(&ownership, everyone, &apart);
+                        standings.keep(&standing);
+                        (true, standing)
+                    }
+                    None => {
+                        let files = ownership.len();
+                        (
+                            false,
+                            Standing {
+                                files,
+                                ..Standing::default()
+                            },
+                        )
+                    }
+                }
+            }
         };
-        ownership.keep_moves()?;
-        let mainline = commitscape_index::mainline(&repo, index)?;
-        let whole = Analysis::on(index, &mainline.bits, Window::all(now()), metrics);
-        let mut counter = AgesCounter::new(&whole);
-        let ages: Option<Ages> = survival
-            .written(&ownership, &mut |file, time, lines| {
-                counter.add(file, time, u64::from(lines));
-            })
-            .then(|| counter.done(AgesBy::Lines));
+        let ages: Option<Ages> = complete.then(|| {
+            let whole = Analysis::on(index, &mainline, Window::all(now()), metrics);
+            let mut counter = AgesCounter::new(&whole);
+            for &(file, time, lines) in &standing.written {
+                counter.add(file, time, lines);
+            }
+            counter.done(AgesBy::Lines)
+        });
         let seconds = (started.elapsed().as_secs_f64() * 1000.0).round() / 1000.0;
-        let people: Vec<SurvivingPerson> = everyone
-            .unwrap_or_default()
+        let people: Vec<SurvivingPerson> = standing
+            .people
             .into_iter()
             .filter_map(|theirs| {
                 let Survived::Counted {
@@ -198,8 +242,8 @@ pub fn run(args: SurvivingArgs) -> anyhow::Result<()> {
             .collect();
         let out = serde_json::json!({
             "head": survival.head().to_hex(),
-            "complete": ownership.complete,
-            "files": ownership.len(),
+            "complete": complete,
+            "files": standing.files,
             "ages": ages,
             "people": people,
         });
@@ -281,10 +325,91 @@ fn added_by_person(
         .collect())
 }
 
+fn counted(
+    repo: &GixRepo,
+    fetching: &Fetching,
+    survival: &Survival<'_>,
+    past: Past<'_>,
+    deadline: Option<Instant>,
+) -> anyhow::Result<Counted> {
+    let mut fetched: HashSet<Oid> = HashSet::new();
+    let mut failed: Option<anyhow::Error> = None;
+    let mut fetch = |lacks: &[Oid]| {
+        if fetching.offline || lacks.iter().any(|blob| fetched.contains(blob)) {
+            return None;
+        }
+        fetched.extend(lacks);
+        let brought = fetching.bring(lacks, fetched.len());
+        brought.map_err(|e| failed = Some(e)).ok()
+    };
+    let counted = survival.everyone(repo, past, survival.previous(), deadline, &mut fetch);
+    match failed {
+        Some(e) => Err(e),
+        None => Ok(counted?),
+    }
+}
+
+fn fetch(dir: &Path, blobs: &[Oid]) -> anyhow::Result<()> {
+    let git = |args: &[&str]| {
+        let mut git = Command::new("git");
+        git.arg("-C").arg(dir).args(args);
+        git.env("GIT_TERMINAL_PROMPT", "0");
+        git
+    };
+    let named = git(&["config", "--get", "extensions.partialClone"]).output()?;
+    let named = String::from_utf8_lossy(&named.stdout);
+    let remote = Some(named.trim()).filter(|n| !n.is_empty());
+    let mut fetching = git(&[
+        "-c",
+        "fetch.negotiationAlgorithm=noop",
+        "-c",
+        "fetch.writeCommitGraph=false",
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "--recurse-submodules=no",
+        "--filter=blob:none",
+        "--stdin",
+        remote.unwrap_or("origin"),
+    ])
+    .stdin(Stdio::piped())
+    .stdout(Stdio::null())
+    .stderr(Stdio::piped())
+    .spawn()?;
+    let ids: String = blobs.iter().map(|id| id.to_hex() + "\n").collect();
+    let written = fetching
+        .stdin
+        .take()
+        .map(|mut to| to.write_all(ids.as_bytes()));
+    let out = fetching.wait_with_output()?;
+    if !out.status.success() {
+        let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(anyhow::anyhow!(why)).context(OwnError::<GixError>::Missing(blobs.to_vec()));
+    }
+    written.transpose()?;
+    Ok(())
+}
+
 struct Fetching {
     threads: GixThreads,
     dir: PathBuf,
     offline: bool,
+    most: usize,
+}
+
+impl Fetching {
+    /// Fetches the contents of blobs, `asked` with those asked for before, and opens the clone anew with them.
+    fn bring(&self, lacks: &[Oid], asked: usize) -> anyhow::Result<GixRepo> {
+        let most = self.most;
+        if asked > most {
+            anyhow::bail!("the clone lacks {asked} file versions or more, and may fetch {most}");
+        }
+        for some in lacks.chunks(FETCHED_AT_ONCE) {
+            fetch(&self.dir, some).or_else(|_| fetch(&self.dir, some))?;
+        }
+        Ok(GixRepo::open(&self.dir)?)
+    }
 }
 
 struct Fetched {

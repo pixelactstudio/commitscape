@@ -10,9 +10,9 @@ import {
   type GitCommitSets,
   type GitHolder,
   type KeptBack,
-  type PersonRow,
   type Presence,
 } from "@commitscape/data";
+import type { LastSeen } from "../briefs";
 import { grouped } from "../format";
 
 const DAY = 86_400;
@@ -248,13 +248,12 @@ const presenceAt = (seen: number, anchor: number): Presence => {
 /** The open branches whose author is Quiet or Gone, most commits first: last seen on the default branch or on the branch itself. */
 export function silentBranches(
   { open, anchor }: Branches,
-  people: readonly PersonRow[],
+  people: readonly LastSeen[],
 ): SilentBranch[] {
   const seen = new Map<string, number>();
   for (const p of people) {
-    const last = p.last_commit ?? p.last;
-    for (const key of [p.person.login?.toLowerCase(), p.person.name]) {
-      if (key) seen.set(key, Math.max(last, seen.get(key) ?? 0));
+    for (const key of [p.login?.toLowerCase(), p.name]) {
+      if (key) seen.set(key, Math.max(p.last, seen.get(key) ?? 0));
     }
   }
   return open

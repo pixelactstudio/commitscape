@@ -18,6 +18,7 @@ import { startBuild } from "#/functions/repos";
 import { useHydrated } from "#/lib/hydrated";
 import { usePin } from "#/lib/pins";
 import { dashboardQuery, myRepositoriesQuery, needsQuery } from "#/lib/queries";
+import { soon } from "#/lib/soon";
 
 const SETTLE = 400;
 
@@ -41,7 +42,7 @@ export const Route = createFileRoute("/repositories")({
     void client.prefetchQuery(dashboardQuery());
     const asked = client.prefetchQuery(needsQuery());
     await client.ensureQueryData(myRepositoriesQuery());
-    await Promise.race([asked, new Promise<void>((go) => setTimeout(go, SETTLE))]);
+    await soon(asked, SETTLE);
     return {
       needsDrawn: client.getQueryData(needsQuery().queryKey) !== undefined,
     };

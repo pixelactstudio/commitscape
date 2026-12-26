@@ -42,6 +42,29 @@ export function frameOf(c: Cam): { at: Vec3; ahead: Vec3; right: Vec3; up: Vec3 
   };
 }
 
+/** The matrix that puts what the camera sees, from `near` to `far`, on a stage `aspect` times as wide as it is high, column by column as WebGL reads it. */
+export function projectionOf(fov: number, aspect: number, near: number, far: number): number[] {
+  const f = 1 / Math.tan((fov * DEGREE) / 2);
+  const deep = far - near;
+  return [
+    ...[f / aspect, 0, 0, 0],
+    ...[0, f, 0, 0],
+    ...[0, 0, -(far + near) / deep, -1],
+    ...[0, 0, (-2 * far * near) / deep, 0],
+  ];
+}
+
+/** The matrix that turns the land to how the camera sees it, column by column as WebGL reads it. */
+export function viewOf(c: Cam): number[] {
+  const { at, ahead, right, up } = frameOf(c);
+  return [
+    ...[right[0], up[0], -ahead[0], 0],
+    ...[right[1], up[1], -ahead[1], 0],
+    ...[right[2], up[2], -ahead[2], 0],
+    ...[-dot(right, at), -dot(up, at), dot(ahead, at), 1],
+  ];
+}
+
 export type Project = (x: number, y: number, z: number) => [number, number, number];
 
 /** Where points of the land are on a stage of `width` by `height` pixels, with how far from the camera they lie. */

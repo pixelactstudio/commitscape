@@ -1,4 +1,5 @@
-import { mono, type Point } from "../drawings/math";
+import { band, mono } from "../drawings/curve";
+import type { Point } from "../drawings/math";
 import { useReportClock } from "../ds/now";
 import { date } from "../format";
 import { BUILD_KINDS } from "./model";
@@ -36,10 +37,9 @@ export function BuildUp({
   const bands: { kind: number; area: string; upper: string }[] = [];
   for (const k of [...soft.keys()].reverse()) {
     const top = base.map((v, i) => v + (soft[k]![i] ?? 0));
-    const upper = mono(top.map((v, i): Point => [x(i), height - v * scale]));
-    const lower = mono(base.map((v, i): Point => [x(i), height - v * scale]).reverse());
+    const line = (values: number[]) => values.map((v, i): Point => [x(i), height - v * scale]);
+    bands.push({ kind: k, area: band(line(top), line(base)), upper: mono(line(top)) });
     base = top;
-    bands.push({ kind: k, area: `${upper}L${lower.slice(1)}Z`, upper });
   }
   return (
     <figure className="m-0 flex flex-col gap-1">

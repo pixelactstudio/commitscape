@@ -274,6 +274,45 @@ function daysFor(login: string, query: string, variables: Record<string, unknown
   };
 }
 
+function ownershipPulls() {
+  const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+  const who = (login: string) => ({ __typename: "User", login });
+  const node = (number: number, author: string, reviewers: string[], ago: number) => ({
+    number,
+    title: `Change ${number}`,
+    state: "MERGED",
+    createdAt: day(ago + 1),
+    mergedAt: day(ago),
+    updatedAt: day(ago),
+    additions: 10,
+    deletions: 2,
+    author: who(author),
+    reviews: { nodes: reviewers.map((r) => ({ author: who(r), submittedAt: day(ago) })) },
+    closingIssuesReferences: {
+      nodes:
+        number === 4
+          ? [
+              {
+                number: 2,
+                title: "The fins rattle",
+                state: "CLOSED",
+                repository: { nameWithOwner: "acme/ownership" },
+              },
+            ]
+          : [],
+    },
+    headRefOid: String(number).repeat(40).slice(0, 40),
+    statusCheckRollup: { state: number === 3 ? "FAILURE" : "SUCCESS" },
+    start: { nodes: [{ commit: { authoredDate: day(ago + 2) } }] },
+  });
+  return [
+    node(4, "bob", ["alice"], 0),
+    node(3, "bob", ["carol"], 0),
+    node(2, "alice", ["bob"], 0),
+    node(1, "carol", [], 0),
+  ];
+}
+
 /** GitHub's GraphQL API as the Site's Profiles ask it, answered by hand. */
 export function graphqlAnswer(query: string, variables: Record<string, unknown>): unknown {
   const login = String(variables.login ?? "").toLowerCase();
@@ -379,73 +418,35 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       },
     };
   }
+  if (query.includes("fragment part on PullRequest")) {
+    const name = String(variables.name ?? "");
+    const dir = remoteDirOf(String(variables.owner ?? ""), name);
+    const all = name === "ownership" ? ownershipPulls() : dir ? clonedPulls(dir) : [];
+    const asked = new Set(
+      [...query.matchAll(/pullRequest\(number: (\d+)\)/g)].map((m) => Number(m[1])),
+    );
+    const found = all.filter((n) => asked.has(Number(n.number)));
+    return {
+      data: { repository: Object.fromEntries(found.map((n) => [`p${String(n.number)}`, n])) },
+    };
+  }
   if (
     (query.includes("pullRequests(first: 50") || query.includes("pullRequests(first: $first")) &&
     String(variables.name ?? "") === "ownership"
-  ) {
-    const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
-    const who = (login: string) => ({ __typename: "User", login });
-    const node = (number: number, author: string, reviewers: string[], ago: number) => ({
-      number,
-      title: `Change ${number}`,
-      state: "MERGED",
-      createdAt: day(ago + 1),
-      mergedAt: day(ago),
-      updatedAt: day(ago),
-      additions: 10,
-      deletions: 2,
-      author: who(author),
-      reviews: { nodes: reviewers.map((r) => ({ author: who(r), submittedAt: day(ago) })) },
-      closingIssuesReferences: {
-        nodes:
-          number === 4
-            ? [
-                {
-                  number: 2,
-                  title: "The fins rattle",
-                  state: "CLOSED",
-                  repository: { nameWithOwner: "acme/ownership" },
-                },
-              ]
-            : [],
-      },
-      head: {
-        nodes: [
-          {
-            commit: {
-              oid: String(number).repeat(40).slice(0, 40),
-              statusCheckRollup: { state: number === 3 ? "FAILURE" : "SUCCESS" },
-            },
-          },
-        ],
-      },
-      start: { nodes: [{ commit: { authoredDate: day(ago + 2) } }] },
-    });
+  )
     return {
       data: {
         repository: {
           pullRequests: {
             pageInfo: { hasNextPage: false, endCursor: null },
-            nodes: Array.isArray(variables.states)
-              ? variables.states.includes("MERGED")
-                ? [
-                    node(4, "bob", ["alice"], 0),
-                    node(3, "bob", ["carol"], 0),
-                    node(2, "alice", ["bob"], 0),
-                    node(1, "carol", [], 0),
-                  ]
-                : []
-              : [
-                  node(4, "bob", ["alice"], 0),
-                  node(3, "bob", ["carol"], 0),
-                  node(2, "alice", ["bob"], 0),
-                  node(1, "carol", [], 0),
-                ],
+            nodes:
+              Array.isArray(variables.states) && !variables.states.includes("MERGED")
+                ? []
+                : ownershipPulls(),
           },
         },
       },
     };
-  }
   if (query.includes("pullRequests(first: $first") && String(variables.name ?? "") === "fuel")
     return {
       data: {
@@ -454,14 +455,14 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
         },
       },
     };
-  const cloned = query.includes("pullRequests(first: $first")
+  const clone = query.includes("pullRequests(first: $first")
     ? remoteDirOf(String(variables.owner ?? ""), String(variables.name ?? ""))
     : null;
-  if (cloned) {
+  if (clone) {
     const from = Number(variables.after ?? 0);
     const to = from + Number(variables.first ?? 25);
     const states = Array.isArray(variables.states) ? (variables.states as string[]) : null;
-    const all = clonedPulls(cloned).filter((n) => !states || states.includes(String(n.state)));
+    const all = clonedPulls(clone).filter((n) => !states || states.includes(String(n.state)));
     return {
       data: {
         repository: {
@@ -516,7 +517,28 @@ export function graphqlAnswer(query: string, variables: Record<string, unknown>)
       const login = authorOf(name, m[2] ?? "");
       fields[m[1] ?? ""] = { author: { user: login ? { login } : null } };
     }
+    if (query.includes("pullRequests { totalCount }")) fields.pullRequests = { totalCount: 4 };
     return { data: { repository: fields } };
+  }
+  if (query.includes("c0: search(")) {
+    const held = (q: string) => {
+      const [, from = "", to = ""] = /created:(\S+)\.\.(\S+)/.exec(q) ?? [];
+      return prs.filter(
+        (p) =>
+          q.includes("author:alice") &&
+          p.createdAt.slice(0, 10) >= from &&
+          p.createdAt.slice(0, 10) <= to &&
+          !(q.includes("is:public") && p.repository.isPrivate),
+      ).length;
+    };
+    return {
+      data: Object.fromEntries(
+        Object.entries(variables).map(([k, q]) => [
+          `c${k.slice(1)}`,
+          { issueCount: held(String(q)) },
+        ]),
+      ),
+    };
   }
   if (query.includes("closed: search(")) {
     const issueCount = (state: string) =>
@@ -661,8 +683,16 @@ function remoteDirOf(owner: string, name: string): string | null {
 const gitDirOf = (owner: string, name: string) =>
   remoteDirOf(owner, name) ?? resolve(fixtures, name);
 
+const cloned = new Map<string, Record<string, unknown>[]>();
+
 /** A real clone's pull requests, read from the commits its first parent line names them in; the newest eight are left open. */
-function clonedPulls(dir: string) {
+function clonedPulls(dir: string): Record<string, unknown>[] {
+  const kept = cloned.get(dir) ?? readClone(dir);
+  cloned.set(dir, kept);
+  return kept;
+}
+
+function readClone(dir: string) {
   const log = execFileSync(
     "git",
     [
@@ -745,16 +775,8 @@ function clonedPulls(dir: string) {
             : [],
       },
       closingIssuesReferences: { nodes: [] },
-      head: {
-        nodes: [
-          {
-            commit: {
-              oid: p.oid,
-              statusCheckRollup: { state: i % 6 === 2 ? "FAILURE" : "SUCCESS" },
-            },
-          },
-        ],
-      },
+      headRefOid: p.oid,
+      statusCheckRollup: { state: i % 6 === 2 ? "FAILURE" : "SUCCESS" },
       start: { nodes: [{ commit: { authoredDate: p.made } }] },
       files: { nodes: p.files.slice(0, 30).map((path) => ({ path })) },
     };

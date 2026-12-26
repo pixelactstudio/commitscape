@@ -30,6 +30,8 @@ export type PersonDays = {
   inPrivate?: number;
   source: "github" | "stored";
   readAt: number;
+  /** A newer copy is being read behind this one; with nothing read before, every list here is empty until then. */
+  reading?: boolean;
 };
 
 export type PersonDaysRead = {

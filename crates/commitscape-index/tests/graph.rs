@@ -144,6 +144,50 @@ fn a_history_written_again_makes_the_graph_again() {
 }
 
 #[test]
+fn a_graph_kept_for_an_index_is_taken_as_it_is_and_a_damaged_one_made_again() {
+    let root = scratch("damaged");
+    let options = CacheOptions {
+        root: Some(root.clone()),
+        key: None,
+    };
+    let repo = grown(STEPS.len());
+    let found = || {
+        let mut l = loaded(&repo, &options);
+        let mut g = match CommitGraph::of_loaded(&repo, &options, &mut l) {
+            Ok(g) => g,
+            Err(never) => match never {},
+        };
+        let line = g.mainline_since(&l.index, None).0;
+        (l, g, line)
+    };
+    let (l, mut g, line) = found();
+    assert_eq!((g.kept, &line), (Kept::Made, &oracle(&repo, &l.index)));
+    g.keep(&l.index);
+    let (_, g, again) = found();
+    assert_eq!((g.kept, &again), (Kept::Same, &line));
+
+    let mut folders = std::fs::read_dir(&root).expect("the cache").flatten();
+    let file = folders.next().expect("a repository").path().join("graph");
+    let whole = std::fs::read(&file).expect("a kept graph");
+    let cut = [0, 40, 4096, whole.len() / 2, whole.len() - 1];
+    let turned = [8, 32, 40, 48, 56, 57, 4096].map(|at| {
+        let mut bytes = whole.clone();
+        bytes[at] ^= 1;
+        bytes
+    });
+    let damaged = cut
+        .map(|len| whole[..len].to_vec())
+        .into_iter()
+        .chain(turned);
+    for (n, bytes) in damaged.enumerate() {
+        std::fs::write(&file, bytes).expect("a damaged graph");
+        let (_, g, again) = found();
+        assert_eq!((g.kept, &again), (Kept::Made, &line), "damage {n}");
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn commits_the_frontier_reaches_are_the_ones_it_reaches_in_git() {
     let repo = grown(8);
     let index = index_from_scratch(&repo).expect("indexing");

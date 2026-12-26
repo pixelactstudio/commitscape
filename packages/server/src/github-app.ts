@@ -1,4 +1,6 @@
 import { createPrivateKey, createSign } from "node:crypto";
+import { GITHUB_LIVE_FOR } from "./github-cache";
+import { holdsUntil } from "./ledger";
 
 export type GitHubApp = { appId: string; privateKey: string; api: string };
 
@@ -23,6 +25,7 @@ export function appJwt(app: GitHubApp, now = Math.floor(Date.now() / 1000)): str
 const APP_TIMEOUT = 15_000;
 
 function asApp(app: GitHubApp, path: string, init: RequestInit = {}): Promise<Response> {
+  holdsUntil(Date.now() + GITHUB_LIVE_FOR);
   return fetch(`${app.api.replace(/\/$/, "")}${path}`, {
     ...init,
     signal: AbortSignal.timeout(APP_TIMEOUT),

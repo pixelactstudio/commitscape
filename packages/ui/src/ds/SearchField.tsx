@@ -1,6 +1,7 @@
 import type { InputHTMLAttributes, Ref } from "react";
 import { SearchLg, XClose } from "@untitledui/icons";
 import { cx, ringInside } from "./cx";
+import { useTypedAhead } from "./typed";
 
 export type SearchFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
   value: string;
@@ -18,8 +19,10 @@ export function SearchField({
   className,
   ...rest
 }: SearchFieldProps) {
+  const around = useTypedAhead(value, onChange);
   return (
     <span
+      ref={around}
       className={cx(
         "flex h-8 w-[280px] items-center gap-2 rounded-md border border-line-control bg-surface-sunken px-2 hov:border-tertiary has-[input:focus-visible]:border-primary has-[input:focus-visible]:shadow-[0_0_0_1px_var(--text-primary)]",
         className,

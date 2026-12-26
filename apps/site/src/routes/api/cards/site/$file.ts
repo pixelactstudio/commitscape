@@ -13,6 +13,7 @@ export const Route = createFileRoute("/api/cards/site/$file")({
         if (params.file !== "preview.png") return says(404, "No such Card.");
         kept ??= new Resvg(await renderSite("dark", new URL(env.BETTER_AUTH_URL).host), {
           fitTo: { mode: "zoom", value: 2 },
+          font: { loadSystemFonts: false },
         })
           .render()
           .asPng();

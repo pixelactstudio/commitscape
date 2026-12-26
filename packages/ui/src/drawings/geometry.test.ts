@@ -14,13 +14,21 @@ import { tableRows } from "./arrivalsLayout";
 import { fewEnoughForColumns, weeksOf } from "./columnsLayout";
 import { coreTone, layoutCore } from "./coreLayout";
 import { dateMarks, fit, hours, short, spaced, written } from "./format";
-import { findCut, HILL_FLOOR, layoutHills, rankRows, stretchFactor } from "./hillsLayout";
+import {
+  findCut,
+  HILL_FLOOR,
+  layoutHills,
+  rankRows,
+  scaleHills,
+  stretchFactor,
+} from "./hillsLayout";
 import { grabbed, move } from "./historyLayout";
 import { placeNames } from "./hotspotsLayout";
 import { topLanguages } from "./languagesLayout";
 import { thread } from "./lifeLinesLayout";
 import { marksOf } from "./marksLayout";
-import { crest, hill, lift, mono, samples, spread } from "./math";
+import { crest } from "./curve";
+import { hill, lift, mono, samples, spread } from "./math";
 import { layoutPosts } from "./postsLayout";
 import { bands } from "./riverLayout";
 import { busiestWeek, layers, layoutShoreline } from "./shorelineLayout";
@@ -72,6 +80,10 @@ describe("the curves", () => {
   test("a hill keeps its weekly rate and takes no samples from nothing", () => {
     const flat = Array<number>(100).fill(2);
     expect(hill(flat, [50], 4)[0]).toBeCloseTo(14, 5);
+    expect(hill(flat, [0, 3, 97, 99], 4).every((v) => Math.abs(v - 14) < 1e-9)).toBe(true);
+    expect(hill([0, 0, 7, 0, 0], [-40, 2, 60], 1)).toEqual([0, expect.closeTo(19.728, 2), 0]);
+    const known = new Array<number>(60).fill(2, 30);
+    expect(hill(known, [10, 30, 45, 59], 4).map(Math.round)).toEqual([0, 14, 14, 14]);
     expect(samples(0, 0, 2)).toEqual([]);
     expect(samples(0, 1, 2)).toEqual([0]);
     expect(samples(0, 6, 2)).toEqual([0, 2, 4, 5]);
@@ -154,6 +166,8 @@ describe("hills", () => {
     const rows = [row("a", big), row("b", big), row("c", small), row("d", small)];
     const shared = layoutHills(rankRows(rows, 0, 364), { ...hillsOptions, by: "all" });
     const auto = layoutHills(rankRows(rows, 0, 364), { ...hillsOptions, by: "auto" });
+    const { own, ceiling } = scaleHills(rankRows(rows, 0, 364), { ...hillsOptions, by: "auto" });
+    expect([own, ceiling]).toEqual([auto.own, auto.ceiling]);
     expect(shared.own).toBe(false);
     expect(auto.own).toBe(true);
     expect(auto.scales[0]!).toBeGreaterThan(shared.scales[0]! * 2);
@@ -370,14 +384,21 @@ test("the tide falls to zero at each release and the rest waits", () => {
   expect([...namedReleases(near)].sort((a, b) => a - b)).toEqual([1, 2]);
 });
 
-test("a life line is as long as the person's commits", () => {
+test("a life line is as long as the person's commits, with a colour where it changes", () => {
+  const weeks = (n: number, [from, to]: [number, number], high: number) =>
+    Array.from({ length: n }, (_, i) => (i >= from && i <= to ? high : 1));
   const options = { width: 400, height: 44, max: 10 };
   expect(thread({ id: "a", name: "A", weeks: [0, 0] }, options)).toBeNull();
   const one = thread({ id: "a", name: "A", weeks: days(100, { 50: 1 }) }, options);
   expect(one?.dot).toBe(true);
   const long = thread({ id: "a", name: "A", weeks: Array(520).fill(3) }, options);
   expect(long?.dot).toBe(false);
-  expect(long?.stops.length).toBeLessThanOrEqual(31);
+  expect(long?.stops.map((s) => s.offset)).toEqual([0, 1]);
+  const burst = thread({ id: "a", name: "A", weeks: weeks(520, [250, 270], 9) }, options);
+  const tokens = burst?.stops.map((s) => s.token) ?? [];
+  expect(tokens.length).toBeGreaterThan(3);
+  expect(tokens.length).toBeLessThan(10);
+  expect([tokens[0], tokens.at(-1)]).toEqual(["data-amount-4", "data-amount-4"]);
 });
 
 test("rows of the arrivals table stay 20 apart and inside the drawing", () => {

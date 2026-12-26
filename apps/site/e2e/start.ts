@@ -76,10 +76,16 @@ const builderEnv = {
   WORK_DIR: work,
   GIT_BASE: `file://${remotes}`,
   TIME_LIMIT_SECONDS: process.env.E2E_TIME_LIMIT_SECONDS ?? "4",
-  MAX_REPOSITORY_MB: "3000",
+  MAX_REPOSITORY_MB: process.env.E2E_MAX_REPOSITORY_MB ?? "3000",
   SEED_LANGUAGES: "Shell",
   SEED_PER_LANGUAGE: "5",
   GITHUB_TOKEN: "ghs_builder",
+  ...(process.env.E2E_BUILDER_GITHUB_TOKEN
+    ? {
+        GITHUB_API: "https://api.github.com",
+        GITHUB_TOKEN: process.env.E2E_BUILDER_GITHUB_TOKEN,
+      }
+    : {}),
 };
 writeFileSync(
   join(root, "target", "site-e2e-env.json"),
@@ -132,6 +138,7 @@ children.push(
     env: {
       ...process.env,
       ...shared,
+      ...(process.env.E2E_SITE_GITHUB_TOKEN ? { GITHUB_API: "https://api.github.com" } : {}),
       PORT: String(port),
       HOST: "127.0.0.1",
       BETTER_AUTH_URL: `http://127.0.0.1:${port}`,
@@ -139,7 +146,7 @@ children.push(
       MCP_TOKEN: "e2e-mcp-token-e2e-mcp-token-e2e-mcp-token",
       ENGINE_URL: `http://127.0.0.1:${enginePort}`,
       ENGINE_TOKEN: engineToken,
-      GITHUB_TOKEN: "ghs_site",
+      GITHUB_TOKEN: process.env.E2E_SITE_GITHUB_TOKEN || "ghs_site",
       GITHUB_APP_CLIENT_ID: "Iv1.test",
       GITHUB_APP_CLIENT_SECRET: "test-client-secret",
     },

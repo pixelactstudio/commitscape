@@ -1,8 +1,7 @@
 import { useState, type ReactNode, type Ref } from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Check, ChevronDown } from "@untitledui/icons";
 import { PULL_SIZES, type PullReviewFilter } from "@commitscape/data";
-import { cx, Filter, MenuItem, ringInside, SearchField } from "../ds";
+import { cx, Filter, MenuItem, Popped, ringInside, SearchField } from "../ds";
 import type { BoardFilter } from "./board";
 
 export type Choice = { value: string; label: string; hint?: string };
@@ -74,38 +73,43 @@ function Pick({
   const chosen =
     value === undefined ? null : (options.find((o) => o.value === value)?.label ?? value);
   return (
-    <Popover open={open} onOpenChange={setOpen} modal>
-      <PopoverTrigger
-        render={
-          <Filter
-            name={name}
-            value={chosen}
-            onClear={value === undefined ? undefined : () => onChange(undefined)}
-          />
-        }
-      />
-      <PopoverContent side="bottom" align="start" sideOffset={6} className={MENU}>
-        <Options
-          value={value}
-          options={options}
-          onPick={(v) => {
-            onChange(v);
-            setOpen(false);
-          }}
+    <Popped
+      open={open}
+      onOpenChange={setOpen}
+      align="start"
+      className={MENU}
+      face={
+        <Filter
+          name={name}
+          value={chosen}
+          onClear={value === undefined ? undefined : () => onChange(undefined)}
         />
-        {also && (
+      }
+    >
+      {() => (
+        <>
           <Options
-            label={also.label}
-            value={also.value}
-            options={also.options}
+            value={value}
+            options={options}
             onPick={(v) => {
-              also.onChange(v);
+              onChange(v);
               setOpen(false);
             }}
           />
-        )}
-      </PopoverContent>
-    </Popover>
+          {also && (
+            <Options
+              label={also.label}
+              value={also.value}
+              options={also.options}
+              onPick={(v) => {
+                also.onChange(v);
+                setOpen(false);
+              }}
+            />
+          )}
+        </>
+      )}
+    </Popped>
   );
 }
 
@@ -120,23 +124,26 @@ export function SortMenu({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Popover open={open} onOpenChange={setOpen} modal>
-      <PopoverTrigger
-        render={
-          <button
-            type="button"
-            aria-label={`Order: ${options.find((o) => o.value === value)?.label ?? value}`}
-            className={cx(
-              "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 type-body-14 whitespace-nowrap text-secondary hov:bg-surface-hover hov:text-primary",
-              ringInside,
-            )}
-          />
-        }
-      >
-        {options.find((o) => o.value === value)?.label ?? value}
-        <ChevronDown size={14} className="text-tertiary" aria-hidden />
-      </PopoverTrigger>
-      <PopoverContent side="bottom" align="end" sideOffset={6} className={MENU}>
+    <Popped
+      open={open}
+      onOpenChange={setOpen}
+      align="end"
+      className={MENU}
+      face={
+        <button
+          type="button"
+          aria-label={`Order: ${options.find((o) => o.value === value)?.label ?? value}`}
+          className={cx(
+            "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 type-body-14 whitespace-nowrap text-secondary hov:bg-surface-hover hov:text-primary",
+            ringInside,
+          )}
+        >
+          {options.find((o) => o.value === value)?.label ?? value}
+          <ChevronDown size={14} className="text-tertiary" aria-hidden />
+        </button>
+      }
+    >
+      {() => (
         <Options
           value={value}
           options={options}
@@ -145,8 +152,8 @@ export function SortMenu({
             setOpen(false);
           }}
         />
-      </PopoverContent>
-    </Popover>
+      )}
+    </Popped>
   );
 }
 

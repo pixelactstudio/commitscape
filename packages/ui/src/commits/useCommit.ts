@@ -5,10 +5,10 @@ import {
   UNKNOWN_PERSON,
   type CommitFacts,
   type CommitPage,
-  type HostedReleases,
   type Meta,
 } from "@commitscape/data";
-import { dataQuery, useSource } from "../data";
+import { releaseTags } from "../briefs";
+import { briefQuery, dataQuery, useSource } from "../data";
 import { useReportClock } from "../ds/now";
 import { dayAt } from "../format";
 import { useGitOptional } from "../git/source";
@@ -19,7 +19,6 @@ import {
   kindLine,
   messageOf,
   releaseAfter,
-  stableTags,
   titleOf,
   worthKnowing,
 } from "./model";
@@ -32,10 +31,10 @@ import {
   releasesAsked,
 } from "./queries";
 
-/** The Report's releases, null while the Site is still gathering them or the Report has none, and whether they are still on their way to the page. */
-export function useReleases(): { releases: HostedReleases | null; reading: boolean } {
+/** The Report's stable releases and how many commits wait for the next, null while the Site is still gathering them or the Report has none, and whether they are still on their way to the page. */
+export function useReleases() {
   const source = useSource();
-  const q = useQuery(dataQuery<HostedReleases>(source, "/api/releases", releasesAsked));
+  const q = useQuery(briefQuery(source, releaseTags, releasesAsked));
   const data = q.data?.data ?? null;
   return { releases: isGathering(data) ? null : data, reading: q.isPending };
 }
@@ -78,7 +77,7 @@ export function useCommit(sha: string, meta: Meta, listed?: CommitPage, whole = 
   const at = found?.at ?? row?.at ?? meta.anchor;
   const landed = row?.landed ?? at;
   const today = dayAt(now, offset);
-  const tags = stableTags(releases);
+  const tags = releases?.tags ?? [];
   const released = found ? found.released : (releaseAfter(landed, tags)?.name ?? null);
   const pull = pullAnswer.data?.data ?? null;
   const others = rest.data?.data ?? null;
@@ -146,7 +145,7 @@ export function useCommit(sha: string, meta: Meta, listed?: CommitPage, whole = 
     pullNumber: number,
     pull,
     released,
-    waiting: releases?.unreleased?.commits ?? null,
+    waiting: releases?.waiting ?? null,
     journey: subject ? journeyOf({ at, offset, today, pull, released, tags, nameOf }) : null,
     worth: worthKnowing(
       facted,

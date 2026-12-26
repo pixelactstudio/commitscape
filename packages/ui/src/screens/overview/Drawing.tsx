@@ -1,9 +1,9 @@
-import { useRef, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, type ReactNode } from "react";
 import { ChevronRight } from "@untitledui/icons";
 import type { Days, Hill, Landscape, PullStats, Yours } from "@commitscape/data";
 import { Key, PaneHeader, Pressable, cx, ringInside, useReportClock } from "../../ds";
 import { ActivityDays, Columns, Hills, HistoryStrip, type HillRow } from "../../drawings";
-import { layoutHills, rankRows } from "../../drawings/hillsLayout";
+import { rankRows, scaleHills } from "../../drawings/hillsLayout";
 import { textWidth } from "../../drawings/format";
 import { dayAt } from "../../format";
 import { useTo } from "../../entityLink";
@@ -49,11 +49,11 @@ function place(landscape: Landscape, history: History | null, today: number, end
 
 export function useKept() {
   const kept = useRef(new Map<string, number[]>());
-  return (key: string, o: Omit<Parameters<typeof daySeries>[0], "before">) => {
+  return useCallback((key: string, o: Omit<Parameters<typeof daySeries>[0], "before">) => {
     const out = daySeries({ ...o, before: kept.current.get(key) });
     kept.current.set(key, out);
     return out;
-  };
+  }, []);
 }
 
 type Kept = ReturnType<typeof useKept>;
@@ -136,25 +136,27 @@ export function CommitsDrawing({
   const kept = useKept();
   const { now, offset } = useReportClock();
   const end = dayAt(landscape.to, offset);
-  const placed = place(landscape, history, dayAt(anchor, offset), end);
+  const today = dayAt(anchor, offset);
   const monthly = isMonthly(landscape.periods.step);
-  const rows = hillRows(landscape, yours, placed, end, kept);
-  const labelWidth = Math.min(
-    230,
-    Math.max(84, ...rows.map((r) => Math.ceil(textWidth(r.name)) + 14)),
-  );
-  const shared = layoutHills(rankRows(rows, placed.from, placed.to), {
-    width: 810,
-    from: placed.from,
-    to: placed.to,
-    amp: 148,
-    rowMin: 30,
-    by: "auto",
-    labelWidth,
-    valueWidth: 44,
-    marks: false,
-  });
-  const { ceiling, own } = shared;
+  const { placed, rows, labelWidth, ceiling, own } = useMemo(() => {
+    const placed = place(landscape, history, today, end);
+    const rows = hillRows(landscape, yours, placed, end, kept);
+    const labelWidth = Math.min(
+      230,
+      Math.max(84, ...rows.map((r) => Math.ceil(textWidth(r.name)) + 14)),
+    );
+    const { ceiling, own } = scaleHills(rankRows(rows, placed.from, placed.to), {
+      width: 810,
+      from: placed.from,
+      to: placed.to,
+      amp: 148,
+      rowMin: 30,
+      by: "auto",
+      labelWidth,
+      valueWidth: 44,
+    });
+    return { placed, rows, labelWidth, ceiling, own };
+  }, [landscape, yours, history, today, end, kept]);
   const hills = landscape.hills;
   const title = hillsTitle(hills, span, now);
   const releases = landscape.releases.map((r) => ({
@@ -180,7 +182,10 @@ export function CommitsDrawing({
     onRange &&
     ((from: number, until: number) =>
       onRange((placed.base + from) * DAY, (placed.base + until - 1) * DAY));
-  const six = expanded ? rows : busiest(rows, landscape, 6);
+  const six = useMemo(
+    () => (expanded ? rows : busiest(rows, landscape, 6)),
+    [expanded, rows, landscape],
+  );
   const drawn = {
     start: isoDay(placed.base),
     from: placed.from,

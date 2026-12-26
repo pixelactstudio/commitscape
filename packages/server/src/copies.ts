@@ -1,6 +1,7 @@
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { and, asc, count, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { unionAll } from "drizzle-orm/pg-core";
 import { endsWhole, publicWork, repositoriesIn, type CopyKind, type Work } from "@commitscape/data";
 import type { Db } from "./db/client";
 import {
@@ -108,20 +109,26 @@ export async function noteSeenClosed(
   for (const some of chunks(seen)) {
     const names = some.map((r) => r.name.toLowerCase());
     const ids = some.flatMap((r) => (r.githubId ? [r.githubId] : []));
-    const rows = await db
-      .update(repositories)
-      .set({ isPrivate: true, factsAt: 0 })
-      .where(
-        and(
-          or(
-            inArray(repositories.id, names),
-            ids.length > 0 ? inArray(repositories.githubId, ids) : undefined,
-          ),
-          eq(repositories.isPrivate, false),
-          eq(repositories.status, "ok"),
-        ),
-      )
-      .returning({ id: repositories.id, githubId: repositories.githubId });
+    const knownPublic = and(
+      or(
+        inArray(repositories.id, names),
+        ids.length > 0 ? inArray(repositories.githubId, ids) : undefined,
+      ),
+      eq(repositories.isPrivate, false),
+      eq(repositories.status, "ok"),
+    );
+    const [any] = await db
+      .select({ id: repositories.id })
+      .from(repositories)
+      .where(knownPublic)
+      .limit(1);
+    const rows = any
+      ? await db
+          .update(repositories)
+          .set({ isPrivate: true, factsAt: 0 })
+          .where(knownPublic)
+          .returning({ id: repositories.id, githubId: repositories.githubId })
+      : [];
     const copied = await db
       .selectDistinct({ name: copyRepositories.name, githubId: copyRepositories.githubId })
       .from(copyRepositories)
@@ -148,39 +155,38 @@ export async function closedAmong(
   repos: CopiedRepository[],
   since: number,
 ): Promise<Set<string>> {
-  const found = new Set<string>();
-  for (const some of chunks(repos)) {
-    const keys = some.flatMap((r) => [nameKey(r.name), ...(r.githubId ? [idKey(r.githubId)] : [])]);
-    const names = some.map((r) => r.name.toLowerCase());
-    const ids = some.flatMap((r) => (r.githubId ? [r.githubId] : []));
-    const ended = await db
+  if (repos.length === 0) return new Set();
+  const names = sql`${sql.param(repos.map((r) => r.name.toLowerCase()))}::text[]`;
+  const ids = sql`${sql.param(repos.flatMap((r) => r.githubId ?? []))}::bigint[]`;
+  const keys = sql`${sql.param(
+    repos.flatMap((r) => [nameKey(r.name), ...(r.githubId ? [idKey(r.githubId)] : [])]),
+  )}::text[]`;
+  const rows = await unionAll(
+    db
       .select({ key: closings.key })
       .from(closings)
-      .where(and(inArray(closings.key, keys), gte(closings.at, since)));
-    const hidden = await db
-      .select({ id: repositories.id, githubId: repositories.githubId })
+      .where(and(sql`${closings.key} = any(${keys})`, gte(closings.at, since))),
+    db
+      .select({
+        key: sql<string>`unnest(array['name:' || ${repositories.id}, 'id:' || ${repositories.githubId}])`,
+      })
       .from(repositories)
       .where(
         and(
-          or(
-            inArray(repositories.id, names),
-            ids.length > 0 ? inArray(repositories.githubId, ids) : undefined,
-          ),
+          or(sql`${repositories.id} = any(${names})`, sql`${repositories.githubId} = any(${ids})`),
           or(
             eq(repositories.isPrivate, true),
             inArray(repositories.status, ["private", "not_found"]),
           ),
         ),
-      );
-    const shut = new Set([
-      ...ended.map((e) => e.key),
-      ...hidden.flatMap((h) => [nameKey(h.id), ...(h.githubId ? [idKey(h.githubId)] : [])]),
-    ]);
-    for (const r of some)
-      if (shut.has(nameKey(r.name)) || (r.githubId && shut.has(idKey(r.githubId))))
-        found.add(r.name.toLowerCase());
-  }
-  return found;
+      ),
+  );
+  const shut = new Set(rows.map((r) => r.key));
+  return new Set(
+    repos
+      .filter((r) => shut.has(nameKey(r.name)) || (r.githubId && shut.has(idKey(r.githubId))))
+      .map((r) => r.name.toLowerCase()),
+  );
 }
 
 /** A Copy's row with the repositories in it, or null when there is none. */
@@ -329,6 +335,56 @@ export async function keepCopy(
     if (e instanceof Refused) return { refused: e.why };
     throw e;
   }
+}
+
+async function gzippedWithin(
+  body: { asked: Record<string, unknown> },
+  room: number,
+): Promise<Buffer> {
+  const whole = await gzipAsync(JSON.stringify(body));
+  if (whole.length <= room) return whole;
+  const smallest = Object.entries(body.asked)
+    .map(([name, answer]) => ({ name, answer, size: JSON.stringify(answer).length }))
+    .sort((a, b) => a.size - b.size);
+  let best = await gzipAsync(JSON.stringify({ ...body, asked: {} }));
+  let [low, high] = [1, smallest.length - 1];
+  while (low <= high) {
+    const kept = (low + high) >> 1;
+    const asked = Object.fromEntries(smallest.slice(0, kept).map((e) => [e.name, e.answer]));
+    const tried = await gzipAsync(JSON.stringify({ ...body, asked }));
+    if (tried.length <= room) {
+      best = tried;
+      low = kept + 1;
+    } else high = kept - 1;
+  }
+  return best;
+}
+
+/** Puts a part of a Copy that was stored before all of it was gathered in place of it, unless the Copy was deleted meanwhile; the largest gathered answers that would take the Copy over its size limit are left out. */
+export async function completeCopy(
+  db: Db,
+  storage: Storage,
+  id: string,
+  part: number,
+  body: { asked: Record<string, unknown> },
+): Promise<void> {
+  const key = copyKey(id, part);
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ bytes: copies.bytes })
+      .from(copies)
+      .where(eq(copies.id, id))
+      .for("update");
+    const before = row && (await storage.get(key));
+    if (!row || !before) return;
+    const others = row.bytes - before.body.length;
+    const whole = await gzippedWithin(body, COPY_BYTES - others);
+    await storage.put(key, whole, { type: "application/gzip" });
+    await tx
+      .update(copies)
+      .set({ bytes: others + whole.length })
+      .where(eq(copies.id, id));
+  });
 }
 
 /** What a shared Proof of Work is kept as: the Work itself, its address and the repositories in it. */

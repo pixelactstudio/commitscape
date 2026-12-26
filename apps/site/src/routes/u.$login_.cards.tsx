@@ -11,11 +11,11 @@ import {
   copyText,
   optionsQuery,
   parseOptions,
+  useMode,
   type CardChoices,
   type CardColour,
   type CardForm,
 } from "@commitscape/ui";
-import { useMode } from "@commitscape/ui/theme";
 import { useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { PersonPicker } from "#/components/PersonPicker";

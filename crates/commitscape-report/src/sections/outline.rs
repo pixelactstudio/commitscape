@@ -1,13 +1,13 @@
-use std::collections::{HashMap, HashSet};
-
-use commitscape_core::AuthorId;
+use commitscape_core::FileId;
+use commitscape_metrics::facts::Track;
 use commitscape_metrics::{Analysis, DirectoryOwnership, Window};
 use serde::Serialize;
 
-use super::ground::{add, counted, next_of, ratio, written, Knower, RowMain, DAY};
-use super::landscape::{firsts, Numbers};
+use super::dirs::Dirs;
+use super::ground::{next_of, ratio, Knower, RowMain, DAY};
+use super::landscape::{firsts, makers, Numbers};
 use super::releases::{by_day_and_version, rhythm_of, rhythm_tags};
-use super::risk::{self, summary};
+use super::risk::{self, summary, Code, MainOwners};
 use super::waiting::Shipping;
 use super::{Held, Input};
 use crate::api::{Context, PersonCommits, PersonRef, Release};
@@ -83,37 +83,22 @@ pub struct LeftBehind {
     pub next: Option<Knower>,
 }
 
-fn by_author(a: &Analysis<'_>) -> Vec<(AuthorId, u32)> {
-    let mut made: HashMap<AuthorId, u32> = HashMap::new();
-    for p in a
-        .window_commits()
-        .filter(|c| !c.is_merge())
-        .filter_map(|c| a.person_of(c))
-    {
-        *made.entry(p).or_default() += 1;
-    }
-    let mut out: Vec<(AuthorId, u32)> = made.into_iter().collect();
-    out.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
-    out
-}
-
-/// The folders at HEAD that hold a file people wrote, at any depth, the root aside.
-fn folder_count(a: &Analysis<'_>) -> u32 {
-    let index = a.index();
-    let mut seen: HashSet<&[u8]> = HashSet::new();
-    for path in written(index).filter_map(|h| index.paths.path(h.file)) {
-        let mut end = path.len();
-        while let Some(cut) = path
-            .get(..end)
-            .and_then(|p| p.iter().rposition(|&b| b == b'/'))
-        {
-            if !path.get(..cut).is_some_and(|dir| seen.insert(dir)) {
-                break;
+fn changed_since(a: &Analysis<'_>, dir: &[u8], time: i64) -> u32 {
+    let (paths, track) = (&a.index().paths, a.track());
+    let from = track.time.partition_point(|&t| t <= time);
+    let after = from.min(a.span().end)..a.span().end;
+    let mut changed = vec![false; after.len()];
+    let inside = (0..paths.len() as u32)
+        .map(FileId)
+        .filter(|&f| paths.path(f).is_some_and(|p| p.starts_with(dir)));
+    for f in inside {
+        for &p in a.by_file().within(f.idx(), &after) {
+            if let Some(slot) = changed.get_mut(p as usize - after.start) {
+                *slot = track.is_counted(p as usize);
             }
-            end = cut;
         }
     }
-    seen.len() as u32
+    changed.iter().filter(|&&c| c).count() as u32
 }
 
 impl LeftBehind {
@@ -124,36 +109,19 @@ impl LeftBehind {
         directories: &[DirectoryOwnership],
         lasts: &Lasts,
     ) -> Option<LeftBehind> {
-        let index = a.index();
-        let lines = risk::source_lines(index);
-        let area = risk::departed(index, cx, directories, lasts, &lines)
-            .into_iter()
-            .next()?;
-        let d = directories
-            .iter()
-            .find(|d| risk::folder_name(&d.dir) == area.folder)?;
+        let (index, code) = (a.index(), Code::of(a));
+        let (d, gone_share) = risk::most_departed(a, directories, lasts, &code.source)?;
         let owner = d
             .owners
             .iter()
             .find(|o| lasts.presence(o.author) == Presence::Gone)?;
         let last = lasts.last(owner.author);
-        let since = a
-            .window_commits()
-            .filter(|c| last.is_some_and(|t| c.time > t) && counted(a, c))
-            .filter(|c| {
-                index.changes_of(c).iter().any(|ch| {
-                    index
-                        .paths
-                        .path(ch.file)
-                        .is_some_and(|p| p.starts_with(&d.dir))
-                })
-            })
-            .count() as u32;
+        let since = last.map_or(0, |t| changed_since(a, &d.dir, t));
         Some(LeftBehind {
-            folder: area.folder,
-            lines: area.lines,
+            folder: risk::folder_name(&d.dir),
+            lines: code.source.get(d.node as usize).copied().unwrap_or(0),
             commits: d.commits,
-            gone_share: area.departed_share,
+            gone_share,
             owner: RowMain {
                 person: cx.person(index, owner.author),
                 commits: owner.commits,
@@ -177,10 +145,14 @@ impl Outline {
     /// A repository in short, at the anchor: its size, the year up to it beside the year before, who keeps it and who made it, its releases, three years of commits week by week with those that waited for a release at each week's end, and an area whose owner left.
     pub fn of(input: &Input<'_>, held: &impl Held) -> Outline {
         let anchor = input.anchor;
-        let on = |window| Analysis::on(input.index, input.mainline, window, input.options);
-        let whole = on(Window::all(anchor));
-        let year = on(Window::last(365, anchor));
-        let earlier = on(Window::last(365, anchor - 365 * DAY));
+        let whole = Analysis::on(
+            input.index,
+            input.mainline,
+            Window::all(anchor),
+            input.options,
+        );
+        let year = whole.over(Window::last(365, anchor));
+        let earlier = whole.over(Window::last(365, anchor - 365 * DAY));
         let index = input.index;
         let cx = input.context("all");
         let shared = held.shared(&whole);
@@ -188,25 +160,32 @@ impl Outline {
         let totals = whole.totals();
         let health = whole.health(&[], None);
         let firsts = firsts(&whole);
-        let everyone = by_author(&whole);
-        let made: u32 = everyone.iter().map(|p| p.1).sum();
-        let code = summary::code_files(index);
-        let known = summary::knowledge(&code, &summary::main_owners(&whole), lasts);
+        let everyone = makers(&whole);
+        let code = Code::of(&whole);
+        let known = summary::knowledge(&code.files, &MainOwners::of(&whole), lasts);
         let without = known.lines - known.active;
         let rhythm = rhythm_of(input.releases, anchor);
         let weeks_start = Step::Week.start(whole.clock(anchor)) - (WEEKS - 1) * 7 * DAY;
-        let mut weeks = vec![0u32; WEEKS as usize];
-        for c in whole.window_commits().filter(|c| !c.is_merge()) {
-            let week = (whole.clock(c.time) - weeks_start).div_euclid(7 * DAY);
-            if let Ok(week) = usize::try_from(week) {
-                add(&mut weeks, week.min(WEEKS as usize - 1));
-            }
-        }
-        let last = whole
-            .window_commits()
+        let (track, span) = (whole.track(), whole.span());
+        let week = |n: i64| whole.day_start((weeks_start + n * 7 * DAY).div_euclid(DAY));
+        let before = |time: i64| {
+            let at = track.time.partition_point(|&t| t < time);
+            at.min(span.end) as u32
+        };
+        let weeks = (0..WEEKS)
+            .map(|n| match n + 1 {
+                WEEKS => span.end as u32 - before(week(n)),
+                next => before(week(next)) - before(week(n)),
+            })
+            .collect();
+        let people = track.who.get(span.clone()).unwrap_or_default();
+        let last = people
+            .iter()
+            .enumerate()
             .rev()
-            .filter(|c| !c.is_merge())
-            .find_map(|c| Some((c.time, whole.person_of(c)?)));
+            .find_map(|(p, &who)| Some((*track.time.get(p)?, Track::person(who)?)));
+        let shipping = Shipping::held(input, held);
+        let dirs = Dirs::of(&whole);
         let languages = whole.languages().languages;
         Outline {
             anchor,
@@ -216,7 +195,7 @@ impl Outline {
             commits: whole.commit_count(),
             people: totals.people as u32,
             files: totals.files,
-            folders: folder_count(&whole),
+            folders: (1..dirs.len() as u32).filter(|&d| dirs.is_held(d)).count() as u32,
             code_lines: totals.code_lines,
             language: languages.first().map(|l| LanguageShare {
                 name: l.name.to_string(),
@@ -233,19 +212,19 @@ impl Outline {
             year_before: Numbers::of(&earlier, &firsts, input.lines_counted),
             bus_factor: health.bus_factor,
             bus_factor_before: earlier.health(&[], None).bus_factor,
-            year_people: by_author(&year)
+            year_people: makers(&year)
                 .into_iter()
                 .take(YEAR_PEOPLE)
-                .map(|(p, commits)| PersonCommits {
-                    person: cx.person(index, p),
-                    commits,
+                .map(|o| PersonCommits {
+                    person: cx.person(index, o.author),
+                    commits: o.commits,
                 })
                 .collect(),
-            most: everyone.first().map(|&(p, commits)| RowMain {
-                person: cx.person(index, p),
-                commits,
-                share: ratio(u64::from(commits), u64::from(made)),
-                state: lasts.presence(p),
+            most: everyone.first().map(|o| RowMain {
+                person: cx.person(index, o.author),
+                commits: o.commits,
+                share: ratio(u64::from(o.commits), u64::from(whole.activity().0)),
+                state: lasts.presence(o.author),
             }),
             without_active: without,
             without_active_share: ratio(without, known.lines),
@@ -263,15 +242,12 @@ impl Outline {
             },
             weeks_start,
             weeks,
-            waiting: Shipping::of(input).map(|s| {
+            waiting: shipping.iter().next().map(|s| {
                 (1..=WEEKS)
-                    .map(|w| {
-                        let next = whole.day_start((weeks_start + w * 7 * DAY).div_euclid(DAY));
-                        s.waiting((next - 1).min(anchor))
-                    })
+                    .map(|w| s.waiting((week(w) - 1).min(anchor)))
                     .collect()
             }),
-            left_behind: LeftBehind::of(&whole, &cx, &shared.ownership.directories, lasts),
+            left_behind: LeftBehind::of(&whole, &cx, &shared.ownership(&whole).directories, lasts),
         }
     }
 }

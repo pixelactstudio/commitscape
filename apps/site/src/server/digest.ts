@@ -82,24 +82,6 @@ async function readings(
   latest: number,
   vitals: Vitalish | null,
 ): Promise<{ now: VitalsReading | null; before: VitalsReading | null }> {
-  if (from === latest && vitals?.status) {
-    const reading = {
-      week: from,
-      status: vitals.status,
-      maintainers: vitals.maintainers?.length ?? 0,
-      bus_factor: vitals.bus_factor ?? null,
-    };
-    const row = {
-      status: reading.status,
-      maintainers: reading.maintainers,
-      busFactor: reading.bus_factor,
-      readAt: now(),
-    };
-    await db
-      .insert(vitalsWeeks)
-      .values({ repoId: repo.id, week: from, ...row })
-      .onConflictDoUpdate({ target: [vitalsWeeks.repoId, vitalsWeeks.week], set: row });
-  }
   const rows = await db
     .select()
     .from(vitalsWeeks)
@@ -115,7 +97,35 @@ async function readings(
         }
       : null;
   };
-  return { now: of(from), before: of(from - WEEK) };
+  const before = of(from - WEEK);
+  const kept = of(from);
+  if (from !== latest || !vitals?.status) return { now: kept, before };
+  const row = {
+    status: vitals.status,
+    maintainers: vitals.maintainers?.length ?? 0,
+    busFactor: vitals.bus_factor ?? null,
+  };
+  if (
+    kept?.status !== row.status ||
+    kept.maintainers !== row.maintainers ||
+    kept.bus_factor !== row.busFactor
+  )
+    await db
+      .insert(vitalsWeeks)
+      .values({ repoId: repo.id, week: from, ...row, readAt: now() })
+      .onConflictDoUpdate({
+        target: [vitalsWeeks.repoId, vitalsWeeks.week],
+        set: { ...row, readAt: now() },
+      });
+  return {
+    now: {
+      week: from,
+      status: row.status,
+      maintainers: row.maintainers,
+      bus_factor: row.busFactor,
+    },
+    before,
+  };
 }
 
 type Tag = { name?: string; time?: number };

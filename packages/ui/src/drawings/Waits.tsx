@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { count, hours, spaced, textWidth } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
-import { clamp, f1, paint } from "./math";
+import { clamp, paint, uprights } from "./math";
 import { DataTable, Label, Surface, Words, type TipSpec } from "./surface";
 import { layoutWaits, TICKS, type Waiting } from "./waitsLayout";
 
@@ -110,9 +110,14 @@ export function Waits({
         />
       }
     >
-      {ticks.map(([text, h]) => (
-        <path key={text} d={`M${f1(layout.x(h))} 0V${height + 4}`} stroke={paint("line-subtle")} />
-      ))}
+      <path
+        d={uprights(
+          ticks.map(([, h]) => layout.x(h)),
+          0,
+          height + 4,
+        )}
+        stroke={paint("line-subtle")}
+      />
       <path d={`M0 ${height + 0.5}H${width}`} stroke={paint("line-strong")} />
       <g data-rise={height}>
         <path d={layout.others} fill={paint("data-amount-4")} />

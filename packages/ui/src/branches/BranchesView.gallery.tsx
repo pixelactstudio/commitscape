@@ -83,20 +83,10 @@ const atlas: Branches = { ...read, open: atlasOpen, merged, bots: 0 };
 
 const atlasSilent = silentBranches(
   atlas,
-  (["morgan", "tomas", "ines"] as const).map((who, id) => ({
-    person: { id, name: PEOPLE[who], colour: null, login: null },
-    commits: 1,
-    co_authored: 0,
-    active_days: 1,
-    first: 0,
+  (["morgan", "tomas", "ines"] as const).map((who) => ({
+    login: null,
+    name: PEOPLE[who],
     last: NOW - (who === "tomas" ? 640 : 200) * DAYS,
-    lines_added: null,
-    lines_removed: null,
-    areas: 0,
-    identities: 1,
-    state: null,
-    last_commit: NOW - (who === "tomas" ? 640 : 200) * DAYS,
-    bulk: 0,
   })),
 );
 

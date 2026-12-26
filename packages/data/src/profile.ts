@@ -99,7 +99,13 @@ export type Profile = {
   months: ProfileMonth[];
   calendar: { firstDay: number; days: number[] };
   /** Commits and reviews in public repositories on each of the last 365 days, when GitHub listed them by day. */
-  year?: { firstDay: number; commits: number[]; reviews: number[] };
+  year?: {
+    firstDay: number;
+    commits: number[];
+    reviews: number[];
+    /** Pull requests opened and merged in public repositories in those days, as GitHub counts them. */
+    pulls?: { opened: number; merged: number };
+  };
   repositories: ProfileRepo[];
   partners: Partner[];
   prs: ProfilePr[];
@@ -115,6 +121,8 @@ export type Profile = {
     missing?: number[];
     /** More is being read behind this copy: a newer one, or its pull requests. */
     reading?: boolean;
+    /** Nothing but who they are is stored yet: every number and list here is empty until it is read. */
+    waiting?: boolean;
     /** What was to be read behind this copy could not be: GitHub did not answer. */
     failed?: boolean;
   };

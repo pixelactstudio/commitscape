@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { and, count, eq, isNotNull } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import {
   key,
   VIEWS,
@@ -122,18 +122,13 @@ export async function standingsOf(
       throw new SiteError(404, NO_STANDINGS);
   }
   const me = (await viewer.login().catch(() => null))?.toLowerCase() ?? null;
-  const [engine, merged, opened, reviewed, counts, bots] = await Promise.all([
+  const [engine, opened, reviewed, counts, bots] = await Promise.all([
     deps.db
       .select()
       .from(repoPeople)
       .where(and(eq(repoPeople.repoId, id), eq(repoPeople.reportKey, repo.reportKey))),
     deps.db
-      .select({ login: pullRequests.author, n: count() })
-      .from(pullRequests)
-      .where(and(eq(pullRequests.repoId, id), isNotNull(pullRequests.mergedAt)))
-      .groupBy(pullRequests.author),
-    deps.db
-      .select({ login: pullRequests.author, n: count() })
+      .select({ login: pullRequests.author, n: count(), merged: count(pullRequests.mergedAt) })
       .from(pullRequests)
       .where(eq(pullRequests.repoId, id))
       .groupBy(pullRequests.author),
@@ -175,6 +170,7 @@ export async function standingsOf(
     }
     return r;
   };
+  const countOf = new Map(counts.map((c) => [c.personId, c]));
   const statuses = new Map<string, (Counted | null)[]>();
   const identities = new Map<string, number[]>();
   for (const e of engine) {
@@ -191,7 +187,7 @@ export async function standingsOf(
     r.first = Math.min(r.first ?? Infinity, e.first ?? Infinity);
     r.last = Math.max(r.last ?? -Infinity, e.last ?? -Infinity);
     identities.set(r.key, [...(identities.get(r.key) ?? []), e.personId]);
-    const c = counts.find((x) => x.personId === e.personId);
+    const c = countOf.get(e.personId);
     statuses.set(r.key, [
       ...(statuses.get(r.key) ?? []),
       c ? (c.status === "queued" ? "counting" : (c.status as Counted)) : null,
@@ -206,9 +202,10 @@ export async function standingsOf(
       : (COUNT_ORDER.find((x) => all.includes(x)) ?? null);
     if (r.survivingStatus !== "counted") r.surviving = null;
   }
-  const pulls = merged.length > 0 || opened.length > 0 || reviewed.length > 0;
+  const pulls = opened.length > 0 || reviewed.length > 0;
   for (const m of opened) if (m.login && !isBot(m.login)) byLogin(m.login).prsOpened = m.n;
-  for (const m of merged) if (m.login && !isBot(m.login)) byLogin(m.login).prsMerged = m.n;
+  for (const m of opened)
+    if (m.login && m.merged > 0 && !isBot(m.login)) byLogin(m.login).prsMerged = m.merged;
   for (const m of reviewed) if (!isBot(m.login)) byLogin(m.login).reviews = m.n;
   if (pulls)
     for (const r of rows.values())
@@ -239,10 +236,7 @@ export async function standingsOf(
     ),
   ];
   const ids = [...new Set(chosen.flatMap((r) => identities.get(r.key) ?? []))].filter((p) =>
-    wantsCount(
-      counts.find((x) => x.personId === p),
-      repo.reportLines,
-    ),
+    wantsCount(countOf.get(p), repo.reportLines),
   );
 
   const reportKey = repo.reportKey;

@@ -16,7 +16,7 @@ import {
 } from "./duoLayout";
 import { count, dateMarks, dayName, dayOf, hours, MONTHS, num, textWidth } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
-import { clamp, f1, paint, sum } from "./math";
+import { clamp, f1, paint, sum, uprights } from "./math";
 import { DataTable, Label, Ramp, Surface, Words, type TipSpec } from "./surface";
 
 const AXIS = 28;
@@ -110,9 +110,14 @@ export function WeekHill({
         <Ramp id={`${uid}a`} ramp="amount" from={height} to={8} />
         <Ramp id={`${uid}e`} ramp="crest" from={height} to={8} />
       </defs>
-      {marks.map((m) => (
-        <path key={m.at} d={`M${f1(x(m.at))} 0V${height}`} stroke={paint("line-subtle")} />
-      ))}
+      <path
+        d={uprights(
+          marks.map((m) => x(m.at)),
+          0,
+          height,
+        )}
+        stroke={paint("line-subtle")}
+      />
       <g data-rise={height}>
         <path d={layout.area} fill={`url(#${uid}a)`} />
         <path d={layout.line} fill="none" stroke={`url(#${uid}e)`} strokeWidth={1.5} />
@@ -583,9 +588,14 @@ export function WaitSpread({
       <defs>
         <Ramp id={`${uid}a`} ramp="amount" from={height} to={18} />
       </defs>
-      {STOPS.map(([s]) => (
-        <path key={s} d={`M${f1(layout.x(s))} 0V${height}`} stroke={paint("line-subtle")} />
-      ))}
+      <path
+        d={uprights(
+          STOPS.map(([s]) => layout.x(s)),
+          0,
+          height,
+        )}
+        stroke={paint("line-subtle")}
+      />
       <g data-rise={height}>
         <path d={layout.area} fill={`url(#${uid}a)`} />
         <path d={layout.curve} fill="none" stroke={paint("data-amount-6")} strokeWidth={1.5} />

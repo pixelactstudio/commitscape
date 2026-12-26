@@ -1,9 +1,10 @@
-use std::collections::HashMap;
+use std::ops::Range;
 
 use commitscape_core::AuthorId;
 use serde::Serialize;
 
 use crate::analysis::Analysis;
+use crate::facts::{Tally, Track};
 
 const DAY: i64 = 86_400;
 const RECENT_DAYS: i64 = 90;
@@ -97,54 +98,24 @@ impl Analysis<'_> {
         let before = end - 2 * RECENT_DAYS * DAY;
         let year = end - YEAR_DAYS * DAY;
 
-        let mut lately: HashMap<AuthorId, u32> = HashMap::new();
-        let mut earlier: HashMap<AuthorId, u32> = HashMap::new();
-        let mut in_year: HashMap<AuthorId, u32> = HashMap::new();
-        let (mut commits, mut commits_before) = (0, 0);
-        for c in self.history_commits() {
-            if c.is_merge() || c.time > end {
-                continue;
-            }
-            if c.time > recent {
-                commits += 1;
-            } else if c.time > before {
-                commits_before += 1;
-            }
-            let Some(person) = self.person_of(c) else {
-                continue;
-            };
-            if c.time > year {
-                *in_year.entry(person).or_default() += 1;
-            }
-            if c.time > recent {
-                *lately.entry(person).or_default() += 1;
-            } else if c.time > before {
-                *earlier.entry(person).or_default() += 1;
-            }
-        }
+        let until = self.until().end;
+        let after = |time: i64| {
+            let times = &self.track().time;
+            times.partition_point(|&t| t <= time).min(until)
+        };
+        let lately = self.people_in(after(recent)..until);
+        let earlier = self.people_in(after(before)..after(recent));
+        let bus_factor = self.bus_factor_in(after(year)..until);
 
         let mut maintainers: Vec<Maintainer> = lately
             .iter()
-            .filter(|(_, &n)| n >= MAINTAINER_COMMITS)
-            .map(|(&author, &commits)| Maintainer { author, commits })
+            .filter(|o| o.commits >= MAINTAINER_COMMITS)
+            .map(|o| Maintainer {
+                author: o.author,
+                commits: o.commits,
+            })
             .collect();
         maintainers.sort_by(|a, b| b.commits.cmp(&a.commits).then(a.author.cmp(&b.author)));
-
-        let mut shares: Vec<u32> = in_year.values().copied().collect();
-        shares.sort_unstable_by(|a, b| b.cmp(a));
-        let total: u32 = shares.iter().sum();
-        let bus_factor = (total > 0).then(|| {
-            let mut held = 0;
-            let mut people = 0;
-            for n in shares {
-                held += n;
-                people += 1;
-                if f64::from(held) > BUS_SHARE * f64::from(total) {
-                    break;
-                }
-            }
-            people
-        });
 
         let mut times: Vec<i64> = releases
             .iter()
@@ -181,11 +152,37 @@ impl Analysis<'_> {
             releases,
             answers,
             trend: Trend {
-                commits,
-                commits_before,
-                people: lately.len() as u32,
-                people_before: earlier.len() as u32,
+                commits: (until - after(recent)) as u32,
+                commits_before: (after(recent) - after(before)) as u32,
+                people: lately.people() as u32,
+                people_before: earlier.people() as u32,
             },
         }
+    }
+
+    /// The Bus Factor of a span of commits: how few people made more than 80% of those people made; None when they made none.
+    pub fn bus_factor_in(&self, span: Range<usize>) -> Option<u32> {
+        let made = self.people_in(span);
+        let mut shares: Vec<u32> = made.iter().map(|o| o.commits).collect();
+        shares.sort_unstable_by(|a, b| b.cmp(a));
+        let total = f64::from(made.total());
+        let mut held = 0u32;
+        shares
+            .iter()
+            .position(|n| {
+                held += n;
+                f64::from(held) > BUS_SHARE * total
+            })
+            .map(|n| n as u32 + 1)
+    }
+
+    fn people_in(&self, span: Range<usize>) -> Tally {
+        let mut out = Tally::new(self.index().authors.len());
+        for &who in self.track().who.get(span).unwrap_or_default() {
+            if let Some(person) = Track::person(who) {
+                out.add(person);
+            }
+        }
+        out
     }
 }

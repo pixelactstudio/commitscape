@@ -23,13 +23,14 @@ import {
   type PullSpan,
   type PullState,
 } from "@commitscape/data";
-import { cachedGet, gitFileKey, now, readGitJson, schema } from "@commitscape/server";
+import { cachedGet, gitFileKey, now, readGitJson, schema, scoped } from "@commitscape/server";
 import { apiOf, GITHUB_TTL } from "./github";
+import { keptOf } from "./shelf";
 import { pullFiles, unreadPull } from "./pull-github";
 import { pullsHave, pullsStateOf } from "./pull-reading";
 import { byPeople, human } from "./pull-reviews";
 import { TOKEN_LOST } from "#/lib/token-lost";
-import { SiteError } from "./http";
+import { Refused, SiteError } from "./http";
 import { readable, type Deps, type Viewer } from "./repos";
 
 const { pullCloses, pullRequests, pullReviews, repoGit } = schema;
@@ -287,24 +288,26 @@ export async function pullAuthors(
   q = "",
 ): Promise<PullAuthor[]> {
   const row = await readable(deps, viewer, owner, name);
-  const word = q.trim().replace(/^@/, "").toLowerCase().slice(0, 60);
-  const where = [
-    eq(pullRequests.repoId, row.id),
-    sql`${pullRequests.author} is not null`,
-    ...(word ? [ilike(pullRequests.author, `%${escaped(word)}%`)] : []),
-  ];
-  const rows = await deps.db
-    .select({ login: pullRequests.author, pulls: count() })
-    .from(pullRequests)
-    .where(and(...where))
-    .groupBy(pullRequests.author)
-    .orderBy(
-      ...(word ? [sql`(${pullRequests.author} like ${`${escaped(word)}%`}) desc`] : []),
-      desc(count()),
-      pullRequests.author,
-    )
-    .limit(AUTHORS_SHOWN);
-  return rows.flatMap((r) => (r.login ? [{ login: r.login, pulls: r.pulls }] : []));
+  return keptOf("pull authors", row.id, q, async () => {
+    const word = q.trim().replace(/^@/, "").toLowerCase().slice(0, 60);
+    const where = [
+      eq(pullRequests.repoId, row.id),
+      sql`${pullRequests.author} is not null`,
+      ...(word ? [ilike(pullRequests.author, `%${escaped(word)}%`)] : []),
+    ];
+    const rows = await deps.db
+      .select({ login: pullRequests.author, pulls: count() })
+      .from(pullRequests)
+      .where(and(...where))
+      .groupBy(pullRequests.author)
+      .orderBy(
+        ...(word ? [sql`(${pullRequests.author} like ${`${escaped(word)}%`}) desc`] : []),
+        desc(count()),
+        pullRequests.author,
+      )
+      .limit(AUTHORS_SHOWN);
+    return rows.flatMap((r) => (r.login ? [{ login: r.login, pulls: r.pulls }] : []));
+  });
 }
 
 /** The labels pull requests carry most, with how many carry each. */
@@ -315,14 +318,17 @@ export async function pullLabels(
   name: string,
 ): Promise<(PullLabel & { pulls: number })[]> {
   const row = await readable(deps, viewer, owner, name);
-  const rows = rowsOf<{ name: string; colour: string | null; pulls: number | string }>(
-    await deps.db.execute(sql`
+  return keptOf("pull labels", row.id, null, async () => {
+    const own = scoped(deps.db, [row.id]);
+    const rows = rowsOf<{ name: string; colour: string | null; pulls: number | string }>(
+      await own.execute(sql`
       SELECT l->>'name' AS name, max(l->>'colour') AS colour, count(*)::int AS pulls
       FROM ${pullRequests}, jsonb_array_elements(coalesce(${pullRequests.labels}, '[]'::jsonb)) AS l
       WHERE ${pullRequests.repoId} = ${row.id}
       GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT ${LABELS_SHOWN}`),
-  );
-  return rows.map((l) => ({ name: l.name, colour: l.colour ?? "", pulls: Number(l.pulls) }));
+    );
+    return rows.map((l) => ({ name: l.name, colour: l.colour ?? "", pulls: Number(l.pulls) }));
+  });
 }
 
 /** One pull request's header from Postgres with the reviews each person gave it, and whether its commits, files and diff were kept from git. */
@@ -434,7 +440,7 @@ export async function pullConversation(
     get<Gh[]>(`/pulls/${number}/reviews?per_page=50`),
   ]);
   if (pull.status === 404 || pull.status === 403 || pull.status === 401)
-    throw new SiteError(502, "GitHub did not let your token read this pull request.");
+    throw new Refused("GitHub did not let your token read this pull request.");
   if (pull.status < 200 || pull.status >= 300 || !pull.body)
     throw new SiteError(502, "GitHub could not be asked just now. Try again in a moment.");
   const p = pull.body;

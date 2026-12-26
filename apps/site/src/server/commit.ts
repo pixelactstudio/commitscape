@@ -14,7 +14,7 @@ import { cachedGet, indexCommit, schema } from "@commitscape/server";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { COMMITS_UNAVAILABLE } from "./commits";
 import { apiOf } from "./github";
-import { SiteError } from "./http";
+import { Refused, SiteError } from "./http";
 import { readable, reportEntry, type Deps, type Viewer } from "./repos";
 
 const { pullRequests } = schema;
@@ -120,7 +120,7 @@ export async function commitPatch(
       fetcher: deps.github.fetcher,
     });
     if ([401, 403, 404, 422].includes(answer.status))
-      throw new SiteError(502, "GitHub did not let your token read this commit.");
+      throw new Refused("GitHub did not let your token read this commit.");
     const body = answer.status >= 200 && answer.status < 300 ? answer.body : null;
     if (!body?.commit || !Array.isArray(body.files))
       throw new SiteError(502, "GitHub could not be asked just now. Try again in a moment.");

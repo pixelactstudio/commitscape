@@ -1,13 +1,14 @@
 use std::process::Command;
 
 use commitscape_core::parse_iso8601;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub mod client;
 pub mod depfacts;
 pub mod manifests;
 pub mod osv;
 pub mod owners;
+pub mod pace;
 pub mod registry;
 pub mod signals;
 
@@ -39,12 +40,12 @@ fn gh_graphql(remote: &Remote, query: &str, cache: &str) -> Result<Vec<u8>, Forg
     Ok(out.stdout)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Host {
     GitHub,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Remote {
     pub host: Host,
     pub owner: String,
@@ -139,13 +140,19 @@ const QUERY: &str = "query($owner: String!, $name: String!) {
   }
 }";
 
-const RESPONSES: &str = "query($owner: String!, $name: String!) {
+const ISSUES: &str = "query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     isArchived
     stargazerCount
     recentIssues: issues(last: 100) {
       nodes { createdAt author { login } comments(first: 5) { nodes { createdAt author { login __typename } } } }
     }
+  }
+}";
+
+const PULLS: &str = "query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    isArchived
     recentPullRequests: pullRequests(last: 100) {
       nodes {
         createdAt mergedAt author { login __typename }
@@ -170,10 +177,24 @@ impl GitHub {
         GitHub::from_graphql(&gh_graphql(remote, QUERY, "1h")?)
     }
 
-    /// Asks GitHub in one query whether a repository is archived, its stars, and its last 100 issues and pull requests with when each was first answered, reviewed and merged; pull requests a Bot opened are left out.
+    /// Asks GitHub in two queries at once whether a repository is archived, its stars, and its last 100 issues and pull requests with when each was first answered, reviewed and merged; pull requests a Bot opened are left out.
     pub fn responses(client: &GitHubClient, remote: &Remote) -> Result<GitHub, ForgeError> {
-        let json = client.repository_query(remote, RESPONSES)?;
-        GitHub::read(&json, &format!("{}/{}", remote.owner, remote.name))
+        let ask = |query: &str| {
+            let json = client.repository_query(remote, query)?;
+            GitHub::read(&json, &format!("{}/{}", remote.owner, remote.name))
+        };
+        let (issues, pulls) = std::thread::scope(|scope| {
+            let pulls = scope.spawn(|| ask(PULLS));
+            let issues = ask(ISSUES);
+            let pulls = pulls
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            (issues, pulls)
+        });
+        Ok(GitHub {
+            recent_pulls: pulls?.recent_pulls,
+            ..issues?
+        })
     }
 
     pub fn from_graphql(json: &[u8]) -> Result<GitHub, ForgeError> {
@@ -259,6 +280,7 @@ struct Repository {
     is_archived: bool,
     #[serde(default)]
     stargazer_count: u64,
+    #[serde(default)]
     recent_issues: Nodes<IssueNode>,
     #[serde(default)]
     recent_pull_requests: Nodes<PullNode>,

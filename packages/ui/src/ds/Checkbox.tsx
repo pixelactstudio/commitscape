@@ -1,7 +1,7 @@
 import { useId } from "react";
-import { Checkbox as Root, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { Check, Minus } from "@untitledui/icons";
 import { cx, ringAround } from "./cx";
+import { keepEnter } from "./keyboard";
 
 export type CheckboxProps = {
   checked: boolean;
@@ -29,12 +29,17 @@ export function Checkbox({
   const id = useId();
   return (
     <span className={cx("inline-flex items-center gap-2", className)}>
-      <Root
+      <button
         id={id}
-        checked={mixed ? "indeterminate" : checked}
-        onCheckedChange={(next) => onChange(next === true)}
+        type="button"
+        role="checkbox"
+        aria-checked={mixed ? "mixed" : checked}
         disabled={disabled}
+        onClick={() => onChange(mixed || !checked)}
+        onKeyDown={keepEnter}
         aria-label={hideLabel ? label : undefined}
+        data-checked={checked && !mixed ? "" : undefined}
+        data-disabled={disabled ? "" : undefined}
         data-preview={preview}
         className={cx(
           "grid size-4 shrink-0 cursor-pointer place-items-center rounded-[4px] border border-line-control hov:border-tertiary",
@@ -44,14 +49,16 @@ export function Checkbox({
           ringAround,
         )}
       >
-        <CheckboxIndicator className="grid place-items-center text-inverse">
-          {mixed ? (
-            <Minus size={12} strokeWidth={3} aria-hidden />
-          ) : (
-            <Check size={12} strokeWidth={3} aria-hidden />
-          )}
-        </CheckboxIndicator>
-      </Root>
+        {(mixed || checked) && (
+          <span className="grid place-items-center text-inverse">
+            {mixed ? (
+              <Minus size={12} strokeWidth={3} aria-hidden />
+            ) : (
+              <Check size={12} strokeWidth={3} aria-hidden />
+            )}
+          </span>
+        )}
+      </button>
       {!hideLabel && (
         <label htmlFor={id} className="type-body-14 text-primary">
           {label}

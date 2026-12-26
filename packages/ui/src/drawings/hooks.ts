@@ -1,4 +1,3 @@
-import { animate } from "motion";
 import {
   useCallback,
   useEffect,
@@ -11,11 +10,12 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
+import { CURVE } from "../motion/constants";
+import { run } from "../motion/ease";
 
 export const FAR = 480;
 export const QUICK = 120;
 const ARRIVE = "cubic-bezier(0.16, 1, 0.3, 1)";
-const CHANGE = [0.65, 0, 0.35, 1] as const;
 const HOLD = 300;
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -117,15 +117,10 @@ export function useTween(target: readonly number[], ref?: RefObject<Element | nu
       ref?.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], QUICK);
       return;
     }
-    const run = animate(0, 1, {
-      duration: FAR / 1000,
-      ease: [...CHANGE],
-      onUpdate: (t) => {
-        shown.current = target.map((v, i) => from[i]! + (v - from[i]!) * t);
-        setNow(shown.current);
-      },
+    return run(FAR, CURVE.change, (t) => {
+      shown.current = target.map((v, i) => from[i]! + (v - from[i]!) * t);
+      setNow(shown.current);
     });
-    return () => run.stop();
   }, [key]);
   return now.length === target.length ? now : [...target];
 }

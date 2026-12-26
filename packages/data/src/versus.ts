@@ -77,6 +77,8 @@ export type VersusPerson = {
     missing?: number[];
     /** More of this side is being read. */
     reading?: boolean;
+    /** Nothing of this side is read yet, so nothing here is a number of theirs. */
+    waiting?: boolean;
     /** GitHub did not answer for the rest of this side. */
     failed?: boolean;
   };

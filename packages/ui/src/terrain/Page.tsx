@@ -18,7 +18,6 @@ import {
   Play,
   Plus,
 } from "@untitledui/icons";
-import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
 import { DAY_SECONDS, WEEK_SECONDS } from "@commitscape/data/universe";
 import { FilesLand } from "../drawings/FilesLand";
 import { HistoryStrip } from "../drawings/HistoryStrip";
@@ -26,7 +25,7 @@ import type { LandFile } from "../drawings/land";
 import { Button } from "../ds/Button";
 import { cx } from "../ds/cx";
 import { useReportClock } from "../ds/now";
-import { SHEET, VEIL } from "../ds/frame/PhoneNav";
+import { Sheet } from "../ds/Sheet";
 import { IconButton } from "../ds/IconButton";
 import { PhoneSheetHead } from "../ds/PhoneSheetHead";
 import { Spinner } from "../ds/Spinner";
@@ -47,7 +46,7 @@ import { COLOURINGS, STYLE, type Colouring } from "./rows";
 import type { TerrainSource } from "./source";
 import type { StageApi, Under } from "./Stage";
 import { Tip, pointedLines, type Pointed } from "./Tip";
-import { findingOf, holdsWords, shortMonth, spanWords, splitPath } from "./words";
+import { findingOf, holdsWords, shortMonth, spanWords, splitPath, waysBack } from "./words";
 
 const Stage = lazy(() => import("./Stage"));
 
@@ -135,6 +134,7 @@ export function TerrainPage(props: TerrainPageProps) {
   const [lost, setLost] = useState(false);
   const flat = gl === false || lost;
   const [api, setApi] = useState<StageApi | null>(null);
+  const [landed, setLanded] = useState(false);
 
   const [box, size] = useSize<HTMLDivElement>();
   const stageEl = useRef<HTMLDivElement>(null);
@@ -362,13 +362,25 @@ export function TerrainPage(props: TerrainPageProps) {
   );
 
   const above = level && level.trail.length > 1 ? level.trail[level.trail.length - 2]! : null;
+  const ways = useMemo(
+    () => waysBack(level?.trail ?? [], folder, view.path),
+    [level, folder, view.path],
+  );
+  const gone = useRef(0);
+  useEffect(() => {
+    gone.current = 0;
+  }, [view.path, view.folder]);
   const back = useCallback((): boolean => {
-    if (only !== null) setOnly(null);
-    else if (view.path) onView({ path: null, folder: folder || null });
-    else if (above) onView({ folder: above.path || null });
-    else return false;
+    if (only !== null) {
+      setOnly(null);
+      return true;
+    }
+    const way = ways[gone.current];
+    if (!way) return false;
+    gone.current += 1;
+    onView(way);
     return true;
-  }, [only, view.path, above, onView, folder]);
+  }, [only, ways, onView]);
 
   const pick = useCallback(
     (u: Under) => {
@@ -707,7 +719,7 @@ export function TerrainPage(props: TerrainPageProps) {
       role="application"
       aria-roledescription="land"
       aria-label={`${landWords(name, laid)}. Arrow keys go from island to island and from file to file, Enter goes into a folder or opens a file, plus and minus come closer and go back, Escape goes one folder up.`}
-      aria-busy={!laid || (!flat && !api) ? true : undefined}
+      aria-busy={!laid || (!flat && !landed) ? true : undefined}
       onKeyDown={onKey}
       className="absolute inset-0 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
       style={{ background: SEA }}
@@ -727,9 +739,11 @@ export function TerrainPage(props: TerrainPageProps) {
               setApi(a);
               props.onStage?.(a);
             }}
+            onLand={() => setLanded(true)}
             onLost={() => {
               setLost(true);
               setApi(null);
+              setLanded(false);
               if (attempt < 2)
                 setTimeout(() => {
                   setAttempt((n) => n + 1);
@@ -863,21 +877,25 @@ export function TerrainPage(props: TerrainPageProps) {
             <ChevronRight size={20} className="text-tertiary" aria-hidden />
           </button>
         )}
-        <Drawer open={sheet && !!panel} onOpenChange={setSheet} driver="pointer">
-          <DrawerBackdrop className={VEIL} />
-          <DrawerContent className={SHEET}>
-            <DrawerTitle className="sr-only">{splitPath(view.path ?? folder)[1]}</DrawerTitle>
-            <PhoneSheetHead
-              title={
-                <span className="type-body-16 text-secondary">
-                  {splitPath(view.path ?? folder)[0] || `${name}/`}
-                </span>
-              }
-              onClose={() => setSheet(false)}
-            />
-            <div className="min-h-0 overflow-y-auto pb-4">{panel}</div>
-          </DrawerContent>
-        </Drawer>
+        <Sheet
+          open={sheet && !!panel}
+          onOpenChange={setSheet}
+          title={splitPath(view.path ?? folder)[1]}
+        >
+          {() => (
+            <>
+              <PhoneSheetHead
+                title={
+                  <span className="type-body-16 text-secondary">
+                    {splitPath(view.path ?? folder)[0] || `${name}/`}
+                  </span>
+                }
+                onClose={() => setSheet(false)}
+              />
+              <div className="min-h-0 overflow-y-auto pb-4">{panel}</div>
+            </>
+          )}
+        </Sheet>
         {live}
       </div>
     );

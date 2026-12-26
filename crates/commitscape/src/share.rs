@@ -6,7 +6,7 @@ use aes_gcm::{Aes256Gcm, KeyInit};
 use clap::Args;
 use commitscape_forge::{GitHubClient, Remote};
 use commitscape_index::GixRepo;
-use commitscape_report::sections::{deps, owners_file, Input};
+use commitscape_report::sections::{deps, head, owners_file, Input};
 use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 
@@ -336,28 +336,35 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
             return Ok(());
         }
     }
-    let (name, mut report) = make_report(
+    let mut report = make_report(
         &args.repo,
         &args.common,
         commitscape_metrics::Span::Quarter,
         true,
-        None,
-        false,
-        None,
     )?;
+    let name = report.name.clone();
+    report.extra = head::of(&report.index, &report.mainline, report.anchor);
     let asked = match &repo {
         Some(repo) => {
-            let g = gathered(repo, remote.as_ref(), client.as_ref(), None);
+            let g = gathered(
+                repo,
+                remote.as_ref(),
+                client.as_ref(),
+                None,
+                &args.common.cache(),
+                None,
+            );
             report.extra.extend(g.answers);
             g.github
         }
         None if args.common.offline => {
             if let Ok(repo) = GixRepo::open(&args.repo) {
                 let files = manifest_files(&repo);
-                let changes = crate::manifest_history::changes(&repo, &own_names(&files), true);
+                let own = own_names(&files);
+                let options = args.common.cache();
                 let (deps, _) = dependencies(
                     &files,
-                    changes,
+                    || crate::manifest_history::changes(&repo, &own, true, &options),
                     None,
                     Err("--offline was given".into()),
                     crate::now(),

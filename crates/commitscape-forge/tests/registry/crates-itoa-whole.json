@@ -1,0 +1,309 @@
+{
+ "crate": {
+  "id": "itoa",
+  "name": "itoa",
+  "updated_at": "2026-11-09T01:42:29.996457Z",
+  "versions": [
+   3755435,
+   2143864,
+   1904450,
+   1893757,
+   1467197,
+   1352329,
+   1346894,
+   1346232,
+   1094178,
+   980242,
+   847039,
+   837897,
+   837330,
+   740629,
+   686223,
+   635951,
+   595704,
+   549757,
+   467007,
+   466976,
+   415945,
+   319350,
+   252944,
+   206579,
+   148009,
+   107440,
+   98877,
+   85897,
+   85334,
+   65543,
+   63911,
+   63196,
+   44779,
+   43625,
+   43354,
+   43164,
+   29172,
+   29171
+  ],
+  "keywords": [
+   "integer"
+  ],
+  "categories": [
+   "no-std::no-alloc",
+   "no-std",
+   "value-formatting"
+  ],
+  "badges": [],
+  "created_at": "2016-06-25T21:50:33.832Z",
+  "downloads": 1951326661,
+  "recent_downloads": 570237704,
+  "default_version": "1.0.19",
+  "num_versions": 38,
+  "yanked": false,
+  "max_version": "1.0.19",
+  "newest_version": "1.0.19",
+  "max_stable_version": "1.0.19",
+  "description": "Fast integer primitive to string conversion",
+  "homepage": null,
+  "documentation": "https://docs.rs/itoa",
+  "repository": "https://github.com/dtolnay/itoa",
+  "links": {
+   "version_downloads": "/api/v1/crates/itoa/downloads",
+   "versions": null,
+   "owners": "/api/v1/crates/itoa/owners",
+   "owner_team": "/api/v1/crates/itoa/owner_team",
+   "owner_user": "/api/v1/crates/itoa/owner_user",
+   "reverse_dependencies": "/api/v1/crates/itoa/reverse_dependencies"
+  },
+  "exact_match": false,
+  "trustpub_only": false
+ },
+ "versions": [
+  {
+   "num": "1.0.19",
+   "created_at": "2026-11-09T01:42:29.996457Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.18",
+   "created_at": "2026-03-20T00:12:37.043881Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.17",
+   "created_at": "2025-12-27T06:56:40.320008Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.16",
+   "created_at": "2025-12-21T01:04:50.718237Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.15",
+   "created_at": "2025-03-03T23:42:45.916886Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.14",
+   "created_at": "2024-11-25T19:25:05.311982Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.13",
+   "created_at": "2024-11-20T18:31:56.626744Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.12",
+   "created_at": "2024-11-20T08:27:21.826568Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.11",
+   "created_at": "2024-03-26T06:00:49.939419Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.10",
+   "created_at": "2023-12-09T01:26:26.119818Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.9",
+   "created_at": "2023-07-15T20:44:28.418708Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.8",
+   "created_at": "2023-07-03T18:21:00.5314Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.7",
+   "created_at": "2023-07-03T03:44:10.724713Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.6",
+   "created_at": "2023-03-03T23:18:06.755251Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.5",
+   "created_at": "2022-12-17T19:20:20.925676Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.4",
+   "created_at": "2022-10-06T23:06:09.692683Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.3",
+   "created_at": "2022-08-03T13:52:23.198494Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.2",
+   "created_at": "2022-05-15T21:10:07.198532Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.1",
+   "created_at": "2021-12-12T20:07:27.905826Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "1.0.0",
+   "created_at": "2021-12-12T18:42:10.171508Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "0.4.8",
+   "created_at": "2021-08-22T05:23:32.920419Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "0.4.7",
+   "created_at": "2020-12-27T20:59:16.512139Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "0.4.6",
+   "created_at": "2020-06-16T18:31:04.040704Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "0.4.5",
+   "created_at": "2020-01-24T21:12:17.999384Z",
+   "yanked": false,
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "num": "0.4.4",
+   "created_at": "2019-05-02T02:28:39.369152Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.4.3",
+   "created_at": "2018-09-08T19:14:06.426719Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.4.2",
+   "created_at": "2018-07-05T20:40:17.796632Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.4.1",
+   "created_at": "2018-03-22T16:57:07.69003Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.4.0",
+   "created_at": "2018-03-18T07:26:46.287117Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.3.4",
+   "created_at": "2017-09-16T21:30:58.093298Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.3.3",
+   "created_at": "2017-08-29T16:53:53.028297Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.3.2",
+   "created_at": "2017-08-23T02:50:57.356249Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.3.1",
+   "created_at": "2017-02-05T13:48:13.898443Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.3.0",
+   "created_at": "2017-01-28T21:51:45.197898Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.2.1",
+   "created_at": "2017-01-26T05:02:29.23688Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.2.0",
+   "created_at": "2017-01-24T00:46:50.544524Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.1.1",
+   "created_at": "2016-06-25T22:11:59.936596Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "num": "0.1.0",
+   "created_at": "2016-06-25T21:50:33.832Z",
+   "yanked": false,
+   "license": "MIT/Apache-2.0"
+  }
+ ]
+}

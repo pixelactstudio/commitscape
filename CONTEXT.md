@@ -179,6 +179,10 @@ _Avoid_: my view, personalised report.
 The complete set of facts extracted from a repository by walking its history once and reading its HEAD tree once. Everything the tool displays is derived from the Index alone.
 _Avoid_: database, cache, model, store.
 
+**Facts**:
+What answers read of an Index, worked out from it once and kept beside it for as long as it is held: who made each commit and on which day, which commits touched each file, folder and person, and what each path says. They hold nothing the Index does not say, each part is made the first time an answer needs it, or by the engine service ahead of that while it is asked nothing, and none is ever written to a file.
+_Avoid_: cache, derived index, precomputed answers.
+
 **Stored Index**:
 A repository's Index as the Site keeps it, in Postgres: every commit with its Changeset and its Mainline, its files and folders, its people, and its HEAD. A Build appends the commits it has not seen and fills in the Lines Changed counted since; a rebuilt engine cache starts a new one. The Site looks rows up in it (the Commit List, a person's commits on a day, branches, pull requests); every screen's answer comes from its Pack.
 _Avoid_: index tables, commit store.
@@ -186,6 +190,10 @@ _Avoid_: index tables, commit store.
 **Pack**:
 A repository's Index at one head as the engine service reads it, with its people already resolved to their GitHub logins and colours, its Mainline, and no email address. Each publish of a Build writes a new one, which never changes; the Stored Index names the current one. Compressed in R2; the engine service unpacks it once onto its disk and reads its columns in place.
 _Avoid_: snapshot, bundle, cache, export.
+
+**Kept Report**:
+Everything a Report is made from, laid out in the engine cache by the last command or Build that worked it out, so the next one opens it instead of working it out again. It is used only while nothing it depends on has changed (HEAD, the refs, the mailmap, the commits blame passes through, the accounts, the program's version), says nothing of when a Window ends, holds the email addresses in a file of their own, and never leaves the machine. Not to be confused with a Pack, which the engine service answers from and which holds no address.
+_Avoid_: cached report, snapshot, local pack.
 
 **Kept Pack**:
 A Pack a Copy answers from, with its stored screens and Atlas. A later Build replaces it as the repository's current one but does not delete it; it goes once no Copy needs it.
@@ -230,6 +238,14 @@ _Avoid_: backlog, queue, unshipped.
 **Changeset**:
 The set of files a single commit touched, along with how each was touched. The Index stores Changesets rather than aggregates, which is what makes the Window changeable without re-reading the repository. A Merge Commit's Changeset holds only the files it changed relative to every parent, such as a conflict resolution, never the branch it merged.
 _Avoid_: diff, commit contents, file list.
+
+**Trail**:
+Which version of each file every commit of the Index made and which it replaced, and what each Merge Commit took from which parent. The history walk writes it down as it goes, since it reads the trees that say so; the line pass and the Ownership of lines read it in place of the history. Kept beside the Index in the Repo State.
+_Avoid_: history file, blob index, change log.
+
+**Kept hunks**:
+Where two versions of a file differ, in lines: how many are the same, how many gone and how many new, one place after another. The line pass finds them to count Lines Changed and keeps them, so that whose a line is follows from them and not from the files. What it never compared (a Merge Commit's versions, a Bulk Commit's) has none and is compared when it is asked for.
+_Avoid_: patches, diffs.
 
 **Lines Changed**:
 The lines a change added and removed, counted as `git diff --numstat` counts them by a pass that runs after the first screen: the Mainline first, newest first, then the commits only other branches and tags reach. The pass never counts Bulk Commits, lockfiles or Generated Files, nor a change to a binary file or to a file over a megabyte: each is not counted, which is shown as such and never as zero. A pass given a time budget stops when it runs out; the commits it did not reach are its lines left, not counted until a later pass counts them. The Site shows a repository's Lines Changed once the Mainline's are all counted. A person's Lines Changed also leave out Merge Commits and commits named in `.git-blame-ignore-revs`. One of several views of what a person did; never combined with the others into a score.
@@ -429,7 +445,7 @@ The public page that says what commitscape is and leads to signing in: a static 
 _Avoid_: home page, marketing site.
 
 **Repo State**:
-What the Builder keeps of a repository between its Builds so the next one reads only what is new: the engine cache, which holds its Index, the Lines Changed already counted and its HEAD's files. It lives on the Builder's disk for days and, sealed with a key only the Builder has, in R2 for months; a Build whose disk lost it brings it back from R2, and only one without either reads the whole history again.
+What the Builder keeps of a repository between its Builds so the next one reads only what is new: the engine cache, which holds its Index, its Trail, the Lines Changed already counted with their kept hunks, the Ownership of lines and its HEAD's files. It lives on the Builder's disk for days and, sealed with a key only the Builder has, in R2 for months; a Build whose disk lost it brings it back from R2, and only one without either reads the whole history again.
 _Avoid_: cache (the folder it lives in), snapshot, checkpoint.
 
 **Builder**:
@@ -437,7 +453,7 @@ What reads a repository's history for the Site: it clones the repository, runs t
 _Avoid_: worker, backend, crawler.
 
 **Build**:
-One run of the Builder for one repository, from clone to published Pack, in two phases at once: a clone without old file contents gives a Report without Lines Changed, shown at once, while a full clone counts them, the Mainline first, and replaces it. Quiet Builds that follow count the lines left. Once every line and its Surviving Lines are counted, a repository's Builds read a clone without file contents and fetch only the file versions they read. A repository's Report is rebuilt when someone asks for it and it is more than a day old, or after a push where commitscape's GitHub App is installed. A Build whose Report is whole (every line counted, built within a week) ends at once when the default branch's head has not moved since, and the Report counts as current from then. A seed repository is built again when its head moved and someone viewed it since its last Build, and at least weekly.
+One run of the Builder for one repository, from clone to published Pack, in two phases at once: a clone without old file contents gives a Report without Lines Changed, shown at once, while the file versions of the default branch and the tags are fetched into it to count them, and that Report replaces it. Quiet Builds that follow count the lines left, such as those of commits only other branches hold. Once every line and its Surviving Lines are counted, a repository's Builds read a clone without file contents and fetch only the file versions they read. A repository's Report is rebuilt when someone asks for it and it is more than a day old, or after a push where commitscape's GitHub App is installed. A Build whose Report is whole (every line counted, built within a week) ends at once when the default branch's head has not moved since, and the Report counts as current from then. A seed repository is built again when its head moved and someone viewed it since its last Build, and at least weekly.
 _Avoid_: job, scan, analysis, refresh.
 
 **Engine service**:
@@ -463,8 +479,12 @@ The lines at a repository's head that blame attributes to a person, passing thro
 _Avoid_: lines owned, code alive, impact.
 
 **Ownership of lines**:
-Which commit each line of a head's Source files came from, as blame says, kept per head in the Repo State as runs of lines. A new head that went forward along the first-parent line keeps it for every file whose path no first-parent commit since changed, and works out the rest, stopping wherever a walk reaches the earlier head. Surviving Lines are summed from it. Not to be confused with Ownership, which counts commits.
+Which commit each line of a head's Source files came from, as blame says, kept per head in the Repo State as runs of lines. It is worked out from the Trail, which says what each version of a file was made from, and the kept hunks, which say where the two differ. A new head keeps it for every file whose version is still the one the earlier head had, and follows the rest back only as far as such versions. Surviving Lines are summed from it. Not to be confused with Ownership, which counts commits.
 _Avoid_: blame cache, attribution.
+
+**Standing**:
+What counting everyone's Surviving Lines at one head came to, with when the lines of each folder were written. Kept beside the Ownership of lines it was summed from, so that asking again at the same head, with the same people and settings, counts nothing. Not part of the Repo State: a Builder sums it again.
+_Avoid_: result cache, totals.
 
 **Survival**:
 A person's Surviving Lines as a share of the lines they added in that repository (their Lines Changed). Shown only when both are known and it is at most 100%: an import left out of Lines Changed as a Bulk Commit can keep more lines than were counted as added.

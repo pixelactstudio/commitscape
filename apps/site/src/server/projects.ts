@@ -148,7 +148,7 @@ async function unseen(
   return denied;
 }
 
-/** Every project of an account the viewer's own GitHub token lists, filled in from GitHub alone: its size, languages, stars, open pull requests, last change and who changed it three times or more in ninety days (who looks after it), with its commits by month; a repository with a Report uses the Report's numbers instead. The reading takes a little while for a large account, a few seconds at a time, and says how far it is. With `open`, the names of the repositories that are open to everyone now, only those: nothing of any other is read, listed or counted. A private repository with a Report is shown only while GitHub still shows it to the reader. */
+/** Every project of an account the viewer's own GitHub token lists, filled in from GitHub alone: its size, languages, stars, open pull requests, last change and who changed it three times or more in ninety days (who looks after it), with its commits by month; a repository with a Report uses the Report's numbers instead. The reading takes a little while for a large account: it goes on behind the page, and a call that does not wait for it to end says how far it is. With `open`, the names of the repositories that are open to everyone now, only those: nothing of any other is read, listed or counted. A private repository with a Report is shown only while GitHub still shows it to the reader. */
 export async function projectsOf(
   deps: Deps,
   viewer: Viewer,
@@ -165,7 +165,7 @@ export async function projectsOf(
   const estate = await readEstate(deps, as, owner, budgetMs, at);
   if (estate.state === "sign_in") return signIn;
   if (estate.state === "not_found") return { state: "not_found", owner };
-  if (estate.done < estate.total && !estate.stopped)
+  if (estate.state === "reading")
     return { state: "reading", owner, done: estate.done, of: estate.total };
   const listed = openAmong(estate.repos, open);
   const starts = monthStarts(at);
@@ -320,7 +320,8 @@ export async function projectUse(
   const estate = await readEstate(deps, as, owner, 0, at);
   if (estate.state === "sign_in") return signIn;
   if (estate.state === "not_found") return { state: "not_found", owner };
-  if (estate.done < estate.total) return { usedBy: {}, advisories: {}, read: 0, of: 0 };
+  if (estate.state === "reading" || estate.done < estate.total)
+    return { usedBy: {}, advisories: {}, read: 0, of: 0 };
   const listed = openAmong(estate.repos, open);
   const wide = listed.map((r) => r.full.toLowerCase());
   const built = wide.length

@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useSuspenseQueries } from "@tanstack/react-query";
 import {
-  type Crowd,
   type Falls,
   type Land,
   type Params,
@@ -10,7 +9,8 @@ import {
   type PullAsk,
   type PullList,
 } from "@commitscape/data";
-import { useLazyData, useSection, useSource } from "../data";
+import { crowdNames } from "../briefs";
+import { useBrief, useLazyData, useSection, useSource } from "../data";
 import { Notice, Person } from "../ds";
 import { gitKey, useGitOptional } from "../git/source";
 import { grouped } from "../format";
@@ -113,12 +113,12 @@ export function PersonScreen({ params, meta, route, go, id }: ScreenProps & { id
   const merged = useMerged(login, params);
   const whole = useWhole(params, id);
   const terrain = !!useSource().atlas;
-  const crowd = useSection<Crowd>("/api/crowd", params);
+  const names = useBrief(crowdNames, params).data ?? [];
   const [showAll, setShowAll] = useState(false);
   const others = new Map<string, { name: string; id: number }>();
-  for (const life of crowd.data?.lives ?? []) {
-    const theirs = loginOf(life.person)?.toLowerCase();
-    if (theirs) others.set(theirs, { name: life.person.name, id: life.person.id });
+  for (const person of names) {
+    const theirs = loginOf(person)?.toLowerCase();
+    if (theirs) others.set(theirs, { name: person.name, id: person.id });
   }
 
   if (answer.missing)

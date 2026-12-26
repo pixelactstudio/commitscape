@@ -1,0 +1,1 @@
+CREATE INDEX "index_commits_written" ON "index_commits" USING btree ("si",("at" + "author_delta"));

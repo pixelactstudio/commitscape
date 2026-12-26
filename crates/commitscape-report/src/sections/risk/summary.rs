@@ -1,7 +1,10 @@
-use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+use std::sync::Arc;
 
-use commitscape_core::{AuthorId, CommitKind, FileId, Index};
-use commitscape_metrics::{is_lockfile, role_of, Analysis, Role};
+use commitscape_core::{AuthorId, CommitKind, FileId};
+use commitscape_metrics::facts::{Tally, Track, NONE};
+use commitscape_metrics::{is_lockfile, Analysis, Role};
+use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::presence::{Lasts, Presence};
@@ -59,22 +62,61 @@ pub struct Knowledge {
     pub nobody_share: f64,
 }
 
-/// Whether a file at HEAD is a code file as the Risk summary counts them: a Source file with the Code Role that is no lockfile.
-pub fn is_code_file(index: &Index, file: FileId) -> bool {
-    index
-        .paths
-        .path(file)
-        .is_some_and(|p| role_of(p) == Role::Code && !is_lockfile(p))
+/// The code at HEAD: the code files with their lines, in HEAD's order (Source files with the Code Role, lockfiles aside), how many lines they have in all, and under each folder of the Tree, at any depth, their lines and those of the Source files of every Role.
+pub struct Code {
+    pub files: Vec<(FileId, u32)>,
+    pub lines: u64,
+    pub under: Vec<u64>,
+    pub source: Vec<u64>,
 }
 
-/// The code files at HEAD with their lines: Source files with the Code Role, lockfiles aside.
-pub fn code_files(index: &Index) -> Vec<(FileId, u32)> {
-    index
-        .head
-        .iter()
-        .filter(|h| h.class.is_code() && is_code_file(index, h.file))
-        .map(|h| (h.file, h.loc))
-        .collect()
+impl Code {
+    /// The code at an Index's HEAD, worked out once.
+    pub fn of(a: &Analysis<'_>) -> Arc<Code> {
+        a.facts().keep(|| Code::read(a))
+    }
+
+    fn read(a: &Analysis<'_>) -> Code {
+        let tree = a.tree();
+        let mut out = Code {
+            files: Vec::new(),
+            lines: 0,
+            under: vec![0; tree.len()],
+            source: vec![0; tree.len()],
+        };
+        let put = |lines: &mut [u64], file: FileId, loc: u32| {
+            let folder = tree.folder_of(file).map(|n| n as usize);
+            if let Some(n) = folder.and_then(|n| lines.get_mut(n)) {
+                *n += u64::from(loc);
+            }
+        };
+        for h in a.index().head.iter().filter(|h| h.class.is_code()) {
+            put(&mut out.source, h.file, h.loc);
+            if is_code_file(a, h.file) {
+                put(&mut out.under, h.file, h.loc);
+                out.lines += u64::from(h.loc);
+                out.files.push((h.file, h.loc));
+            }
+        }
+        for node in (1..tree.len()).rev() {
+            let Some(around) = tree.parent_of(node as u32) else {
+                continue;
+            };
+            for lines in [&mut out.under, &mut out.source] {
+                let own = lines.get(node).copied().unwrap_or(0);
+                if let Some(n) = lines.get_mut(around as usize) {
+                    *n += own;
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Whether a Source file is a code file as the Risk summary counts them: one with the Code Role that is no lockfile.
+pub fn is_code_file(a: &Analysis<'_>, file: FileId) -> bool {
+    let known = a.index().paths.path(file);
+    known.is_some_and(|p| a.files().role_of(file) == Role::Code && !is_lockfile(p))
 }
 
 /// The share of all changes to the changed code files that the busiest 1, 5, 10, 20 and 50% of them took: each step's file count rounded up, at least one.
@@ -105,76 +147,75 @@ pub fn concentration(churns: &[u32]) -> Vec<Concentration> {
         .collect()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MainOwner {
     pub author: AuthorId,
     pub commits: u32,
     pub of: u32,
 }
 
-fn most_of(made: HashMap<(FileId, AuthorId), u32>) -> HashMap<FileId, MainOwner> {
-    let mut best: HashMap<FileId, MainOwner> = HashMap::new();
-    for ((file, person), n) in made {
-        let e = best.entry(file).or_insert(MainOwner {
-            author: person,
-            commits: n,
-            of: 0,
-        });
-        e.of += n;
-        if n > e.commits || (n == e.commits && person < e.author) {
-            e.author = person;
-            e.commits = n;
-        }
-    }
-    best
-}
+/// Each file's main owner over the whole history up to a Window's end with their commits on it and the commits it had from people: the person with the most non-merge, non-bulk commits on the Mainline that changed it, or, of a file only Bulk Commits changed, the person with the most of those; ties to the one with the lower id.
+pub struct MainOwners(Vec<MainOwner>);
 
-/// Each file's main owner over the whole history up to the Window's end with their commits on it and the commits it had from people: the person with the most non-merge, non-bulk commits on the Mainline that changed it, or, of a file only Bulk Commits changed, the person with the most of those; ties to the one with the lower id. `only` narrows it to some files.
-pub fn main_owners_counted(
-    a: &Analysis<'_>,
-    only: Option<&HashSet<FileId>>,
-) -> HashMap<FileId, MainOwner> {
-    let index = a.index();
-    let options = a.options();
-    let mut counted: HashMap<(FileId, AuthorId), u32> = HashMap::new();
-    let mut bulk: HashMap<(FileId, AuthorId), u32> = HashMap::new();
-    for c in a.history_commits().filter(|c| !c.is_merge()) {
-        let Some(person) = a.person_of(c) else {
-            continue;
-        };
-        let made = if options.is_bulk(c) {
-            &mut bulk
-        } else {
-            &mut counted
-        };
-        for ch in index.changes_of(c) {
-            if only.is_none_or(|files| files.contains(&ch.file)) {
-                *made.entry((ch.file, person)).or_default() += 1;
-            }
-        }
-    }
-    let mut best = most_of(counted);
-    bulk.retain(|(file, _), _| !best.contains_key(file));
-    best.extend(most_of(bulk));
-    best
-}
+const NOBODY: MainOwner = MainOwner {
+    author: AuthorId(NONE),
+    commits: 0,
+    of: 0,
+};
 
-/// Each file's main owner, as `main_owners_counted` finds them.
-pub fn main_owners(a: &Analysis<'_>) -> HashMap<FileId, AuthorId> {
-    main_owners_counted(a, None)
-        .into_iter()
-        .map(|(f, o)| (f, o.author))
-        .collect()
+impl MainOwners {
+    /// The main owners at the end of a Window, whatever its start.
+    pub fn of(a: &Analysis<'_>) -> Arc<MainOwners> {
+        let until = a.until();
+        a.facts().for_span(&until, || MainOwners::read(a, &until))
+    }
+
+    fn read(a: &Analysis<'_>, until: &Range<usize>) -> MainOwners {
+        let (index, track, by_file) = (a.index(), a.track(), a.by_file());
+        let people = index.authors.len();
+        let owners = (0..index.paths.len())
+            .into_par_iter()
+            .with_min_len(1024)
+            .map_init(
+                || Tally::new(people),
+                |made, file| {
+                    made.clear();
+                    let touched = || by_file.within(file, until).iter().map(|&p| p as usize);
+                    for person in touched().filter_map(|p| track.maker_of(p)) {
+                        made.add(person);
+                    }
+                    if made.is_empty() {
+                        let who = touched().filter_map(|p| track.who.get(p));
+                        for person in who.filter_map(|&w| Track::person(w)) {
+                            made.add(person);
+                        }
+                    }
+                    made.most().map_or(NOBODY, |o| MainOwner {
+                        author: o.author,
+                        commits: o.commits,
+                        of: made.total(),
+                    })
+                },
+            )
+            .collect();
+        MainOwners(owners)
+    }
+
+    pub fn get(&self, file: FileId) -> Option<MainOwner> {
+        let owner = self.0.get(file.idx()).copied();
+        owner.filter(|&o| o != NOBODY)
+    }
+
+    pub fn who(&self, file: FileId) -> Option<AuthorId> {
+        self.get(file).map(|o| o.author)
+    }
 }
 
 /// Code lines at HEAD by the state of each file's main owner (Active, Quiet, Gone), and the lines of files no person ever changed.
-pub fn knowledge(
-    code: &[(FileId, u32)],
-    owners: &HashMap<FileId, AuthorId>,
-    lasts: &Lasts,
-) -> Knowledge {
+pub fn knowledge(code: &[(FileId, u32)], owners: &MainOwners, lasts: &Lasts) -> Knowledge {
     let mut k = [0u64; 4];
     for &(file, loc) in code {
-        let slot = match owners.get(&file).map(|&p| lasts.presence(p)) {
+        let slot = match owners.who(file).map(|p| lasts.presence(p)) {
             Some(Presence::Active) => 0,
             Some(Presence::Quiet) => 1,
             Some(Presence::Gone) => 2,
@@ -214,21 +255,30 @@ pub struct Touches {
 }
 
 /// How many commits people made in the Window (merges and Bulk Commits aside), how many touched a Hotspot in `hot`, and how many of each were fixes.
-pub fn touches(a: &Analysis<'_>, hot: &HashSet<FileId>) -> Touches {
-    let index = a.index();
-    let options = a.options();
+pub fn touches(a: &Analysis<'_>, hot: &[FileId]) -> Touches {
+    let (track, by_file, span) = (a.track(), a.by_file(), a.span());
+    let mut touched = vec![false; span.len()];
+    for file in hot {
+        for &p in by_file.within(file.idx(), span) {
+            if let Some(slot) = touched.get_mut(p as usize - span.start) {
+                *slot = true;
+            }
+        }
+    }
     let mut t = Touches {
         commits: 0,
         hotspot_commits: 0,
         fix_commits: 0,
         hotspot_fix_commits: 0,
     };
-    for c in a.window_commits() {
-        if c.is_merge() || options.is_bulk(c) || a.person_of(c).is_none() {
+    let kinds = track.kind.get(span.clone()).unwrap_or_default();
+    let makers = track.who.get(span.clone()).unwrap_or_default();
+    let flags = track.flags.get(span.clone()).unwrap_or_default();
+    for (((&kind, &who), &flags), touched) in kinds.iter().zip(makers).zip(flags).zip(touched) {
+        if flags & Track::BULK != 0 || Track::person(who).is_none() {
             continue;
         }
-        let fix = c.kind == CommitKind::Fix;
-        let touched = index.changes_of(c).iter().any(|ch| hot.contains(&ch.file));
+        let fix = kind == CommitKind::Fix as u8;
         t.commits += 1;
         t.fix_commits += u32::from(fix);
         t.hotspot_commits += u32::from(touched);
@@ -277,19 +327,17 @@ mod tests {
             .index();
         let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
         let file = |path: &str| index.paths.get(path.as_bytes()).unwrap_or(FileId(u32::MAX));
-        let told = |only: Option<&HashSet<FileId>>, path: &str| {
-            main_owners_counted(&a, only)
-                .get(&file(path))
-                .map(|o| (o.author, o.commits, o.of))
+        let owners = MainOwners::of(&a);
+        let told = |path: &str| {
+            let found = owners.get(file(path));
+            found.map(|o| (o.author, o.commits, o.of))
         };
         let (ann, bob) = (id_of(&index, ANN), id_of(&index, BOB));
-        assert_eq!(told(None, "src/f00.rs"), Some((bob, 1, 1)));
-        assert_eq!(told(None, "src/f01.rs"), Some((ann, 2, 3)));
-        let one = HashSet::from([file("src/f01.rs")]);
-        assert_eq!(told(Some(&one), "src/f01.rs"), Some((ann, 2, 3)));
-        assert_eq!(told(Some(&one), "src/f00.rs"), None);
+        assert_eq!(told("src/f00.rs"), Some((bob, 1, 1)));
+        assert_eq!(told("src/f01.rs"), Some((ann, 2, 3)));
+        assert_eq!(told("src/none.rs"), None);
         let lasts = Lasts::of(&index, &[], ANCHOR);
-        let k = knowledge(&code_files(&index), &main_owners(&a), &lasts);
+        let k = knowledge(&Code::of(&a).files, &owners, &lasts);
         assert_eq!((k.lines, k.active, k.nobody), (60, 60, 0));
     }
 }

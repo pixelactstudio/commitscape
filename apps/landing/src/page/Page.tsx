@@ -9,7 +9,7 @@ import { Take } from "./Take";
 import { Header, Top } from "./Top";
 
 /** The landing page: one real screen, what it answers, who is in it, and where it goes. */
-export function Page({ shelf }: { shelf: ShelfCard[] }) {
+export function Page({ shelf, later }: { shelf: ShelfCard[]; later: Record<string, string> }) {
   return (
     <>
       <a href="#main" className="skip-link">
@@ -22,7 +22,7 @@ export function Page({ shelf }: { shelf: ShelfCard[] }) {
         <Top />
         <Answers />
         <People />
-        <Questions />
+        <Questions later={later} />
         <Edge />
         <Take shelf={shelf} />
         <Promises />

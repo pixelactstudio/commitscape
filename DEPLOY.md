@@ -56,9 +56,10 @@ All of it can run on one server. Keep these rules wherever they run:
   advisory lock), so replace it stop-first, never with an overlapping
   update, and run one replica.
 
-Sizing: the Builder needs about 3 GB of memory for repositories the size of
+Sizing: the Builder needs about 4 GB of memory for repositories the size of
 torvalds/linux (`ENGINE_MEMORY_MB` caps what its runs take at once, 1.2 GB
-by default) and a volume with room for the clones it keeps (`DISK_BUDGET_GB`).
+by default; a larger run goes alone) and a volume with room for the clones it
+keeps (`DISK_BUDGET_GB`).
 The Site needs about 700 MB with its caches, and the engine service up to
 about 900 MB with the default `PACK_MEMORY_MB`.
 
@@ -85,6 +86,12 @@ which check who may read what.
 Run Postgres 17 and create a database for commitscape. The Site and
 the Builder use its connection URL as `DATABASE_URL`. Back it up on a
 schedule: the bucket and this database hold everything the Site keeps.
+
+Give both a direct connection, not one through a pooler that shares
+connections between transactions, such as PgBouncer in transaction mode. The
+Site keeps finished answers and drops one when Postgres announces that a row
+behind it changed. Such a pooler loses those announcements, and an answer
+could then be up to a minute old, even about who may read a repository.
 
 Each repository's history is kept here as its Stored Index, for the lookups
 SQL does well (Commits pages, branches, pull requests): about 30 MB for a
@@ -194,18 +201,18 @@ Optional, with their defaults:
 | Variable | Default | What |
 |---|---|---|
 | `CONCURRENCY` | 1 | Builds at a time, for repositories under `LARGE_REPOSITORY_MB`. Their clones, GitHub reads and Postgres loads overlap; their runs of the engine share `ENGINE_MEMORY_MB` |
-| `ENGINE_MEMORY_MB` | 1200 | Memory the runs of the engine, and git's clones, fetches and repacks, may take at once, across every Build and count of Surviving Lines: each run waits, in the order it asked, until its estimate fits beside the others (on linux a warm build about 230 MB, a cold one about 340, everyone's Surviving Lines about 260, the standard screens about 200, the Atlas about 110, a fetch about 180, a whole clone about 1.8 GB; react's runs about 50 to 400); a run larger than this runs alone. |
+| `ENGINE_MEMORY_MB` | 1200 | Memory the runs of the engine, and git's clones, fetches and repacks, may take at once, across every Build and count of Surviving Lines: each run waits, in the order it asked, until its estimate fits beside the others (on linux a warm build about 230 MB, a cold one about 1.2 GB, everyone's Surviving Lines about 520, the standard screens about 290, the Atlas about 200, a fetch about 180, a whole clone about 1.8 GB; react's runs about 50 to 620); a run larger than this runs alone. |
 | `BULK_COMMIT_FILES` | 50 | A commit changing more files than this is a Bulk Commit: left out of Churn, Ownership, Change Coupling and Lines Changed, and passed through by Surviving Lines. A lean clone fetches no file versions for commits changing more than twice as many paths |
 | `COMMITSCAPE_THREADS` | every core, up to 16 | Threads one run of the engine may use |
 | `ENGINE_NICE` | 10 | The engine runs at this lower priority (0 to 19), so git, the database and the Builder stay responsive |
 | `LINES_BUDGET_SECONDS` | 120 | How long a Build's line pass may count Lines Changed, the Mainline first, newest first. Lines show once the Mainline's are counted; the commits left are counted by a quiet Build queued a minute later (three at most), and by the next Build |
 | `MORE_LINES_BUDGET_SECONDS` | 600 | How long such a quiet Build may count, kept two minutes inside `TIME_LIMIT_SECONDS`: nobody waits for it, so it counts what is left in one go and publishes once |
-| `PACK_FORMAT` | none | `2`, `3` or `4`: the pack format to write, whatever the engine service says. Set `2` while an engine service of the release before runs (a rollback), and unset it once the engine service is of this release |
+| `PACK_FORMAT` | none | `2` to `6`: the pack format to write, whatever the engine service says. Set `2` while an engine service of the release before runs (a rollback), and unset it once the engine service is of this release |
 | `ENGINE_URL` | none | Only where the Builder can reach the engine service (on one server, or over a private network): its address as the Site uses it. The Builder then asks its health answer which pack formats it reads, every five minutes, and writes the newest it also writes (format 2 for an engine service of the release before, which lists none) |
-| `ATLAS_QUALITY` | 5 | The brotli quality `commitscape atlas` packs each pack's Universe Atlas with, 1 to 11. On linux 5 gives a 7.8 MB map (the whole Atlas: 2.9 s, 98 MB); the Atlas is made once per pack, in a process of its own that waits for its share of `ENGINE_MEMORY_MB` |
+| `ATLAS_QUALITY` | 5 | The brotli quality `commitscape atlas` packs each pack's Universe Atlas with, 1 to 11. On linux, on four threads, 5 gives a 9.2 MB map (the whole Atlas: 1.5 s, 190 MB) and 11 a 7.9 MB one (17 s, 540 MB); brotli takes at most four threads for the map and four for the names, so more cores add no memory; the Atlas is made once per pack, in a process of its own that waits for its share of `ENGINE_MEMORY_MB` |
 | `LARGE_REPOSITORY_MB` | 1500 | Repositories larger than this, by GitHub's size, are built in a lane of their own |
 | `LARGE_CONCURRENCY` | 1 | Builds at a time in that lane |
-| `MAX_REPOSITORY_MB` | none | Unset, every repository is cloned, however big; set, larger repositories are refused.. A full clone of a repository needs about its size in disk, and git about 1 GB of memory to receive one the size of torvalds/linux |
+| `MAX_REPOSITORY_MB` | none | Unset, every repository is cloned, however big; set, larger repositories are refused.. A full clone of a repository needs about its size in disk, and git about 2.2 GB of memory to receive one the size of torvalds/linux |
 | `TIME_LIMIT_SECONDS` | 900 | How long one run of the binary may take on a Build's first attempt, the clone not included. One that runs out is queued again, each attempt given twice the time, four attempts in all |
 | `CLONE_TIME_LIMIT_SECONDS` | 1800 | How long a clone or fetch may take on the first attempt, doubled with each attempt |
 | `LOGINS_ASKED` | 300 | At most this many commit authors a Build asks GitHub for the login of, a hundred to a GraphQL request; each commit's answer is kept for a year, so a rebuild asks only for new ones |
@@ -216,7 +223,7 @@ Optional, with their defaults:
 | `STATE_KEEP_DAYS` | 180 | With `STATE_KEY` set, a State no Build has used for this many days is deleted from the bucket, checked once a day |
 | `SURVIVING_BUDGET_SECONDS` | 60 | How long one count of everyone's Surviving Lines may spend working out the head's Ownership of lines at first. A count past it keeps what it did and is queued again with twice the budget, up to four hours, going on from there. Each new Report queues one, after its full publish |
 | `PULLS_TIME_LIMIT_SECONDS` | 1800 | How long one read of a repository's pull requests may take; a first read past it goes on from where it stopped a minute later |
-| `GIT_DATA` | true | Once a Build's full clone is ready, read the repository's branches, files and pull requests from it with git, beside the line pass, for the Code, Branches and Pull requests screens. They cost no GitHub request; each step fails on its own and leaves the Report published |
+| `GIT_DATA` | true | Once a Build's clone holds its file versions, read the repository's branches, files and pull requests from it with git, beside the line pass, for the Code, Branches and Pull requests screens. They cost no GitHub request; each step fails on its own and leaves the Report published |
 | `GIT_TIME_LIMIT_SECONDS` | 300 | How long all of it may take; branches get up to a fifth, files up to four fifths of what is left, pull requests the rest. A Build's job limit grows by this |
 | `GIT_BRANCHES_MAX`, `GIT_TAGS_MAX`, `GIT_BRANCH_DETAILS` | 300, 200, 120 | Branches kept (newest tips first), tags kept besides every tag named like a version, and unmerged branches whose commits and files against their parent are kept |
 | `GIT_FILE_MAX_KB` | 256 | A text file over this is listed but its text is not shown |
@@ -267,7 +274,7 @@ Optional, with their defaults:
 | Variable | Default | What |
 |---|---|---|
 | `PACK_DISK_GB` | 10 | Packs kept on the volume; past this, the least recently used are deleted. Fractions are allowed. A pack is kept unpacked, its columns laid out to be read in place, about 2.6 times its size in the bucket (linux: 107 MB there, 275 MB unpacked) |
-| `PACK_MEMORY_MB` | 512 | Packs kept open in memory, the least recently used first to go. Only what a pack keeps on the heap counts, not the columns read in place from the volume (linux: about 52 MB, facebook/react: a few MB). Its answers are kept besides, up to 128 MB |
+| `PACK_MEMORY_MB` | 512 | Packs kept open in memory, the least recently used first to go; the newest always stays. A pack counts with what it keeps on the heap and what its answers work out once and share, as if every answer had been asked (linux: about 370 MB, rust-lang/rust: 145 MB, facebook/react: 24 MB), but not with the columns read in place from the volume. Raise it for a Site with many repositories that size. Answers are kept besides, up to 128 MB |
 | `COMMITSCAPE_THREADS` | every core, up to 16 | Threads working out answers, and answers worked out at once |
 | `PORT` | 4100 | The port it listens on |
 | `PACK_DIR` | `/data/packs` | Where packs are kept on disk |
@@ -358,6 +365,7 @@ Optional, with their defaults:
 | Variable | Default | What |
 |---|---|---|
 | `CLIENT_IP_HEADER` | `x-forwarded-for` | Where the visitor's address is read from, for rate limits and PostHog, when there is no `cf-connecting-ip` |
+| `SITE_PROCESSES` | 1 | How many processes share the port. One uses about one CPU core; each opens up to 10 connections to Postgres and two that listen, and keeps its own finished answers in memory |
 | `COUNTRY_HEADER` | `cf-ipcountry` | Where the visitor's country is read from, for their analytics region |
 | `S3_REGION`, `S3_FORCE_PATH_STYLE` | auto, false | For an S3 store other than R2 |
 | `GITHUB_API` | https://api.github.com | GitHub's API, for a fake one in tests |

@@ -1,7 +1,9 @@
 import "@tanstack/react-start/server-only";
 import type { Profile } from "@commitscape/data";
+import { notAgain, type Db } from "@commitscape/server";
 import { graphql, type GraphQL } from "./graphql";
 import { reasonOf, SiteError } from "./http";
+import { keptAnswer } from "./kept-answers";
 import { COUNTED, inPublic, sumSince, type Counted } from "./listed-days";
 
 export type YouSpan = "30d" | "90d" | "1y" | "all";
@@ -21,9 +23,12 @@ export type YouWindowFigures = {
   issues: number | null;
   read: "github" | "profile";
   failed: "token_lost" | "github" | null;
+  reading?: boolean;
 };
 
 const DAY = 86_400;
+const KEPT_FOR = 24 * 3600;
+const OWN_KEPT = 1000;
 const SPAN_DAYS: Record<Exclude<YouSpan, "all">, number> = { "30d": 30, "90d": 90, "1y": 365 };
 
 type Collection = {
@@ -66,18 +71,23 @@ export function calendarSlice(
   };
 }
 
-/** What a public Profile already holds of the days from `firstDay` on: commits and reviews when they were listed by day, pull requests opened and merged when they were read. */
+/** What a public Profile already holds of the days from `firstDay` on: commits and reviews when they were listed by day, pull requests opened and merged when they were read, or counted for exactly those days. */
 function heldIn(
   { year, prs, read }: Profile,
   firstDay: number,
 ): Pick<YouWindowFigures, "commits" | "reviews" | "prsOpened" | "prsMerged"> {
   const within = (at: string | null) =>
     at !== null && Math.floor(Date.parse(at) / 1000 / DAY) >= firstDay;
+  const counted = year?.firstDay === firstDay ? year.pulls : undefined;
   return {
     commits: year ? sumSince(year.commits, year.firstDay, firstDay) : null,
     reviews: year ? sumSince(year.reviews, year.firstDay, firstDay) : null,
-    prsOpened: read.complete ? prs.filter((p) => within(p.createdAt)).length : null,
-    prsMerged: read.complete ? prs.filter((p) => within(p.mergedAt)).length : null,
+    prsOpened: read.complete
+      ? prs.filter((p) => within(p.createdAt)).length
+      : (counted?.opened ?? null),
+    prsMerged: read.complete
+      ? prs.filter((p) => within(p.mergedAt)).length
+      : (counted?.merged ?? null),
   };
 }
 
@@ -153,4 +163,57 @@ export async function youWindowOf(
     read: "github",
     failed,
   };
+}
+
+const own = new Map<string, YouWindowFigures>();
+
+/** `youWindowOf`, asked of GitHub once for one read of a Profile: figures of public work are kept for everybody, the person's own in this process alone. While the pull requests of a public Profile are still being read it does not ask, and says what is known. */
+export async function youWindowNow(
+  db: Db,
+  profile: Profile,
+  span: YouSpan,
+  gh: GraphQL | null,
+): Promise<YouWindowFigures> {
+  if (profile.scope === "public" && profile.read.reading && !profile.read.complete) {
+    notAgain();
+    return { ...(await youWindowOf(profile, span, null)), failed: null, reading: true };
+  }
+  const known = profile.scope === "public" ? await youWindowOf(profile, span, null) : null;
+  if (known?.read === "profile" || !gh) return known ?? youWindowOf(profile, span, null);
+  const { firstDay } = calendarSlice(profile, span);
+  const login = profile.identity.login.toLowerCase();
+  const question = ["you-window", login, span, String(profile.fetchedAt), String(firstDay)];
+  if (profile.scope === "public") {
+    const ask = async () => {
+      const figures = await youWindowOf(profile, span, gh);
+      if (figures.failed) throw new Unread(figures);
+      return figures;
+    };
+    return keptAnswer(db, question, KEPT_FOR, ask).then(
+      ({ value }) => value,
+      (e: unknown) => {
+        if (e instanceof Unread) {
+          notAgain();
+          return e.figures;
+        }
+        throw e;
+      },
+    );
+  }
+  const key = question.join("\n");
+  const before = own.get(key);
+  if (before) return before;
+  const figures = await youWindowOf(profile, span, gh);
+  if (figures.failed) notAgain();
+  else own.set(key, figures);
+  if (own.size > OWN_KEPT) own.delete(own.keys().next().value as string);
+  return figures;
+}
+
+class Unread extends Error {
+  readonly figures: YouWindowFigures;
+  constructor(figures: YouWindowFigures) {
+    super("GitHub did not answer.");
+    this.figures = figures;
+  }
 }

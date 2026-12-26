@@ -1,15 +1,29 @@
-import { brotliCompressSync } from "node:zlib";
+import { randomBytes } from "node:crypto";
+import { brotliCompressSync, gzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vite-plus/test";
 import { NO_COPY, type CopyAsk, type Profile } from "@commitscape/data";
-import { atlasKey, noteClosed, now, randomId, schema, seedIndex } from "@commitscape/server";
+import {
+  atlasKey,
+  completeCopy,
+  COPY_BYTES,
+  copyKey,
+  noteClosed,
+  now,
+  randomId,
+  readCopyBody,
+  schema,
+  seedIndex,
+} from "@commitscape/server";
 import { fakeEngine, packed, repoFacts, signedIn, testDeps, viewer, type Asked } from "#/test/deps";
 import { graphqlOf, hub, type Hub } from "#/test/estate";
 import {
+  copiesFinishing,
   copiesOf,
   COPY_LIMIT,
   deleteCopy,
-  makeCopy,
+  finishPart,
+  makeCopy as giveCopy,
   NOT_PUBLIC,
   readCopy,
   sharedWork,
@@ -25,6 +39,12 @@ import { projectsOf } from "./projects";
 import { known, lookup, reportHead, requestBuild, resolve } from "./repos";
 import { serveCopy } from "./serve-copy";
 import { onWebhook, type Event } from "./webhooks";
+
+const makeCopy = async (...args: Parameters<typeof giveCopy>) => {
+  const made = await giveCopy(...args);
+  await copiesFinishing();
+  return made;
+};
 
 const {
   closings,
@@ -696,6 +716,72 @@ describe("reading a Copy", () => {
       });
     for (const part of ["2", "9", "00", "-1", "1e0", "0x0", "../0", "", "NaN"])
       expect((await get(w, id, `${part}/answer?path=%2Fapi%2Frisk`)()).status, part).toBe(404);
+  });
+
+  test("what is gathered after the link is given is waited for, and gathered by the first to ask when nothing is gathering it", async () => {
+    const w = await setUp();
+    const pulls = (id: string) =>
+      copyGit(w.deps, HERE, id, 0, "pulls", { window: "all", state: "open" }).then((r) => r.value);
+    const stored = async (id: string) =>
+      (await readCopyBody(w.deps.storage, id, 0))?.body as { pending?: true; asked: object };
+    const first = await giveCopy(w.deps, as("ann"), ROCKET);
+    expect(await pulls(first.id)).not.toBeNull();
+    expect((await stored(first.id)).pending).toBeUndefined();
+    const { id } = await makeCopy(w.deps, as("bob"), ROCKET);
+    await w.deps.storage.put(
+      copyKey(id, 0),
+      gzipSync(JSON.stringify({ ...(await stored(id)), asked: {}, pending: true })),
+      { type: "application/gzip" },
+    );
+    expect(await pulls(id)).not.toBeNull();
+    expect((await stored(id)).pending).toBeUndefined();
+  });
+
+  test.each([
+    ["turned private", { isPrivate: true }],
+    ["another repository took the name of", { githubId: 99 }],
+  ])("nothing is gathered for a repository %s since its link was given", async (_, change) => {
+    const w = await setUp();
+    const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
+    const waiting = {
+      ...((await readCopyBody(w.deps.storage, id, 0))?.body as object),
+      asked: {},
+      pending: true,
+    };
+    await w.deps.storage.put(copyKey(id, 0), gzipSync(JSON.stringify(waiting)), {
+      type: "application/gzip",
+    });
+    await w.deps.db.update(repositories).set(change).where(eq(repositories.id, "acme/rocket"));
+    await finishPart(w.deps, as("ann"), id, 0);
+    expect((await readCopyBody(w.deps.storage, id, 0))?.body).toEqual(waiting);
+  });
+
+  test("the largest gathered answers that would take a Copy over its size are left out", async () => {
+    const w = await setUp();
+    const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
+    const whole = (await readCopyBody(w.deps.storage, id, 0))?.body as object;
+    const huge = randomBytes(9 * 1024 ** 2).toString("base64");
+    await completeCopy(w.deps.db, w.deps.storage, id, 0, {
+      ...whole,
+      asked: { huge, small: "kept", other: "kept too" },
+    });
+    expect((await readCopyBody(w.deps.storage, id, 0))?.body).toEqual({
+      ...whole,
+      asked: { small: "kept", other: "kept too" },
+    });
+    const [row] = await w.deps.db
+      .select({ bytes: copies.bytes })
+      .from(copies)
+      .where(eq(copies.id, id));
+    expect(row?.bytes).toBeLessThanOrEqual(COPY_BYTES);
+  });
+
+  test("a Copy deleted while it is still gathered leaves nothing stored", async () => {
+    const w = await setUp();
+    const { id } = await giveCopy(w.deps, as("ann"), ROCKET);
+    await deleteCopy(w.deps, "u-ann", id);
+    await copiesFinishing();
+    expect([...w.deps.storage.objects.keys()].filter((k) => k.startsWith("copies/"))).toEqual([]);
   });
 
   test("what was not kept says so, and is not fetched instead", async () => {

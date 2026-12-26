@@ -3,9 +3,11 @@ use commitscape_index::GixRepo;
 use commitscape_metrics::{Analysis, Span};
 use commitscape_report::api;
 use commitscape_report::catalog::{self, Kind};
-use commitscape_report::lists::{self, Ask};
+use commitscape_report::lists::{self, Ask, Cutter};
 use commitscape_report::report::Report;
-use commitscape_report::sections::{self, owners_file, Asked, Fresh, Held, Input};
+use commitscape_report::sections::{
+    self, owners_file, releases, Asked, Fresh, Held, Input, ToValue,
+};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -227,8 +229,13 @@ pub fn whole(r: &Report, path: &str, asked: &Asked) -> Option<Value> {
 
 /// One answer as the Site gives it: worked out whole, then each list cut to the page the params ask for, with its total.
 pub fn answer(r: &Report, path: &str, asked: &Asked) -> Option<Value> {
+    let ask = ask_of(asked);
+    if path == releases::PATH || path == releases::COMMITS_PATH {
+        let page = ToValue(Some(Cutter::new(path, &ask)));
+        return sections::answer_in(&page, &Input::of_report(r), &Fresh, path, asked);
+    }
     let mut found = whole(r, path, asked)?;
-    lists::cut(path, &mut found, &ask_of(asked), false);
+    lists::cut(path, &mut found, &ask, false);
     Some(found)
 }
 
@@ -343,9 +350,12 @@ fn printed_as(
 ) -> anyhow::Result<()> {
     let options = common.cache();
     let local = repo_source(repo, partial, &options, common.offline)?;
-    let (name, mut report) =
-        make_report(&local, common, Span::All, count_lines, None, false, None)?;
+    let mut report = make_report(&local, common, Span::All, count_lines)?;
+    let name = report.name.clone();
     let mut asked = asked.clone();
+    if sections::HEAD_KEYS.contains(&sections::key_of(path, &Asked::new()).as_str()) {
+        report.extra = sections::head::of(&report.index, &report.mainline, report.anchor);
+    }
     if path == OWNERS_FILE || path == owners_file::COMPARE_PATH {
         let file = owners_at_head(&GixRepo::open(&local)?);
         if path == OWNERS_FILE {

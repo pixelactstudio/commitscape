@@ -33,6 +33,10 @@ impl LineStore {
         })
     }
 
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     fn path(&self) -> PathBuf {
         self.dir.join(FILE)
     }
@@ -55,33 +59,29 @@ impl LineStore {
                 })
         };
         let temp = self.dir.join(format!("{FILE}.seeding"));
-        let mut taken = 0usize;
-        let written = (|| -> io::Result<bool> {
-            std::fs::create_dir_all(&self.dir)?;
-            let mut out = io::BufWriter::new(std::fs::File::create(&temp)?);
-            out.write_all(MAGIC)?;
-            let mut failed = None;
-            let read = each_record(from, &mut |id, deltas, raw| {
-                if failed.is_none() && fits(&id, &deltas) {
-                    taken += 1;
-                    if let Err(e) = out.write_all(raw) {
-                        failed = Some(e);
-                    }
-                }
-            });
-            if let Some(e) = failed {
-                return Err(e);
-            }
-            out.flush()?;
-            Ok(read.is_some() && taken > 0)
-        })();
-        match written {
-            Ok(true) => std::fs::rename(&temp, &path).is_ok(),
+        let taken = std::fs::create_dir_all(&self.dir)
+            .and_then(|()| copy_records(from, &temp, &mut |id, deltas| fits(id, deltas)));
+        match taken {
+            Ok(taken) if taken > 0 => std::fs::rename(&temp, &path).is_ok(),
             _ => {
                 let _ = std::fs::remove_file(&temp);
                 false
             }
         }
+    }
+
+    /// Rewrites the store without what it holds for the commits in `gone`. A store that cannot be rewritten is removed, so that none of it is read again.
+    pub fn forget(&self, gone: &std::collections::HashSet<Oid>) -> io::Result<()> {
+        if gone.is_empty() {
+            return Ok(());
+        }
+        let temp = self.dir.join(format!("{FILE}.forgetting"));
+        copy_records(&self.path(), &temp, &mut |id, _| !gone.contains(id))
+            .and_then(|_| std::fs::rename(&temp, self.path()))
+            .inspect_err(|_| {
+                let _ = std::fs::remove_file(&temp);
+                let _ = std::fs::remove_file(self.path());
+            })
     }
 
     /// The paths the store's lines were last counted without (lockfiles, Generated Files), each file's earlier paths with its current one, when it was told: a change it holds as uncounted of a file that had one of them was never counted, so it is counted again once the file is kept.
@@ -185,19 +185,22 @@ impl LineStore {
     pub fn append(&self, counted: &[(Oid, Vec<Option<LineDelta>>)]) -> io::Result<()> {
         let mut out = Vec::new();
         for (id, deltas) in counted {
-            encode(&mut out, *id, deltas);
+            pack_lines(&mut out, id, deltas);
         }
+        self.append_packed(&out)
+    }
+
+    /// Adds what `pack_lines` made of some commits.
+    pub(crate) fn append_packed(&self, records: &[u8]) -> io::Result<()> {
         let path = self.path();
         if !path.exists() {
             std::fs::create_dir_all(&self.dir)?;
-            let mut fresh = MAGIC.to_vec();
-            fresh.extend_from_slice(&out);
-            return write_new(&path, &fresh);
+            return write_new(&path, &[MAGIC, records].concat());
         }
         std::fs::OpenOptions::new()
             .append(true)
             .open(&path)?
-            .write_all(&out)
+            .write_all(records)
     }
 }
 
@@ -207,7 +210,8 @@ fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     std::fs::rename(tmp, path)
 }
 
-fn encode(out: &mut Vec<u8>, id: Oid, deltas: &[Option<LineDelta>]) {
+/// Adds a commit's lines to `out` as the store keeps them.
+pub(crate) fn pack_lines(out: &mut Vec<u8>, id: &Oid, deltas: &[Option<LineDelta>]) {
     out.extend_from_slice(&id.0);
     leb128(out, deltas.len() as u64);
     for d in deltas {
@@ -221,7 +225,7 @@ fn encode(out: &mut Vec<u8>, id: Oid, deltas: &[Option<LineDelta>]) {
     }
 }
 
-pub(super) fn leb128(out: &mut Vec<u8>, mut n: u64) {
+pub(crate) fn leb128(out: &mut Vec<u8>, mut n: u64) {
     loop {
         let byte = (n & 0x7f) as u8;
         n >>= 7;
@@ -270,7 +274,7 @@ fn record(bytes: &[u8]) -> Option<Record<'_>> {
     Some((Oid(id), deltas, rest))
 }
 
-pub(super) fn read_leb128(bytes: &[u8]) -> Option<(u64, &[u8])> {
+pub(crate) fn read_leb128(bytes: &[u8]) -> Option<(u64, &[u8])> {
     let mut n = 0u64;
     for (i, &b) in bytes.iter().enumerate().take(10) {
         n |= u64::from(b & 0x7f) << (7 * i);
@@ -279,6 +283,26 @@ pub(super) fn read_leb128(bytes: &[u8]) -> Option<(u64, &[u8])> {
         }
     }
     None
+}
+
+fn copy_records(
+    from: &Path,
+    to: &Path,
+    keep: &mut dyn FnMut(&Oid, &[Option<LineDelta>]) -> bool,
+) -> io::Result<usize> {
+    let mut out = io::BufWriter::new(std::fs::File::create(to)?);
+    out.write_all(MAGIC)?;
+    let (mut kept, mut failed) = (0, Ok(()));
+    each_record(from, &mut |id, deltas, raw| {
+        if failed.is_ok() && keep(&id, &deltas) {
+            kept += 1;
+            failed = out.write_all(raw);
+        }
+    })
+    .ok_or_else(|| io::Error::other("the line store could not be read"))?;
+    failed?;
+    out.flush()?;
+    Ok(kept)
 }
 
 type Visit<'a> = dyn FnMut(Oid, Vec<Option<LineDelta>>, &[u8]) + 'a;

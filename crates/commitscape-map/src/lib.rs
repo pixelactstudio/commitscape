@@ -1,3 +1,7 @@
+mod laid;
+
+pub use laid::{Laid, Laying, Stamp, PAGE};
+
 use std::fs::File;
 use std::io;
 use std::marker::PhantomData;
@@ -26,6 +30,35 @@ pub fn release_free_memory() {
     unsafe {
         libc::malloc_trim(0);
     }
+}
+
+/// Puts the calling thread, and those it starts from here on, behind every other, so that it runs where no other wants to. Does nothing where the system is not Linux with glibc.
+pub fn give_way() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[allow(unsafe_code)]
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, 0, 19);
+    }
+}
+
+/// Asks the system to back all the room of a block with large pages, before anything is written there: filling it then takes one page fault where it took hundreds, and reading here and there in it fewer looks at the page tables. Does nothing for a block of less than two such pages, nor where the system has none to give.
+pub fn in_large_pages<T>(block: &mut Vec<T>) {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[allow(unsafe_code)]
+    {
+        const PAGE: usize = 4096;
+        const LARGE_PAGE: usize = 2 << 20;
+        let start = block.as_mut_ptr().cast::<u8>();
+        let skipped = start.align_offset(PAGE);
+        let whole = (block.capacity() * size_of::<T>()).saturating_sub(skipped) / PAGE * PAGE;
+        if whole >= 2 * LARGE_PAGE {
+            unsafe {
+                libc::madvise(start.add(skipped).cast(), whole, libc::MADV_HUGEPAGE);
+            }
+        }
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    let _ = block;
 }
 
 /// Fills `buf` from `file` at `offset`. Windows moves the file's position doing so, so a caller that also reads the same handle in sequence seeks first.
@@ -116,6 +149,21 @@ fn invalid(why: &str) -> io::Error {
 impl<T: Record> Records<T> {
     /// Maps `len` records of `file` from `offset`, which is a multiple of the page size, after checking every record is one: a kind byte outside its kinds, or a record of another size, refuses the whole stretch.
     pub fn open(file: &File, offset: u64, len: usize) -> io::Result<Records<T>> {
+        Records::mapped(file, offset, len, true)
+    }
+
+    /// Maps records as `open` does. They are not looked at when `file` still has the stamp it had once every record in it was known to be one, so no page is read until an answer needs it; a file with any other stamp is checked whole.
+    pub fn open_stamped(
+        file: &File,
+        offset: u64,
+        len: usize,
+        checked: &Stamp,
+    ) -> io::Result<Records<T>> {
+        let same = cfg!(not(windows)) && Stamp::of(file)? == *checked;
+        Records::mapped(file, offset, len, !same)
+    }
+
+    fn mapped(file: &File, offset: u64, len: usize, check: bool) -> io::Result<Records<T>> {
         if size_of::<T>() != T::SIZE {
             return Err(invalid("a record's size differs from its layout"));
         }
@@ -133,7 +181,7 @@ impl<T: Record> Records<T> {
         if map.as_ptr().align_offset(align_of::<T>()) != 0 {
             return Err(invalid("records are not aligned"));
         }
-        if !map.chunks_exact(T::SIZE).all(T::valid) {
+        if check && !map.chunks_exact(T::SIZE).all(T::valid) {
             return Err(invalid("a record is not one"));
         }
         Ok(Records {
@@ -224,6 +272,16 @@ mod tests {
         read_exact_at(&file, &mut middle, 4).expect("read");
         assert_eq!(&middle, b"o w");
         assert!(read_exact_at(&file, &mut [0u8; 4], 9).is_err());
+    }
+
+    #[test]
+    fn a_block_in_large_pages_holds_what_is_written_to_it() {
+        for len in [0, 700, 3 << 20] {
+            let mut block: Vec<u32> = Vec::with_capacity(len);
+            in_large_pages(&mut block);
+            block.extend(0..len as u32);
+            assert!(block.iter().copied().eq(0..len as u32));
+        }
     }
 
     const PAGE: u64 = 4096;

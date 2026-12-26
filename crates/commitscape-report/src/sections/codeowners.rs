@@ -1,11 +1,13 @@
 use std::collections::HashSet;
+use std::sync::Arc;
 
-use commitscape_core::{civil_from_unix, AuthorId, Index};
+use commitscape_core::{civil_from_unix, AuthorId};
 use commitscape_metrics::{Analysis, DirectoryOwnership, Span, Window};
 use serde::Serialize;
 
 use super::{Held, Input};
 use crate::api;
+use crate::lists::{cuts_lists, reads_rows, Lists};
 use crate::presence::{Lasts, ACTIVE_DAYS};
 
 pub const PATH: &str = "/api/codeowners";
@@ -23,7 +25,7 @@ pub struct CodeOwners {
     pub text: String,
     pub rules: Vec<OwnerRule>,
     pub basis: CodeOwnersBasis,
-    pub lists: crate::lists::Lists,
+    pub lists: Lists,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -50,6 +52,12 @@ pub struct OwnerRule {
     pub owners: Vec<api::PersonRef>,
 }
 
+reads_rows! {
+    OwnerRule: [], [];
+}
+
+cuts_lists!(CodeOwners: rules);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub dir: Vec<u8>,
@@ -72,10 +80,11 @@ fn owners_of(
     active: &HashSet<AuthorId>,
     name: &impl Fn(AuthorId) -> Option<String>,
 ) -> Vec<(AuthorId, String)> {
+    let least = MIN_SHARE * f64::from(d.commits);
     d.owners
         .iter()
+        .take_while(|o| f64::from(o.commits) >= least)
         .filter(|o| active.contains(&o.author))
-        .filter(|o| f64::from(o.commits) >= MIN_SHARE * f64::from(d.commits))
         .filter_map(|o| Some((o.author, name(o.author)?)))
         .take(MAX_OWNERS)
         .collect()
@@ -101,22 +110,21 @@ pub fn rules(
         })
         .collect();
     listed.sort_by(|a, b| a.dir.cmp(&b.dir));
-    let parent_names = |r: &Rule| {
-        listed
-            .iter()
-            .filter(|p| p.dir.len() < r.dir.len() && r.dir.starts_with(&p.dir))
-            .max_by_key(|p| p.dir.len())
-            .map(|p| p.names.clone())
-    };
-    let dropped: Vec<bool> = listed
-        .iter()
-        .map(|r| parent_names(r).as_ref() == Some(&r.names))
-        .collect();
+    let mut around: Vec<usize> = Vec::new();
+    let mut kept: Vec<bool> = Vec::with_capacity(listed.len());
+    for (n, rule) in listed.iter().enumerate() {
+        let outer = loop {
+            match around.last().and_then(|&o| listed.get(o)) {
+                Some(outer) if !rule.dir.starts_with(&outer.dir) => around.pop(),
+                outer => break outer,
+            };
+        };
+        kept.push(outer.is_none_or(|o| o.names != rule.names));
+        around.push(n);
+    }
+    let mut kept = kept.into_iter();
+    listed.retain(|_| kept.next().unwrap_or(true));
     listed
-        .into_iter()
-        .zip(dropped)
-        .filter_map(|(r, d)| (!d).then_some(r))
-        .collect()
 }
 
 fn day(time: i64) -> String {
@@ -135,34 +143,31 @@ fn window_words(window: &str) -> &str {
 }
 
 /// The CODEOWNERS rules of a Window, falling back to the whole history when no folder has 10 commits in it, and the basis: what the Window held, which history the rules come from, and why there are none when there are none.
-pub fn chosen(
+pub fn chosen<D: AsRef<[DirectoryOwnership]>>(
     a: &Analysis<'_>,
     label: &str,
-    ownership: impl Fn(&Analysis<'_>) -> Vec<DirectoryOwnership>,
+    ownership: impl Fn(&Analysis<'_>) -> D,
     lasts: &Lasts,
     name: impl Fn(AuthorId) -> Option<String>,
 ) -> (Vec<Rule>, CodeOwnersBasis) {
     let index = a.index();
     let active = lasts.active(index);
-    let enough = |dirs: &[DirectoryOwnership]| {
-        dirs.iter().filter(|d| d.commits >= MIN_COMMITS).count() as u32
+    let enough = |dirs: &D| {
+        let dirs = dirs.as_ref().iter();
+        dirs.filter(|d| d.commits >= MIN_COMMITS).count() as u32
     };
     let asked = ownership(a);
     let fall_back = enough(&asked) == 0 && a.window().from.is_some();
     let (directories, from) = if fall_back {
-        let whole = Analysis::on(
-            index,
-            a.mainline().bits(),
-            Window::all(a.window().to),
-            a.options(),
-        );
+        let whole = a.over(Window::all(a.window().to));
         (ownership(&whole), Span::All.label().to_string())
     } else {
         (asked, label.to_string())
     };
-    let found = rules(&directories, &active, &name);
+    let found = rules(directories.as_ref(), &active, &name);
     let folders = enough(&directories);
-    let last_commit = last_of(index, a);
+    let newest = a.until().end.checked_sub(1);
+    let last_commit = newest.and_then(|p| a.track().time.get(p).copied());
     let why_none = found.is_empty().then(|| {
         if folders == 0 {
             format!("no folder has {MIN_COMMITS} commits in {}", window_words(&from))
@@ -197,16 +202,6 @@ pub fn chosen(
         why_none,
     };
     (found, basis)
-}
-
-fn last_of(index: &Index, a: &Analysis<'_>) -> Option<i64> {
-    let to = a.window().to;
-    let end = index.commits.partition_point(|c| c.time <= to);
-    (0..end)
-        .rev()
-        .find(|&i| a.counts_at(i) && index.commits.get(i).is_some_and(|c| !c.is_merge()))
-        .and_then(|i| index.commits.get(i))
-        .map(|c| c.time)
 }
 
 /// A CODEOWNERS file of the rules, with a header saying which commits chose them, how, why there are none when there are none, and how people without a GitHub login are written.
@@ -257,6 +252,23 @@ fn capital(text: &str) -> String {
     }
 }
 
+/// The folders of a Window's Ownership as they are shared by its answers.
+pub(super) struct Shared(Arc<api::Shared>);
+
+impl Shared {
+    pub(super) fn of(held: &impl Held, a: &Analysis<'_>) -> Shared {
+        let shared = held.shared(a);
+        shared.ownership(a);
+        Shared(shared)
+    }
+}
+
+impl AsRef<[DirectoryOwnership]> for Shared {
+    fn as_ref(&self) -> &[DirectoryOwnership] {
+        self.0.directories()
+    }
+}
+
 impl CodeOwners {
     /// A CODEOWNERS file for one Window, falling back to the whole history when the Window has too few commits, naming people by GitHub login only: a Pack holds no email addresses.
     pub fn of(input: &Input<'_>, held: &impl Held, a: &Analysis<'_>, label: &str) -> CodeOwners {
@@ -266,7 +278,7 @@ impl CodeOwners {
         let (rules, basis) = chosen(
             a,
             label,
-            |w| held.shared(w).ownership.directories.clone(),
+            |w| Shared::of(held, w),
             &lasts,
             |id| input.login_of.get(&id).map(|l| format!("@{l}")),
         );
@@ -281,7 +293,7 @@ impl CodeOwners {
                 })
                 .collect(),
             basis,
-            lists: crate::lists::Lists::new(),
+            lists: Lists::new(),
         }
     }
 }

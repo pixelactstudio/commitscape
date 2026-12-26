@@ -36,7 +36,7 @@ impl Question for Tree {
     const PATH: &'static str = "/v1/git/tree";
 
     fn answer(&self, held: &LoadedPack) -> serde_json::Result<Vec<u8>> {
-        serde_json::to_vec(&git::tree(held, &self.blobs, &self.of))
+        git::tree(held, &self.blobs, &self.of)
     }
 }
 
@@ -47,7 +47,7 @@ impl Question for Log {
     const PATH: &'static str = "/v1/git/log";
 
     fn answer(&self, held: &LoadedPack) -> serde_json::Result<Vec<u8>> {
-        serde_json::to_vec(&git::log(held))
+        git::log(held)
     }
 }
 
@@ -58,7 +58,7 @@ impl Question for Coupling {
     const PATH: &'static str = "/v1/git/coupling";
 
     fn answer(&self, held: &LoadedPack) -> serde_json::Result<Vec<u8>> {
-        serde_json::to_vec(&git::coupling(held))
+        git::coupling(held)
     }
 }
 

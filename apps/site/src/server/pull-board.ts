@@ -9,7 +9,7 @@ import {
   type PullBoard,
   type PullChecks,
 } from "@commitscape/data";
-import { now, schema } from "@commitscape/server";
+import { now, schema, scoped } from "@commitscape/server";
 import { pullsStateOf } from "./pull-reading";
 import { byPeople } from "./pull-reviews";
 import { DAY, pullRowOf, rowsOf, storedCounts, type PullDb, type ReviewDb } from "./pulls";
@@ -68,10 +68,11 @@ export async function pullBoard(
   at: number = now(),
 ): Promise<PullBoard> {
   const row = await readable(deps, viewer, owner, name);
+  const own = scoped(deps.db, [row.id]);
   const you = (await viewer.login().catch(() => null))?.toLowerCase() ?? null;
   const repo = eq(pullRequests.repoId, row.id);
   const [tally, open] = await Promise.all([
-    deps.db.execute(sql`
+    own.execute(sql`
       select (count(*) filter (where state = 'OPEN'))::int as open,
         (count(*) filter (where state = 'MERGED'))::int as merged,
         (count(*) filter (where state = 'CLOSED'))::int as closed,

@@ -13,7 +13,7 @@ import {
   type Signals,
   type Vitals,
 } from "@commitscape/data";
-import { now, schema, type Db } from "@commitscape/server";
+import { now, schema, scoped, type Db } from "@commitscape/server";
 import { comparedNames } from "#/lib/compare";
 import { SiteError } from "./http";
 import { firstReviewIn } from "./pull-waits";
@@ -45,7 +45,7 @@ export async function releaseTide(db: Db, si: number, at: number): Promise<Relea
   if (tags.length === 0) return null;
   const start = tags.filter((t) => t.at < firstDay * DAY).at(-1)?.at ?? 0;
   const landed = rowsOf<{ at: number | string; n: number }>(
-    await db.execute(sql`
+    await scoped(db, [], [si]).execute(sql`
       select arrival as at, count(*)::int as n from ${indexCommits}
       where si = ${si} and arrival > ${start} and arrival <= ${at} and (flags & 1) = 0
       group by arrival order by arrival`),
@@ -79,7 +79,7 @@ async function reviewsOf(db: Db, repoId: string, at: number) {
   const since = at - YEAR * DAY;
   const [first, merged] = await Promise.all([
     firstReviewIn(db, repoId, { since, until: at }),
-    db.execute(sql`
+    scoped(db, [repoId]).execute(sql`
       select count(*)::int as n from ${pullRequests}
       where repo_id = ${repoId} and state = 'MERGED' and merged_at between ${since} and ${at}`),
   ]);

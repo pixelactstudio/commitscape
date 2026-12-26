@@ -107,22 +107,37 @@ fn is_requirements(path: &str) -> bool {
         && (name.starts_with("requirements") || path.rsplit('/').nth(1) == Some("requirements"))
 }
 
+/// Whether a path is named as a manifest `parse` reads, in any folder.
+pub fn named_as_manifest(path: &str) -> bool {
+    format_of(path).is_some()
+}
+
+/// Which reader `parse` reads a path with: its file's name, else `workflow`, `dotnet` or `requirements`; None for a path not named as a manifest. Files of one format with the same bytes declare the same names and versions.
+pub fn format_of(path: &str) -> Option<&'static str> {
+    const NAMES: [&str; 7] = [
+        "package.json",
+        "Cargo.toml",
+        "go.mod",
+        "pyproject.toml",
+        "Gemfile",
+        "composer.json",
+        "pom.xml",
+    ];
+    let name = file_name(path);
+    if let Some(known) = NAMES.into_iter().find(|n| *n == name) {
+        Some(known)
+    } else if is_workflow(path) {
+        Some("workflow")
+    } else if is_dotnet_project(name) {
+        Some("dotnet")
+    } else {
+        is_requirements(path).then_some("requirements")
+    }
+}
+
 /// Whether a path is a manifest `parse` reads, outside `node_modules/`, `vendor/` and `third_party/`.
 pub fn is_manifest(path: &str) -> bool {
-    let name = file_name(path);
-    !skipped(path)
-        && (matches!(
-            name,
-            "package.json"
-                | "Cargo.toml"
-                | "go.mod"
-                | "pyproject.toml"
-                | "Gemfile"
-                | "composer.json"
-                | "pom.xml"
-        ) || is_requirements(path)
-            || is_workflow(path)
-            || is_dotnet_project(name))
+    !skipped(path) && named_as_manifest(path)
 }
 
 /// Whether a path is a lockfile `resolve` reads, outside `node_modules/`, `vendor/` and `third_party/`; `go.mod` is both.

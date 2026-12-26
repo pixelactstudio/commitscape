@@ -44,7 +44,7 @@ function countedOf({ year }: Profile, at: number): VersusPerson["counted"] {
   return { "30d": count("30d"), "90d": count("90d"), "1y": count("1y") };
 }
 
-type Behind = { again?: boolean };
+type Behind = { again?: boolean; soon?: number };
 
 async function read(deps: ProfileDeps, login: string, reader: ProfileViewer, behind?: Behind) {
   if (!isLogin(login)) throw new SiteError(404, "That is not a GitHub username.");
@@ -139,6 +139,7 @@ export function personOf(
       complete: p.read.complete,
       ...(p.read.missing ? { missing: p.read.missing } : {}),
       ...(p.read.reading ? { reading: true } : {}),
+      ...(p.read.waiting ? { waiting: true } : {}),
       ...(p.read.failed ? { failed: true } : {}),
     },
     ...(counted ? { counted } : {}),
@@ -151,7 +152,7 @@ export function personOf(
   };
 }
 
-/** Two people side by side in full: each view's winner, then their years, languages, traits and the repositories they share; read from GitHub by `reader` when not stored, with their pull requests of the last three years. With `behind` it answers with what is stored, each person saying whether more is being read; `again` asks GitHub once more after it failed. */
+/** Two people side by side in full: each view's winner, then their years, languages, traits and the repositories they share; read from GitHub by `reader` when not stored, with their pull requests of the last three years. With `behind` it answers with what is stored, each person saying whether more is being read, after waiting `soon` milliseconds for a read that ends by then; `again` asks GitHub once more after it failed. */
 export async function versusFullOf(
   deps: ProfileDeps,
   a: string,

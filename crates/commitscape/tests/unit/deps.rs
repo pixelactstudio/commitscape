@@ -260,7 +260,7 @@ fn gathering_keeps_catalog_packages_and_drops_crates_a_workspace_takes_from_git(
     .collect();
     let (deps, _) = crate::gather::dependencies(
         &files,
-        Err("not read".into()),
+        || Err("not read".into()),
         None,
         Err("offline".into()),
         1_765_000_000,

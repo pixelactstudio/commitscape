@@ -1,16 +1,20 @@
-use std::collections::{HashMap, HashSet};
+use std::cmp::Reverse;
+use std::collections::HashMap;
 
 use commitscape_core::AuthorId;
-use commitscape_metrics::Analysis;
+use commitscape_metrics::facts::{Seen, Track, NONE};
+use commitscape_metrics::{Analysis, Owner};
+use rayon::prelude::*;
 use serde::Serialize;
 
-use super::ground::{add, counted, ratio, Axis, Groups, Tallied, TopFolders};
+use super::dirs::Dirs;
+use super::ground::{add, ratio, Axis, TopFolders};
 use super::places::Places;
 use super::releases::{by_day_and_version, rhythm_tags, RowArea};
 use super::risk::Periods;
 use super::Input;
 use crate::api::{before_of, Context, PersonRef, Release};
-use crate::over_time::{first_of, LineRule, BUS_FACTOR_LINE};
+use crate::over_time::{first_of, BUS_FACTOR_LINE};
 use crate::presence::{Lasts, Presence};
 
 pub const PATH: &str = "/api/landscape";
@@ -157,55 +161,47 @@ pub struct LedMonth {
     pub of: u32,
 }
 
-/// When each person made their first commit on the Mainline, as its author or a Co-author, Bots left out.
-pub fn firsts(a: &Analysis<'_>) -> HashMap<AuthorId, i64> {
-    let mut out: HashMap<AuthorId, i64> = HashMap::new();
-    for c in a.history_commits().filter(|c| !c.is_merge()) {
-        for p in a.person_of(c).into_iter().chain(a.index().co_authors_of(c)) {
-            let e = out.entry(p).or_insert(c.time);
-            *e = (*e).min(c.time);
-        }
-    }
-    out
+/// When the people whose first commit on the Mainline, as its author or a Co-author, falls up to a Window's end made it, Bots left out.
+pub fn firsts(a: &Analysis<'_>) -> Vec<i64> {
+    let authors = &a.index().authors;
+    (0u32..)
+        .zip(&a.made_until().by)
+        .filter(|&(id, m)| m.authored + m.helped > 0 && !authors.is_bot(AuthorId(id)))
+        .map(|(_, m)| m.first)
+        .collect()
 }
 
 impl Numbers {
     /// A Window's commits (Merge Commits aside, Bots counted, as the Overview counts them), the people who made them, those whose first commit falls in it (none for the whole history), and its Lines Changed once they are counted with how many Bulk Commits they leave out.
-    pub fn of(a: &Analysis<'_>, firsts: &HashMap<AuthorId, i64>, lines: bool) -> Numbers {
+    pub fn of(a: &Analysis<'_>, firsts: &[i64], lines: bool) -> Numbers {
         let window = a.window();
-        let rule = LineRule::of(a);
-        let options = a.options();
-        let (mut added, mut removed, mut uncounted) = (0u64, 0u64, 0u32);
-        for c in a.window_commits().filter(|c| !c.is_merge()) {
-            uncounted += u32::from(options.is_bulk(c));
-            if let Some((x, y)) = lines.then(|| rule.lines(a.index(), c)).flatten() {
-                added += x;
-                removed += y;
-            }
-        }
+        let changed = lines.then(|| a.shape().lines_in(a.span()));
         Numbers {
             commits: a.commit_count(),
             people: a.activity().1,
             first_time: if window.from.is_none() {
                 0
             } else {
-                firsts.values().filter(|&&t| window.contains(t)).count() as u32
+                firsts.iter().filter(|&&t| window.contains(t)).count() as u32
             },
-            lines_added: lines.then_some(added),
-            lines_removed: lines.then_some(removed),
-            uncounted_commits: uncounted,
+            lines_added: changed.map(|l| l.0),
+            lines_removed: changed.map(|l| l.1),
+            uncounted_commits: a.commits().bulk as u32,
         }
     }
 }
 
-fn leaders(months: &Tallied, places: usize) -> Vec<Option<usize>> {
-    let count = months.groups.first().map_or(0, |g| g.counts.len());
-    (0..count)
+struct Climbed {
+    counts: Vec<u32>,
+    commits: u32,
+}
+
+fn leaders(places: &[Climbed]) -> Vec<Option<usize>> {
+    let months = places.first().map_or(0, |p| p.counts.len());
+    (0..months)
         .map(|m| {
-            months
-                .groups
+            places
                 .iter()
-                .take(places)
                 .enumerate()
                 .map(|(g, t)| (t.counts.get(m).copied().unwrap_or(0), t.commits, g))
                 .filter(|&(n, _, _)| n >= LED_COMMITS)
@@ -216,8 +212,8 @@ fn leaders(months: &Tallied, places: usize) -> Vec<Option<usize>> {
 }
 
 /// When the folder that leads now passed another: the folder with the most counted commits in the last whole month of the Window, when it also led every month back to one another folder led, for two months or more, each with at least five commits. None when it led from the start, when a month in between had no leader, or when the lead changed only last month.
-fn passed(places: &Places, axis: &Axis, months: &Tallied) -> Option<Passed> {
-    let all = leaders(months, places.count);
+fn passed(places: &Places, axis: &Axis, months: &[Climbed]) -> Option<Passed> {
+    let all = leaders(months);
     let whole = all.get(1..all.len().checked_sub(1)?)?;
     let now = (*whole.last()?)?;
     let run = whole.iter().rev().take_while(|&&l| l == Some(now)).count();
@@ -234,35 +230,42 @@ fn passed(places: &Places, axis: &Axis, months: &Tallied) -> Option<Passed> {
     })
 }
 
-fn busiest(a: &Analysis<'_>, places: &Places, months: &Tallied) -> Option<Busiest> {
-    let mut order: Vec<(u32, usize)> = months
-        .groups
+fn together(x: &[u32], y: &[u32]) -> u32 {
+    let (few, many) = if x.len() < y.len() { (x, y) } else { (y, x) };
+    let mut rest = many;
+    let mut both = 0;
+    for p in few {
+        let next = rest.partition_point(|q| q < p);
+        rest = rest.get(next..).unwrap_or_default();
+        both += u32::from(rest.first() == Some(p));
+    }
+    both
+}
+
+fn busiest(a: &Analysis<'_>, places: &Places, commits: &[u32]) -> Option<Busiest> {
+    let mut order: Vec<(u32, usize)> = commits
         .iter()
-        .take(places.count)
         .enumerate()
-        .map(|(g, t)| (t.commits, g))
+        .map(|(g, &n)| (n, g))
         .filter(|&(n, _)| n > 0)
         .collect();
-    order.sort_by(|x, y| y.0.cmp(&x.0).then(x.1.cmp(&y.1)));
+    order.sort_by_key(|&(n, g)| (Reverse(n), g));
     order.truncate(2);
-    let two: Vec<usize> = order.iter().map(|&(_, g)| g).collect();
-    if two.is_empty() {
-        return None;
-    }
-    let commits = a
-        .window_commits()
-        .filter(|c| counted(a, c))
-        .filter(|c| {
-            a.index()
-                .changes_of(c)
-                .iter()
-                .any(|ch| places.groups.of(ch.file).any(|g| two.contains(&g)))
-        })
-        .count() as u32;
+    let commits = match order.as_slice() {
+        [] => return None,
+        [(one, _), others @ ..] => others.iter().fold(*one, |sum, (n, g)| {
+            let first = order.first().map_or(0, |o| o.1);
+            sum + n
+                - together(
+                    &places.groups.counted(a, first),
+                    &places.groups.counted(a, *g),
+                )
+        }),
+    };
     Some(Busiest {
-        folders: two.iter().filter_map(|&g| places.name(g)).collect(),
+        folders: order.iter().filter_map(|&(_, g)| places.name(g)).collect(),
         commits,
-        share: ratio(u64::from(commits), u64::from(months.commits)),
+        share: ratio(u64::from(commits), a.commits().counted),
     })
 }
 
@@ -270,50 +273,66 @@ impl Hills {
     /// The Window's counted commits over time for each place the work is told in (the ten that carry it, see `Places`), the folders left over together, and what can be said of them. A commit that changed two places counts in both.
     pub fn of(a: &Analysis<'_>, axis: &Axis, places: &Places) -> Hills {
         let by_month = Axis::months(a);
-        let months = places.groups.tally(a, &by_month, None);
-        let found = places.groups.tally(a, axis, None);
-        let most = found
-            .groups
+        let groups = &places.groups;
+        let drawn: Vec<(Climbed, Vec<u32>, Vec<u32>)> = (0..groups.list.len())
+            .into_par_iter()
+            .map(|g| {
+                let positions = groups.counted(a, g);
+                let months = Climbed {
+                    counts: by_month.count(&positions),
+                    commits: positions.len() as u32,
+                };
+                let mut days = vec![0; if axis.by_week() { axis.days } else { 0 }];
+                if axis.by_week() {
+                    for &p in positions.iter() {
+                        if let Some(&time) = a.track().time.get(p as usize) {
+                            add(&mut days, axis.day(time));
+                        }
+                    }
+                }
+                (months, axis.count(&positions), days)
+            })
+            .collect();
+        let most = drawn
             .iter()
-            .flat_map(|t| &t.counts)
+            .flat_map(|(_, counts, _)| counts)
             .copied()
             .max()
             .unwrap_or(0);
-        let mut tallies = found.groups.into_iter();
-        let shown = tallies
-            .by_ref()
-            .take(places.count)
-            .enumerate()
-            .filter_map(|(row, t)| {
-                let g = places.groups.list.get(row)?;
-                Some(Hill {
+        let mut months: Vec<Climbed> = Vec::new();
+        let mut rows: Vec<Hill> = Vec::new();
+        let mut more = None;
+        for ((month, counts, days), g) in drawn.into_iter().zip(&groups.list) {
+            if rows.len() < places.count {
+                rows.push(Hill {
                     path: g.name(),
                     files: g.files,
                     lines: g.lines,
-                    commits: t.commits,
-                    counts: t.counts,
-                    days: t.days,
-                })
-            })
-            .collect();
+                    commits: month.commits,
+                    counts,
+                    days,
+                });
+                months.push(month);
+            } else {
+                more = Some(MoreHills {
+                    folders: places.rest,
+                    commits: month.commits,
+                    counts,
+                    days,
+                });
+            }
+        }
+        let commits: Vec<u32> = months.iter().map(|m| m.commits).collect();
         Hills {
             place: String::new(),
             folders: places.folders(),
-            commits: found.commits,
+            commits: a.commits().counted as u32,
             most,
-            rows: shown,
-            more: tallies
-                .next()
-                .filter(|_| places.rest > 0)
-                .map(|t| MoreHills {
-                    folders: places.rest,
-                    commits: t.commits,
-                    counts: t.counts,
-                    days: t.days,
-                }),
-            elsewhere: found.elsewhere,
+            rows,
+            more,
+            elsewhere: groups.elsewhere(a),
             passed: passed(places, &by_month, &months),
-            busiest: busiest(a, places, &months),
+            busiest: busiest(a, places, &commits),
         }
     }
 }
@@ -335,69 +354,117 @@ pub fn bus_factor(commits: &[u32]) -> (u32, u32) {
 pub fn folders_of(
     a: &Analysis<'_>,
     tops: &TopFolders,
-    people: &HashSet<AuthorId>,
+    people: &[AuthorId],
     keep: usize,
 ) -> HashMap<AuthorId, Vec<RowArea>> {
-    folders_in(
-        a,
-        &tops.groups,
-        |g| tops.groups.list.get(g).map(|g| g.name()),
-        people,
-        keep,
-    )
+    let name = |g: usize| tops.groups.list.get(g).map(|g| g.name());
+    folders_in(a, tops.numbers(), name, people, keep)
 }
 
 /// Each listed person's places in the Window: the places they made the most counted commits in, at most `keep`.
 pub fn places_of(
     a: &Analysis<'_>,
     places: &Places,
-    people: &HashSet<AuthorId>,
+    people: &[AuthorId],
     keep: usize,
 ) -> HashMap<AuthorId, Vec<RowArea>> {
-    folders_in(a, &places.groups, |g| places.name(g), people, keep)
+    folders_in(a, &places.numbers, |g| places.name(g), people, keep)
 }
 
 fn folders_in(
     a: &Analysis<'_>,
-    groups: &Groups,
-    name: impl Fn(usize) -> Option<String>,
-    people: &HashSet<AuthorId>,
+    numbers: &[u32],
+    name: impl Fn(usize) -> Option<String> + Sync,
+    people: &[AuthorId],
     keep: usize,
 ) -> HashMap<AuthorId, Vec<RowArea>> {
-    let mut by: HashMap<(AuthorId, usize), u32> = HashMap::new();
-    let mut touched: Vec<usize> = Vec::new();
-    for c in a.window_commits().filter(|c| counted(a, c)) {
-        let Some(p) = a.person_of(c).filter(|p| people.contains(p)) else {
-            continue;
-        };
-        touched.clear();
-        for ch in a.index().changes_of(c) {
-            touched.extend(groups.of(ch.file).filter(|&g| name(g).is_some()));
-        }
-        touched.sort_unstable();
-        touched.dedup();
-        for &g in &touched {
-            *by.entry((p, g)).or_default() += 1;
-        }
-    }
-    let mut out: HashMap<AuthorId, Vec<(u32, usize)>> = HashMap::new();
-    for ((p, g), n) in by {
-        out.entry(p).or_default().push((n, g));
-    }
-    out.into_iter()
-        .map(|(p, mut rows)| {
-            rows.sort_by(|x, y| y.0.cmp(&x.0).then(x.1.cmp(&y.1)));
-            rows.truncate(keep);
-            let named = rows
-                .into_iter()
-                .filter_map(|(commits, g)| {
-                    Some(RowArea {
-                        folder: name(g)?,
-                        commits,
+    let dirs = Dirs::of(a);
+    let (index, track) = (a.index(), a.track());
+    let groups = numbers
+        .iter()
+        .filter(|&&n| n != NONE)
+        .max()
+        .map_or(0, |&n| n as usize + 1);
+    people
+        .par_iter()
+        .filter(|&&p| !index.authors.is_bot(p))
+        .map_init(
+            || Seen::new(groups),
+            |here, &person| {
+                let mut made = vec![0u32; groups];
+                for &p in a.by_author().within(person.idx(), a.span()) {
+                    if !track.is_counted(p as usize) {
+                        continue;
+                    }
+                    here.clear();
+                    for change in track.changes(index, p as usize) {
+                        let folder = dirs.of_file(change.file);
+                        let number = folder.and_then(|d| numbers.get(d as usize).copied());
+                        if let Some(g) = number.filter(|&g| here.add(g)) {
+                            add(&mut made, g as usize);
+                        }
+                    }
+                }
+                let mut rows: Vec<(u32, usize)> =
+                    made.into_iter().zip(0..).filter(|&(n, _)| n > 0).collect();
+                rows.sort_by_key(|&(n, g)| (Reverse(n), g));
+                let named = rows
+                    .into_iter()
+                    .take(keep)
+                    .filter_map(|(commits, g)| {
+                        Some(RowArea {
+                            folder: name(g)?,
+                            commits,
+                        })
                     })
-                })
-                .collect();
-            (p, named)
+                    .collect();
+                (person, named)
+            },
+        )
+        .collect()
+}
+
+/// The people who made the commits of a Window (Merge Commits and Bots aside, each to its author), most commits first and then by number.
+pub fn makers(a: &Analysis<'_>) -> Vec<Owner> {
+    let authors = &a.index().authors;
+    let mut out: Vec<Owner> = (0u32..)
+        .zip(&a.made().by)
+        .filter(|&(id, m)| m.authored > 0 && !authors.is_bot(AuthorId(id)))
+        .map(|(id, m)| Owner {
+            author: AuthorId(id),
+            commits: m.authored,
+        })
+        .collect();
+    out.sort_unstable_by_key(|o| (Reverse(o.commits), o.author));
+    out
+}
+
+const OTHERS: u8 = u8::MAX;
+
+fn led(a: &Analysis<'_>, cx: &Context<'_>, months: &Axis) -> Vec<LedMonth> {
+    let index = a.index();
+    let made = a.made();
+    let mut makers = commitscape_metrics::facts::Tally::new(index.authors.len());
+    months
+        .spans()
+        .iter()
+        .zip(&months.periods.starts)
+        .map(|(span, &start)| {
+            makers.clear();
+            for &who in a.track().who.get(span.clone()).unwrap_or_default() {
+                if let Some(p) = Track::person(who) {
+                    makers.add(p);
+                }
+            }
+            let most = makers
+                .iter()
+                .max_by_key(|o| (o.commits, made.get(o.author).authored, Reverse(o.author)));
+            LedMonth {
+                start,
+                person: most.map(|o| cx.person(index, o.author)),
+                commits: most.map_or(0, |o| o.commits),
+                of: makers.total(),
+            }
         })
         .collect()
 }
@@ -406,38 +473,11 @@ impl River {
     /// Who made the Window's commits over time (Merge Commits and Bots aside, each to its author): the people with the most, everyone else together, everyone by how many they made, and who made the most in each calendar month (a tie goes to who made more in the Window).
     pub fn of(a: &Analysis<'_>, cx: &Context<'_>, axis: &Axis, places: &Places) -> River {
         let index = a.index();
-        let months = Axis::months(a);
-        let mut made: HashMap<AuthorId, u32> = HashMap::new();
-        let mut by_month: HashMap<(usize, AuthorId), u32> = HashMap::new();
-        let mut of_month = vec![0u32; months.len()];
-        let mut periods = vec![0u32; axis.len()];
-        let commits = || {
-            a.window_commits()
-                .filter(|c| !c.is_merge())
-                .filter_map(|c| Some((c, a.person_of(c)?)))
-        };
-        for (c, p) in commits() {
-            *made.entry(p).or_default() += 1;
-            let m = months.period(c);
-            *by_month.entry((m, p)).or_default() += 1;
-            add(&mut of_month, m);
-            add(&mut periods, axis.period(c));
-        }
-        let mut ranked: Vec<(AuthorId, u32)> = made.iter().map(|(&p, &n)| (p, n)).collect();
-        ranked.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
-        let counts: Vec<u32> = ranked.iter().map(|r| r.1).collect();
+        let ranked = makers(a);
+        let counts: Vec<u32> = ranked.iter().map(|r| r.commits).collect();
         let whole: u32 = counts.iter().sum();
         let (set, held) = bus_factor(&counts);
         let shown = STREAMS.max((set as usize).min(STREAMS_MAX));
-        let top: HashMap<AuthorId, usize> = ranked
-            .iter()
-            .take(shown)
-            .enumerate()
-            .map(|(i, r)| (r.0, i))
-            .collect();
-        let band_of = |n: u32| BANDS.iter().position(|&(from, _)| n >= from);
-        let mut streams = vec![vec![0u32; axis.len()]; top.len()];
-        let mut others = vec![0u32; axis.len()];
         let mut bands: Vec<CommitBand> = BANDS
             .iter()
             .map(|&(from, to)| CommitBand {
@@ -448,73 +488,84 @@ impl River {
                 counts: vec![0; axis.len()],
             })
             .collect();
-        for &(_, n) in &ranked {
-            if let Some(b) = band_of(n).and_then(|b| bands.get_mut(b)) {
-                b.people += 1;
-                b.commits += n;
-            }
-        }
-        for (c, p) in commits() {
-            let at = axis.period(c);
-            match top.get(&p).and_then(|&i| streams.get_mut(i)) {
-                Some(s) => add(s, at),
-                None => add(&mut others, at),
-            }
-            let band = made.get(&p).and_then(|&n| band_of(n));
+        let mut drawn: Vec<(u8, u8)> = vec![(OTHERS, OTHERS); index.authors.len()];
+        for (n, r) in ranked.iter().enumerate() {
+            let band = BANDS.iter().position(|&(from, _)| r.commits >= from);
             if let Some(b) = band.and_then(|b| bands.get_mut(b)) {
-                add(&mut b.counts, at);
+                b.people += 1;
+                b.commits += r.commits;
+            }
+            if let Some(slot) = drawn.get_mut(r.author.idx()) {
+                *slot = (
+                    if n < shown { n as u8 } else { OTHERS },
+                    band.map_or(OTHERS, |b| b as u8),
+                );
             }
         }
-        let mut led: Vec<Option<(u32, u32, AuthorId)>> = vec![None; months.len()];
-        for (&(m, p), &n) in &by_month {
-            let whole = made.get(&p).copied().unwrap_or(0);
-            if let Some(slot) = led.get_mut(m) {
-                let better = slot.is_none_or(|(bn, bw, b)| {
-                    n.cmp(&bn).then(whole.cmp(&bw)).then(b.cmp(&p)).is_gt()
-                });
-                if better {
-                    *slot = Some((n, whole, p));
+        let mut streams = vec![vec![0u32; axis.len()]; ranked.len().min(shown)];
+        let mut others = vec![0u32; axis.len()];
+        let mut most = 0;
+        for (at, span) in axis.spans().iter().enumerate() {
+            let mut in_stream = [0u32; 256];
+            let mut in_band = [0u32; 256];
+            let mut all = 0;
+            for &who in a.track().who.get(span.clone()).unwrap_or_default() {
+                let Some(&(stream, band)) = Track::person(who).and_then(|p| drawn.get(p.idx()))
+                else {
+                    continue;
+                };
+                all += 1;
+                add(&mut in_stream, usize::from(stream));
+                add(&mut in_band, usize::from(band));
+            }
+            most = most.max(all);
+            let [.., rest] = in_stream;
+            for (row, n) in streams.iter_mut().chain([&mut others]).zip(
+                in_stream
+                    .iter()
+                    .copied()
+                    .take(ranked.len().min(shown))
+                    .chain([rest]),
+            ) {
+                if let Some(slot) = row.get_mut(at) {
+                    *slot = n;
+                }
+            }
+            for (band, n) in bands.iter_mut().zip(in_band) {
+                if let Some(slot) = band.counts.get_mut(at) {
+                    *slot = n;
                 }
             }
         }
-        let lasts = Lasts::of(index, a.mainline().bits(), a.window().to);
-        let mut folders = places_of(a, places, &top.keys().copied().collect(), FOLDERS_OF_PERSON);
+        let lasts = Lasts::at_end(a);
+        let top: Vec<AuthorId> = ranked.iter().take(shown).map(|r| r.author).collect();
+        let mut folders = places_of(a, places, &top, FOLDERS_OF_PERSON);
         let rest = ranked.get(shown..).unwrap_or(&[]);
         River {
             commits: whole,
             people: ranked.len() as u32,
-            most: periods.iter().copied().max().unwrap_or(0),
+            most,
             bus_factor: set,
             held,
             rows: ranked
                 .iter()
                 .zip(streams)
-                .map(|(&(p, n), counts)| Stream {
-                    person: cx.person(index, p),
-                    state: lasts.presence(p),
-                    commits: n,
-                    share: ratio(u64::from(n), u64::from(whole)),
+                .map(|(r, counts)| Stream {
+                    person: cx.person(index, r.author),
+                    state: lasts.presence(r.author),
+                    commits: r.commits,
+                    share: ratio(u64::from(r.commits), u64::from(whole)),
                     counts,
-                    folders: folders.remove(&p).unwrap_or_default(),
+                    folders: folders.remove(&r.author).unwrap_or_default(),
                 })
                 .collect(),
             others: (!rest.is_empty()).then(|| OtherStreams {
                 people: rest.len() as u32,
-                commits: rest.iter().map(|r| r.1).sum(),
+                commits: rest.iter().map(|r| r.commits).sum(),
                 counts: others,
             }),
             bands,
-            led: led
-                .into_iter()
-                .zip(&months.periods.starts)
-                .zip(of_month)
-                .map(|((l, &start), of)| LedMonth {
-                    start,
-                    person: l.map(|(_, _, p)| cx.person(index, p)),
-                    commits: l.map_or(0, |(n, _, _)| n),
-                    of,
-                })
-                .collect(),
+            led: led(a, cx, &Axis::months(a)),
         }
     }
 }
@@ -535,9 +586,13 @@ impl Landscape {
     pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str) -> Landscape {
         let cx = input.context(label);
         let axis = Axis::of(a);
-        let places = Places::of(a, &HashSet::new());
+        let places = Places::of(a);
         let firsts = firsts(a);
         let numbers = |a: &Analysis<'_>| Numbers::of(a, &firsts, input.lines_counted);
+        let (hills, river) = rayon::join(
+            || Hills::of(a, &axis, &places),
+            || River::of(a, &cx, &axis, &places),
+        );
         Landscape {
             window: label.to_string(),
             from: first_of(a),
@@ -546,8 +601,8 @@ impl Landscape {
             periods: axis.told(),
             now: numbers(a),
             before: before_of(a).as_ref().map(numbers),
-            hills: Hills::of(a, &axis, &places),
-            river: River::of(a, &cx, &axis, &places),
+            hills,
+            river,
             releases: releases_in(input, a),
         }
     }

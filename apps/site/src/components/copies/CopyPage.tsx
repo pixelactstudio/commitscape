@@ -9,8 +9,8 @@ import {
   orgOfProjects,
   OrgView,
   queryOf,
-  SCREEN_SKELETONS,
   ScreenColumn,
+  ScreenSkeleton,
   screensOf,
   sidesOf,
   SourceContext,
@@ -225,13 +225,12 @@ function CopiedReportPage({ copy, report }: { copy: Copy; report: CopiedReport }
     ),
     link: (r) => `${path}${queryOf(r)}`,
   };
-  const Opening = SCREEN_SKELETONS[asked.screen];
   if (!hydrated)
     return (
       <Workspace slots={slots} route={asked} screens={screensOf(!!git)}>
         <div aria-busy="true" aria-label="Opening the Report">
           <ScreenColumn wide={asked.screen === "universe"}>
-            <Opening />
+            <ScreenSkeleton route={asked} />
           </ScreenColumn>
         </div>
       </Workspace>
