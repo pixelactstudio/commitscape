@@ -12,11 +12,11 @@ import {
 import { now, schema, scoped } from "@commitscape/server";
 import { keptOf } from "./shelf";
 import { pullsStateOf } from "./pull-reading";
-import { inside, openedWaits, peopleReviews } from "./pull-reviews";
+import { human, inside } from "./pull-reviews";
 import { closedOn, DAY, rowsOf, spanOf } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 
-const { pullRequests } = schema;
+const { pullRequests, pullReviews } = schema;
 
 const REVIEWERS_SHOWN = 10;
 const WEEKLY_UNDER = 120;
@@ -30,7 +30,13 @@ const waitCase = (column: string) =>
     `CASE ${PULL_WAIT_BUCKETS.map((b, i) => (b.under === null ? `ELSE ${i}` : `WHEN ${column} < ${b.under} THEN ${i}`)).join(" ")} END`,
   );
 
-const bucketsOf = (rows: { b: number | string; n: number | string }[]): number[] => {
+type Bucket = { b: number; n: number };
+
+const one = (select: SQL) => sql`(select to_jsonb(x) from (${select}) x)`;
+const all = (select: SQL) =>
+  sql`(select coalesce(jsonb_agg(to_jsonb(x)), '[]') from (${select}) x)`;
+
+const bucketsOf = (rows: Bucket[]): number[] => {
   const out = PULL_WAIT_BUCKETS.map(() => 0);
   for (const r of rows) out[Number(r.b)] = Number(r.n);
   return out;
@@ -66,106 +72,96 @@ export async function pullStats(
   const counts = await keptOf("pull stats", row.id, ask, async () => {
     const own = scoped(deps.db, [row.id]);
     const span = spanOf(ask, at);
-    const repo = sql`${pullRequests.repoId} = ${row.id}`;
-    const created = inside(sql`${pullRequests.createdAt}`, span);
-    const mergedIn = sql`${pullRequests.state} = 'MERGED' and ${inside(sql`${pullRequests.mergedAt}`, span)}`;
-    const closedIn = sql`${pullRequests.state} = 'CLOSED' and ${inside(closedOn, span)}`;
-    const stale = sql`${pullRequests.state} = 'OPEN' and ${pullRequests.updatedAt} < ${at - PULL_STALE_DAYS * DAY}`;
-    const opened = openedWaits(row.id, span);
-    const given = peopleReviews(row.id);
+    const created = inside(sql`created_at`, span);
+    const mergedIn = sql`state = 'MERGED' and ${inside(sql`merged_at`, span)}`;
+    const closedIn = sql`state = 'CLOSED' and ${inside(sql`closed_on`, span)}`;
+    const stale = sql`state = 'OPEN' and updated_at < ${at - PULL_STALE_DAYS * DAY}`;
     const days = span.since === null ? Infinity : (span.until - span.since) / DAY;
     const unit: "week" | "month" = days <= WEEKLY_UNDER ? "week" : "month";
-    const trunc = (column: SQL) =>
-      sql`extract(epoch from date_trunc(${sql.raw(`'${unit}'`)}, to_timestamp(${column}) at time zone 'UTC'))::bigint`;
-    const series = (on: SQL, column: SQL) =>
-      own.execute(
-        sql`select ${trunc(column)} as m, count(*)::int as n from ${pullRequests} where ${repo} and ${on} group by 1`,
+    const series = (on: SQL, column: string) =>
+      all(
+        sql`select extract(epoch from date_trunc(${sql.raw(`'${unit}'`)}, to_timestamp(${sql.raw(column)}) at time zone 'UTC'))::bigint as m, count(*)::int as n from p where ${on} group by 1`,
       );
 
     const before: PullSpan | null =
       span.since === null
         ? null
         : { since: span.since - (span.until - span.since), until: span.since - 1 };
-    const [
-      totals,
-      counted,
-      merging,
-      reviewing,
-      unreviewed,
-      opens,
-      merges,
-      closes,
-      sizes,
-      reviewers,
-      mergeBuckets,
-      reviewBuckets,
-      earlier,
-      reviewersAll,
-    ] = await Promise.all([
+    const pulls = sql`p as materialized (
+      select ${pullRequests.number} as number, ${pullRequests.state} as state, ${pullRequests.author} as author,
+        ${pullRequests.createdAt} as created_at, ${pullRequests.mergedAt} as merged_at, ${pullRequests.updatedAt} as updated_at,
+        ${pullRequests.changedFiles} as changed_files, ${pullRequests.additions} as additions, ${pullRequests.deletions} as deletions,
+        ${closedOn} as closed_on
+      from ${pullRequests} where ${pullRequests.repoId} = ${row.id})`;
+    const [ofPulls, ofReviews] = await Promise.all([
       own.execute(sql`
-      select count(*)::int as total, (count(*) filter (where changed_files is null))::int as unread,
-        (count(*) filter (where state = 'OPEN'))::int as open, (count(*) filter (where ${stale}))::int as idle
-      from ${pullRequests} where ${repo}`),
+      with ${pulls}
+      select
+        ${one(sql`select count(*)::int as total, (count(*) filter (where changed_files is null))::int as unread,
+          (count(*) filter (where state = 'OPEN'))::int as open, (count(*) filter (where ${stale}))::int as idle,
+          (count(*) filter (where ${created}))::int as opened, (count(*) filter (where ${mergedIn}))::int as merged, (count(*) filter (where ${closedIn}))::int as closed
+          from p`)} as totals,
+        ${one(sql`select count(*)::int as n,
+          percentile_cont(0.5) within group (order by merged_at - created_at) as median,
+          percentile_cont(0.9) within group (order by merged_at - created_at) as p90,
+          (count(*) filter (where merged_at - created_at < ${HOUR}))::int as b0,
+          (count(*) filter (where merged_at - created_at >= ${HOUR} and merged_at - created_at < ${DAY}))::int as b1,
+          (count(*) filter (where merged_at - created_at >= ${DAY} and merged_at - created_at < ${7 * DAY}))::int as b2,
+          (count(*) filter (where merged_at - created_at >= ${7 * DAY} and merged_at - created_at < ${30 * DAY}))::int as b3,
+          (count(*) filter (where merged_at - created_at >= ${30 * DAY}))::int as b4
+          from p where ${mergedIn}`)} as merging,
+        ${series(created, "created_at")} as opens,
+        ${series(mergedIn, "merged_at")} as merges,
+        ${series(closedIn, "closed_on")} as closes,
+        ${all(sql`select ${sizeCase} as size, (count(*) filter (where ${created}))::int as opened, (count(*) filter (where ${mergedIn}))::int as merged, (count(*) filter (where ${closedIn}))::int as closed,
+          percentile_cont(0.5) within group (order by case when ${mergedIn} then merged_at - created_at end) as merge_median
+          from p group by 1`)} as sizes,
+        ${all(sql`select ${waitCase("merged_at - created_at")} as b, count(*)::int as n from p where ${mergedIn} group by 1`)} as merge_buckets,
+        ${
+          before === null
+            ? sql`null`
+            : one(sql`select count(*)::int as n, percentile_cont(0.5) within group (order by merged_at - created_at) as median
+              from p where state = 'MERGED' and ${inside(sql`merged_at`, before)}`)
+        } as earlier`),
       own.execute(sql`
-      select (count(*) filter (where ${created}))::int as opened, (count(*) filter (where ${mergedIn}))::int as merged, (count(*) filter (where ${closedIn}))::int as closed
-      from ${pullRequests} where ${repo}`),
-      own.execute(sql`
-      select count(*)::int as n,
-        percentile_cont(0.5) within group (order by merged_at - created_at) as median,
-        percentile_cont(0.9) within group (order by merged_at - created_at) as p90,
-        (count(*) filter (where merged_at - created_at < ${HOUR}))::int as b0,
-        (count(*) filter (where merged_at - created_at >= ${HOUR} and merged_at - created_at < ${DAY}))::int as b1,
-        (count(*) filter (where merged_at - created_at >= ${DAY} and merged_at - created_at < ${7 * DAY}))::int as b2,
-        (count(*) filter (where merged_at - created_at >= ${7 * DAY} and merged_at - created_at < ${30 * DAY}))::int as b3,
-        (count(*) filter (where merged_at - created_at >= ${30 * DAY}))::int as b4
-      from ${pullRequests} where ${repo} and ${mergedIn}`),
-      own.execute(sql`
-      select count(*)::int as of, count(o.wait)::int as n,
-        percentile_cont(0.5) within group (order by o.wait) as median,
-        percentile_cont(0.9) within group (order by o.wait) as p90
-      from ${opened} o`),
-      own.execute(sql`
-      select count(*)::int as of,
-        (count(*) filter (where not exists (select 1 from ${given} r where r.number = ${pullRequests.number})))::int as n
-      from ${pullRequests} where ${repo} and ${mergedIn}`),
-      series(created, sql`created_at`),
-      series(mergedIn, sql`merged_at`),
-      series(closedIn, closedOn),
-      own.execute(sql`
-      select ${sizeCase} as size, (count(*) filter (where ${created}))::int as opened, (count(*) filter (where ${mergedIn}))::int as merged, (count(*) filter (where ${closedIn}))::int as closed,
-        percentile_cont(0.5) within group (order by case when ${mergedIn} then merged_at - created_at end) as merge_median
-      from ${pullRequests} where ${repo} group by 1`),
-      own.execute(sql`
-      select r.reviewer as login, count(*)::int as pulls, sum(r.reviews)::int as reviews,
-        percentile_cont(0.5) within group (order by case when r.first_at >= p.created_at then r.first_at - p.created_at end) as median
-      from ${given} r join ${pullRequests} p on p.repo_id = r.repo_id and p.number = r.number
-      where ${inside(sql`r.first_at`, span)}
-      group by r.reviewer order by pulls desc, reviews desc, login limit ${REVIEWERS_SHOWN}`),
-      own.execute(
-        sql`select ${waitCase("merged_at - created_at")} as b, count(*)::int as n from ${pullRequests} where ${repo} and ${mergedIn} group by 1`,
-      ),
-      own.execute(sql`
-      select ${waitCase("o.wait")} as b, count(*)::int as n
-      from ${opened} o where o.wait is not null group by 1`),
-      before === null
-        ? Promise.resolve(null)
-        : own.execute(sql`
-      select count(*)::int as n, percentile_cont(0.5) within group (order by merged_at - created_at) as median
-      from ${pullRequests} where ${repo} and ${pullRequests.state} = 'MERGED' and ${inside(sql`${pullRequests.mergedAt}`, before)}`),
-      own.execute(sql`
-      select count(distinct r.reviewer)::int as people, coalesce(sum(r.reviews), 0)::int as reviews
-      from ${given} r where ${inside(sql`r.first_at`, span)}`),
+      with ${pulls},
+      g as materialized (
+        select v.number, v.reviewer, v.reviews, v.first_at, q.number as pulled, q.created_at as opened_at
+        from ${pullReviews} v left join p q on q.number = v.number
+        where v.repo_id = ${row.id} and ${human("v.reviewer")} and v.reviewer is distinct from q.author),
+      f as materialized (select number, min(first_at) as first_at from g group by number),
+      o as materialized (
+        select case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end as wait
+        from p left join f on f.number = p.number where ${inside(sql`p.created_at`, span)})
+      select
+        ${one(sql`select count(*)::int as of, count(wait)::int as n,
+          percentile_cont(0.5) within group (order by wait) as median,
+          percentile_cont(0.9) within group (order by wait) as p90
+          from o`)} as reviewing,
+        ${one(sql`select count(*)::int as of, (count(*) filter (where f.number is null))::int as n
+          from p left join f on f.number = p.number where ${mergedIn}`)} as unreviewed,
+        ${all(sql`select ${waitCase("wait")} as b, count(*)::int as n from o where wait is not null group by 1`)} as review_buckets,
+        (select coalesce(jsonb_agg(to_jsonb(x) order by x.pulls desc, x.reviews desc, x.login), '[]') from (
+          select reviewer as login, count(*)::int as pulls, sum(reviews)::int as reviews,
+            percentile_cont(0.5) within group (order by case when first_at >= opened_at then first_at - opened_at end) as median
+          from g where pulled is not null and ${inside(sql`first_at`, span)}
+          group by reviewer order by pulls desc, reviews desc, login limit ${REVIEWERS_SHOWN}) x) as reviewers,
+        ${one(sql`select count(distinct reviewer)::int as people, coalesce(sum(reviews), 0)::int as reviews
+          from g where ${inside(sql`first_at`, span)}`)} as reviewers_all`),
     ]);
 
-    const t = rowsOf<Record<string, unknown>>(totals)[0] ?? {};
-    const c = rowsOf<Record<string, unknown>>(counted)[0] ?? {};
-    const m = rowsOf<Record<string, unknown>>(merging)[0] ?? {};
-    const f = rowsOf<Record<string, unknown>>(reviewing)[0] ?? {};
-    const u = rowsOf<Record<string, unknown>>(unreviewed)[0] ?? {};
-    const b = earlier === null ? null : (rowsOf<Record<string, unknown>>(earlier)[0] ?? {});
+    type Row = Record<string, unknown>;
+    const pulled = rowsOf<Row>(ofPulls)[0] ?? {};
+    const reviewed = rowsOf<Row>(ofReviews)[0] ?? {};
+    const t = (pulled.totals ?? {}) as Row;
+    const m = (pulled.merging ?? {}) as Row;
+    const b = (pulled.earlier ?? null) as Row | null;
+    const f = (reviewed.reviewing ?? {}) as Row;
+    const u = (reviewed.unreviewed ?? {}) as Row;
+    const everyone = (reviewed.reviewers_all ?? {}) as Row;
 
-    const found = [opens, merges, closes].map((r) =>
-      rowsOf<{ m: number | string; n: number }>(r).map((x) => ({ m: Number(x.m), n: num(x.n) })),
+    const found = [pulled.opens, pulled.merges, pulled.closes].map((r) =>
+      (r as { m: number; n: number }[]).map((x) => ({ m: Number(x.m), n: num(x.n) })),
     );
     const every = found.flat();
     let months: PullStats["months"] = null;
@@ -191,23 +187,24 @@ export async function pullStats(
     }
 
     const bySize = new Map(
-      rowsOf<{
-        size: PullSize;
-        opened: number;
-        merged: number;
-        closed: number;
-        merge_median: number | string | null;
-      }>(sizes).map((x) => [x.size, x]),
+      (
+        pulled.sizes as {
+          size: PullSize;
+          opened: number;
+          merged: number;
+          closed: number;
+          merge_median: number | null;
+        }[]
+      ).map((x) => [x.size, x]),
     );
-    const everyone = rowsOf<Record<string, unknown>>(reviewersAll)[0] ?? {};
     return {
       span,
       total: num(t.total),
       unread: num(t.unread),
-      opened: num(c.opened),
-      merged: num(c.merged),
+      opened: num(t.opened),
+      merged: num(t.merged),
       mergedBefore: b === null ? null : num(b.n),
-      closed: num(c.closed),
+      closed: num(t.closed),
       open: num(t.open),
       idle: num(t.idle),
       mergeTime: {
@@ -215,7 +212,7 @@ export async function pullStats(
         median: maybe(m.median),
         p90: maybe(m.p90),
         bands: [num(m.b0), num(m.b1), num(m.b2), num(m.b3), num(m.b4)],
-        buckets: bucketsOf(rowsOf(mergeBuckets)),
+        buckets: bucketsOf(pulled.merge_buckets as Bucket[]),
         before: maybe(b?.median),
       },
       firstReview: {
@@ -223,7 +220,7 @@ export async function pullStats(
         of: num(f.of),
         median: maybe(f.median),
         p90: maybe(f.p90),
-        buckets: bucketsOf(rowsOf(reviewBuckets)),
+        buckets: bucketsOf(reviewed.review_buckets as Bucket[]),
       },
       unreviewed: { n: num(u.n), of: num(u.of) },
       months,
@@ -234,12 +231,14 @@ export async function pullStats(
         closed: num(bySize.get(s.id)?.closed),
         mergeMedian: maybe(bySize.get(s.id)?.merge_median),
       })),
-      reviewers: rowsOf<{
-        login: string;
-        pulls: number;
-        reviews: number;
-        median: number | string | null;
-      }>(reviewers).map((r) => ({
+      reviewers: (
+        reviewed.reviewers as {
+          login: string;
+          pulls: number;
+          reviews: number;
+          median: number | null;
+        }[]
+      ).map((r) => ({
         login: r.login,
         pulls: num(r.pulls),
         reviews: num(r.reviews),

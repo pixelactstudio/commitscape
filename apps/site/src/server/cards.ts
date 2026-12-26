@@ -1,6 +1,6 @@
 import "@tanstack/react-start/server-only";
 import { Resvg } from "@resvg/resvg-js";
-import { and, eq, gt, inArray, like, or } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, like, or } from "drizzle-orm";
 import {
   key,
   repositoriesIn,
@@ -8,7 +8,7 @@ import {
   type CardImages,
   type Vitals,
 } from "@commitscape/data";
-import { now, repoId, schema } from "@commitscape/server";
+import { aside, now, repoId, schema } from "@commitscape/server";
 import {
   badgeOf,
   badgeSvg,
@@ -26,11 +26,12 @@ import {
 } from "@commitscape/ui";
 import { renderCard, renderWords, type DrawContext } from "@commitscape/ui/cards/render";
 import * as read from "./card-data";
+import { avatarOf } from "./faces";
 import { SiteError } from "./http";
 import { isHidden } from "./people";
 import { reportEntry, type Deps } from "./repos";
 
-const { closings, personDays, profiles, repositories } = schema;
+const { closings, people, personDays, profiles, repositories } = schema;
 
 export const CARD_FOR = 6 * 3600;
 const PENDING_FOR = 60;
@@ -46,26 +47,6 @@ export type Subject = {
 };
 export type Format = "svg" | "png";
 export type Served = { body: Uint8Array; type: string; maxAge: number; ms: number | null };
-
-const faces = new Map<string, Promise<string | null>>();
-
-/** A GitHub avatar as a data URL, kept in memory; avatars come from GitHub's image host, never its API. */
-export function avatarOf(login: string): Promise<string | null> {
-  const key = login.toLowerCase();
-  let found = faces.get(key);
-  if (!found) {
-    found = fetch(`https://github.com/${encodeURIComponent(login)}.png?size=112`)
-      .then(async (r) =>
-        r.ok
-          ? `data:${r.headers.get("content-type") ?? "image/png"};base64,${Buffer.from(await r.arrayBuffer()).toString("base64")}`
-          : null,
-      )
-      .catch(() => null);
-    faces.set(key, found);
-    if (faces.size > 2000) faces.delete(faces.keys().next().value as string);
-  }
-  return found;
-}
 
 async function images(deps: CardDeps, logins: (string | null)[]): Promise<CardImages> {
   const out: CardImages = {};
@@ -181,16 +162,21 @@ function keyOf(
   return `cards/${who}/${name}.${format}`;
 }
 
-type Drawn = { svg: string; png: Uint8Array; ms: number };
+type Drawn = { svg: string; png: () => Uint8Array; ms: number };
 
 const pngOf = (svg: string) =>
   new Resvg(svg, { fitTo: { mode: "zoom", value: 2 }, font: { loadSystemFonts: false } })
     .render()
     .asPng();
 
-/** Draws the Card a link to a repository shows from what is published now, and keeps it in place of any kept copy. */
-export async function drawPreview(deps: CardDeps, owner: string, repo: string): Promise<void> {
-  await store(deps, "repository", { owner, repo }, "light", DEFAULT_OPTIONS);
+/** Draws one of a repository's Cards, the one a link to it shows when none is named, from what is published now, and keeps it in place of any kept copy. */
+export async function drawAhead(
+  deps: CardDeps,
+  owner: string,
+  repo: string,
+  kind: DrawnKind = "repository",
+): Promise<void> {
+  await store(deps, kind, { owner, repo }, "light", DEFAULT_OPTIONS);
 }
 
 /** Loads the fonts and the code that draw a Card and its PNG, so the first Card asked for does not pay for it. */
@@ -215,7 +201,11 @@ async function draw(
     const started = performance.now();
     const badge = await badgeData(deps, kind, s.owner ?? "", s.repo ?? "");
     return badge
-      ? { svg: badgeSvg(badge, theme), png: new Uint8Array(), ms: performance.now() - started }
+      ? {
+          svg: badgeSvg(badge, theme),
+          png: () => new Uint8Array(),
+          ms: performance.now() - started,
+        }
       : null;
   }
   const data = await SOURCES[kind](deps, s);
@@ -228,7 +218,8 @@ async function draw(
   };
   const started = performance.now();
   const out = await renderCard(kind, data as never, ctx);
-  return { svg: out.svg, png: pngOf(out.still), ms: performance.now() - started };
+  let png: Uint8Array | undefined;
+  return { svg: out.svg, png: () => (png ??= pngOf(out.still)), ms: performance.now() - started };
 }
 
 const refreshing = new Set<string>();
@@ -243,6 +234,26 @@ async function isPrivateRepo(deps: CardDeps, owner: string, repo: string): Promi
   return row?.isPrivate === true;
 }
 
+async function keep(
+  deps: CardDeps,
+  kind: Kind,
+  s: Subject,
+  theme: CardTheme,
+  options: CardOptions,
+  drawn: Drawn,
+  at: number,
+): Promise<void> {
+  const svg = keyOf(kind, s, theme, "svg", options);
+  const png = drawn.png();
+  await Promise.all([
+    deps.storage.put(svg, drawn.svg, { type: "image/svg+xml" }),
+    ...(png.byteLength > 0
+      ? [deps.storage.put(keyOf(kind, s, theme, "png", options), png, { type: "image/png" })]
+      : []),
+  ]);
+  await deps.storage.put(`${svg}.at`, String(at), { type: "text/plain" });
+}
+
 async function store(
   deps: CardDeps,
   kind: Kind,
@@ -250,25 +261,66 @@ async function store(
   theme: CardTheme,
   options: CardOptions,
 ) {
-  const at = String(now());
+  const at = now();
   const drawn = await draw(deps, kind, s, theme, options);
-  if (!drawn) return drawn;
-  const svg = keyOf(kind, s, theme, "svg", options);
-  await Promise.all([
-    deps.storage.put(svg, drawn.svg, { type: "image/svg+xml" }),
-    ...(drawn.png.byteLength > 0
-      ? [
-          deps.storage.put(keyOf(kind, s, theme, "png", options), drawn.png, {
-            type: "image/png",
-          }),
-        ]
-      : []),
-    deps.storage.put(`${svg}.at`, at, { type: "text/plain" }),
-  ]);
+  if (drawn) await keep(deps, kind, s, theme, options, drawn, at);
   return drawn;
 }
 
+const keeping = new Map<string, { drawn: Drawn; at: number; done: Promise<void> }>();
+
+/** Waits for every Card still being stored. */
+export const cardsKept = () => Promise.allSettled([...keeping.values()].map((k) => k.done));
+
+function keepBehind(
+  deps: CardDeps,
+  kind: Kind,
+  s: Subject,
+  theme: CardTheme,
+  options: CardOptions,
+  drawn: Drawn,
+  at: number,
+): void {
+  const svg = keyOf(kind, s, theme, "svg", options);
+  const before = keeping.get(svg)?.done ?? new Promise<void>((next) => setImmediate(next));
+  const done: Promise<void> = before
+    .then(() => aside(() => keep(deps, kind, s, theme, options, drawn, at)))
+    .catch((e: unknown) => console.warn(`Card not kept: ${svg}`, e))
+    .finally(() => {
+      if (keeping.get(svg)?.done === done) keeping.delete(svg);
+    });
+  keeping.set(svg, { drawn, at, done });
+}
+
+const bytesOf = (drawn: Drawn, format: Format) =>
+  format === "svg" ? new TextEncoder().encode(drawn.svg) : drawn.png();
+
+async function keptCard(deps: CardDeps, svg: string, format: Format) {
+  const held = keeping.get(svg);
+  if (held) return { body: bytesOf(held.drawn, format), drawnAt: held.at };
+  const [kept, written] = await Promise.all([
+    deps.storage.get(format === "svg" ? svg : svg.replace(/svg$/, "png")),
+    deps.storage.get(`${svg}.at`),
+  ]);
+  return {
+    body: kept && written ? kept.body : null,
+    drawnAt: Number(new TextDecoder().decode(written?.body ?? new Uint8Array())) || 0,
+  };
+}
+
+async function optedOutSince(deps: CardDeps, drawnAt: number): Promise<boolean> {
+  const [any] = await deps.db
+    .select({ login: people.login })
+    .from(people)
+    .where(
+      and(gte(people.updatedAt, drawnAt), or(eq(people.hidden, true), eq(people.listed, false))),
+    )
+    .limit(1);
+  return !!any;
+}
+
 async function closedSince(deps: CardDeps, s: Subject, drawnAt: number): Promise<boolean> {
+  if (s.repo && !s.login && (await optedOutSince(deps, drawnAt))) return true;
   const later = gt(closings.at, drawnAt);
   const [any] = await deps.db.select({ key: closings.key }).from(closings).where(later).limit(1);
   if (!any) return false;
@@ -307,7 +359,7 @@ async function closedSince(deps: CardDeps, s: Subject, drawnAt: number): Promise
   return !!closed;
 }
 
-/** A Card as an image: the stored copy while it is under six hours old and no repository it may name closed since, a stale one while a new one is drawn in the background, and a Card that says it is still being read while there is nothing to draw. */
+/** A Card as an image, answered as soon as the format asked for is drawn and stored after: the stored copy while it is under six hours old, no repository it may name closed since and, for a repository's, nobody chose to stay out of lists since, a stale one while a new one is drawn in the background, and a Card that says it is still being read while there is nothing to draw. */
 export async function cardImage(
   deps: CardDeps,
   kind: Kind,
@@ -329,11 +381,10 @@ export async function cardImage(
         narrow: asked.narrow && asked.shape === "card" && CARDS[kind].narrow,
       };
   const type = format === "svg" ? "image/svg+xml" : "image/png";
-  const at = `${keyOf(kind, subject, theme, "svg", options)}.at`;
+  const svgKey = keyOf(kind, subject, theme, "svg", options);
   const stored = keyOf(kind, subject, theme, format, options);
-  const [kept, written] = await Promise.all([deps.storage.get(stored), deps.storage.get(at)]);
-  const drawnAt = Number(new TextDecoder().decode(written?.body ?? new Uint8Array())) || 0;
-  if (kept && !(await closedSince(deps, subject, drawnAt))) {
+  const { body, drawnAt } = await keptCard(deps, svgKey, format);
+  if (body && !(await closedSince(deps, subject, drawnAt))) {
     const age = now() - drawnAt;
     if (age > CARD_FOR && !refreshing.has(stored)) {
       refreshing.add(stored);
@@ -341,24 +392,25 @@ export async function cardImage(
         .catch((e: unknown) =>
           e instanceof SiteError && e.status === 404
             ? deps.storage.delete([
-                keyOf(kind, subject, theme, "svg", options),
+                svgKey,
                 keyOf(kind, subject, theme, "png", options),
-                at,
+                `${svgKey}.at`,
               ])
             : null,
         )
         .finally(() => refreshing.delete(stored));
     }
-    return { body: kept.body, type, maxAge: CARD_FOR, ms: null };
+    return { body, type, maxAge: CARD_FOR, ms: null };
   }
-  const drawn = await store(deps, kind, subject, theme, options);
-  if (drawn)
-    return {
-      body: format === "svg" ? new TextEncoder().encode(drawn.svg) : drawn.png,
-      type,
-      maxAge: CARD_FOR,
-      ms: drawn.ms,
-    };
+  const at = now();
+  const drawn = await draw(deps, kind, subject, theme, options);
+  if (drawn) {
+    const started = performance.now();
+    const asAsked = bytesOf(drawn, format);
+    const ms = drawn.ms + (performance.now() - started);
+    keepBehind(deps, kind, subject, theme, options, drawn, at);
+    return { body: asAsked, type, maxAge: CARD_FOR, ms };
+  }
   if (isBadge(kind))
     return {
       body: new TextEncoder().encode(badgeSvg(notBuilt(kind), theme)),

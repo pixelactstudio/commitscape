@@ -26,7 +26,9 @@ import {
 } from "@commitscape/data";
 import {
   adoptProofs,
+  aside,
   closedAmong,
+  completeCopy,
   copyOf,
   gitPullKey,
   isQuickPack,
@@ -66,7 +68,7 @@ import { PLACES_PATH } from "./places";
 import { projectsOf, projectUse } from "./projects";
 import { pullBoard } from "./pull-board";
 import { pullCycle } from "./pull-cycle";
-import { pullInsight } from "./pull-insight";
+import { pullInsights } from "./pull-insight";
 import { pullStats } from "./pull-stats";
 import { pullWaits, reviewPairs, reviewTrend } from "./pull-waits";
 import { listPulls, pullAuthors, pullHeader, pullLabels } from "./pulls";
@@ -81,7 +83,16 @@ import { workOf } from "./work";
 import { workMoreOf } from "./work-more";
 import { youWindowOf } from "./you-window";
 
-const { copies, githubReleases, profiles, proofs, pullRequests, repositories, repoGit } = schema;
+const {
+  copies,
+  copyRepositories,
+  githubReleases,
+  profiles,
+  proofs,
+  pullRequests,
+  repositories,
+  repoGit,
+} = schema;
 
 export const COPY_LIMIT: Limit = { action: "copy", max: 30, seconds: 3600 };
 export const SAME_WITHIN = 3600;
@@ -96,6 +107,7 @@ const BRANCHES_KEPT = 60;
 const OPEN_PULLS_KEPT = 30;
 const PULL_GIT_BYTES = 200_000;
 const AT_ONCE = 6;
+const GATHERING_AT_ONCE = 2;
 const BODIES = 64 * 1024 ** 2;
 const ID = /^[A-Za-z0-9_-]{22}$/;
 const WINDOWS = ["30d", "90d", "1y", "all"] as const;
@@ -130,21 +142,26 @@ export type ReportBody = CopiedReport & {
   releasesReadAt: number | null;
   pulls: CopiedPull[];
   comparison?: Comparison;
+  pending?: true;
 };
 
 /** Who makes a Copy: their account, and their GitHub login for what only they may share. */
 export type Maker = Viewer & { login: () => Promise<string | null> };
 
-type Made = Omit<NewCopy, "userId">;
+type Made = Omit<NewCopy, "userId" | "parts"> & { parts: () => Promise<NewCopy["parts"]> };
 
 export const gone = () => new SiteError(404, NO_COPY, { reason: "no_copy" });
 
-async function each<T>(items: T[], run: (item: T) => Promise<void>): Promise<void> {
+async function each<T>(
+  items: T[],
+  run: (item: T) => Promise<void>,
+  lanes = AT_ONCE,
+): Promise<void> {
   const left = [...items];
   const work = async () => {
     for (let item = left.shift(); item !== undefined; item = left.shift()) await run(item);
   };
-  await Promise.all(Array.from({ length: AT_ONCE }, work));
+  await Promise.all(Array.from({ length: lanes }, work));
 }
 
 const quiet = <T>(run: Promise<T>): Promise<T | null> =>
@@ -196,10 +213,10 @@ async function askedOf(
     .from(repoGit)
     .where(eq(repoGit.repoId, id));
   const open = await listPulls(deps, viewer, owner, name, { state: "open", window: "all" });
-  for (const { number } of open.rows.slice(0, OPEN_PULLS_KEPT)) {
+  const shown = open.rows.slice(0, OPEN_PULLS_KEPT).map((r) => r.number);
+  for (const number of shown) {
     later(askedName("pull", number), () => pullHeader(deps, viewer, owner, name, number));
     if (!git) continue;
-    later(askedName("pullInsight", number), () => pullInsight(deps, viewer, owner, name, number));
     later(askedName("pullGit", number), async () => {
       const found = await readGitJson(deps.storage, gitPullKey(git.prefix, number));
       return JSON.stringify(found ?? null).length <= PULL_GIT_BYTES ? found : null;
@@ -213,13 +230,22 @@ async function askedOf(
     )) ?? [])
       kept[askedName("branchInsight", position)] = insight;
   };
-  await Promise.all([
-    insights(),
-    each(jobs, async ([ask, run]) => {
+  const pullsAgainst = async () => {
+    if (!git) return;
+    for (const [number, insight] of (await quiet(pullInsights(deps, viewer, owner, name, shown))) ??
+      [])
+      kept[askedName("pullInsight", number)] = insight;
+  };
+  later("", insights);
+  later("", pullsAgainst);
+  await each(
+    jobs,
+    async ([ask, run]) => {
       const value = await quiet(run());
       if (value !== null && value !== undefined) kept[ask] = value;
-    }),
-  ]);
+    },
+    GATHERING_AT_ONCE,
+  );
   return kept;
 }
 
@@ -240,20 +266,9 @@ async function answersOf(deps: Deps, viewer: Viewer, id: string, owner: string, 
   return answers;
 }
 
-type Part = {
-  body: ReportBody;
-  pack: NonNullable<NewCopy["parts"][number]["pack"]>;
-  repository: CopiedRepository;
-  since: number;
-};
+type Opened = Awaited<ReturnType<typeof openPart>>;
 
-async function reportPart(
-  deps: Deps,
-  viewer: Viewer,
-  owner: string,
-  name: string,
-  part: number,
-): Promise<Part> {
+async function openPart(deps: Deps, viewer: Viewer, owner: string, name: string) {
   const since = now();
   const token = await viewer.token();
   if (!token) throw new SiteError(401, SIGN_IN_AGAIN, { reason: "token_lost" });
@@ -273,11 +288,23 @@ async function reportPart(
   const pack = await packOf(deps.db, row.indexId, { after: row.reportAt });
   if (!pack || row.indexId === null || isQuickPack(pack))
     throw new SiteError(409, "This Report is still being read. Share it once it is done.");
-  const [head, git, answers, frozen, releases, pulls] = await Promise.all([
+  return {
+    since,
+    owner,
+    name,
+    row,
+    facts: asked.facts,
+    pack: { si: row.indexId, key: pack, bytes: row.reportBytes ?? 0 },
+    repository: { name: row.id, githubId: asked.githubId },
+  };
+}
+
+async function reportPart(deps: Deps, viewer: Viewer, opened: Opened, part: number) {
+  const { owner, name, row } = opened;
+  const [head, git, answers, releases, pulls] = await Promise.all([
     reportHead(deps, viewer, owner, name),
     gitStatus(deps, viewer, owner, name),
     answersOf(deps, viewer, row.id, owner, name),
-    askedOf(deps, viewer, row.id, owner, name),
     deps.db
       .select()
       .from(githubReleases)
@@ -297,39 +324,36 @@ async function reportPart(
       .orderBy(desc(pullRequests.number))
       .limit(PULLS_KEPT),
   ]);
-  return {
-    since,
-    repository: { name: row.id, githubId: asked.githubId },
-    pack: { si: row.indexId, key: pack, bytes: row.reportBytes ?? 0 },
-    body: {
-      part,
-      owner: row.owner,
-      name: row.name,
-      head: row.reportHead,
-      builtAt: head.at,
-      facts: asked.facts,
-      meta: head.index.meta,
-      stats: head.index.stats,
-      logins: head.logins,
-      git,
-      answers,
-      asked: frozen,
-      releases: Object.fromEntries(
-        releases.map((r, i) => [
-          r.tag,
-          {
-            name: r.name,
-            prerelease: r.prerelease,
-            published_at: r.publishedAt,
-            url: r.url,
-            body: i < BODIES_KEPT ? r.body : null,
-          },
-        ]),
-      ),
-      releasesReadAt: row.releasesReadAt,
-      pulls: pulls.map((p) => ({ ...p, labels: p.labels ?? [], state: p.state.toLowerCase() })),
-    },
+  const body: ReportBody = {
+    part,
+    owner: row.owner,
+    name: row.name,
+    head: row.reportHead,
+    builtAt: head.at,
+    facts: opened.facts,
+    meta: head.index.meta,
+    stats: head.index.stats,
+    logins: head.logins,
+    git,
+    answers,
+    asked: {},
+    releases: Object.fromEntries(
+      releases.map((r, i) => [
+        r.tag,
+        {
+          name: r.name,
+          prerelease: r.prerelease,
+          published_at: r.publishedAt,
+          url: r.url,
+          body: i < BODIES_KEPT ? r.body : null,
+        },
+      ]),
+    ),
+    releasesReadAt: row.releasesReadAt,
+    pulls: pulls.map((p) => ({ ...p, labels: p.labels ?? [], state: p.state.toLowerCase() })),
+    pending: true,
   };
+  return { body, pack: opened.pack };
 }
 
 async function reportsCopy(
@@ -338,28 +362,74 @@ async function reportsCopy(
   kind: "report" | "compare",
   names: { owner: string; name: string }[],
 ): Promise<Made> {
-  const parts = await Promise.all(
-    names.map((r, i) => reportPart(deps, viewer, r.owner, r.name, i)),
-  );
-  const called = parts.map((p) => `${p.body.owner}/${p.body.name}`);
-  if (kind === "compare" && parts[0]) {
-    const found = await comparisonOf(deps, { ...viewer, ...nobody }, called);
-    parts[0].body.comparison = {
-      ...found,
-      sides: found.sides.map((s) => ({ ...s, lookup: { ...s.lookup, build: null } })),
-    };
-  }
+  const opened = await Promise.all(names.map((r) => openPart(deps, viewer, r.owner, r.name)));
+  const called = opened.map((p) => `${p.row.owner}/${p.row.name}`);
   return {
     kind,
     path: (id) => (kind === "report" ? `/gh/${called[0]}/copy/${id}` : `/compare/copy/${id}`),
     title: called.join(", "),
     people: [],
-    repositories: parts.map((p) => p.repository),
-    version: parts.map((p) => p.pack.key).join("\n"),
-    since: Math.min(...parts.map((p) => p.since)),
-    parts: parts.map(({ body, pack }) => ({ body, pack })),
+    repositories: opened.map((p) => p.repository),
+    version: opened.map((p) => p.pack.key).join("\n"),
+    since: Math.min(...opened.map((p) => p.since)),
+    parts: async () => {
+      const parts = await Promise.all(opened.map((p, i) => reportPart(deps, viewer, p, i)));
+      if (kind === "compare" && parts[0]) {
+        const found = await comparisonOf(deps, { ...viewer, ...nobody }, called);
+        parts[0].body.comparison = {
+          ...found,
+          sides: found.sides.map((s) => ({ ...s, lookup: { ...s.lookup, build: null } })),
+        };
+      }
+      return parts;
+    },
   };
 }
+
+const finishing = new Map<string, Promise<void>>();
+
+async function asCopied(deps: Deps, viewer: Viewer, id: string, body: ReportBody) {
+  const row = await readable(deps, viewer, body.owner, body.name);
+  if (row.isPrivate || row.status !== "ok") return null;
+  const [copied] = await deps.db
+    .select({ githubId: copyRepositories.githubId })
+    .from(copyRepositories)
+    .where(
+      and(
+        eq(copyRepositories.copyId, id),
+        eq(copyRepositories.name, `${body.owner}/${body.name}`.toLowerCase()),
+      ),
+    );
+  return copied && (row.githubId === null || row.githubId === copied.githubId) ? row : null;
+}
+
+async function completePart(deps: Deps, viewer: Viewer, id: string, part: number): Promise<void> {
+  const found = await readCopyBody(deps.storage, id, part);
+  const body = found?.body as ReportBody | undefined;
+  if (!body?.pending) return;
+  const { pending: _, ...whole } = body;
+  const row = await asCopied(deps, viewer, id, body);
+  if (!row) return;
+  const asked = await askedOf(deps, viewer, row.id, body.owner, body.name);
+  if (!(await asCopied(deps, viewer, id, body))) return;
+  await completeCopy(deps.db, deps.storage, id, part, { ...whole, asked });
+}
+
+/** Gathers what one part of a Report's Copy answers about pull requests, issues and branches, which is done after its link is given; whoever asks for one of those answers before it is done waits for this. */
+export function finishPart(deps: Deps, viewer: Viewer, id: string, part: number): Promise<void> {
+  const key = `${id}/${part}`;
+  let running = finishing.get(key);
+  if (!running) {
+    running = aside(() => completePart(deps, viewer, id, part)).finally(() =>
+      finishing.delete(key),
+    );
+    finishing.set(key, running);
+  }
+  return running;
+}
+
+/** Waits for every Copy still being gathered. */
+export const copiesFinishing = () => Promise.allSettled([...finishing.values()]);
 
 async function listed(
   deps: Deps,
@@ -443,7 +513,7 @@ async function profileCopy(deps: Deps, viewer: Viewer, login: string): Promise<M
 
 async function parted(deps: Deps, value: unknown, since: number) {
   const { body, repositories: named } = await listed(deps, value, since);
-  return { repositories: named, since, parts: [{ body, pack: null }] };
+  return { repositories: named, since, parts: async () => [{ body, pack: null }] };
 }
 
 async function versusCopy(deps: Deps, viewer: Viewer, a: string, b: string): Promise<Made> {
@@ -528,8 +598,10 @@ async function workMade(
     ask.reviews === false ? { ...found, reviews: { pulls: 0, repositories: [] } } : found;
   const work = ask.reviews === false ? { ...shown, noReviews: true } : shown;
   const { body, repositories } = await listed(deps, { ...work, more }, read.at);
+  const made = workCopy(body as Work, userId);
   return {
-    ...workCopy(body as Work, userId),
+    ...made,
+    parts: async () => made.parts,
     repositories,
     version: JSON.stringify([
       ask.from,
@@ -560,8 +632,14 @@ export async function makeCopy(
   const had = await sameCopy(deps.db, s.userId, copy.kind, copy.version, SAME_WITHIN);
   if (had && (await stateOf(deps, had.id).catch(() => null)))
     return { id: had.id, path: had.path, made: false };
-  const kept = await keepCopy(deps.db, deps.storage, { ...copy, userId: s.userId });
+  const parts = await copy.parts();
+  const kept = await keepCopy(deps.db, deps.storage, { ...copy, parts, userId: s.userId });
   if ("refused" in kept) throw new SiteError(...NOT_KEPT[kept.refused]);
+  if (copy.kind === "report" || copy.kind === "compare")
+    for (const part of parts.keys())
+      void finishPart(deps, maker, kept.id, part).catch((e: unknown) =>
+        console.warn(`Copy ${kept.id} not gathered yet`, e),
+      );
   return { id: kept.id, path: copy.path(kept.id), made: true };
 }
 
@@ -632,7 +710,8 @@ export async function bodyOf<T>(
   if (!found) {
     const read = await readCopyBody(deps.storage, row.id, part);
     if (!read) throw gone();
-    bodies.set(key, (found = read));
+    found = read;
+    if (!(read.body as { pending?: true }).pending) bodies.set(key, read);
   }
   return found.body as T;
 }

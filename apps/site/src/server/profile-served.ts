@@ -3,6 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { sentProfile, type Profile } from "@commitscape/data";
 import { aside, eachTime } from "@commitscape/server";
 import { siteAnalytics } from "./context";
+import { avatarOf } from "./faces";
 import { mergedLastOf } from "./merged-last";
 import { personDaysOf } from "./person-days";
 import { profileNow, type ProfileViewer } from "./profiles";
@@ -29,6 +30,7 @@ export function viewerFor(asOthers: boolean | undefined): Reader {
 /** A Profile on its way to a page, counted as served; the person's own visit reads the copy others see too. */
 export async function served(viewer: Reader, login: string, profile: Profile) {
   const request = getRequest();
+  void avatarOf(login);
   if (profile.scope === "self")
     void aside(() =>
       profileNow(profileDeps(), { ...viewer, login: nobody }, login, { wait: false }),

@@ -874,6 +874,7 @@ export const indexCommits = pgTable(
   (t) => [
     primaryKey({ columns: [t.si, t.sha] }),
     index("index_commits_at").on(t.si, t.at),
+    index("index_commits_written").on(t.si, sql`(${t.at} + ${t.authorDelta})`),
     index("index_commits_signature").on(t.si, t.signature, t.at),
   ],
 );

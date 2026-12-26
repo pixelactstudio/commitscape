@@ -17,7 +17,7 @@ import {
   personCardData,
   storedProfile,
 } from "./card-data";
-import { CARD_FOR, cardImage, drawPreview, type CardDeps } from "./cards";
+import { CARD_FOR, cardImage as answered, cardsKept, drawAhead, type CardDeps } from "./cards";
 import { saveChoices } from "./people";
 
 const { profiles } = schema;
@@ -102,6 +102,14 @@ async function store(deps: Awaited<ReturnType<typeof cardDeps>>) {
 const text = (body: Uint8Array) => new TextDecoder().decode(body);
 const alice = { login: "alice" };
 
+async function cardImage(...args: Parameters<typeof answered>) {
+  try {
+    return await answered(...args);
+  } finally {
+    await cardsKept();
+  }
+}
+
 describe("a Card as an image", () => {
   test("drawn from the stored Profile, stored, then served as stored for six hours", async () => {
     const deps = await cardDeps();
@@ -116,6 +124,31 @@ describe("a Card as an image", () => {
     expect(png.ms).toBeNull();
     expect((await cardImage(deps, "numbers", alice, "dark", "svg")).ms).toBeNull();
     expect(deps.faces).toEqual(["alice"]);
+  });
+
+  test("is answered before it is stored, served as drawn meanwhile, and never stored by halves", async () => {
+    const deps = await cardDeps();
+    await store(deps);
+    let fail = () => {};
+    const failing = new Promise<void>((resolve) => (fail = resolve));
+    const put = deps.storage.put.bind(deps.storage);
+    deps.storage.put = async (key, body, options) => {
+      if (!key.endsWith(".png")) return put(key, body, options);
+      await failing;
+      throw new Error("storage is down");
+    };
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const first = await answered(deps, "numbers", alice, "dark", "svg");
+    const meanwhile = await answered(deps, "numbers", alice, "dark", "svg");
+    expect(first.ms).not.toBeNull();
+    expect(meanwhile.ms).toBeNull();
+    expect(text(meanwhile.body)).toBe(text(first.body));
+    fail();
+    await cardsKept();
+    expect(warned).toHaveBeenCalledOnce();
+    expect([...deps.storage.objects.keys()].filter((k) => k.endsWith(".at"))).toEqual([]);
+    expect((await cardImage(deps, "numbers", alice, "dark", "svg")).ms).not.toBeNull();
+    warned.mockRestore();
   });
 
   test("is drawn again without a repository that closed since, though the stored image is not six hours old", async () => {
@@ -330,7 +363,7 @@ describe("a repository's preview Card", () => {
     );
     await deps.db.update(schema.repositories).set({ reportKey: newer });
     expect(await card()).toBe(first);
-    await drawPreview(deps, "acme", "rocket");
+    await drawAhead(deps, "acme", "rocket");
     expect(await card()).not.toBe(first);
   });
 });
@@ -408,6 +441,26 @@ describe("a repository's and an organisation's Cards", () => {
     await expect(
       cardImage(deps, "people", { owner: "acme", repo: "nothing" }, "light", "svg"),
     ).rejects.toThrow("no Cards");
+  });
+
+  test("a Card drawn ahead is drawn again once somebody in it chose to stay out of lists", async () => {
+    const deps = await cardDeps();
+    await builtRepo(deps, "acme/rocket", {
+      "/api/people?window=1y": {
+        window: "1y",
+        basis: { commits: 94, people: 2 },
+        people: [person(1, "ada", 4), person(2, "bo", 90)],
+      },
+    });
+    await drawAhead(deps, "acme", "rocket", "people");
+    const card = async () =>
+      (await cardImage(deps, "people", { owner: "acme", repo: "rocket" }, "light", "svg")).ms;
+    expect(await card()).toBeNull();
+    await deps.db
+      .insert(schema.user)
+      .values({ id: "u-ada", name: "Ada", email: "ada@example.com", login: "ada" });
+    await saveChoices(deps, "u-ada", "ada", { listed: false });
+    expect(await card()).not.toBeNull();
   });
 
   test("a Bot is neither drawn nor counted among the people of a repository", async () => {
