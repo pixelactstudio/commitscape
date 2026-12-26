@@ -1,12 +1,18 @@
-use std::collections::{HashMap, HashSet};
+use std::borrow::Cow;
+use std::cmp::Reverse;
+use std::sync::Arc;
 
-use commitscape_core::{AuthorId, CommitKind, FileId, Index, Month};
-use commitscape_metrics::{is_lockfile, Analysis, DirectoryOwnership, Owner, Window};
+use commitscape_core::{CommitKind, FileId, Index, Month, Role};
+use commitscape_metrics::facts::{each_once, Seen, Tally, Tree};
+use commitscape_metrics::quick::QuickMap;
+use commitscape_metrics::{Analysis, CoupledPair, DirectoryOwnership, Owner, Window};
+use rayon::prelude::*;
 use serde::Serialize;
+use serde_json::Value;
 
 use super::{Asked, Held, Input};
-use crate::api::{self, role_word, wider_where, Context};
-use crate::lists::{ListPage, Lists};
+use crate::api::{self, wider_where, Context};
+use crate::lists::{cuts_lists, reads_rows, shown, Cut, Cutter, ListPage, Lists, Row};
 use crate::presence::{Lasts, Presence, ACTIVE_DAYS, QUIET_DAYS};
 
 pub mod areas;
@@ -17,9 +23,10 @@ pub mod summary;
 pub mod trend;
 
 pub use areas::HeldArea;
+use coupling::Linked;
 pub use coupling::{CoupledFile, CoupledGroup, CouplingKind};
 pub use person::{RiskPeople, RiskPerson, PEOPLE_PATH, PERSON_PATH};
-pub use summary::{Concentration, Knowledge, RiskSummary};
+pub use summary::{Code, Concentration, Knowledge, MainOwners, RiskSummary};
 pub use trend::{RiskTrend, TREND_PATH};
 
 pub const PATH: &str = "/api/risk";
@@ -113,6 +120,14 @@ impl Strength {
             Some(Strength::Weak)
         } else {
             None
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Strength::Strong => "strong",
+            Strength::Moderate => "moderate",
+            Strength::Weak => "weak",
         }
     }
 }
@@ -265,6 +280,16 @@ pub struct FolderOwners {
     pub owners: Vec<OwnerShare>,
 }
 
+reads_rows! {
+    CoupledGroup: [folder], [role];
+    DepartedFolder: [folder], [];
+    Island: [folder], [];
+    FolderOwners: [folder], [];
+    components::FolderCoupledRow: [first, second], [];
+}
+
+cuts_lists!(Risk: groups, departed, quiet, islands, folders, folder_coupling);
+
 fn rounded(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0
 }
@@ -279,10 +304,9 @@ fn share(part: u32, whole: u32) -> f64 {
 
 /// The value at a percentile of some numbers by nearest rank: the smallest one at least that share of them are at or below. With fewer than four numbers the 75th is the largest.
 pub fn percentile(values: &[u64], percent: usize) -> Option<u64> {
-    let mut sorted = values.to_vec();
-    sorted.sort_unstable();
-    let rank = (sorted.len() * percent).div_ceil(100);
-    sorted.get(rank.max(1) - 1).copied()
+    let mut values = values.to_vec();
+    let rank = (values.len() * percent).div_ceil(100).max(1) - 1;
+    (rank < values.len()).then(|| *values.select_nth_unstable(rank).1)
 }
 
 /// A folder as the Risk map names it: its path with a trailing slash, and empty for the repository's root.
@@ -295,63 +319,14 @@ pub fn depth_of(dir: &[u8]) -> u32 {
     dir.iter().filter(|&&b| b == b'/').count() as u32
 }
 
-fn parent_dir(dir: &[u8]) -> Option<&[u8]> {
-    if dir.is_empty() {
-        return None;
+/// Counts the commits people made in the Window (merges and Bulk Commits aside) that changed a file, by person: one that changed it twice counts twice.
+pub fn people_on(a: &Analysis<'_>, file: FileId, tally: &mut Tally) {
+    let track = a.track();
+    tally.clear();
+    let touched = a.by_file().within(file.idx(), a.span()).iter();
+    for person in touched.filter_map(|&p| track.maker_of(p as usize)) {
+        tally.add(person);
     }
-    let inner = dir.get(..dir.len() - 1).unwrap_or_default();
-    Some(match inner.iter().rposition(|&b| b == b'/') {
-        Some(i) => dir.get(..=i).unwrap_or_default(),
-        None => &[],
-    })
-}
-
-/// The lines of the Source files at HEAD under each folder, the root included.
-pub fn source_lines(index: &Index) -> HashMap<Vec<u8>, u64> {
-    let mut out: HashMap<Vec<u8>, u64> = HashMap::new();
-    for h in index.head.iter().filter(|h| h.class.is_code()) {
-        let Some(path) = index.paths.path(h.file) else {
-            continue;
-        };
-        *out.entry(Vec::new()).or_default() += u64::from(h.loc);
-        for (i, &b) in path.iter().enumerate() {
-            if let (b'/', Some(dir)) = (b, path.get(..=i)) {
-                *out.entry(dir.to_vec()).or_default() += u64::from(h.loc);
-            }
-        }
-    }
-    out
-}
-
-/// The people who changed each file in a Window's commits people made (merges and Bulk Commits aside), with their commits on it, most first.
-pub fn people_by_file(
-    a: &Analysis<'_>,
-    only: Option<&HashSet<FileId>>,
-) -> HashMap<FileId, Vec<Owner>> {
-    let index = a.index();
-    let options = a.options();
-    let mut counted: HashMap<(FileId, AuthorId), u32> = HashMap::new();
-    for c in a.window_commits() {
-        if c.is_merge() || options.is_bulk(c) {
-            continue;
-        }
-        let Some(person) = a.person_of(c) else {
-            continue;
-        };
-        for change in index.changes_of(c) {
-            if only.is_none_or(|files| files.contains(&change.file)) {
-                *counted.entry((change.file, person)).or_default() += 1;
-            }
-        }
-    }
-    let mut out: HashMap<FileId, Vec<Owner>> = HashMap::new();
-    for ((file, author), commits) in counted {
-        out.entry(file).or_default().push(Owner { author, commits });
-    }
-    for owners in out.values_mut() {
-        owners.sort_by(|a, b| b.commits.cmp(&a.commits).then(a.author.cmp(&b.author)));
-    }
-    out
 }
 
 #[derive(Debug, Clone)]
@@ -362,10 +337,14 @@ pub struct HotFile {
     pub score: u64,
     pub complexity: u32,
     pub complexity_mean: f32,
-    pub path: String,
+    pub role: Role,
 }
 
 impl HotFile {
+    pub fn path<'i>(&self, index: &'i Index) -> Cow<'i, str> {
+        String::from_utf8_lossy(index.paths.path(self.file).unwrap_or_default())
+    }
+
     pub fn complexity_score(&self) -> u64 {
         u64::from(self.churn) * u64::from(self.complexity)
     }
@@ -379,58 +358,71 @@ pub struct Hot {
 }
 
 /// The Hotspots of a Window by the rule: Source files at HEAD of every Role, lockfiles aside, with Churn of at least 3 whose Churn and lines are both at or above the 75th percentile of the Source files the Window changed, ranked by Churn times lines.
-pub fn hot(a: &Analysis<'_>) -> Hot {
-    let index = a.index();
-    let changed: Vec<(&commitscape_core::HeadFile, u32)> = index
-        .head
-        .iter()
-        .filter(|h| h.class.is_code())
-        .filter(|h| !index.paths.path(h.file).is_some_and(is_lockfile))
-        .map(|h| (h, a.churn_of(h.file)))
-        .filter(|&(_, churn)| churn >= 1)
-        .collect();
-    let churns: Vec<u64> = changed.iter().map(|&(_, c)| u64::from(c)).collect();
-    let lines: Vec<u64> = changed.iter().map(|&(h, _)| u64::from(h.loc)).collect();
-    let least_churn = percentile(&churns, HOTSPOT_PERCENTILE);
-    let least_lines = percentile(&lines, HOTSPOT_PERCENTILE);
-    let count = changed.len();
-    let (Some(lc), Some(ll)) = (least_churn, least_lines) else {
-        return Hot {
-            found: Vec::new(),
+pub fn hot(a: &Analysis<'_>) -> Arc<Hot> {
+    a.facts().for_span(a.span(), || Hot::of(a))
+}
+
+impl Hot {
+    fn of(a: &Analysis<'_>) -> Hot {
+        let (index, files, churn) = (a.index(), a.files(), a.churned());
+        let changed: Vec<(&commitscape_core::HeadFile, u32)> = index
+            .head
+            .iter()
+            .filter(|h| h.class.is_code() && !files.is_skipped(h.file))
+            .filter_map(|h| Some((h, churn.get(h.file.idx()).copied().filter(|&n| n > 0)?)))
+            .collect();
+        let churns: Vec<u64> = changed.iter().map(|&(_, c)| u64::from(c)).collect();
+        let lines: Vec<u64> = changed.iter().map(|&(h, _)| u64::from(h.loc)).collect();
+        let least_churn = percentile(&churns, HOTSPOT_PERCENTILE);
+        let least_lines = percentile(&lines, HOTSPOT_PERCENTILE);
+        let count = changed.len();
+        let (Some(lc), Some(ll)) = (least_churn, least_lines) else {
+            return Hot {
+                found: Vec::new(),
+                least_churn,
+                least_lines,
+                changed: count,
+            };
+        };
+        let mut found: Vec<HotFile> = changed
+            .into_iter()
+            .filter(|&(h, churn)| {
+                churn >= HOTSPOT_CHURN && u64::from(churn) >= lc && u64::from(h.loc) >= ll
+            })
+            .map(|(h, churn)| HotFile {
+                file: h.file,
+                churn,
+                loc: h.loc,
+                score: u64::from(churn) * u64::from(h.loc),
+                complexity: h.indent_levels,
+                complexity_mean: h.indent_mean,
+                role: files.role_of(h.file),
+            })
+            .collect();
+        found.sort_by(|x, y| {
+            let by_score = y.score.cmp(&x.score);
+            by_score.then_with(|| x.path(index).cmp(&y.path(index)))
+        });
+        Hot {
+            found,
             least_churn,
             least_lines,
             changed: count,
-        };
-    };
-    let mut found: Vec<HotFile> = changed
-        .into_iter()
-        .filter(|&(h, churn)| {
-            churn >= HOTSPOT_CHURN && u64::from(churn) >= lc && u64::from(h.loc) >= ll
-        })
-        .map(|(h, churn)| HotFile {
-            file: h.file,
-            churn,
-            loc: h.loc,
-            score: u64::from(churn) * u64::from(h.loc),
-            complexity: h.indent_levels,
-            complexity_mean: h.indent_mean,
-            path: index.paths.path_lossy(h.file),
-        })
-        .collect();
-    found.sort_by(|x, y| y.score.cmp(&x.score).then_with(|| x.path.cmp(&y.path)));
-    Hot {
-        found,
-        least_churn,
-        least_lines,
-        changed: count,
+        }
     }
 }
 
-/// The Hotspots of a Window: Source files at HEAD of every Role, lockfiles aside, with Churn of at least 3 whose Churn and lines are both at or above the 75th percentile of the Source files the Window changed, ranked by Churn times lines.
-pub fn hotspots(a: &Analysis<'_>, cx: &Context<'_>) -> Vec<Hotspot> {
-    let periods = periods_of(a);
-    let lasts = Lasts::of(a.index(), a.mainline().bits(), a.window().to);
-    rows_of(a, cx, hot(a).found, &periods, &lasts)
+/// The Hotspots of a Window that are wanted: Source files at HEAD of every Role, lockfiles aside, with Churn of at least 3 whose Churn and lines are both at or above the 75th percentile of the Source files the Window changed, ranked by Churn times lines.
+pub fn hotspots(
+    a: &Analysis<'_>,
+    cx: &Context<'_>,
+    wanted: impl Fn(&HotFile) -> bool,
+) -> Vec<Hotspot> {
+    let found = hot(a);
+    let listed: Vec<&HotFile> = found.found.iter().filter(|h| wanted(h)).collect();
+    let lasts = Lasts::at_end(a);
+    let from = HotRows::of(a, cx, &lasts);
+    from.rows(&listed)
 }
 
 enum Step {
@@ -488,9 +480,12 @@ impl Buckets {
         Some(Buckets { step, first, count })
     }
 
-    fn at(&self, time: i64) -> Option<usize> {
-        let n = self.step.unit(Month::of(time)) - self.first;
-        usize::try_from(n).ok().filter(|&n| n < self.count)
+    fn ends(&self, a: &Analysis<'_>) -> Vec<usize> {
+        let times = &a.track().time;
+        (1..=self.count as i64)
+            .map(|n| self.step.start(self.first + n))
+            .map(|next| times.partition_point(|&t| t < next))
+            .collect()
     }
 }
 
@@ -510,100 +505,141 @@ pub fn periods_of(a: &Analysis<'_>) -> Periods {
     }
 }
 
+#[derive(Default)]
 struct Detail {
     fixes: u32,
     churn_by: Vec<u32>,
     added: u64,
     removed: u64,
-    counted: bool,
+    uncounted: bool,
 }
 
-fn details(a: &Analysis<'_>, files: &HashSet<FileId>, count: usize) -> HashMap<FileId, Detail> {
-    let index = a.index();
-    let options = a.options();
-    let buckets = Buckets::of(a);
-    let mut out: HashMap<FileId, Detail> = HashMap::new();
-    for c in a.window_commits() {
-        if c.is_merge() || options.is_bulk(c) {
-            continue;
-        }
-        let fix = c.kind == CommitKind::Fix;
-        let at = buckets.as_ref().and_then(|b| b.at(c.time));
-        for ch in index.changes_of(c) {
-            if !files.contains(&ch.file) {
+impl Detail {
+    fn of(a: &Analysis<'_>, file: FileId, ends: &[usize], people: &mut Tally) -> Detail {
+        let (index, track) = (a.index(), a.track());
+        let mut out = Detail {
+            churn_by: vec![0; ends.len()],
+            ..Detail::default()
+        };
+        people.clear();
+        let mut at = 0;
+        for p in each_once(a.by_file().within(file.idx(), a.span())) {
+            let p = p as usize;
+            if !track.is_counted(p) {
                 continue;
             }
-            let d = out.entry(ch.file).or_insert_with(|| Detail {
-                fixes: 0,
-                churn_by: vec![0; count],
-                added: 0,
-                removed: 0,
-                counted: true,
-            });
-            d.fixes += u32::from(fix);
-            if let Some(slot) = at.and_then(|n| d.churn_by.get_mut(n)) {
-                *slot += 1;
+            while ends.get(at).is_some_and(|&end| end <= p) {
+                at += 1;
             }
-            match ch.lines() {
-                Some(l) => {
-                    d.added += u64::from(l.added);
-                    d.removed += u64::from(l.removed);
+            let fix = track.kind.get(p) == Some(&(CommitKind::Fix as u8));
+            let person = track.maker_of(p);
+            let changes = track.changes(index, p).iter();
+            for change in changes.filter(|c| c.file == file) {
+                out.fixes += u32::from(fix);
+                if let Some(n) = out.churn_by.get_mut(at) {
+                    *n += 1;
                 }
-                None => d.counted = false,
+                if let Some(person) = person {
+                    people.add(person);
+                }
+                match change.lines() {
+                    Some(lines) => {
+                        out.added += u64::from(lines.added);
+                        out.removed += u64::from(lines.removed);
+                    }
+                    None => out.uncounted = true,
+                }
             }
         }
+        out
     }
-    out
 }
 
-fn rows_of(
-    a: &Analysis<'_>,
-    cx: &Context<'_>,
-    hot: Vec<HotFile>,
-    periods: &Periods,
-    lasts: &Lasts,
-) -> Vec<Hotspot> {
-    let index = a.index();
-    let files: HashSet<FileId> = hot.iter().map(|h| h.file).collect();
-    let owners = people_by_file(a, Some(&files));
-    let count = periods.starts.len();
-    let details = details(a, &files, count);
-    hot.into_iter()
-        .map(|h| {
-            let mine = owners.get(&h.file).map(Vec::as_slice).unwrap_or_default();
-            let people: u32 = mine.iter().map(|o| o.commits).sum();
-            let d = details.get(&h.file);
-            let lines = d.filter(|d| d.counted && cx.lines_counted);
-            Hotspot {
-                role: role_word(h.path.as_bytes()),
-                lines: h.loc,
-                churn: h.churn,
-                score: h.score,
-                complexity: h.complexity,
-                complexity_mean: (f64::from(h.complexity_mean) * 100.0).round() / 100.0,
-                complexity_score: h.complexity_score(),
-                authors: mine.len() as u32,
-                fixes: d.map_or(0, |d| d.fixes),
-                churn_by: d.map_or_else(|| vec![0; count], |d| d.churn_by.clone()),
-                lines_added: lines.map(|d| d.added),
-                lines_removed: lines.map(|d| d.removed),
-                net_lines: lines.map(|d| d.added as i64 - d.removed as i64),
-                last_touched: a.history_of(h.file).map_or(0, |x| x.last_touched),
-                owner: mine
-                    .first()
-                    .map(|o| owner_share(index, cx, o, people, lasts)),
-                owners: mine
-                    .iter()
-                    .take(OWNERS_SHOWN)
-                    .map(|o| api::PersonCommits {
-                        person: cx.person(index, o.author),
-                        commits: o.commits,
-                    })
-                    .collect(),
-                path: h.path,
-            }
-        })
-        .collect()
+struct HotRows<'r> {
+    a: &'r Analysis<'r>,
+    cx: &'r Context<'r>,
+    lasts: &'r Lasts,
+    ends: Vec<usize>,
+}
+
+impl<'r> HotRows<'r> {
+    fn of(a: &'r Analysis<'r>, cx: &'r Context<'r>, lasts: &'r Lasts) -> HotRows<'r> {
+        HotRows {
+            a,
+            cx,
+            lasts,
+            ends: Buckets::of(a).map_or_else(Vec::new, |b| b.ends(a)),
+        }
+    }
+
+    fn rows(&self, hot: &[&HotFile]) -> Vec<Hotspot> {
+        hot.par_iter()
+            .with_min_len(16)
+            .map_init(|| self.people(), |people, h| self.row(h, people))
+            .collect()
+    }
+
+    fn people(&self) -> Tally {
+        Tally::new(self.a.index().authors.len())
+    }
+
+    fn row(&self, h: &HotFile, people: &mut Tally) -> Hotspot {
+        let (a, cx) = (self.a, self.cx);
+        let index = a.index();
+        let d = Detail::of(a, h.file, &self.ends, people);
+        let mine = people.owners();
+        let lines = (!d.uncounted && cx.lines_counted).then_some((d.added, d.removed));
+        Hotspot {
+            path: h.path(index).into_owned(),
+            role: h.role.word().to_string(),
+            lines: h.loc,
+            churn: h.churn,
+            score: h.score,
+            complexity: h.complexity,
+            complexity_mean: (f64::from(h.complexity_mean) * 100.0).round() / 100.0,
+            complexity_score: h.complexity_score(),
+            authors: mine.len() as u32,
+            fixes: d.fixes,
+            churn_by: d.churn_by,
+            lines_added: lines.map(|l| l.0),
+            lines_removed: lines.map(|l| l.1),
+            net_lines: lines.map(|(added, removed)| added as i64 - removed as i64),
+            last_touched: a.history_of(h.file).map_or(0, |x| x.last_touched),
+            owner: mine
+                .first()
+                .map(|o| owner_share(index, cx, o, people.total(), self.lasts)),
+            owners: mine
+                .iter()
+                .take(OWNERS_SHOWN)
+                .map(|o| api::PersonCommits {
+                    person: cx.person(index, o.author),
+                    commits: o.commits,
+                })
+                .collect(),
+        }
+    }
+}
+
+struct HotRow<'r> {
+    from: &'r HotRows<'r>,
+    hot: &'r HotFile,
+}
+
+impl Row for HotRow<'_> {
+    fn json(&self) -> Value {
+        let mut people = self.from.people();
+        let row = self.from.row(self.hot, &mut people);
+        serde_json::to_value(row).unwrap_or_default()
+    }
+
+    fn is_under(&self, prefix: &str) -> bool {
+        let path = self.hot.path(self.from.a.index());
+        path.starts_with(prefix)
+    }
+
+    fn roles(&self) -> [Option<Role>; 2] {
+        [Some(self.hot.role), None]
+    }
 }
 
 fn ranked(hotspots: &mut [Hotspot], rank: Rank) {
@@ -620,23 +656,11 @@ fn ranked(hotspots: &mut [Hotspot], rank: Rank) {
     }
 }
 
-fn files_changed(a: &Analysis<'_>) -> u32 {
-    let options = a.options();
-    let mut seen: HashSet<FileId> = HashSet::new();
-    for c in a.window_commits() {
-        if c.is_merge() || options.is_bulk(c) {
-            continue;
-        }
-        seen.extend(a.index().changes_of(c).iter().map(|ch| ch.file));
-    }
-    seen.len() as u32
-}
-
 /// The Change Coupling the Risk map lists for a Window: pairs over the commits people made with at least the coupling support together and a degree of 0.15 or more, the strongest 20,000.
 pub fn coupled(a: &Analysis<'_>) -> commitscape_metrics::Coupling {
     let support = a.options().coupling_support.max(1);
     a.coupling_by_people_where(
-        &|p| p.both >= support && p.jaccard >= COUPLED_WEAK,
+        |both, either| both >= support && f64::from(both) / f64::from(either) >= COUPLED_WEAK,
         COUPLED_LIMIT,
     )
 }
@@ -680,41 +704,41 @@ fn commits_by(d: &DirectoryOwnership, lasts: &Lasts, state: Presence) -> u32 {
         .sum()
 }
 
-fn is_child(child: &[u8], of: &[u8]) -> bool {
-    child.len() > of.len() && child.starts_with(of) && parent_dir(child) == Some(of)
+fn under(lines: &[u64], d: &DirectoryOwnership) -> u64 {
+    lines.get(d.node as usize).copied().unwrap_or(0)
 }
 
-/// The areas among folders that share a verdict, each with its share: the root never, a folder left out when a folder right inside it with the same verdict holds at least 80% of its Source lines (so the deepest folder that still holds most of the area stands for it), and a folder inside a kept one left out, so no area is listed twice. Ranked by Source lines times the share.
+/// The areas among folders that share a verdict, each with its share: the root never, a folder left out when a folder right inside it with the same verdict holds at least 80% of its lines (so the deepest folder that still holds most of the area stands for it), and a folder inside a kept one left out, so no area is listed twice. Ranked by lines times the share, `lines` being those under each node of the Tree.
 pub fn areas<'d>(
+    tree: &Tree,
     listed: Vec<(&'d DirectoryOwnership, f64)>,
-    lines: &HashMap<Vec<u8>, u64>,
+    lines: &[u64],
 ) -> Vec<(&'d DirectoryOwnership, f64)> {
-    let lines_of = |d: &[u8]| lines.get(d).copied().unwrap_or(0);
+    let lines_of = |n: u32| lines.get(n as usize).copied().unwrap_or(0) as f64;
     let listed: Vec<(&DirectoryOwnership, f64)> = listed
         .into_iter()
         .filter(|(d, _)| !d.dir.is_empty())
         .collect();
-    let narrowed: Vec<(&DirectoryOwnership, f64)> = listed
+    let mut stood_for: Vec<u32> = listed
         .iter()
-        .filter(|(d, _)| {
-            let whole = lines_of(&d.dir) as f64;
-            !listed.iter().any(|(c, _)| {
-                is_child(&c.dir, &d.dir) && lines_of(&c.dir) as f64 >= AREA_LINES * whole
-            })
-        })
-        .copied()
+        .filter_map(|(c, _)| Some((c.node, tree.parent_of(c.node)?)))
+        .filter(|&(child, d)| lines_of(child) >= AREA_LINES * lines_of(d))
+        .map(|(_, d)| d)
         .collect();
-    let mut kept: Vec<(&DirectoryOwnership, f64)> = narrowed
+    stood_for.sort_unstable();
+    let mut narrowed: Vec<u32> = listed
         .iter()
-        .filter(|&&(d, _)| {
-            !narrowed
-                .iter()
-                .any(|&(outer, _)| outer.dir.len() < d.dir.len() && d.dir.starts_with(&outer.dir))
-        })
-        .copied()
+        .map(|(d, _)| d.node)
+        .filter(|n| stood_for.binary_search(n).is_err())
+        .collect();
+    narrowed.sort_unstable();
+    let is_narrowed = |n: u32| narrowed.binary_search(&n).is_ok();
+    let mut kept: Vec<(&DirectoryOwnership, f64)> = listed
+        .into_iter()
+        .filter(|(d, _)| is_narrowed(d.node) && !tree.up(d.node).skip(1).any(is_narrowed))
         .collect();
     kept.sort_by(|x, y| {
-        let weight = |(d, s): &(&DirectoryOwnership, f64)| lines_of(&d.dir) as f64 * s;
+        let weight = |(d, s): &(&DirectoryOwnership, f64)| lines_of(d.node) * s;
         weight(y)
             .total_cmp(&weight(x))
             .then_with(|| x.0.dir.cmp(&y.0.dir))
@@ -723,34 +747,30 @@ pub fn areas<'d>(
 }
 
 fn kept_folders(
-    index: &Index,
+    a: &Analysis<'_>,
     cx: &Context<'_>,
     listed: Vec<(&DirectoryOwnership, f64)>,
     lasts: &Lasts,
-    lines: &HashMap<Vec<u8>, u64>,
+    lines: &[u64],
 ) -> Vec<DepartedFolder> {
-    areas(listed, lines)
+    areas(a.tree(), listed, lines)
         .into_iter()
         .map(|(d, _)| DepartedFolder {
             folder: folder_name(&d.dir),
-            lines: lines.get(&d.dir).copied().unwrap_or(0),
+            lines: under(lines, d),
             commits: d.commits,
             departed_share: share(commits_by(d, lasts, Presence::Gone), d.commits),
             quiet_share: share(commits_by(d, lasts, Presence::Quiet), d.commits),
-            owners: owner_shares(index, cx, d, lasts),
+            owners: owner_shares(a.index(), cx, d, lasts),
         })
         .collect()
 }
 
-/// The areas whose commits over the whole history were mostly made by people who are Gone (no default-branch commit in the 365 days up to the anchor): one row per area as `areas` picks them, ranked by Source lines times the departed share.
-pub fn departed(
-    index: &Index,
-    cx: &Context<'_>,
-    directories: &[DirectoryOwnership],
+fn mostly_gone<'d>(
+    directories: &'d [DirectoryOwnership],
     lasts: &Lasts,
-    lines: &HashMap<Vec<u8>, u64>,
-) -> Vec<DepartedFolder> {
-    let listed: Vec<(&DirectoryOwnership, f64)> = directories
+) -> Vec<(&'d DirectoryOwnership, f64)> {
+    directories
         .iter()
         .filter(|d| d.commits > 0)
         .map(|d| {
@@ -758,17 +778,38 @@ pub fn departed(
             (d, f64::from(gone) / f64::from(d.commits))
         })
         .filter(|&(_, left)| left > DEPARTED_SHARE)
-        .collect();
-    kept_folders(index, cx, listed, lasts, lines)
+        .collect()
+}
+
+/// The area that weighs most among those `departed` lists, with its departed share.
+pub fn most_departed<'d>(
+    a: &Analysis<'_>,
+    directories: &'d [DirectoryOwnership],
+    lasts: &Lasts,
+    lines: &[u64],
+) -> Option<(&'d DirectoryOwnership, f64)> {
+    let kept = areas(a.tree(), mostly_gone(directories, lasts), lines);
+    kept.first().map(|&(d, gone)| (d, rounded(gone)))
+}
+
+/// The areas whose commits over the whole history were mostly made by people who are Gone (no default-branch commit in the 365 days up to the anchor): one row per area as `areas` picks them, ranked by Source lines times the departed share.
+pub fn departed(
+    a: &Analysis<'_>,
+    cx: &Context<'_>,
+    directories: &[DirectoryOwnership],
+    lasts: &Lasts,
+    lines: &[u64],
+) -> Vec<DepartedFolder> {
+    kept_folders(a, cx, mostly_gone(directories, lasts), lasts, lines)
 }
 
 /// The areas not listed as departed whose commits over the whole history were mostly made by people who are Quiet or Gone, one row per area, ranked by Source lines times that share: owners who may be leaving.
 pub fn quiet(
-    index: &Index,
+    a: &Analysis<'_>,
     cx: &Context<'_>,
     directories: &[DirectoryOwnership],
     lasts: &Lasts,
-    lines: &HashMap<Vec<u8>, u64>,
+    lines: &[u64],
 ) -> Vec<DepartedFolder> {
     let listed: Vec<(&DirectoryOwnership, f64)> = directories
         .iter()
@@ -782,7 +823,7 @@ pub fn quiet(
                 .then_some((d, away))
         })
         .collect();
-    kept_folders(index, cx, listed, lasts, lines)
+    kept_folders(a, cx, listed, lasts, lines)
 }
 
 /// The Knowledge Islands of a Window: folders with Bus Factor 1 and at least 10 commits whose one holder is Active, ranked by Source lines.
@@ -791,7 +832,7 @@ pub fn islands(
     cx: &Context<'_>,
     held_alone: &[&DirectoryOwnership],
     lasts: &Lasts,
-    lines: &HashMap<Vec<u8>, u64>,
+    lines: &[u64],
 ) -> Vec<Island> {
     let mut out: Vec<Island> = held_alone
         .iter()
@@ -800,7 +841,7 @@ pub fn islands(
             let holder = d.owners.first()?;
             (lasts.presence(holder.author) == Presence::Active).then(|| Island {
                 folder: folder_name(&d.dir),
-                lines: lines.get(&d.dir).copied().unwrap_or(0),
+                lines: under(lines, d),
                 commits: d.commits,
                 owner: owner_share(index, cx, holder, d.commits, lasts),
                 next: d
@@ -823,14 +864,18 @@ fn has_island(d: &[&DirectoryOwnership], lasts: &Lasts) -> bool {
     })
 }
 
-fn people_by_state(directories: &[DirectoryOwnership], lasts: &Lasts) -> [u32; 3] {
-    let owners: HashSet<AuthorId> = directories
-        .iter()
-        .flat_map(|d| d.owners.iter().map(|o| o.author))
-        .collect();
+fn people_by_state(
+    a: &Analysis<'_>,
+    directories: &[DirectoryOwnership],
+    lasts: &Lasts,
+) -> [u32; 3] {
+    let mut seen = Seen::new(a.index().authors.len());
     let mut out = [0u32; 3];
-    for id in owners {
-        let slot = match lasts.presence(id) {
+    for o in directories.iter().flat_map(|d| &d.owners) {
+        if !seen.add(o.author.0) {
+            continue;
+        }
+        let slot = match lasts.presence(o.author) {
             Presence::Active => 0,
             Presence::Quiet => 1,
             Presence::Gone => 2,
@@ -844,28 +889,24 @@ fn people_by_state(directories: &[DirectoryOwnership], lasts: &Lasts) -> [u32; 3
 
 /// Every folder Ownership lists as a tree: each with the nearest listed folder above it, its depth and its Source lines, in path order so a folder comes right before what is inside it.
 fn folder_tree(
-    index: &Index,
+    a: &Analysis<'_>,
     cx: &Context<'_>,
     directories: &[DirectoryOwnership],
     lasts: &Lasts,
-    lines: &HashMap<Vec<u8>, u64>,
+    lines: &[u64],
 ) -> Vec<FolderOwners> {
-    let listed: HashSet<&[u8]> = directories.iter().map(|d| d.dir.as_slice()).collect();
+    let (index, tree) = (a.index(), a.tree());
+    let listed: QuickMap<u32, &DirectoryOwnership> =
+        directories.iter().map(|d| (d.node, d)).collect();
     let mut out: Vec<FolderOwners> = directories
         .iter()
         .map(|d| {
-            let mut up = parent_dir(&d.dir);
-            while let Some(p) = up {
-                if listed.contains(p) {
-                    break;
-                }
-                up = parent_dir(p);
-            }
+            let above = tree.up(d.node).skip(1).find_map(|n| listed.get(&n));
             FolderOwners {
                 folder: folder_name(&d.dir),
-                parent: up.map(folder_name),
+                parent: above.map(|up| folder_name(&up.dir)),
                 depth: depth_of(&d.dir),
-                lines: lines.get(&d.dir).copied().unwrap_or(0),
+                lines: under(lines, d),
                 commits: d.commits,
                 bus_factor: d.bus_factor,
                 owners: owner_shares(index, cx, d, lasts),
@@ -876,45 +917,83 @@ fn folder_tree(
     out
 }
 
-fn coupled_row(
-    index: &Index,
-    groups: &coupling::Groups,
-    p: &commitscape_metrics::CoupledPair,
-) -> CoupledRow {
-    let first = index.paths.path(p.first).unwrap_or_default();
-    let second = index.paths.path(p.second).unwrap_or_default();
-    CoupledRow {
-        first: String::from_utf8_lossy(first).into_owned(),
-        second: String::from_utf8_lossy(second).into_owned(),
-        first_role: role_word(first),
-        second_role: role_word(second),
-        cross_folder: p.cross_directory,
-        kind: coupling::kind_of(index, groups, p.first, p.second),
-        together: p.both,
-        first_commits: p.first_commits,
-        second_commits: p.second_commits,
-        degree: rounded(p.jaccard),
-        strength: Strength::of(p.jaccard).unwrap_or(Strength::Weak),
-        first_given_second: rounded(p.first_given_second),
-        second_given_first: rounded(p.second_given_first),
+struct PairRow<'r> {
+    a: &'r Analysis<'r>,
+    groups: &'r coupling::Groups,
+    pair: &'r CoupledPair,
+}
+
+impl PairRow<'_> {
+    fn strength(&self) -> Strength {
+        Strength::of(self.pair.jaccard).unwrap_or(Strength::Weak)
+    }
+
+    fn row(&self) -> CoupledRow {
+        let (a, p) = (self.a, self.pair);
+        let (paths, files) = (&a.index().paths, a.files());
+        CoupledRow {
+            first: paths.path_lossy(p.first),
+            second: paths.path_lossy(p.second),
+            first_role: files.role_of(p.first).word().to_string(),
+            second_role: files.role_of(p.second).word().to_string(),
+            cross_folder: p.cross_directory,
+            kind: coupling::kind_of(a, self.groups, p.first, p.second),
+            together: p.both,
+            first_commits: p.first_commits,
+            second_commits: p.second_commits,
+            degree: rounded(p.jaccard),
+            strength: self.strength(),
+            first_given_second: rounded(p.first_given_second),
+            second_given_first: rounded(p.second_given_first),
+        }
     }
 }
 
-fn shown_by_default(roles: &[&str], strength: Option<Strength>) -> bool {
-    roles.contains(&"code") && matches!(strength, Some(Strength::Strong | Strength::Moderate))
+impl Row for PairRow<'_> {
+    fn json(&self) -> Value {
+        serde_json::to_value(self.row()).unwrap_or_default()
+    }
+
+    fn is_under(&self, prefix: &str) -> bool {
+        let paths = &self.a.index().paths;
+        [self.pair.first, self.pair.second]
+            .into_iter()
+            .any(|f| paths.path_lossy(f).starts_with(prefix))
+    }
+
+    fn roles(&self) -> [Option<Role>; 2] {
+        let files = self.a.files();
+        [self.pair.first, self.pair.second].map(|f| Some(files.role_of(f)))
+    }
+
+    fn word(&self, field: &str) -> Option<&str> {
+        (field == "strength").then(|| self.strength().word())
+    }
 }
 
-fn outermost_lines<T>(rows: &[T], folder: impl Fn(&T) -> &str, lines: impl Fn(&T) -> u64) -> u64 {
-    rows.iter()
-        .filter(|r| {
-            let f = folder(r);
-            !rows.iter().any(|o| {
-                let of = folder(o);
-                of.len() < f.len() && f.starts_with(of)
-            })
-        })
-        .map(lines)
-        .sum()
+fn shown_by_default(a: &Analysis<'_>, p: &CoupledPair) -> bool {
+    let is_code = |f: FileId| a.files().role_of(f) == Role::Code;
+    let strength = Strength::of(p.jaccard);
+    matches!(strength, Some(Strength::Strong | Strength::Moderate))
+        && (is_code(p.first) || is_code(p.second))
+}
+
+fn outermost_lines(islands: &[Island]) -> u64 {
+    let mut rows: Vec<(&str, u64)> = islands
+        .iter()
+        .map(|i| (i.folder.as_str(), i.lines))
+        .collect();
+    rows.sort_unstable();
+    let mut outer: Option<&str> = None;
+    let mut lines = 0;
+    for (folder, n) in rows {
+        if outer.is_some_and(|o| o.len() < folder.len() && folder.starts_with(o)) {
+            continue;
+        }
+        outer = Some(folder);
+        lines += n;
+    }
+    lines
 }
 
 impl Risk {
@@ -926,44 +1005,45 @@ impl Risk {
         label: &str,
         rank: Rank,
     ) -> Risk {
+        Risk::page(input, held, a, label, rank, None)
+    }
+
+    /// The same Risk map with each list cut to the page a cutter shows: no other row of its longest ones is worked out whole.
+    pub fn page(
+        input: &Input<'_>,
+        held: &impl Held,
+        a: &Analysis<'_>,
+        label: &str,
+        rank: Rank,
+        cutter: Option<&Cutter<'_>>,
+    ) -> Risk {
         let index = input.index;
         let cx = input.context(label);
-        let lasts = Lasts::of(index, input.mainline, input.anchor);
-        let lines = source_lines(index);
+        let whole = a.over(Window::all(input.anchor));
+        let lasts = Lasts::at_end(&whole);
+        let code = Code::of(a);
+        let lines = &code.source;
         let shared = held.shared(a);
+        let ownership = shared.ownership(a);
         let coupling = held.coupling(a);
-        let whole = Analysis::on(
-            index,
-            input.mainline,
-            Window::all(input.anchor),
-            input.options,
-        );
         let all = held.shared(&whole);
-        let folders = folder_tree(index, &cx, &shared.ownership.directories, &lasts, &lines);
+        let all = all.ownership(&whole);
+        let folders = folder_tree(a, &cx, &ownership.directories, &lasts, lines);
         let mut lists = Lists::new();
-        let directories = shared.ownership.directory_count as usize;
+        let directories = ownership.directory_count as usize;
         if directories > folders.len() {
             lists.insert(
                 "folders".to_string(),
                 ListPage::capped(directories, folders.len()),
             );
         }
-        let groups = coupling::groups_of(index, &coupling.pairs);
-        let mut cross: Vec<CoupledRow> = Vec::new();
-        let mut near: Vec<CoupledRow> = Vec::new();
-        let mut grouped_pairs = 0u32;
-        for p in &coupling.pairs {
-            if groups.same(p.first, p.second) {
-                grouped_pairs += 1;
-                continue;
-            }
-            let row = coupled_row(index, &groups, p);
-            if row.cross_folder {
-                cross.push(row);
-            } else {
-                near.push(row);
-            }
-        }
+        let groups = coupling::groups_of(a, &coupling.pairs);
+        let (cross, near): (Vec<&CoupledPair>, Vec<&CoupledPair>) = coupling
+            .pairs
+            .iter()
+            .filter(|p| !groups.same(p.first, p.second))
+            .partition(|p| p.cross_directory);
+        let grouped_pairs = (coupling.pairs.len() - cross.len() - near.len()) as u32;
         if coupling.kept as usize > coupling.pairs.len() {
             let beyond = coupling.kept as usize - coupling.pairs.len();
             lists.insert(
@@ -994,21 +1074,21 @@ impl Risk {
         } else {
             None
         };
-        let held_alone = shared.ownership.held_alone();
+        let held_alone = ownership.held_alone();
         let islands_wider = if has_island(&held_alone, &lasts) {
             None
         } else {
             wider_where(a, |w| {
-                has_island(&held.shared(w).ownership.held_alone(), &lasts)
+                has_island(&held.shared(w).ownership(w).held_alone(), &lasts)
             })
         };
-        let [active, quiet_people, gone] = people_by_state(&all.ownership.directories, &lasts);
+        let [active, quiet_people, gone] = people_by_state(a, &all.directories, &lasts);
         let min_commits = a.options().ownership_min_commits;
         let enough = |d: &&DirectoryOwnership| d.commits >= min_commits;
         let counts = a.commits();
         let basis = RiskBasis {
             commits: counts.counted as u32,
-            files: files_changed(a),
+            files: a.churned().iter().filter(|&&n| n > 0).count() as u32,
             code_files: found.changed as u32,
             hotspots: HotspotBasis {
                 min_churn: HOTSPOT_CHURN,
@@ -1040,49 +1120,65 @@ impl Risk {
                 area_lines: AREA_LINES,
                 island_commits: ISLAND_COMMITS,
                 min_commits,
-                folders: shared.ownership.directories.iter().filter(enough).count() as u32,
-                folders_all: all.ownership.directories.iter().filter(enough).count() as u32,
+                folders: ownership.directories.iter().filter(enough).count() as u32,
+                folders_all: all.directories.iter().filter(enough).count() as u32,
                 active,
                 quiet: quiet_people,
                 gone,
                 islands_wider,
             },
         };
-        let periods = periods_of(a);
-        let code_hot: HashSet<FileId> = found
+        let from = HotRows::of(a, &cx, &lasts);
+        let mut hotspots: Vec<HotRow<'_>> = found
             .found
             .iter()
-            .filter(|h| summary::is_code_file(index, h.file))
-            .map(|h| h.file)
+            .map(|hot| HotRow { from: &from, hot })
             .collect();
-        let mut hotspots = rows_of(a, &cx, found.found, &periods, &lasts);
-        ranked(&mut hotspots, rank);
+        if rank == Rank::Complexity {
+            hotspots.sort_by_key(|h| Reverse(h.hot.complexity_score()));
+        }
+        let hotspots: Vec<&HotFile> = shown(cutter, "hotspots", &hotspots, &mut lists)
+            .into_iter()
+            .filter_map(|n| Some(hotspots.get(n)?.hot))
+            .collect();
         let group_rows = coupling::group_rows(a, &coupling, &groups);
-        let islands = islands(index, &cx, &held_alone, &lasts, &lines);
-        let code = summary::code_files(index);
+        let islands = islands(index, &cx, &held_alone, &lasts, lines);
+        let code_hot: Vec<FileId> = found
+            .found
+            .iter()
+            .map(|h| h.file)
+            .filter(|&f| summary::is_code_file(a, f))
+            .collect();
         let touches = summary::touches(a, &code_hot);
         let changed: Vec<(u32, u32)> = code
+            .files
             .iter()
             .map(|&(f, loc)| (a.churn_of(f), loc))
             .filter(|&(c, _)| c > 0)
             .collect();
-        let default_pairs: Vec<&CoupledRow> = cross
+        let default_pairs: Vec<&CoupledPair> = cross
             .iter()
             .chain(&near)
-            .filter(|r| shown_by_default(&[&r.first_role, &r.second_role], Some(r.strength)))
+            .copied()
+            .filter(|p| shown_by_default(a, p))
             .collect();
+        let test_pairs = default_pairs.par_iter().with_min_len(256).filter(|p| {
+            let kind = coupling::kind_of(a, &groups, p.first, p.second);
+            kind == CouplingKind::TestWithSource
+        });
         let default_groups: Vec<&CoupledGroup> =
             group_rows.iter().filter(|g| g.role == "code").collect();
-        let hotspot_lines: u64 = hotspots
+        let hotspot_lines: u64 = found
+            .found
             .iter()
-            .filter(|h| h.role == "code")
-            .map(|h| u64::from(h.lines))
+            .filter(|h| h.role == Role::Code)
+            .map(|h| u64::from(h.loc))
             .sum();
-        let code_lines: u64 = code.iter().map(|&(_, l)| u64::from(l)).sum();
-        let owners = summary::main_owners(&whole);
-        let areas = areas::held_areas(index, &cx, &code, &owners, &lasts);
+        let code_lines = code.lines;
+        let owners = summary::MainOwners::of(&whole);
+        let areas = areas::held_areas(a, &cx, &code, &owners, &lasts);
         let summary = RiskSummary {
-            code_files: code.len() as u32,
+            code_files: code.files.len() as u32,
             code_lines,
             changed_files: changed.len() as u32,
             changed_lines: changed.iter().map(|&(_, l)| u64::from(l)).sum(),
@@ -1102,38 +1198,58 @@ impl Risk {
             concentration: summary::concentration(
                 &changed.iter().map(|&(c, _)| c).collect::<Vec<u32>>(),
             ),
-            knowledge: summary::knowledge(&code, &owners, &lasts),
+            knowledge: summary::knowledge(&code.files, &owners, &lasts),
             islands: islands.len() as u32,
-            island_lines: outermost_lines(&islands, |i| &i.folder, |i| i.lines),
+            island_lines: outermost_lines(&islands),
             coupled_pairs: default_pairs.len() as u32,
-            cross_folder_pairs: default_pairs.iter().filter(|r| r.cross_folder).count() as u32,
-            same_folder_pairs: default_pairs.iter().filter(|r| !r.cross_folder).count() as u32,
-            test_pairs: default_pairs
-                .iter()
-                .filter(|r| r.kind == CouplingKind::TestWithSource)
-                .count() as u32,
+            cross_folder_pairs: default_pairs.iter().filter(|p| p.cross_directory).count() as u32,
+            same_folder_pairs: default_pairs.iter().filter(|p| !p.cross_directory).count() as u32,
+            test_pairs: test_pairs.count() as u32,
             groups: default_groups.len() as u32,
             grouped_files: default_groups.iter().map(|g| g.file_count).sum(),
         };
-        Risk {
+        let mut pairs = |name: &str, of: Vec<&CoupledPair>| -> Vec<CoupledRow> {
+            let groups = &*groups;
+            let row = |pair| PairRow { a, groups, pair };
+            let rows: Vec<PairRow<'_>> = of.into_iter().map(row).collect();
+            shown(cutter, name, &rows, &mut lists)
+                .par_iter()
+                .with_min_len(512)
+                .filter_map(|&n| rows.get(n).map(PairRow::row))
+                .collect()
+        };
+        let (cross, near) = (
+            pairs("coupling", cross),
+            pairs("coupling_same_folder", near),
+        );
+        let linked = coupling::linked(a, &coupling, &groups);
+        let coupled_files = shown(cutter, "coupled_files", &linked, &mut lists)
+            .into_iter()
+            .filter_map(|n| linked.get(n).map(Linked::row))
+            .collect();
+        let mut out = Risk {
             window: label.to_string(),
             rank,
             summary,
-            periods,
-            hotspots,
+            periods: periods_of(a),
+            hotspots: from.rows(&hotspots),
             coupling: cross,
             coupling_same_folder: near,
-            coupled_files: coupling::coupled_files(index, &coupling, &groups),
+            coupled_files,
             folder_coupling: components::folder_coupling(a),
             groups: group_rows,
-            departed: departed(index, &cx, &all.ownership.directories, &lasts, &lines),
-            quiet: quiet(index, &cx, &all.ownership.directories, &lasts, &lines),
+            departed: departed(a, &cx, &all.directories, &lasts, lines),
+            quiet: quiet(a, &cx, &all.directories, &lasts, lines),
             islands,
             folders,
             areas,
             basis,
             lists,
+        };
+        if let Some(cutter) = cutter {
+            out.cut(cutter);
         }
+        out
     }
 
     /// The same Risk map with its Hotspots ranked by `rank`.
@@ -1148,7 +1264,7 @@ impl Risk {
 mod tests {
     #![allow(clippy::indexing_slicing)]
 
-    use commitscape_core::Index;
+    use commitscape_core::{AuthorId, Index};
     use commitscape_metrics::{Options, Span};
 
     use super::super::scripted::{input, Script, ANCHOR, ANN, BOB, CAT, DAY};
@@ -1473,10 +1589,17 @@ mod tests {
             .lines("a/d.rs", 2)
             .lines("README.md", 9)
             .index();
-        let lines = source_lines(&index);
-        assert_eq!(lines.get(b"".as_slice()), Some(&5));
-        assert_eq!(lines.get(b"a/".as_slice()), Some(&5));
-        assert_eq!(lines.get(b"a/b/".as_slice()), Some(&3));
+        let a = Analysis::new(&index, Span::All.window(ANCHOR), Options::default());
+        let code = Code::of(&a);
+        let under = |folder: &str| {
+            let node = a.tree().find(&index, folder);
+            node.map(|n| code.source[n as usize])
+        };
+        assert_eq!(
+            (under(""), under("a/"), under("a/b/")),
+            (Some(5), Some(5), Some(3))
+        );
+        assert_eq!((code.lines, code.under[0], code.files.len()), (5, 5, 2));
     }
 
     fn with_rank(index: &Index, rank: Rank) -> Risk {

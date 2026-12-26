@@ -3,6 +3,7 @@ import { hill, mono, peak, samples, smooth, sum, type Point } from "../drawings/
 import { ringLayout, type RingYear } from "../drawings/rings-geometry";
 import { blend, type Palette, type Token } from "./palette";
 import { f, fill, group, path, stroke, type Gradients } from "./svg";
+import { EVERY_POINT } from "./curves";
 
 const DAY = 86_400_000;
 
@@ -39,7 +40,7 @@ export function ringArt(
   y: number,
 ): string {
   if (years.length === 0) return "";
-  const layout = ringLayout(years, size);
+  const layout = ringLayout(years, size, "amount", EVERY_POINT);
   if (layout.first) {
     const tone = layout.first.tone as Token;
     const r = size / 2;
@@ -278,7 +279,12 @@ export function spineArt(
   b: readonly number[],
   o: { width: number; height: number },
 ): string {
-  const layout = layoutBackToBack(a, b, { width: o.width, height: o.height, gap: 2, pad: 100 });
+  const layout = layoutBackToBack(
+    a,
+    b,
+    { width: o.width, height: o.height, gap: 2, pad: 100 },
+    EVERY_POINT,
+  );
   const side = (s: (typeof layout)["left"], spine: number) =>
     path(s.area, `fill="${g.add("amount", spine, s.edge, true)}"`) +
     path(s.line, `stroke="${g.add("crest", spine, s.edge, true)}" stroke-width="1.5"`);

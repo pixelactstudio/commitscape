@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronDown, Copy01, File06, Link01, SearchMd, XClose } from "@untitledui/icons";
-import { Menu, MenuContent, MenuItem as Item, MenuTrigger } from "@ui-sdk/react/menu";
 import { Core, type Part } from "../drawings";
 import { num } from "../drawings/format";
 import { Button } from "../ds/Button";
 import { Choice } from "../ds/Choice";
 import { cx } from "../ds/cx";
 import { IconButton } from "../ds/IconButton";
-import { MenuItem } from "../ds/MenuItem";
+import { PickMenu } from "../ds/PickMenu";
 import { SearchField } from "../ds/SearchField";
 import { CodeView, type CodeViewProps, type LineNote } from "./CodeView";
 import { partAt, type Mode, type Painted } from "./fileModel";
@@ -137,30 +136,18 @@ export function CodePanel(p: CodePanelProps) {
           </span>
         )}
         {p.parts.length > 0 && (
-          <Menu modal>
-            <MenuTrigger
-              render={
-                <Button className="sm:hidden" size="lg" trailing={ChevronDown}>
-                  Parts
-                </Button>
-              }
-            />
-            <MenuContent
-              side="bottom"
-              align="end"
-              sideOffset={6}
-              className="z-60 flex max-h-80 w-64 flex-col overflow-y-auto rounded-lg border border-line-strong bg-surface-raised p-1.5 shadow-pop outline-none data-closed:hidden"
-            >
-              {p.parts.map((x) => (
-                <Item
-                  key={`${x.from}-${x.name}`}
-                  value={`${x.from}`}
-                  onSelect={() => go(x.from + 1, "start")}
-                  render={<MenuItem label={x.name} className="max-sm:h-11" />}
-                />
-              ))}
-            </MenuContent>
-          </Menu>
+          <PickMenu
+            align="end"
+            className="z-60 flex max-h-80 w-64 flex-col overflow-y-auto rounded-lg border border-line-strong bg-surface-raised p-1.5 shadow-pop outline-none data-closed:hidden"
+            itemClassName="max-sm:h-11"
+            options={p.parts.map((x) => ({ value: `${x.from}`, label: x.name }))}
+            onPick={(from) => go(Number(from) + 1, "start")}
+            face={
+              <Button className="sm:hidden" size="lg" trailing={ChevronDown}>
+                Parts
+              </Button>
+            }
+          />
         )}
         <Choice
           label="Colour the lines by"

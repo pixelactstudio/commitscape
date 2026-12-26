@@ -1,4 +1,5 @@
-import { f1, mono, peak, type Point } from "./math";
+import { mono } from "./curve";
+import { f1, peak, type Point } from "./math";
 
 export type Step = {
   id: string;

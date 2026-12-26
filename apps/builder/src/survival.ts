@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Ages } from "@commitscape/data";
-import { and, desc, eq, inArray, isNotNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import {
   installationToken,
   liveIndex,
@@ -15,10 +15,12 @@ import {
 import { cloneUrl, ensureClone, gitEnv } from "./clone";
 import { accountsFor, writeAccounts } from "./accounts";
 import { peakMb } from "./admission";
+import { copyCache, givePacks, packsIn, returnCache, viewClone, type CacheCopy } from "./aside";
 import { cacheFor, holding, holdingRepo, privateDir, repoDir, scratchDir } from "./disk";
-import { fetchBlobs, historyBlobs } from "./lean";
+import { versionsIn } from "./lean";
 import type { JobContext } from "./job";
 import { NAME, type Ran } from "./run";
+import { hasCache } from "./state";
 
 const { repoAges, repositories, surviving } = schema;
 
@@ -35,6 +37,16 @@ export async function agesBeforeMonths(db: Db, repoId: string): Promise<boolean>
 
 const EVERYONE_BYTES = 256 << 20;
 const HEAD_MOVED = 3;
+const FETCHED_AT_MOST = 50_000;
+const BEHIND_BUILDS = 19;
+
+type Aside = {
+  head: string | null;
+  dir: string;
+  kept: "full" | "lean" | null;
+  packs: Set<string>;
+  cache: CacheCopy;
+};
 
 /** How long each person may take in one count of Surviving Lines: the budget, doubled for each attempt after the first, up to four hours. */
 export function budgetOf(base: number, attempt = 0): number {
@@ -80,7 +92,7 @@ export function survivingOf(
   }
 }
 
-/** Counts everyone's Surviving Lines in one repository at its stored Report's head, from who owns each line, which the cache keeps from one head to the next so a new head works out only the files that changed, and records every person's answer, whoever asked. Ownership not worked out within the budget is kept, and the count is queued again with twice the budget to go on from it. What was asked of a Report replaced since is forgotten, as the Build that replaced it asked for everyone's again, and so are the counts of earlier Reports once this one's are kept. */
+/** Counts everyone's Surviving Lines in one repository at its stored Report's head, from who owns each line, which the cache keeps from one head to the next so a new head works out only the files that changed, and records every person's answer, whoever asked. It reads a view of the kept clone and a copy of the cache, holding the repository only while it takes them and puts back what it made, so a Build never waits for it. A clone still without the file versions of its other branches, which a count reads to follow the files moved there, leaves the count waiting: the quiet Build that fetches them asks for it again. In a blobless clone the engine fetches the file versions it lacks, unless they are so many that a full clone brings them sooner: then the count is made again from one. A Build that publishes another Report meanwhile does not stop it: who owns each line at the older head is what the next count goes on from. Ownership not worked out within the budget is kept, and the count is queued again with twice the budget to go on from it. What was asked of a Report replaced since is forgotten, as the Build that replaced it asked for everyone's again, and so are the counts of earlier Reports once this one's are kept. */
 export async function runSurvival(
   job: SurvivalJob,
   ctx: JobContext & { budget: number },
@@ -125,143 +137,158 @@ export async function runSurvival(
   const key = `surviving-${randomId()}`;
   const scratch = scratchDir(cfg, key);
   const home = repo.isPrivate ? privateDir(cfg, key) : repoDir(cfg, repo.owner, repo.name);
-  const lean = join(home, "lean");
   const env = gitEnv(token);
   const started = Date.now();
-  const held = await holdingRepo(
-    home,
-    async (): Promise<
-      { ran: Ran; head: string | null; leaned: boolean } | "replaced" | "stale" | "failed"
-    > => {
-      const [current] = await db
+  const current = async () =>
+    (
+      await db
         .select({ reportKey: repositories.reportKey, reportHead: repositories.reportHead })
         .from(repositories)
-        .where(eq(repositories.id, job.repoId));
-      if (current?.reportKey !== job.reportKey) return "replaced";
-      const leaned =
-        !repo.isPrivate &&
-        !job.full &&
-        existsSync(join(lean, ".git")) &&
-        !existsSync(join(home, "full", ".git"));
-      const full = leaned ? lean : join(home, "full");
-      holding.add(key);
-      try {
-        if (leaned) await prefetch(ctx, repo.id, lean, env);
-        const cloned = existsSync(join(full, ".git"))
-          ? ({ ok: true } as const)
-          : await ensureClone(ctx.run, {
-              url: cloneUrl(cfg, repo.owner, repo.name),
-              dir: full,
-              blobless: false,
-              env,
-              timeoutMs: cfg.cloneLimit * 1000,
-              sizeKb: repo.sizeKb ?? 0,
-            });
+        .where(eq(repositories.id, job.repoId))
+    )[0];
+  const setAside = async (): Promise<Aside | "replaced" | "waiting"> => {
+    const report = await current();
+    if (report?.reportKey !== job.reportKey) return "replaced";
+    if (!job.full && versionsIn(join(home, "lean"))?.all === false) return "waiting";
+    const at = (name: string) => existsSync(join(home, name, ".git"));
+    const kept = at("full") ? "full" : at("lean") && !job.full ? "lean" : null;
+    const dir = join(scratch, kept ?? "full");
+    if (kept) await viewClone(join(home, kept), dir);
+    const root = await cacheFor(cfg, {
+      isPrivate: repo.isPrivate,
+      owner: repo.owner,
+      name: repo.name,
+      home,
+    });
+    return {
+      head: report.reportHead,
+      dir,
+      kept,
+      packs: await packsIn(dir),
+      cache: await copyCache(root, join(scratch, "cache")),
+    };
+  };
+  const putBack = async (aside: Aside): Promise<void> => {
+    if (aside.kept === "lean") await givePacks(aside.dir, aside.packs, join(home, "lean"));
+    if (!aside.kept && !existsSync(join(home, "full"))) {
+      await mkdir(home, { recursive: true });
+      await rename(aside.dir, join(home, "full"));
+    }
+    if (!(await returnCache(aside.cache)))
+      ctx.log(
+        `surviving ${job.repoId}: a Build changed the cache meanwhile, so only who owns each line is kept`,
+      );
+    if (ctx.saveState && (await hasCache(aside.cache.of)))
+      await ctx
+        .saveState(repo.id, aside.cache.of)
+        .catch((e: unknown) => ctx.log(`state of ${repo.id} not saved: ${(e as Error).message}`));
+  };
+  const countAside = async (): Promise<
+    { ran: Ran; head: string | null; leaned: boolean } | "replaced" | "waiting" | "stale" | "failed"
+  > => {
+    holding.add(key);
+    try {
+      await mkdir(scratch, { recursive: true });
+      const aside = await holdingRepo(home, setAside);
+      if (aside === "replaced" || aside === "waiting") return aside;
+      const { dir } = aside;
+      const leaned = aside.kept === "lean";
+      if (!aside.kept) {
+        const cloned = await ensureClone(ctx.run, {
+          url: cloneUrl(cfg, repo.owner, repo.name),
+          dir,
+          blobless: false,
+          checkout: false,
+          env,
+          timeoutMs: cfg.cloneLimit * 1000,
+          sizeKb: repo.sizeKb ?? 0,
+          opts: { nice: BEHIND_BUILDS, lane: "last" },
+        });
         if (!cloned.ok) {
           ctx.log(`surviving ${job.repoId}: clone ${cloned.reason}`);
           return "failed";
         }
-        await mkdir(scratch, { recursive: true });
-        const gh = { ...ctx.github, token: token ?? ctx.github.token };
-        const scope = repo.isPrivate ? repo.id : "public";
-        const cacheRoot = await cacheFor(cfg, {
-          isPrivate: repo.isPrivate,
-          owner: repo.owner,
-          name: repo.name,
-          home,
-        });
-        const cache = ["--cache-dir", cacheRoot, "--cache-key", repo.id];
-        const engineEnv = {
-          ...env,
-          ...(cfg.threads ? { COMMITSCAPE_THREADS: String(cfg.threads) } : {}),
-        };
-        const sized = {
-          commits: (await liveIndex(db, repo.id))?.commits ?? 0,
-          sizeKb: repo.sizeKb ?? 0,
-        };
-        const accounts = await writeAccounts(
-          ctx.run,
-          {
-            bin: cfg.bin,
-            dir: full,
-            scratch,
-            cache,
-            env: engineEnv,
-            timeoutMs: cfg.timeLimit * 1000,
-            nice: cfg.nice,
-            memoryMb: peakMb("signatures", sized),
-            log: ctx.log,
-          },
-          async (signatures) =>
-            (
-              await accountsFor(
-                db,
-                gh,
-                { owner: repo.owner, name: repo.name, scope },
-                signatures,
-                cfg.logins,
-              )
-            ).accounts,
-        );
-        const args = [
-          "surviving",
-          "--everyone",
-          "--budget-seconds",
-          String(budget),
-          ...cache,
-          "--offline",
-          "--max-changeset-size",
-          String(cfg.bulkFiles),
-        ];
-        if (current.reportHead) args.push("--head", current.reportHead);
-        if (accounts) args.push("--accounts", accounts);
-        args.push("--", full);
-        const count = () =>
-          ctx.run(cfg.bin, args, engineEnv, (budget + cfg.timeLimit) * 1000, {
-            nice: cfg.nice,
-            maxStdout: EVERYONE_BYTES,
-            memoryMb: peakMb("surviving", sized),
-          });
-        let ran = await count();
-        const missing =
-          leaned && ran.code !== 0 && !ran.timedOut
-            ? [...ran.stderr.matchAll(/could not fetch file contents ([0-9a-f]{40,64})/g)].map(
-                (m) => m[1] ?? "",
-              )
-            : [];
-        if (missing.length > 0) {
-          await fetchBlobs(
-            { dir: lean, env, deadline: Date.now() + cfg.cloneLimit * 1000 },
-            missing,
-          ).catch((e: unknown) =>
-            ctx.log(`surviving ${job.repoId}: file versions not fetched: ${(e as Error).message}`),
-          );
-          ctx.log(
-            `surviving ${job.repoId}: the blobless clone lacked ${missing.length} file versions, so they are fetched and the count made once more`,
-          );
-          ran = await count();
-        }
-        if (ran.code === HEAD_MOVED) {
-          ctx.log(
-            `surviving ${job.repoId}: the clone's head is not the Report's, so nothing is counted for it`,
-          );
-          return "stale";
-        }
-        const save = ctx.saveState;
-        if (save && !repo.isPrivate && ran.code === 0)
-          await save(repo.id, cacheRoot).catch((e: unknown) =>
-            ctx.log(`state of ${repo.id} not saved: ${(e as Error).message}`),
-          );
-        return { ran, head: current.reportHead, leaned };
-      } finally {
-        await rm(scratch, { recursive: true, force: true });
-        if (repo.isPrivate) await rm(home, { recursive: true, force: true });
-        holding.delete(key);
       }
-    },
-  );
+      const gh = { ...ctx.github, token: token ?? ctx.github.token };
+      const scope = repo.isPrivate ? repo.id : "public";
+      const cache = ["--cache-dir", aside.cache.root, "--cache-key", repo.id];
+      const engineEnv = {
+        ...env,
+        ...(cfg.threads ? { COMMITSCAPE_THREADS: String(cfg.threads) } : {}),
+      };
+      const sized = {
+        commits: (await liveIndex(db, repo.id))?.commits ?? 0,
+        sizeKb: repo.sizeKb ?? 0,
+      };
+      const accounts = await writeAccounts(
+        ctx.run,
+        {
+          bin: cfg.bin,
+          dir,
+          scratch,
+          cache,
+          env: engineEnv,
+          timeoutMs: cfg.timeLimit * 1000,
+          nice: BEHIND_BUILDS,
+          memoryMb: peakMb("signatures", sized),
+          lane: "last",
+          log: ctx.log,
+        },
+        async (signatures) =>
+          (
+            await accountsFor(
+              db,
+              gh,
+              { owner: repo.owner, name: repo.name, scope },
+              signatures,
+              cfg.logins,
+            )
+          ).accounts,
+      );
+      const args = [
+        "surviving",
+        "--everyone",
+        "--budget-seconds",
+        String(budget),
+        ...cache,
+        ...(leaned ? ["--fetch-at-most", String(FETCHED_AT_MOST)] : ["--offline"]),
+        "--max-changeset-size",
+        String(cfg.bulkFiles),
+      ];
+      if (aside.head) args.push("--head", aside.head);
+      if (accounts) args.push("--accounts", accounts);
+      args.push("--", dir);
+      const ran = await ctx.run(cfg.bin, args, engineEnv, (budget + cfg.timeLimit) * 1000, {
+        nice: BEHIND_BUILDS,
+        maxStdout: EVERYONE_BYTES,
+        memoryMb: peakMb("surviving", sized),
+        lane: "last",
+      });
+      if (ran.code === HEAD_MOVED) {
+        ctx.log(
+          `surviving ${job.repoId}: the clone's head is not the Report's, so nothing is counted for it`,
+        );
+        return "stale";
+      }
+      if (!repo.isPrivate && ran.code === 0) await holdingRepo(home, () => putBack(aside));
+      return (await current())?.reportKey === job.reportKey
+        ? { ran, head: aside.head, leaned }
+        : "replaced";
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+      if (repo.isPrivate) await rm(home, { recursive: true, force: true });
+      holding.delete(key);
+    }
+  };
+  const held = await countAside();
   if (held === "replaced") {
     await forget();
+    return;
+  }
+  if (held === "waiting") {
+    ctx.log(
+      `surviving ${job.repoId}: counted once a quiet Build has fetched the other branches' file versions`,
+    );
     return;
   }
   if (held === "stale" || held === "failed") {
@@ -296,7 +323,7 @@ export async function runSurvival(
     if (ran.timedOut) await again();
     else if (leaned && ctx.queueCounts) {
       ctx.log(
-        `surviving ${job.repoId}: the blobless clone lacked what blame read, so it is counted again from a full clone`,
+        `surviving ${job.repoId}: the blobless clone lacks file versions the count reads, so it is made again from a full clone`,
       );
       await ctx.queueCounts({ ...job, full: true }).catch(async (e: unknown) => {
         ctx.log(`surviving ${job.repoId} not queued again: ${(e as Error).message}`);
@@ -368,31 +395,4 @@ export async function runSurvival(
         ),
       ),
     );
-}
-
-async function prefetch(
-  ctx: JobContext,
-  repoId: string,
-  dir: string,
-  env: NodeJS.ProcessEnv,
-): Promise<void> {
-  const [last] = await ctx.db
-    .select({ head: surviving.head })
-    .from(surviving)
-    .where(
-      and(eq(surviving.repoId, repoId), eq(surviving.status, "counted"), isNotNull(surviving.head)),
-    )
-    .orderBy(desc(surviving.countedAt))
-    .limit(1);
-  if (!last?.head) return;
-  const g = { dir, env, deadline: Date.now() + ctx.cfg.cloneLimit * 1000 };
-  try {
-    const wanted = await historyBlobs(g, last.head);
-    await fetchBlobs(g, wanted);
-    ctx.log(`surviving ${repoId}: ${wanted.length} file versions fetched into the blobless clone`);
-  } catch (e) {
-    ctx.log(
-      `surviving ${repoId}: file versions not fetched ahead, so a count that lacks one is made again from a full clone: ${(e as Error).message}`,
-    );
-  }
 }

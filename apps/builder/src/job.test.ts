@@ -141,6 +141,7 @@ async function context(
     app: null,
     run: tools(built),
     loadIndex: loader(db),
+    prefetch: async () => 0,
     telemetry,
     captured,
     github: {
@@ -309,7 +310,7 @@ test("a Build makes its pack's Atlas in a process of its own, under the engine's
   expect(si?.buildFormat).toBe(BUILD_FORMAT);
   expect(ctx.storage.objects.has(atlasKey(si?.id ?? 0, si?.pack ?? "", "map"))).toBe(true);
   expect(ctx.storage.objects.has(atlasKey(si?.id ?? 0, si?.pack ?? "", "names"))).toBe(true);
-  expect(order).toEqual([
+  expect([order[0], ...order.slice(1).sort()]).toEqual([
     "atlas of the pack",
     "map.bin.br before the publish",
     "names.bin.br before the publish",
@@ -349,8 +350,8 @@ test("a repository with no Report gets the quick Stored Index without lines whil
   const db = await database();
   const seen: unknown[] = [];
   const ctx = await context(db);
-  ctx.run = tools({}, async (cmd, args) => {
-    if (cmd === "git" && args[0] === "clone" && !args.includes("--filter=blob:none")) {
+  ctx.run = tools({}, async (_cmd, args) => {
+    if (args.includes("--filter=blob:limit=1g")) {
       for (let i = 0; i < 100 && !(await repoRow(db))?.reportKey; i++)
         await new Promise((r) => setTimeout(r, 50));
     }
@@ -396,6 +397,26 @@ test("a repository with no Report gets the quick Stored Index without lines whil
   expect(ctx.captured.every((c) => c[1].userId === "u1")).toBe(true);
 });
 
+test("each Report has a later time than the one before it, even within a second, as its answers are kept under that time", async () => {
+  const db = await database();
+  const seen: unknown[] = [];
+  const ctx = await context(db);
+  ctx.run = tools({}, async (_cmd, args) => {
+    if (args[0] === "build" && !args.includes("--no-lines"))
+      seen.push((await repoRow(db))?.reportAt);
+    return ok;
+  });
+  const before = now() + 60;
+  await db
+    .insert(repositories)
+    .values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10, reportAt: before });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await runJob("b1", ctx);
+  expect([...seen, (await repoRow(db))?.reportAt]).toEqual([before + 1, before + 2]);
+});
+
 test("only the full publish makes its pack's Atlas and stores its screens; the quick one leaves them to it", async () => {
   const db = await database();
   const ctx = await context(db);
@@ -419,6 +440,81 @@ test("only the full publish makes its pack's Atlas and stores its screens; the q
     "build done",
   ]);
   expect(made).toEqual(["atlas of full", "screens of full"]);
+});
+
+test("a first Build asks the remote nothing: what it read is told by the branches and tags of the clone it made", async () => {
+  const db = await database();
+  const head = "c".repeat(40);
+  const tag = "e".repeat(40);
+  const ran: string[] = [];
+  const base = tools();
+  const ctx = await context(db, {
+    run: async (cmd, args) => {
+      ran.push(`${cmd} ${args[0]}`);
+      if (cmd === "git" && args[0] === "for-each-ref" && args.includes("refs/tags"))
+        return {
+          ...ok,
+          stdout: `${head}\trefs/remotes/origin/HEAD\t\n${head}\trefs/remotes/origin/main\t\n${tag}\trefs/tags/v1\t${head}\n`,
+        };
+      return base(cmd, args);
+    },
+  });
+  await db
+    .insert(repositories)
+    .values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 10 });
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await runJob("b1", ctx);
+  expect(ran).not.toContain("git ls-remote");
+  expect((await repoRow(db))?.reportRefs).toBe(refsOf(remoteSays(head)).refs);
+});
+
+test("the screens and the Atlas are made while the rows load, and what a Build replaced is deleted after it is done", async () => {
+  const db = await database();
+  const head = "c".repeat(40);
+  await wholeReport(db, "acme/rocket", head, { reportAt: now() - 8 * 24 * 3600 });
+  await db.update(storedIndexes).set({ kept: false });
+  const [old] = await db.select().from(storedIndexes);
+  const order: string[] = [];
+  const base = tools();
+  const load = loader(db);
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const ctx = await context(db, {
+    run: async (cmd, args) => {
+      if (args[0] !== "screens" && args[0] !== "atlas") return base(cmd, args);
+      order.push(`${args[0]} begins`);
+      return base(cmd, args);
+    },
+    loadIndex: async (repoId, dir) => {
+      await pause(60);
+      order.push("loaded");
+      return load(repoId, dir);
+    },
+  });
+  ctx.cfg = { ...ctx.cfg, atlas: { quality: 5 } };
+  await ctx.storage.put(old?.pack ?? "", "the old pack", { type: "application/octet-stream" });
+  const remove = ctx.storage.delete.bind(ctx.storage);
+  ctx.storage.delete = async (keys) => {
+    if (keys.includes(old?.pack ?? "")) {
+      await pause(60);
+      const [build] = await db.select().from(builds);
+      order.push(`the old pack goes, the Build ${build?.state}`);
+    }
+    return remove(keys);
+  };
+  await db
+    .insert(builds)
+    .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+  await runJob("b1", ctx);
+  expect(order).toEqual([
+    "atlas begins",
+    "screens begins",
+    "loaded",
+    "the old pack goes, the Build done",
+  ]);
+  expect(await db.select({ id: storedIndexes.id }).from(storedIndexes)).toHaveLength(1);
+  expect(packs(ctx)).not.toContain(old?.pack);
 });
 
 test("a full build that fails leaves the quick Stored Index published, says why, and stops saying lines are being counted", async () => {
@@ -509,6 +605,49 @@ test("lines show once the Mainline's are counted; commits still left are counted
     .from(builds)
     .where(eq(builds.id, queued.at(-1)?.[0].buildId ?? ""));
   expect(last).toEqual([{ state: "done" }]);
+});
+
+test("a Build that left out other branches' file versions has them counted at once by a quiet Build, and Surviving Lines after it, or from a full clone when none can follow", async () => {
+  for (const follows of [true, false]) {
+    const db = await database();
+    const queued: [BuildJob & { attempt: number }, number, number | undefined][] = [];
+    const counts: SurvivalJob[] = [];
+    let left = 40;
+    const ctx = await context(
+      db,
+      {
+        queueBuild: async (job, priority, startAfter) => {
+          if (!follows) throw new Error("the queue is away");
+          queued.push([job, priority, startAfter]);
+        },
+        queueCounts: async (job) => void counts.push(job),
+      },
+      () => ({ left, people: [fakePerson(1, "ada", 5)] }),
+    );
+    await db
+      .insert(repositories)
+      .values({ id: "acme/rocket", owner: "acme", name: "rocket", sizeKb: 100 * 1024 });
+    await db
+      .insert(builds)
+      .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
+    await runJob("b1", ctx);
+    const everyone = {
+      repoId: "acme/rocket",
+      reportKey: "reports/gh/acme/rocket/b1",
+      personIds: [],
+      everyone: true,
+    };
+    if (!follows) {
+      expect(counts).toEqual([everyone, { ...everyone, full: true }]);
+      continue;
+    }
+    expect(counts).toEqual([everyone]);
+    expect(queued.map(([job, , after]) => [job.more, after])).toEqual([[1, 0]]);
+    left = 0;
+    await runJob(queued[0]?.[0].buildId ?? "", ctx, 1, { more: 1 });
+    expect(counts).toEqual([everyone, everyone]);
+    expect(queued).toHaveLength(1);
+  }
 });
 
 test("a Build whose budget ran out before the Mainline's lines were counted shows no lines yet and says they are being counted", async () => {
@@ -778,7 +917,7 @@ test("a Build reads a blobless clone once its lines and its Report's Surviving L
       .insert(builds)
       .values({ id: "b1", repoId: "acme/rocket", state: "queued", requestedAt: 1 });
     await runJob("b1", ctx);
-    expect([label, clones.some((c) => c.includes("--no-checkout"))]).toEqual([label, lean]);
+    expect([label, clones.some((c) => c.includes("--filter=blob:none"))]).toEqual([label, lean]);
   }
 });
 

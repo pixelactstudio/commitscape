@@ -1,9 +1,9 @@
 use clap::{Args, ValueEnum};
 use commitscape_metrics::Span;
 use commitscape_report::sections::releases::{
-    row_of, BaseChannel, ReleaseReport, ReleaseRow, Releases, HEAD,
+    is_named, row_of, BaseChannel, ReleaseReport, Releases, HEAD,
 };
-use commitscape_report::sections::Input;
+use commitscape_report::sections::{Fresh, Input};
 
 use crate::format::{chosen, Format};
 use crate::{make_report, repo_source, Common};
@@ -85,29 +85,27 @@ impl std::fmt::Display for NoRelease {
 
 impl std::error::Error for NoRelease {}
 
-fn known(input: &Input<'_>, name: &str) -> anyhow::Result<ReleaseRow> {
-    match row_of(input, name) {
-        Some(row) => Ok(row),
-        None => {
-            let rows = Releases::of(input);
-            let newest: Vec<&str> = rows
-                .tags
-                .iter()
-                .filter(|t| t.version && t.family == rows.main_family)
-                .take(5)
-                .map(|t| t.name.as_str())
-                .collect();
-            let hint = if newest.is_empty() {
-                "it has no version tags on its default branch".to_string()
-            } else {
-                format!("its newest are {}", newest.join(", "))
-            };
-            Err(NoRelease(format!(
-                "{name} is not a version tag of this repository ({hint}); pass --tag HEAD for what is not tagged yet"
-            ))
-            .into())
-        }
+fn known(input: &Input<'_>, name: &str) -> anyhow::Result<()> {
+    if is_named(input, name) {
+        return Ok(());
     }
+    let rows = Releases::of(input, &Fresh);
+    let newest: Vec<&str> = rows
+        .tags
+        .iter()
+        .filter(|t| t.version && t.family == rows.main_family)
+        .take(5)
+        .map(|t| t.name.as_str())
+        .collect();
+    let hint = if newest.is_empty() {
+        "it has no version tags on its default branch".to_string()
+    } else {
+        format!("its newest are {}", newest.join(", "))
+    };
+    Err(NoRelease(format!(
+        "{name} is not a version tag of this repository ({hint}); pass --tag HEAD for what is not tagged yet"
+    ))
+    .into())
 }
 
 /// `commitscape release-notes`: prints a release's notes as Markdown (its commits by Commit Kind and a thank-you to its people), or the whole release as JSON.
@@ -115,24 +113,17 @@ pub fn run(args: ReleaseNotesArgs) -> anyhow::Result<()> {
     let options = args.common.cache();
     let path = repo_source(&args.repo, args.partial, &options, args.common.offline)?;
     let count_lines = !(args.no_lines || args.partial);
-    let (_, report) = make_report(
-        &path,
-        &args.common,
-        Span::All,
-        count_lines,
-        None,
-        false,
-        None,
-    )?;
+    let report = make_report(&path, &args.common, Span::All, count_lines)?;
     let input = Input::of_report(&report);
-    let row = known(&input, &args.tag)?;
+    known(&input, &args.tag)?;
     if let Some(base) = &args.base {
         known(&input, base)?;
     }
     let release =
         ReleaseReport::of_channel(&input, args.base.as_deref(), &args.tag, args.channel.base())
             .ok_or_else(|| {
-                NoRelease(row.why_empty.clone().unwrap_or_else(|| {
+                let why = row_of(&input, &args.tag).and_then(|row| row.why_empty);
+                NoRelease(why.unwrap_or_else(|| {
                     format!("{} has no Release range from the base asked for", args.tag)
                 }))
             })?;

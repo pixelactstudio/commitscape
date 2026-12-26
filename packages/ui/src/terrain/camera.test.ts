@@ -4,9 +4,11 @@ import {
   FOV,
   groundAt,
   kept,
+  projectionOf,
   projector,
   REST,
   Traveller,
+  viewOf,
   zoomed,
   type Cam,
 } from "./camera";
@@ -25,6 +27,27 @@ describe("the camera", () => {
     const ground = groundAt(cam, p[0], p[1], W, H);
     expect(ground?.[0]).toBeCloseTo(20);
     expect(ground?.[1]).toBeCloseTo(9);
+  });
+
+  it("gives WebGL the same places as the names are written at", () => {
+    const by = (m: number[], v: number[]) =>
+      [0, 1, 2, 3].map((r) => v.reduce((sum, x, c) => sum + m[c * 4 + r]! * x, 0));
+    const at = projector(cam, W, H);
+    for (const point of [
+      [3, 0, -2],
+      [20, 4, 9],
+      [-11, 1.5, -30],
+    ] as const) {
+      const [x = 0, y = 0, z = 0, w = 1] = by(
+        projectionOf(cam.fov, W / H, 3, 1500),
+        by(viewOf(cam), [...point, 1]),
+      );
+      const [px, py, far] = at(point[0], point[1], point[2]);
+      expect((x / w / 2 + 0.5) * W).toBeCloseTo(px, 6);
+      expect((0.5 - y / w / 2) * H).toBeCloseTo(py, 6);
+      expect(w).toBeCloseTo(far, 6);
+      expect(Math.abs(z / w)).toBeLessThan(1);
+    }
   });
 
   it("comes closer to the point under the pointer", () => {

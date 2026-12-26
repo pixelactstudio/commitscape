@@ -1,15 +1,14 @@
-import { WebGLRenderer } from "three";
 import { EMPTY } from "../terrain/grid";
 import { Land, type Drawn, type Shown, type Under } from "../terrain/land";
 import { Lettering, type Mark } from "../terrain/lettering";
 import type { Look } from "../terrain/look";
+import { hang, joinPress, type Press } from "../terrain/press";
 import { columnBoxes, placeNames } from "./names";
 import type { Plan } from "./plan";
 import { stageOf, viewOf } from "./view";
 
 const SHARPEST = 2;
 const WIDEST = 4096;
-const CLOSES_AFTER = 8000;
 const SIDEWAYS = 0.5;
 const LOWEST = 0.42;
 const HIGHEST = 1.0;
@@ -18,109 +17,12 @@ const GROWS = 0.9;
 const EDGE = 4;
 const NOTHING: Under = { rank: -1, island: -1 };
 
-const bySoftware = (gl: WebGLRenderer): boolean => {
-  const context = gl.getContext();
-  const info = context.getExtension("WEBGL_debug_renderer_info");
-  const name = context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER);
-  return /swiftshader|llvmpipe|software/i.test(String(name));
+type Parts = {
+  canvas: HTMLCanvasElement;
+  over: HTMLElement;
+  calm: boolean;
+  hooks: SmallLandHooks;
 };
-
-/** The one renderer of a page. Every small land is drawn on it in turn and copied to its own canvas, so a page with many of them has one context, and a land at rest is only a picture. */
-class Studio {
-  readonly gl: WebGLRenderer;
-  readonly soft: boolean;
-  readonly views = new Set<SmallLand>();
-  private readonly awake = new Set<SmallLand>();
-  private width = 1;
-  private height = 1;
-  private next = 0;
-  private before = 0;
-  private closing: ReturnType<typeof setTimeout> | null = null;
-  private closed = false;
-
-  constructor() {
-    this.gl = new WebGLRenderer({ antialias: true, alpha: false, stencil: false });
-    this.gl.setPixelRatio(1);
-    this.gl.setScissorTest(true);
-    this.soft = bySoftware(this.gl);
-    this.gl.domElement.addEventListener("webglcontextlost", () => {
-      const views = [...this.views];
-      this.close();
-      for (const v of views) v.lost();
-    });
-  }
-
-  add(view: SmallLand): void {
-    if (this.closing) clearTimeout(this.closing);
-    this.closing = null;
-    this.views.add(view);
-  }
-
-  remove(view: SmallLand): void {
-    this.views.delete(view);
-    this.awake.delete(view);
-    if (this.views.size === 0 && !this.closing)
-      this.closing = setTimeout(() => this.close(), CLOSES_AFTER);
-  }
-
-  private close(): void {
-    if (this.closed) return;
-    this.closed = true;
-    if (studio === this) studio = null;
-    if (this.closing) clearTimeout(this.closing);
-    cancelAnimationFrame(this.next);
-    this.awake.clear();
-    this.views.clear();
-    this.gl.dispose();
-    this.gl.forceContextLoss();
-  }
-
-  wake(view: SmallLand): void {
-    this.awake.add(view);
-    if (!this.next) this.next = requestAnimationFrame((t) => this.run(t));
-  }
-
-  private run(time: number): void {
-    this.next = 0;
-    const dt = this.before ? Math.min(1, (time - this.before) / 1000) : 1 / 60;
-    this.before = time;
-    for (const v of [...this.awake]) {
-      this.awake.delete(v);
-      if (v.frame(dt)) this.awake.add(v);
-    }
-    if (this.awake.size && !this.next) this.next = requestAnimationFrame((t) => this.run(t));
-    else if (!this.awake.size) this.before = 0;
-  }
-
-  /** Makes room for a picture of some pixels in the corner of the renderer's canvas, which only ever grows. */
-  aim(width: number, height: number): void {
-    if (width > this.width || height > this.height) {
-      this.width = Math.max(this.width, width);
-      this.height = Math.max(this.height, height);
-      this.gl.setSize(this.width, this.height, false);
-    }
-    this.gl.setViewport(0, 0, width, height);
-    this.gl.setScissor(0, 0, width, height);
-  }
-
-  copy(to: HTMLCanvasElement, width: number, height: number): void {
-    if (to.width !== width) to.width = width;
-    if (to.height !== height) to.height = height;
-    to.getContext("2d")?.drawImage(
-      this.gl.domElement,
-      0,
-      this.height - height,
-      width,
-      height,
-      0,
-      0,
-      width,
-      height,
-    );
-  }
-}
-
-let studio: Studio | null = null;
 
 export type SmallLandHooks = {
   pick: (island: number) => void;
@@ -128,17 +30,16 @@ export type SmallLandHooks = {
   lost: () => void;
 };
 
-/** One small land on a page: the land of Terrain on the shared renderer, its picture on a canvas of the page and its names over it. */
+/** One small land on a page: the land of Terrain drawn by the press all lands of the page share, its picture on a canvas of the page and its names over it. At rest it is only a picture. */
 export class SmallLand {
-  private readonly canvas: HTMLCanvasElement;
   private readonly hooks: SmallLandHooks;
-  private readonly studio: Studio;
   private readonly land: Land;
   private readonly names: Lettering;
   private readonly calm: boolean;
+  private readonly leave: () => void;
   private width = 1;
   private height = 1;
-  private ratio = 1;
+  private next = 0;
   private gone = false;
   private last: Drawn | null = null;
   private stirred = 0;
@@ -146,17 +47,18 @@ export class SmallLand {
   private heights: Shown["height"] | null = null;
   private home = 0;
 
-  constructor(o: {
-    canvas: HTMLCanvasElement;
-    over: HTMLElement;
-    calm: boolean;
-    hooks: SmallLandHooks;
-  }) {
-    this.canvas = o.canvas;
+  /** Opens the press and puts a land on it. */
+  static async on(o: Parts): Promise<SmallLand> {
+    let made: SmallLand | null = null;
+    const { press, leave } = await joinPress(() => (made ? made.lost() : o.hooks.lost()));
+    made = new SmallLand(o, press, leave);
+    return made;
+  }
+
+  private constructor(o: Parts, press: Press, leave: () => void) {
     this.hooks = o.hooks;
     this.calm = o.calm;
-    this.studio = studio ??= new Studio();
-    this.studio.add(this);
+    this.leave = leave;
     this.names = new Lettering(o.over, o.hooks.pick, (asks, taken, d) =>
       placeNames(
         asks,
@@ -166,14 +68,21 @@ export class SmallLand {
       ),
     );
     this.land = new Land({
-      gl: this.studio.gl,
+      press,
       calm: o.calm,
-      quality: this.studio.soft ? 0 : 2,
+      quality: press.soft ? 0 : 2,
       hooks: {
         wake: () => this.wake(),
-        drawn: (d) => this.drawn(d),
-        ratio: (r) => {
-          this.ratio = r;
+        drawn: (d, drawing) => {
+          this.last = d;
+          hang(o.canvas, drawing);
+          this.names.draw(d, this.land.travelling, 0, 0);
+          this.hooks.drawn();
+        },
+        pixels: (width, height, most) => {
+          const wanted = Math.min(window.devicePixelRatio || 1, most, SHARPEST);
+          const ratio = Math.min(wanted, WIDEST / Math.max(width, height));
+          return [Math.round(width * ratio), Math.round(height * ratio)];
         },
       },
     });
@@ -186,28 +95,17 @@ export class SmallLand {
   }
 
   private wake(): void {
-    if (!this.gone) this.studio.wake(this);
+    if (!this.gone && !this.next)
+      this.next = requestAnimationFrame((time) => {
+        this.next = 0;
+        if (this.frame(time)) this.wake();
+      });
   }
 
-  private get sharp(): number {
-    const wanted = Math.min(window.devicePixelRatio || 1, this.ratio, SHARPEST);
-    return Math.min(wanted, WIDEST / Math.max(this.width, this.height));
-  }
-
-  frame(dt: number): boolean {
+  private frame(time: number, seconds?: number): boolean {
     if (this.gone) return false;
     if (performance.now() - this.stirred > STIRS) this.land.travel.calm = true;
-    const k = this.sharp;
-    this.studio.aim(Math.round(this.width * k), Math.round(this.height * k));
-    return this.land.frame(dt);
-  }
-
-  private drawn(d: Drawn): void {
-    this.last = d;
-    const k = this.sharp;
-    this.studio.copy(this.canvas, Math.round(this.width * k), Math.round(this.height * k));
-    this.names.draw(d, this.land.travelling, 0, 0);
-    this.hooks.drawn();
+    return this.land.frame(time, seconds);
   }
 
   size(width: number, height: number): void {
@@ -217,7 +115,7 @@ export class SmallLand {
     this.land.setSize(width, height, stageOf(width, height).insets, 0);
     if (!this.plan) return;
     this.aim();
-    this.frame(0);
+    this.frame(performance.now(), 0);
   }
 
   private aim(): void {
@@ -296,8 +194,8 @@ export class SmallLand {
 
   dispose(): void {
     this.land.dispose();
-    if (this.gone) return;
+    cancelAnimationFrame(this.next);
     this.gone = true;
-    this.studio.remove(this);
+    this.leave();
   }
 }

@@ -6,6 +6,6 @@ describe("layoutAmongAll", () => {
     const counts = [4, 0, 0, 0, 0, 6, 0, 0, 0, 2];
     const { allLine, mineLine } = layoutAmongAll(counts, counts, { width: 300, height: 100 });
     for (const line of [allLine, mineLine]) expect(line.match(/M/g)).toHaveLength(1);
-    expect(allLine).toContain(" 100C");
+    expect(allLine).toMatch(/h33\.3.*h66\.7/);
   });
 });

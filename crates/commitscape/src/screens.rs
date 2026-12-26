@@ -4,7 +4,8 @@ use std::path::PathBuf;
 
 use clap::Args;
 use commitscape_report::pack::{open_unpacked, read_pack, unpack, PackError};
-use commitscape_report::screens::standard;
+use commitscape_report::screens::standard_in;
+use commitscape_report::sections::ToBytes;
 
 #[derive(Args)]
 pub struct ScreensArgs {
@@ -29,9 +30,14 @@ pub fn run(args: ScreensArgs) -> anyhow::Result<()> {
         Err(PackError::Format(_)) => read_pack(&std::fs::read(&args.pack)?)?,
         Err(e) => return Err(e.into()),
     };
-    let screens: serde_json::Map<String, serde_json::Value> = standard(&pack).into_iter().collect();
     let mut out = BufWriter::new(File::create(&args.out)?);
-    serde_json::to_writer(&mut out, &screens)?;
+    for (n, (key, answer)) in standard_in(&ToBytes(None), &pack).iter().enumerate() {
+        out.write_all(if n == 0 { b"{" } else { b"," })?;
+        serde_json::to_writer(&mut out, key)?;
+        out.write_all(b":")?;
+        out.write_all(answer)?;
+    }
+    out.write_all(b"}")?;
     out.flush()?;
     Ok(())
 }

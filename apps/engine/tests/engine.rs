@@ -8,6 +8,8 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::Router;
 use commitscape_core::Oid;
+use commitscape_engine::answer;
+use commitscape_engine::loaded::LoadedPack;
 use commitscape_engine::routes::{router, Engine};
 use commitscape_engine::settings::{Settings, Source, S3};
 use commitscape_index::source::RawChangeKind::{Added, Deleted, Modified};
@@ -71,11 +73,12 @@ fn pack(name: &str) -> Pack {
             releases: vec![("v1.0.0".into(), DAY0 + DAY)],
             lines_counted: true,
             accounts: HashMap::new(),
+            known: None,
             avatars: false,
             commit_link: None,
             emails: false,
-            mainline: Vec::new(),
-            arrival: Vec::new(),
+            mainline: Default::default(),
+            arrival: Default::default(),
             release_commits: Vec::new(),
             parents: Default::default(),
             extra: Default::default(),
@@ -98,8 +101,25 @@ fn put(dir: &Path, key: &str, pack: &Pack) {
     let path = dir.join(key);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut bytes = Vec::new();
-    write_pack(&mut pack.clone(), &mut bytes).unwrap();
+    write_pack(pack, &mut bytes).unwrap();
     std::fs::write(path, bytes).unwrap();
+}
+
+async fn settled(cache: &Path) -> Vec<String> {
+    let mut before = None;
+    loop {
+        let mut names: Vec<String> = std::fs::read_dir(cache)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        if !names.iter().any(|n| n.ends_with(".part")) && before.as_ref() == Some(&names) {
+            return names;
+        }
+        before = Some(names);
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
 }
 
 struct Setup {
@@ -202,7 +222,7 @@ fn the_engine_service_writes_beside_the_packs_which_formats_it_reads() {
         &std::fs::read(dir.path().join("engine/formats.json")).expect("written"),
     )
     .expect("JSON");
-    assert_eq!(marker["pack_formats"], serde_json::json!([2, 3, 4, 5]));
+    assert_eq!(marker["pack_formats"], serde_json::json!([2, 3, 4, 5, 6]));
     assert_eq!(marker["version"], env!("CARGO_PKG_VERSION"));
     assert!(marker["at"].as_u64().unwrap_or(0) > 1_700_000_000);
 }
@@ -213,7 +233,7 @@ async fn health_is_open_and_everything_else_needs_the_token() {
     let (status, health) = call(&s.app, "/healthz", None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(health["ok"], true);
-    assert_eq!(health["pack_formats"], json!([2, 3, 4, 5]));
+    assert_eq!(health["pack_formats"], json!([2, 3, 4, 5, 6]));
     let body = json!({ "pack": ROCKET, "path": "/api/overview" });
     let (status, error) = call(&s.app, "/v1/answer", None, Some(body.clone())).await;
     assert_eq!(
@@ -340,13 +360,9 @@ async fn a_pack_of_the_format_before_answers_as_the_same_pack_does_unpacked() {
         assert_eq!(status, StatusCode::OK, "{path}");
         assert_eq!(before, new, "{path}");
     }
-    let kept: Vec<String> = std::fs::read_dir(&s.cache)
-        .unwrap()
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
+    let kept = settled(&s.cache).await;
     assert_eq!(
-        kept.iter().filter(|n| n.ends_with(".unpacked")).count(),
+        kept.iter().filter(|n| n.ends_with(".laid")).count(),
         1,
         "{kept:?}"
     );
@@ -896,8 +912,7 @@ async fn packs_leave_memory_and_disk_oldest_first() {
     ask(&s.app, json!({ "pack": OTHER, "path": "/api/stats" })).await;
     let held = s.engine.packs.held();
     assert_eq!((held.memory_packs, held.disk_packs), (1, 1));
-    let files: Vec<_> = std::fs::read_dir(&s.cache).unwrap().collect();
-    assert_eq!(files.len(), 1);
+    assert_eq!(settled(&s.cache).await.len(), 1);
     ask(&s.app, json!({ "pack": ROCKET, "path": "/api/overview" })).await;
     assert_eq!(s.engine.packs.held().fetches, 3);
 }
@@ -906,6 +921,7 @@ async fn packs_leave_memory_and_disk_oldest_first() {
 async fn what_an_earlier_run_kept_on_disk_is_used_again() {
     let s = setup().await;
     ask(&s.app, json!({ "pack": ROCKET, "path": "/api/stats" })).await;
+    settled(&s.cache).await;
     std::fs::remove_dir_all(&s.source).unwrap();
     let again = commitscape_engine::engine(&settings(
         Source::Dir(s.source.clone()),
@@ -958,7 +974,7 @@ async fn packs_are_fetched_from_s3_with_a_signed_get() {
     use axum::routing::get;
 
     let mut bytes = Vec::new();
-    write_pack(&mut pack("acme/rocket"), &mut bytes).unwrap();
+    write_pack(&pack("acme/rocket"), &mut bytes).unwrap();
     let stored = Arc::new(bytes);
     let fake = Router::new()
         .route(
@@ -1119,7 +1135,7 @@ async fn a_packs_standard_screens_are_answered_from_what_its_build_stored_beside
     assert!(std::fs::read_dir(&s.cache)
         .unwrap()
         .flatten()
-        .any(|e| e.file_name().to_string_lossy().ends_with(".screens")));
+        .any(|e| e.file_name().to_string_lossy().ends_with(".answers")));
 }
 
 #[tokio::test]
@@ -1161,4 +1177,21 @@ async fn a_pack_whose_stored_screens_are_an_earlier_builds_answers_what_was_coun
         assert_eq!(status, StatusCode::OK, "{key}");
         assert_eq!(got, want, "{key}");
     }
+}
+
+#[test]
+fn the_releases_answered_ahead_are_those_the_first_question_works_out() {
+    let ahead = LoadedPack::of("k", pack("acme"));
+    let asked = LoadedPack::of("k", pack("acme"));
+    let made = answer::releases_ahead(&ahead);
+    let keys: Vec<&str> = made.iter().map(|(key, _)| key.as_str()).collect();
+    assert_eq!(keys, ["/api/releases?\nwhole", "/api/release?tag=v1.0.0"]);
+    let read = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).unwrap();
+    let list = answer::whole(&asked, "/api/releases", &Default::default()).unwrap();
+    assert_eq!(read(&made[0].1), read(&list));
+    let params = commitscape_engine::params::from_query("tag=v1.0.0");
+    let by_tag = commitscape_engine::params::asked(&params);
+    let cut = commitscape_engine::params::ask_of(&by_tag);
+    let one = answer::page(&asked, "/api/release", &by_tag, &cut).unwrap();
+    assert_eq!(read(&made[1].1), read(&one));
 }

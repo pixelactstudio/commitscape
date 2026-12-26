@@ -1,15 +1,18 @@
 import "@tanstack/react-start/server-only";
+import { and, eq } from "drizzle-orm";
 import {
   GIT_FORMAT,
   type GitBranchCommit,
   type GitBranchFile,
   type GitBranchLive,
 } from "@commitscape/data";
-import { readBranches } from "@commitscape/server";
+import { schema } from "@commitscape/server";
 import { GITHUB_TTL } from "./github";
-import { SiteError } from "./http";
+import { Refused, SiteError } from "./http";
 import { readerFor, spendLines } from "./pull-github";
 import { readable, type Deps, type Viewer } from "./repos";
+
+const { repoBranches, repoGit } = schema;
 
 const NAME_MAX = 255;
 const FILES_CAP = 300;
@@ -60,14 +63,20 @@ export async function branchLive(
   if (branch === "" || branch.length > NAME_MAX || [...branch].some(unprintable))
     throw new SiteError(400, "That is not a branch.");
   const row = await readable(deps, viewer, owner, name);
-  const found = await readBranches(deps.db, row.id);
-  if (!found || !found.branches.some((b) => b.name === branch && b.name !== found.default))
-    throw new SiteError(404, "No such branch.");
+  const [[git], [named]] = await Promise.all([
+    deps.db.select({ branch: repoGit.branch }).from(repoGit).where(eq(repoGit.repoId, row.id)),
+    deps.db
+      .select({ name: repoBranches.name })
+      .from(repoBranches)
+      .where(and(eq(repoBranches.repoId, row.id), eq(repoBranches.name, branch)))
+      .limit(1),
+  ]);
+  if (!git || !named || branch === git.branch) throw new SiteError(404, "No such branch.");
   const reader = await readerFor(deps, viewer, row, false);
   if (!reader) return { read: false };
   await spendLines(deps, reader);
   const got = await reader.get<Gh>(
-    `/compare/${encodeURIComponent(found.default)}...${encodeURIComponent(branch)}`,
+    `/compare/${encodeURIComponent(git.branch)}...${encodeURIComponent(branch)}`,
     GITHUB_TTL.pull,
   );
   if (got.status === 404)
@@ -76,7 +85,7 @@ export async function branchLive(
       "GitHub no longer has this branch. It was deleted after the last read.",
     );
   if (got.status === 401 || got.status === 403)
-    throw new SiteError(502, "GitHub did not let your token read this branch.");
+    throw new Refused("GitHub did not let your token read this branch.");
   if (got.status < 200 || got.status >= 300 || !got.body)
     throw new SiteError(502, "GitHub could not be asked just now. Try again in a moment.");
   const commits = list(got.body.commits).map(commitOf).reverse();
@@ -92,7 +101,7 @@ export async function branchLive(
     detail: {
       v: GIT_FORMAT,
       name: branch,
-      against: found.default,
+      against: git.branch,
       commits,
       commitsTotal: Math.max(ahead, commits.length),
       files: ordered,

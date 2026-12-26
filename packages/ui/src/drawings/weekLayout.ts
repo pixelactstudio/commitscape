@@ -1,4 +1,5 @@
-import { crest, land, peak, sum, type Point } from "./math";
+import { crest, land } from "./curve";
+import { peak, sum, type Point } from "./math";
 
 /** Under this many commits every one is a mark: a hill would invent the hours between them. */
 export const MARKS_UNDER = 40;

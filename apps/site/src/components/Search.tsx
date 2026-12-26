@@ -75,8 +75,10 @@ const weekly = (days: readonly number[]) =>
     days.slice(-364 + week * 7, -364 + week * 7 + 7 || undefined).reduce((a, b) => a + b, 0),
   );
 
+export type SearchProps = { onClose: () => void; source: SearchSource | null };
+
 /** The one Search of the Site, on every page: what was opened last before the first letter, then an answer to every letter from your repositories, the page on screen and GitHub. */
-export function Search({ onClose, source }: { onClose: () => void; source: SearchSource | null }) {
+export function Search({ onClose, source }: SearchProps) {
   const { user } = useRouteContext({ from: "__root__" });
   const router = useRouter();
   const client = useQueryClient();

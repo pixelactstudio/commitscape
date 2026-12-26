@@ -1,4 +1,4 @@
-import { areaPath } from "./monotone";
+import { areaUnder } from "../drawings/curve";
 
 export type RepositoryTileProps = {
   weeks: readonly number[] | null;
@@ -56,7 +56,7 @@ function Hill({ weeks }: { weeks: readonly number[] | null }) {
         </>
       ) : (
         <path
-          d={areaPath(halves, 0, 28, 28, 19 / Math.max(1, ...halves))}
+          d={areaUnder(halves, 0, 28, 28, 19 / Math.max(1, ...halves))}
           className="fill-data-amount-5"
         />
       )}

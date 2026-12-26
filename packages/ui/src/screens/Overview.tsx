@@ -1,18 +1,11 @@
+import { useMemo } from "react";
 import { useQuery, useSuspenseQueries } from "@tanstack/react-query";
-import {
-  OVERVIEW_TOP,
-  type Ages,
-  type Days,
-  type Dependencies,
-  type FileTable,
-  type Landscape,
-  type Outline,
-  type Overview as Totals,
-  type Yours,
-} from "@commitscape/data";
-import { dataQuery, sectionOf, useLazySection, useSource } from "../data";
+import type { Ages, Days, FileTable, Landscape, Outline, Yours } from "@commitscape/data";
+import { depsNeeds, historyDays, WHOLE } from "../briefs";
+import { dataQuery, sectionOf, useLazyBrief, useLazySection, useSource } from "../data";
 import { Notice, useReportClock } from "../ds";
 import { pullStatsAskOf } from "../git/ask";
+import { waitsInShort } from "../pulls/briefs";
 import { gitKey, useGitOptional } from "../git/source";
 import { useReader } from "../reader";
 import { datesOf, windowOf } from "../route";
@@ -46,8 +39,8 @@ function usePulls({ route, meta }: Pick<ScreenProps, "route" | "meta">) {
     retry: false,
   });
   const waits = useQuery({
-    queryKey: gitKey(source, "pull-waits", key),
-    queryFn: () => git!.pullWaits!(ask),
+    queryKey: gitKey(source, "pull-waits", key, "short"),
+    queryFn: async () => waitsInShort(await git!.pullWaits!(ask)),
     enabled: !!git?.pullWaits,
     staleTime: 60_000,
     retry: false,
@@ -92,7 +85,11 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
   const tab = TABS.find((t) => t === route.tab) ?? "commits";
   const young = isYoung(outline, meta.anchor);
 
-  const whole = useLazySection<Totals>("/api/overview", { window: "all", top: OVERVIEW_TOP });
+  const { data: all } = useLazyBrief(historyDays, WHOLE);
+  const history = useMemo(
+    () => (all?.days.length ? { firstDay: all.first_day, days: all.days } : null),
+    [all],
+  );
   const yours = useLazySection<Yours>(you === null || young ? null : "/api/yours", {
     ...params,
     id: you,
@@ -102,7 +99,7 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
     tab === "people" || tab === "lines" ? "/api/days" : null,
     params,
   );
-  const deps = useLazySection<Dependencies>("/api/deps", {});
+  const deps = useLazyBrief(depsNeeds, {});
   const pulls = usePulls({ route, meta });
   const commits = useQuery({
     queryKey: ["report", source.id, "commits", "young"],
@@ -176,7 +173,6 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
         )}
       </>
     );
-  const all = whole.data;
   return (
     <OverviewView
       repo={info}
@@ -185,7 +181,7 @@ export function Overview({ meta, route, go, params, windowControl }: ScreenProps
       you={you}
       landscape={landscape.data}
       outline={outline}
-      history={all?.days.length ? { firstDay: all.first_day, days: all.days } : null}
+      history={history}
       yours={yours.data}
       ages={ages}
       days={days}

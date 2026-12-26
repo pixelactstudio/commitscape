@@ -34,6 +34,8 @@ async function setUp() {
   return { deps, asked };
 }
 
+let stores = 0;
+
 async function stored(
   deps: Awaited<ReturnType<typeof setUp>>["deps"],
   row: Partial<typeof gathered.$inferInsert>,
@@ -48,7 +50,7 @@ async function stored(
     github: "read",
     state: "done",
     askedAt: now() - 3600,
-    gatheredAt: now() - 60,
+    gatheredAt: now() - 60 - 100 * stores++,
     ...row,
   });
 }

@@ -5,10 +5,13 @@
   "description": "Every Vite and Vitest config: TanStack Start apps, static sites, Node bundles and tests.",
   "type": "module",
   "exports": {
+    "./append-css": "./src/append-css.ts",
+    "./chunk-files": "./src/chunk-files.ts",
     "./node-bundle": "./src/node-bundle.ts",
     "./static-site": "./src/static-site.ts",
     "./tanstack-start": "./src/tanstack-start.ts",
-    "./test": "./src/test.ts"
+    "./test": "./src/test.ts",
+    "./used-astryx": "./src/used-astryx.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",

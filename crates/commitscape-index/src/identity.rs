@@ -1,8 +1,7 @@
-use std::collections::{HashMap, HashSet};
-
 use commitscape_core::{
     is_bot_name, Author, AuthorId, AuthorTable, PersonTraits, Signature, SignatureId, AUTOMATION,
 };
+use foldhash::{HashMap, HashSet};
 
 use crate::mailmap::Mailmap;
 
@@ -17,7 +16,7 @@ pub struct Account {
 #[derive(Debug, Clone, Default)]
 pub struct IdentityRules {
     pub mailmap: Mailmap,
-    pub accounts: HashMap<String, Account>,
+    pub accounts: std::collections::HashMap<String, Account>,
     pub kept_apart: Vec<Vec<String>>,
 }
 
@@ -69,7 +68,7 @@ pub fn resolve_authors(
         .collect();
     let keys = address_keys(resolved.iter().map(|(_, e)| e.as_str()));
 
-    let mut group_of_key: HashMap<&str, usize> = HashMap::new();
+    let mut group_of_key: HashMap<&str, usize> = HashMap::default();
     let mut groups: Vec<Group> = Vec::new();
     for (i, key) in keys.iter().enumerate() {
         let g = *group_of_key.entry(key.as_str()).or_insert_with(|| {
@@ -106,7 +105,7 @@ pub fn resolve_authors(
         }
     }
 
-    let mut by_account: HashMap<u64, usize> = HashMap::new();
+    let mut by_account: HashMap<u64, usize> = HashMap::default();
     for (i, g) in groups.iter().enumerate() {
         if g.bot {
             continue;
@@ -129,7 +128,7 @@ pub fn resolve_authors(
             }
         }
     }
-    let mut by_name: HashMap<&str, usize> = HashMap::new();
+    let mut by_name: HashMap<&str, usize> = HashMap::default();
     for (i, g) in groups.iter().enumerate() {
         if g.bot {
             continue;
@@ -146,7 +145,7 @@ pub fn resolve_authors(
 
     join_on_logins(&groups, rules, &mut sets);
 
-    let mut person_of_root: HashMap<usize, AuthorId> = HashMap::new();
+    let mut person_of_root: HashMap<usize, AuthorId> = HashMap::default();
     let mut members: Vec<(Vec<SignatureId>, PersonTraits)> = Vec::new();
     for (i, g) in groups.iter().enumerate() {
         let root = sets.find(i);
@@ -250,8 +249,8 @@ impl Group {
 }
 
 fn join_on_logins(groups: &[Group], rules: &IdentityRules, sets: &mut Sets) {
-    let mut roots_of_login: HashMap<String, HashSet<usize>> = HashMap::new();
-    let mut with_login: HashSet<usize> = HashSet::new();
+    let mut roots_of_login: HashMap<String, HashSet<usize>> = HashMap::default();
+    let mut with_login: HashSet<usize> = HashSet::default();
     for (i, g) in groups.iter().enumerate() {
         if g.bot {
             continue;
@@ -262,8 +261,8 @@ fn join_on_logins(groups: &[Group], rules: &IdentityRules, sets: &mut Sets) {
             with_login.insert(root);
         }
     }
-    let mut words_of_root: HashMap<usize, HashSet<String>> = HashMap::new();
-    let mut bots: HashSet<usize> = HashSet::new();
+    let mut words_of_root: HashMap<usize, HashSet<String>> = HashMap::default();
+    let mut bots: HashSet<usize> = HashSet::default();
     for (i, g) in groups.iter().enumerate() {
         let root = sets.find(i);
         if g.bot {
@@ -300,9 +299,9 @@ impl Group {
         Group {
             key: key.to_string(),
             signatures: Vec::new(),
-            emails: HashSet::new(),
-            names: HashSet::new(),
-            words: HashSet::new(),
+            emails: HashSet::default(),
+            names: HashSet::default(),
+            words: HashSet::default(),
             bot: false,
             kept: false,
         }
@@ -366,7 +365,7 @@ impl Sets {
 const NOREPLY: &str = "@users.noreply.github.com";
 
 fn address_keys<'a>(emails: impl Iterator<Item = &'a str> + Clone) -> Vec<String> {
-    let mut number_of_login: HashMap<String, u64> = HashMap::new();
+    let mut number_of_login: HashMap<String, u64> = HashMap::default();
     for email in emails.clone() {
         if let Some((Some(n), login)) = noreply(email) {
             number_of_login.entry(login).or_insert(n);
@@ -524,15 +523,15 @@ fn suspected_duplicates(
     keys: &[String],
     rules: &IdentityRules,
 ) -> Vec<Vec<AuthorId>> {
-    let mut by_name: HashMap<String, Vec<AuthorId>> = HashMap::new();
-    let mut by_local: HashMap<String, Vec<AuthorId>> = HashMap::new();
+    let mut by_name: HashMap<String, Vec<AuthorId>> = HashMap::default();
+    let mut by_local: HashMap<String, Vec<AuthorId>> = HashMap::default();
     for (i, author) in authors.iter().enumerate() {
         if author.traits.is_bot() {
             continue;
         }
         let id = AuthorId(i as u32);
-        let mut names = HashSet::new();
-        let mut locals = HashSet::new();
+        let mut names = HashSet::default();
+        let mut locals = HashSet::default();
         for s in &author.signatures {
             let Some((name, email)) = resolved.get(s.idx()) else {
                 continue;

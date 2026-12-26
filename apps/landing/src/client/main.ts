@@ -44,8 +44,28 @@ function shelf(): void {
   if (box && box.scrollWidth > box.clientWidth) box.tabIndex = 0;
 }
 
+function pictures(): void {
+  const places = [...document.querySelectorAll<HTMLElement>("[data-later]")];
+  const first = places[0]?.closest("section");
+  if (!first) return;
+  const draw = async (place: HTMLElement) => {
+    const answer = await fetch(place.dataset.later!);
+    if (answer.ok) place.innerHTML = await answer.text();
+  };
+  const watch = new IntersectionObserver(
+    ([seen]) => {
+      if (!seen?.isIntersecting) return;
+      watch.disconnect();
+      for (const place of places) draw(place).catch(() => undefined);
+    },
+    { rootMargin: "100% 0px" },
+  );
+  watch.observe(first);
+}
+
 fields();
 shelf();
+pictures();
 if ("requestIdleCallback" in window)
   window.requestIdleCallback(() => void startAnalytics(), { timeout: 2000 });
 else setTimeout(() => void startAnalytics(), 500);

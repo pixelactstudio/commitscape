@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use commitscape_core::Role;
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -367,13 +368,67 @@ fn compare(a: &Value, b: &Value) -> Ordering {
     }
 }
 
-fn sorted(rows: &mut [Value], sort: &str) {
+/// A row of a list as its filters and its sorting read it.
+pub trait Row: Sync {
+    /// The whole row as the answer gives it, for a list sorted by one of its fields.
+    fn json(&self) -> Value;
+
+    /// Whether one of the row's paths starts with a prefix.
+    fn is_under(&self, _prefix: &str) -> bool {
+        false
+    }
+
+    /// The Roles of the row's files.
+    fn roles(&self) -> [Option<Role>; 2] {
+        [None, None]
+    }
+
+    /// The word a field of the row holds: its Change Coupling strength or one of its facets.
+    fn word(&self, _field: &str) -> Option<&str> {
+        None
+    }
+}
+
+struct Told<'v> {
+    spec: &'v List,
+    row: &'v Value,
+}
+
+impl Row for Told<'_> {
+    fn json(&self) -> Value {
+        self.row.clone()
+    }
+
+    fn is_under(&self, prefix: &str) -> bool {
+        self.spec.paths.iter().any(|f| {
+            let path = field(self.row, f).as_str();
+            path.is_some_and(|p| p.starts_with(prefix))
+        })
+    }
+
+    fn roles(&self) -> [Option<Role>; 2] {
+        let role = |n: usize| {
+            let f = self.spec.roles.get(n)?;
+            field(self.row, f).as_str().and_then(Role::of_word)
+        };
+        [role(0), role(1)]
+    }
+
+    fn word(&self, name: &str) -> Option<&str> {
+        field(self.row, name).as_str()
+    }
+}
+
+fn sorted<R: Row>(rows: &[R], places: &mut Vec<usize>, sort: &str) {
     let (down, path) = match sort.strip_prefix('-') {
         Some(p) => (true, p),
         None => (false, sort),
     };
-    rows.sort_by(|a, b| {
-        let (x, y) = (field(a, path), field(b, path));
+    let mut keyed: Vec<(usize, Value)> = places
+        .par_drain(..)
+        .filter_map(|n| Some((n, field(&rows.get(n)?.json(), path).clone())))
+        .collect();
+    keyed.sort_by(|(_, x), (_, y)| {
         if x.is_null() || y.is_null() {
             return x.is_null().cmp(&y.is_null());
         }
@@ -384,50 +439,33 @@ fn sorted(rows: &mut [Value], sort: &str) {
             o
         }
     });
-}
-
-fn roles_in(spec: &List, row: &Value) -> Vec<Role> {
-    spec.roles
-        .iter()
-        .filter_map(|f| field(row, f).as_str().and_then(Role::of_word))
-        .collect()
-}
-
-fn under(spec: &List, row: &Value, prefix: &str) -> bool {
-    spec.paths.iter().any(|f| {
-        field(row, f)
-            .as_str()
-            .is_some_and(|p| p.starts_with(prefix))
-    })
+    places.extend(keyed.into_iter().map(|(n, _)| n));
 }
 
 fn words(roles: &[Role]) -> Vec<String> {
     roles.iter().map(|r| r.word().to_string()).collect()
 }
 
-fn page(
+fn page<R: Row>(
     spec: &List,
     ask: &Ask,
-    rows: Vec<Value>,
+    rows: &[R],
     prior: Option<ListPage>,
     stored: bool,
     defaults: &[(&str, Option<String>)],
-) -> (Vec<Value>, ListPage) {
-    let top = ask.top.or(spec.top);
+) -> (Vec<usize>, ListPage) {
+    let top = ask.top.or(spec.top).unwrap_or(usize::MAX);
     let sort = ask.sort.clone().filter(|s| is_sort(s));
-    let cut = |mut rows: Vec<Value>| -> Vec<Value> {
+    let cut = |mut places: Vec<usize>| -> Vec<usize> {
         if let Some(s) = &sort {
-            sorted(&mut rows, s);
+            sorted(rows, &mut places, s);
         }
-        let from = ask.offset.min(rows.len());
-        rows.into_iter()
-            .skip(from)
-            .take(top.unwrap_or(usize::MAX))
-            .collect()
+        places.into_iter().skip(ask.offset).take(top).collect()
     };
+    let held = rows.len();
     if let Some(prior) = prior.filter(|p| !p.complete) {
-        let from = ask.offset.min(rows.len());
-        let shown = cut(rows);
+        let from = ask.offset.min(held);
+        let shown = cut((0..held).collect());
         let page = ListPage {
             offset: prior.offset + from as u32,
             shown: shown.len() as u32,
@@ -436,65 +474,62 @@ fn page(
         };
         return (shown, page);
     }
-    let held = rows.len();
     let prefix = ask
         .prefix
         .clone()
         .filter(|p| !p.is_empty() && !spec.paths.is_empty());
-    let prefixed: Vec<Value> = match &prefix {
-        Some(p) => rows.into_iter().filter(|r| under(spec, r, p)).collect(),
-        None => rows,
-    };
-    let (kept, roles, by_role) = if spec.roles.is_empty() {
-        (prefixed, None, None)
-    } else {
-        let roles = ask.roles.clone().unwrap_or_else(|| {
+    let mut kept: Vec<usize> = (0..held).collect();
+    let row = |n: usize| rows.get(n);
+    if let Some(prefix) = &prefix {
+        kept.retain(|&n| row(n).is_some_and(|r| r.is_under(prefix)));
+    }
+    let (mut roles, mut by_role) = (None, None);
+    if !spec.roles.is_empty() {
+        let wanted = ask.roles.clone().unwrap_or_else(|| {
             if spec.default_roles.is_empty() {
                 Role::EVERY.to_vec()
             } else {
                 spec.default_roles.to_vec()
             }
         });
-        let mut by_role: BTreeMap<String, u32> = BTreeMap::new();
-        let kept: Vec<Value> = prefixed
-            .into_iter()
-            .filter(|r| {
-                let mut has = roles_in(spec, r);
-                has.sort_by_key(|x| Role::EVERY.iter().position(|e| e == x));
-                has.dedup();
-                for h in &has {
-                    *by_role.entry(h.word().to_string()).or_default() += 1;
-                }
-                has.is_empty() || has.iter().any(|h| roles.contains(h))
+        let mut by: BTreeMap<&str, u32> = BTreeMap::new();
+        kept.retain(|&n| {
+            let [first, second] = row(n).map_or([None, None], Row::roles);
+            let second = second.filter(|_| second != first);
+            let mut has = first.into_iter().chain(second).peekable();
+            let none = has.peek().is_none();
+            has.fold(none, |shown, role| {
+                *by.entry(role.word()).or_default() += 1;
+                shown || wanted.contains(&role)
             })
-            .collect();
-        (kept, Some(words(&roles)), Some(by_role))
-    };
-    let (kept, strengths, by_strength) = match spec.strength {
-        None => (kept, None, None),
-        Some(f) => {
-            let wanted: Vec<String> = ask
-                .strengths
-                .clone()
-                .unwrap_or_else(|| DEFAULT_STRENGTHS.iter().map(|s| s.to_string()).collect());
-            let mut by: BTreeMap<String, u32> = BTreeMap::new();
-            let kept: Vec<Value> = kept
-                .into_iter()
-                .filter(|r| match field(r, f).as_str() {
-                    Some(word) => {
-                        *by.entry(word.to_string()).or_default() += 1;
-                        wanted.iter().any(|w| w == word)
+        });
+        roles = Some(words(&wanted));
+        by_role = Some(by.into_iter().map(|(r, n)| (r.to_string(), n)).collect());
+    }
+    let (mut strengths, mut by_strength) = (None, None);
+    if let Some(name) = spec.strength {
+        let wanted: Vec<String> = ask
+            .strengths
+            .clone()
+            .unwrap_or_else(|| DEFAULT_STRENGTHS.iter().map(|s| s.to_string()).collect());
+        let mut by: BTreeMap<String, u32> = BTreeMap::new();
+        kept.retain(|&n| match row(n).and_then(|r| r.word(name)) {
+            Some(word) => {
+                match by.get_mut(word) {
+                    Some(n) => *n += 1,
+                    None => {
+                        by.insert(word.to_string(), 1);
                     }
-                    None => true,
-                })
-                .collect();
-            (kept, Some(wanted), Some(by))
-        }
-    };
-    let (kept, facets) = if spec.facets.is_empty() {
-        (kept, None)
-    } else {
-        let mut kept = kept;
+                }
+                wanted.iter().any(|w| w == word)
+            }
+            None => true,
+        });
+        strengths = Some(wanted);
+        by_strength = Some(by);
+    }
+    let mut facets = None;
+    if !spec.facets.is_empty() {
         let mut applied: BTreeMap<String, String> = BTreeMap::new();
         for (name, default) in defaults {
             let wanted = ask
@@ -505,12 +540,12 @@ fn page(
                 .or_else(|| default.clone())
                 .unwrap_or_else(|| EVERY_ROLE.to_string());
             if wanted != EVERY_ROLE {
-                kept.retain(|r| field(r, name).as_str() == Some(wanted.as_str()));
+                kept.retain(|&n| row(n).and_then(|r| r.word(name)) == Some(wanted.as_str()));
             }
             applied.insert((*name).to_string(), wanted);
         }
-        (kept, Some(applied))
-    };
+        facets = Some(applied);
+    }
     let total = kept.len();
     let from = ask.offset.min(total);
     let shown = cut(kept);
@@ -530,6 +565,116 @@ fn page(
     };
     (shown, page)
 }
+
+fn taken<T>(rows: Vec<T>, places: &[usize]) -> Vec<T> {
+    let mut rows: Vec<Option<T>> = rows.into_iter().map(Some).collect();
+    places
+        .iter()
+        .filter_map(|&n| rows.get_mut(n)?.take())
+        .collect()
+}
+
+/// Cuts the lists of one path's answer before it is written out, as `cut` cuts them in its JSON.
+pub struct Cutter<'c> {
+    path: &'c str,
+    ask: &'c Ask,
+}
+
+impl<'c> Cutter<'c> {
+    pub fn new(path: &'c str, ask: &'c Ask) -> Cutter<'c> {
+        Cutter { path, ask }
+    }
+
+    /// The places of the rows of a list its page shows, with what the page is of written in `lists`: a list the answer cut itself already says so there.
+    pub fn shown<R: Row>(&self, name: &str, rows: &[R], lists: &mut Lists) -> Vec<usize> {
+        let specs = lists_of(self.path);
+        let Some((n, spec)) = specs.iter().enumerate().find(|(_, s)| s.name == name) else {
+            return (0..rows.len()).collect();
+        };
+        let plain = Ask::default();
+        let asked = self.ask.list.as_deref().map_or(n == 0, |l| l == name);
+        let ask = if asked { self.ask } else { &plain };
+        let (shown, made) = page(spec, ask, rows, lists.remove(name), false, &[]);
+        lists.insert(name.to_string(), made);
+        shown
+    }
+
+    /// Cuts a list to its page.
+    pub fn cut<R: Row>(&self, name: &str, rows: &mut Vec<R>, lists: &mut Lists) {
+        let shown = self.shown(name, rows, lists);
+        if shown.len() < rows.len() || !shown.is_sorted() {
+            *rows = taken(std::mem::take(rows), &shown);
+        }
+    }
+
+    /// An answer as JSON with its lists cut there.
+    pub fn value(&self, answer: impl Serialize) -> Option<Value> {
+        let mut value = serde_json::to_value(answer).ok()?;
+        cut(self.path, &mut value, self.ask, false);
+        Some(value)
+    }
+}
+
+/// The places of the rows of a list its page shows, with what the page is of written in `lists`; every one of them when nothing cuts the list.
+pub fn shown<R: Row>(
+    cutter: Option<&Cutter<'_>>,
+    name: &str,
+    rows: &[R],
+    lists: &mut Lists,
+) -> Vec<usize> {
+    match cutter {
+        Some(cutter) => cutter.shown(name, rows, lists),
+        None => (0..rows.len()).collect(),
+    }
+}
+
+/// An answer whose lists can be cut to the page asked for before it is written out.
+pub trait Cut {
+    fn cut(&mut self, cutter: &Cutter<'_>);
+}
+
+impl<T: Cut> Cut for Option<T> {
+    fn cut(&mut self, cutter: &Cutter<'_>) {
+        if let Some(answer) = self {
+            answer.cut(cutter);
+        }
+    }
+}
+
+/// Reads a row's paths and Roles from the fields that hold them.
+macro_rules! reads_rows {
+    ($($of:ty: [$($path:ident),*], [$($role:ident),*];)+) => {
+        $(impl $crate::lists::Row for $of {
+            fn json(&self) -> serde_json::Value {
+                serde_json::to_value(self).unwrap_or_default()
+            }
+
+            fn is_under(&self, prefix: &str) -> bool {
+                let paths: &[&str] = &[$(&self.$path),*];
+                paths.iter().any(|p| p.starts_with(prefix))
+            }
+
+            fn roles(&self) -> [Option<commitscape_core::Role>; 2] {
+                let roles: &[&str] = &[$(&self.$role),*];
+                let role = |n: usize| commitscape_core::Role::of_word(roles.get(n)?);
+                [role(0), role(1)]
+            }
+        })+
+    };
+}
+pub(crate) use reads_rows;
+
+/// Cuts the named lists of an answer, in the order the page's params read them.
+macro_rules! cuts_lists {
+    ($of:ty: $($list:ident),+) => {
+        impl $crate::lists::Cut for $of {
+            fn cut(&mut self, cutter: &$crate::lists::Cutter<'_>) {
+                $(cutter.cut(stringify!($list), &mut self.$list, &mut self.lists);)+
+            }
+        }
+    };
+}
+pub(crate) use cuts_lists;
 
 fn facet_defaults(
     spec: &List,
@@ -585,8 +730,9 @@ pub fn cut(path: &str, value: &mut Value, ask: &Ask, stored: bool) {
         let Some(Value::Array(rows)) = object.get_mut(spec.name) else {
             continue;
         };
-        let (shown, made) = page(spec, a, std::mem::take(rows), prior, stored, &defaults);
-        *rows = shown;
+        let told: Vec<Told<'_>> = rows.iter().map(|row| Told { spec, row }).collect();
+        let (shown, made) = page(spec, a, &told, prior, stored, &defaults);
+        *rows = taken(std::mem::take(rows), &shown);
         let lists = object
             .entry("lists")
             .or_insert_with(|| Value::Object(serde_json::Map::new()));

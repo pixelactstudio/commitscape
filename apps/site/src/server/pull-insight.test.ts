@@ -11,7 +11,7 @@ import {
 } from "@commitscape/server";
 import { fakeEngine, packed, testDeps, viewer, type Asked } from "#/test/deps";
 import { SiteError } from "./http";
-import { pullInsight } from "./pull-insight";
+import { pullInsight, pullInsights } from "./pull-insight";
 
 const { pullRequests, repoGit, repositories } = schema;
 
@@ -88,7 +88,7 @@ const insightOf = ({ endpoint, body }: Asked): unknown =>
       }
     : undefined;
 
-async function stored(kept: boolean, head = sha("a")) {
+async function stored(kept: boolean, head = sha("a"), commits = seed.commits) {
   const prefix = `git/gh/acme/rocket${made++}`;
   const engine = fakeEngine(insightOf);
   const deps = await testDeps({ engine });
@@ -121,7 +121,7 @@ async function stored(kept: boolean, head = sha("a")) {
   });
   await packed(
     deps.db,
-    await seedIndex(deps.db, "acme/rocket", { ...seed, head }),
+    await seedIndex(deps.db, "acme/rocket", { ...seed, head, commits }),
     "packs/acme/rocket/1/pack.pack",
   );
   const base = {
@@ -239,5 +239,54 @@ describe("a pull request against the Stored Index", () => {
       );
     expect(await failure(pullInsight(deps, viewer(), "acme", "rocket", 0))).toBe(400);
     expect(await pullInsight(deps, viewer(), "acme", "rocket", 99)).toMatchObject({ number: 99 });
+  });
+
+  test("reads no more of the commits that mention a number than the newest forty", async () => {
+    const commitOf = (hex: string, at: number, subject: string) => ({
+      sha: hex.padStart(40, "f"),
+      at,
+      person: 3,
+      subject,
+      files: [0],
+    });
+    const later = Array.from({ length: 45 }, (_, k) =>
+      commitOf(k.toString(16), ANCHOR - 3 * DAY + k, "chore: part (#12)"),
+    );
+    const deps = await stored(true, sha("a"), [
+      commitOf("abc", ANCHOR - 60 * DAY, "fix: first (#1)"),
+      ...seed.commits,
+      ...later,
+    ]);
+    const named = async (number: number) => {
+      await pullInsight(deps, viewer(), "acme", "rocket", number);
+      return deps.engine.asked.at(-1)?.body.named as { sha: string }[];
+    };
+    expect((await named(12)).map((c) => c.sha)).toEqual(
+      later
+        .slice(-40)
+        .reverse()
+        .map((c) => c.sha),
+    );
+    expect(await named(1)).toEqual([]);
+  });
+
+  test("asks of many pull requests together what it asks of each alone", async () => {
+    const one = await stored(true);
+    const many = await stored(true);
+    for (const deps of [one, many])
+      await deps.db
+        .update(pullRequests)
+        .set({ mergeCommit: commit(2) })
+        .where(sql`number = 8`);
+    const numbers = [7, 8, 9, 99];
+    const alone = [];
+    for (const number of numbers)
+      alone.push([number, await pullInsight(one, viewer(), "acme", "rocket", number)]);
+    expect([...(await pullInsights(many, viewer(), "acme", "rocket", numbers))]).toEqual(alone);
+    const bodies = (asked: Asked[]) =>
+      asked
+        .map((a) => ({ ...a.body, number: a.body.number as number, pack: 0 }))
+        .sort((a, b) => a.number - b.number);
+    expect(bodies(many.engine.asked)).toEqual(bodies(one.engine.asked));
   });
 });

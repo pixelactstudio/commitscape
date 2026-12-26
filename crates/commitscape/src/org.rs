@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
@@ -6,9 +5,8 @@ use clap::{ArgGroup, Args};
 use commitscape_forge::depfacts::slug;
 use commitscape_forge::owners::{self, RepoState};
 use commitscape_forge::{GitHubClient, Remote};
-use commitscape_index::{default_cache_root, load, GixRepo};
+use commitscape_index::{default_cache_root, GixRepo};
 use commitscape_metrics::Span;
-use commitscape_report::report::Report;
 use commitscape_report::sections::affiliation::Affiliation;
 use commitscape_report::sections::org::{self, Org, OrgRow};
 use commitscape_report::sections::vitals::{Vitals, VitalsStatus};
@@ -18,7 +16,7 @@ use serde_json::{json, Value};
 use crate::clone::{self, Clone};
 use crate::format::{ago, chosen, fenced, grouped, Format};
 use crate::gather::remote_of;
-use crate::{commit_link, share, with_accounts, Common, ProgressLine};
+use crate::{make_report, share, Common};
 
 pub const LIMIT: usize = 30;
 
@@ -187,35 +185,11 @@ type Read = (
 
 /// One repository's Vitals, its people of the last 90 days and its Elephant Factor, worked out from its history.
 fn read(path: &Path, common: &Common) -> anyhow::Result<Read> {
-    let options = common.cache();
-    let repo = GixRepo::open(path)?;
-    let mut meter = ProgressLine::new();
-    let mut loaded = load(&repo, &options, &mut |p| meter.show(p))?;
-    meter.clear();
-    let accounts = with_accounts(&repo, &options, &mut loaded.index, None)?;
-    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
-    let report = Report {
-        name: String::new(),
-        index: loaded.index,
-        anchor: common.anchor(),
-        span: Span::Quarter,
-        options: common.metrics(),
-        releases: repo
-            .release_tags()
-            .into_iter()
-            .map(|(n, t, _)| (n, t))
-            .collect(),
-        lines_counted: false,
-        accounts,
-        avatars: false,
-        commit_link: commit_link(&repo),
-        emails: false,
-        mainline: mainline.bits,
-        arrival: mainline.arrival,
-        release_commits: Vec::new(),
-        parents: Default::default(),
-        extra: BTreeMap::new(),
-    };
+    let mut report = make_report(path, common, Span::Quarter, false)?;
+    report.name = String::new();
+    report.avatars = false;
+    report.release_commits = Vec::new();
+    report.parents = Default::default();
     let elephant = Affiliation::of(&report.index, &report.mainline, report.anchor).elephant;
     let input = Input::of_report(&report);
     Ok((Vitals::of(&input), org::people(&input, &Fresh), elephant))

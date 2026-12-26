@@ -1,8 +1,13 @@
 import { useState } from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
+import { later } from "../../later";
+import { Popped } from "../Popped";
 import { Switcher } from "../Switcher";
 import type { SwitcherModel } from "./model";
-import { SwitcherPanel } from "./SwitcherPanel";
+import type { SwitcherPanelProps } from "./SwitcherPanel";
+
+const SwitcherPanel = later<SwitcherPanelProps>(() =>
+  import("./SwitcherPanel").then((m) => m.SwitcherPanel),
+);
 
 /** The switcher and the list it opens beside it. */
 export function RepositorySwitcher({ model }: { model: SwitcherModel }) {
@@ -18,16 +23,15 @@ export function RepositorySwitcher({ model }: { model: SwitcherModel }) {
   );
   if (model.choices.length === 0 && !model.add) return face;
   return (
-    <Popover open={open} onOpenChange={setOpen} modal>
-      <PopoverTrigger render={face} />
-      <PopoverContent
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        className="z-50 flex w-72 flex-col rounded-xl border border-line-strong bg-surface-raised p-1.5 shadow-pop outline-none data-closed:hidden"
-      >
-        <SwitcherPanel model={model} onPick={() => setOpen(false)} />
-      </PopoverContent>
-    </Popover>
+    <Popped
+      open={open}
+      onOpenChange={setOpen}
+      align="start"
+      className="z-50 flex w-72 flex-col rounded-xl border border-line-strong bg-surface-raised p-1.5 shadow-pop outline-none data-closed:hidden"
+      needs={SwitcherPanel.load}
+      face={face}
+    >
+      {() => <SwitcherPanel model={model} onPick={() => setOpen(false)} />}
+    </Popped>
   );
 }

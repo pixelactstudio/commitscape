@@ -1,8 +1,8 @@
 import { ENGINE_FORMATS_KEY, type Storage } from "@commitscape/server";
 
-export type PackFormat = 2 | 3 | 4 | 5;
+export type PackFormat = 2 | 3 | 4 | 5 | 6;
 
-const WRITTEN: PackFormat[] = [5, 4, 3, 2];
+const WRITTEN: PackFormat[] = [6, 5, 4, 3, 2];
 
 const KEPT_MS = 5 * 60_000;
 

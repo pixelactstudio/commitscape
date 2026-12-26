@@ -1,12 +1,15 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 
-use commitscape_core::{AuthorId, Index, ParentTable};
+use commitscape_core::{AuthorId, Column, Index, ParentTable};
 use commitscape_metrics::{report_offset, Analysis, Mainline, Options, Span};
 use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::api;
+use crate::arrivals::Arrivals;
 use crate::lists;
+use crate::pack::Pack;
 use crate::screens::key;
 use crate::sections::{self, Input};
 
@@ -15,6 +18,47 @@ const PROFILES: usize = 30;
 const COMMITS: &str = "/api/commits?";
 
 const FILES_WRITTEN: usize = 30;
+
+/// Who the people of an Index are to a reader, worked out once: their GitHub logins and the colours the drawings give the busiest of them.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Known {
+    pub logins: Vec<(u32, String)>,
+    pub colours: Vec<(u32, u8)>,
+}
+
+impl Known {
+    /// The logins and colours of an Index's people, the logins from their addresses and the accounts those belong to.
+    pub fn of(index: &Index, accounts: &HashMap<String, String>) -> Known {
+        let logins = api::logins(index, accounts);
+        let mut logins: Vec<(u32, String)> = api::login_of(&logins)
+            .into_iter()
+            .map(|(id, login)| (id.0, login))
+            .collect();
+        logins.sort();
+        let mut colours: Vec<(u32, u8)> = api::colours(index)
+            .into_iter()
+            .map(|(id, colour)| (id.0, colour))
+            .collect();
+        colours.sort();
+        Known { logins, colours }
+    }
+
+    /// Each person's GitHub login.
+    pub fn login_of(&self) -> HashMap<AuthorId, String> {
+        self.logins
+            .iter()
+            .map(|(id, login)| (AuthorId(*id), login.clone()))
+            .collect()
+    }
+
+    /// Each busiest person's colour.
+    pub fn colour_of(&self) -> HashMap<AuthorId, u8> {
+        self.colours
+            .iter()
+            .map(|&(id, colour)| (AuthorId(id), colour))
+            .collect()
+    }
+}
 
 pub struct Report {
     pub name: String,
@@ -25,11 +69,12 @@ pub struct Report {
     pub releases: Vec<(String, i64)>,
     pub lines_counted: bool,
     pub accounts: HashMap<String, String>,
+    pub known: Option<Known>,
     pub avatars: bool,
     pub commit_link: Option<String>,
     pub emails: bool,
-    pub mainline: Vec<u8>,
-    pub arrival: Vec<Option<i64>>,
+    pub mainline: Column<u8>,
+    pub arrival: Arrivals,
     pub release_commits: Vec<(String, String)>,
     pub parents: ParentTable,
     pub extra: BTreeMap<String, serde_json::Value>,
@@ -61,7 +106,42 @@ pub struct SummaryPerson {
     pub last: i64,
 }
 
+impl From<Pack> for Report {
+    fn from(pack: Pack) -> Report {
+        Report {
+            name: pack.name,
+            index: pack.index,
+            anchor: pack.anchor,
+            span: Span::All,
+            options: pack.options,
+            releases: pack.releases,
+            lines_counted: pack.lines_counted,
+            accounts: HashMap::new(),
+            known: Some(Known {
+                logins: pack.logins,
+                colours: pack.colours,
+            }),
+            avatars: false,
+            commit_link: None,
+            emails: false,
+            mainline: pack.mainline,
+            arrival: pack.arrival,
+            release_commits: pack.release_commits,
+            parents: pack.parents,
+            extra: BTreeMap::new(),
+        }
+    }
+}
+
 impl Report {
+    /// Its people's logins and colours: the ones it carries, or else worked out from its Index and accounts.
+    pub fn people(&self) -> Cow<'_, Known> {
+        match &self.known {
+            Some(known) => Cow::Borrowed(known),
+            None => Cow::Owned(Known::of(&self.index, &self.accounts)),
+        }
+    }
+
     /// The Report's meta: its name, Windows, anchor and whether lines were counted.
     pub fn meta(&self) -> api::Meta {
         api::Meta {
@@ -93,9 +173,8 @@ impl Report {
 
 /// The Report's meta, stats and all-history people, worked out by the same code that writes the Report.
 pub fn summary(r: &Report) -> Summary {
-    let colours = api::colours(&r.index);
-    let logins = api::logins(&r.index, &r.accounts);
-    let login_of = api::login_of(&logins);
+    let known = r.people();
+    let (colours, login_of) = (known.colour_of(), known.login_of());
     let cx = api::Context {
         window: Span::All.label(),
         colours: &colours,
@@ -171,20 +250,13 @@ fn window(
     let a = Analysis::on(index, mainline, span.window(anchor), options);
     let shared = api::Shared::of(&a);
     let w = span.label();
-    let folders = shared
-        .map
-        .nodes
-        .iter()
-        .find(|n| n.path.is_empty())
-        .map(|root| {
-            root.children
-                .iter()
-                .filter_map(|&c| shared.map.nodes.get(c))
-                .filter(|n| n.file.is_none())
-                .map(|n| n.path.clone())
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+    let tree = a.tree();
+    let folders = tree
+        .largest(index, 0, usize::MAX)
+        .into_iter()
+        .filter(|&n| tree.is_folder(n))
+        .map(|n| String::from_utf8_lossy(tree.path(index, n)).into_owned())
+        .collect::<Vec<_>>();
     let mut screens = vec![
         Screen::Overview,
         Screen::Activity,
@@ -251,7 +323,7 @@ fn files_written(input: &Input<'_>, span: Span) -> Vec<(String, serde_json::Valu
         .filter_map(|c| {
             let path = String::from_utf8_lossy(input.index.paths.path(c.file)?).into_owned();
             let mut file = api::File::of(&a, &cx, &coupling, &path)?;
-            sections::releases::fill_released(input, &mut file.commits);
+            sections::releases::fill_released(input, &sections::Fresh, &mut file.commits);
             Some((
                 key("/api/file", &[("path", &path), ("window", span.label())]),
                 value(file)?,
@@ -267,9 +339,9 @@ pub fn data(r: Report) -> String {
 
 /// Writes a repository's Report, with its Sections, the File of each Window's 30 most changed files, and the extra ones it carries, every list cut to its default page with its total, and with `commits_apart` its commit list as its own JSON rather than inside the Report.
 pub fn write(r: Report, commits_apart: bool) -> Written {
-    let colours = api::colours(&r.index);
-    let logins = api::logins(&r.index, &r.accounts);
-    let login_of = api::login_of(&logins);
+    let known = r.people();
+    let (colours, login_of) = (known.colour_of(), known.login_of());
+    drop(known);
     let index = &r.index;
     let cx = api::Context {
         window: "all",

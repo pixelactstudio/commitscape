@@ -307,6 +307,63 @@ fn surviving_given_the_reports_accounts_file_uses_the_reports_ids() {
     assert_eq!(lines.get("Alice Example"), Some(&5));
 }
 
+fn everyone(cache: &Path, repo: &Path, more: &[&str]) -> Value {
+    let count = ["surviving", "--everyone", "--max-changeset-size", "3"];
+    let places = [
+        "--cache-key",
+        "survival",
+        "--cache-dir",
+        cache.to_str().expect("UTF-8"),
+        "--",
+        repo.to_str().expect("UTF-8"),
+    ];
+    let mut out: Value = serde_json::from_slice(&run(&[&count[..], more, &places[..]].concat()))
+        .expect("one JSON document");
+    out["ages"]["at"] = Value::Null;
+    for person in out["people"].as_array_mut().expect("people") {
+        person["seconds"] = Value::Null;
+    }
+    out
+}
+
+#[test]
+fn a_count_asked_for_again_is_the_same_from_what_was_kept_and_without_it() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let cache = dir.path().join("cache");
+    let count = |more: &[&str]| everyone(&cache, &fixture(), &[&["--offline"][..], more].concat());
+    let first = count(&["--partial"]);
+    assert_eq!(first["complete"], true);
+    let kept = |name: &str| {
+        let folders = std::fs::read_dir(&cache).expect("the cache");
+        let mut files = folders.map(|f| f.expect("a folder").path().join(name));
+        files.find(|f| f.exists())
+    };
+    let (standing, ownership) = (kept("standing"), kept("ownership"));
+    let (standing, ownership) = (standing.expect("kept"), ownership.expect("kept"));
+    let of_an_earlier_release = ownership.with_extension("moves");
+    std::fs::write(&of_an_earlier_release, b"moves").expect("writing");
+    std::fs::remove_file(&ownership).expect("removing the ownership");
+    assert_eq!(count(&["--partial"]), first);
+    assert!(!ownership.exists(), "the kept count is enough");
+    std::fs::write(&standing, b"CSSTAND\x01 and then something else").expect("writing");
+    assert_eq!(count(&["--partial"]), first);
+    assert!(ownership.exists() && !of_an_earlier_release.exists());
+    std::fs::remove_file(&standing).expect("removing the count");
+    assert_eq!(count(&["--partial"]), first);
+
+    let with_added = count(&[]);
+    assert_eq!(with_added["ages"], first["ages"]);
+    let accounts = dir.path().join("accounts.json");
+    std::fs::write(
+        &accounts,
+        r#"{"bob@example.com": "bobgh", "carol@users.noreply.github.com": "bobgh"}"#,
+    )
+    .expect("writing");
+    let joined = count(&["--partial", "--accounts", accounts.to_str().expect("UTF-8")]);
+    let people = |out: &Value| out["people"].as_array().map(Vec::len);
+    assert_eq!((people(&first), people(&joined)), (Some(3), Some(2)));
+}
+
 #[test]
 fn counting_everyone_says_how_old_every_line_is() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -362,14 +419,8 @@ fn git_in(dir: &Path, args: &[&str]) -> std::process::Output {
         .expect("git")
 }
 
-#[test]
-#[cfg_attr(
-    windows,
-    ignore = "git for Windows does not fetch a blobless clone's missing file versions from a file:// remote; blobless clones are the Builder's, which runs on Linux"
-)]
-fn offline_never_fetches_a_file_version_a_blobless_clone_lacks() {
-    let dir = tempfile::tempdir().expect("a folder");
-    let bare = dir.path().join("source.git");
+fn blobless_clone(dir: &Path) -> PathBuf {
+    let bare = dir.join("source.git");
     let made = Command::new("git")
         .args(["clone", "-q", "--bare"])
         .arg(fixture())
@@ -380,7 +431,7 @@ fn offline_never_fetches_a_file_version_a_blobless_clone_lacks() {
     for key in ["uploadpack.allowFilter", "uploadpack.allowAnySHA1InWant"] {
         assert!(git_in(&bare, &["config", key, "true"]).status.success());
     }
-    let lean = dir.path().join("lean");
+    let lean = dir.join("lean");
     let cloned = Command::new("git")
         .args(["clone", "-q", "--filter=blob:none", "--no-checkout"])
         .arg(format!("file://{}", bare.display()))
@@ -405,17 +456,65 @@ fn offline_never_fetches_a_file_version_a_blobless_clone_lacks() {
         "{}",
         String::from_utf8_lossy(&checkout.stderr)
     );
-    let missing = || {
-        let listed = git_in(
-            &lean,
-            &["rev-list", "--objects", "--all", "--missing=print"],
-        );
-        String::from_utf8_lossy(&listed.stdout)
-            .lines()
-            .filter(|l| l.starts_with('?'))
-            .count()
-    };
-    let before = missing();
+    lean
+}
+
+fn missing(clone: &Path) -> usize {
+    let listed = git_in(
+        clone,
+        &["rev-list", "--objects", "--all", "--missing=print"],
+    );
+    String::from_utf8_lossy(&listed.stdout)
+        .lines()
+        .filter(|l| l.starts_with('?'))
+        .count()
+}
+
+#[test]
+#[cfg_attr(
+    windows,
+    ignore = "git for Windows does not fetch a blobless clone's missing file versions from a file:// remote; blobless clones are the Builder's, which runs on Linux"
+)]
+fn a_blobless_clone_fetches_the_file_versions_a_count_asks_for() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let lean = blobless_clone(dir.path());
+    let before = missing(&lean);
+    assert!(before > 0);
+    let (cache, whole) = (dir.path().join("cache"), dir.path().join("whole"));
+    let out = Command::new(env!("CARGO_BIN_EXE_commitscape"))
+        .env("COMMITSCAPE_TELEMETRY", "0")
+        .args([
+            "surviving",
+            "--everyone",
+            "--partial",
+            "--fetch-at-most",
+            "0",
+        ])
+        .arg("--cache-dir")
+        .arg(&cache)
+        .arg("--")
+        .arg(&lean)
+        .output()
+        .expect("running commitscape");
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("and may fetch 0"));
+    assert_eq!(missing(&lean), before);
+    let mut counted = everyone(&cache, &lean, &["--partial"]);
+    let mut expected = everyone(&whole, &fixture(), &["--partial", "--offline"]);
+    assert_eq!(counted["complete"], true);
+    assert_eq!(counted["people"].take(), expected["people"].take());
+    assert_eq!(counted["ages"].take(), expected["ages"].take());
+}
+
+#[test]
+#[cfg_attr(
+    windows,
+    ignore = "git for Windows does not fetch a blobless clone's missing file versions from a file:// remote; blobless clones are the Builder's, which runs on Linux"
+)]
+fn offline_never_fetches_a_file_version_a_blobless_clone_lacks() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let lean = blobless_clone(dir.path());
+    let before = missing(&lean);
     assert!(before > 0);
     let cache = dir.path().join("cache");
     let out = Command::new(env!("CARGO_BIN_EXE_commitscape"))
@@ -428,7 +527,7 @@ fn offline_never_fetches_a_file_version_a_blobless_clone_lacks() {
         .expect("running commitscape");
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("could not fetch file contents"));
-    assert_eq!(missing(), before);
+    assert_eq!(missing(&lean), before);
     let elsewhere = Command::new(env!("CARGO_BIN_EXE_commitscape"))
         .env("COMMITSCAPE_TELEMETRY", "0")
         .args(["surviving", "--offline", "--everyone", "--cache-dir"])
@@ -438,6 +537,48 @@ fn offline_never_fetches_a_file_version_a_blobless_clone_lacks() {
         .expect("running commitscape");
     assert!(!elsewhere.status.success());
     assert!(String::from_utf8_lossy(&elsewhere.stderr).contains("--offline does not clone"));
+}
+
+#[test]
+fn a_clone_cut_short_passes_lines_on_to_the_parents_it_still_holds() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let whole = dir.path().join("whole");
+    std::fs::create_dir(&whole).expect("a folder");
+    let git = |args: &[&str]| {
+        let person = ["-c", "user.name=Ada", "-c", "user.email=ada@example.com"];
+        let out = git_in(&whole, &[&person[..], args].concat());
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    let commit = |author: &str, text: &str| {
+        std::fs::write(whole.join("a.rs"), text).expect("written");
+        git(&["add", "a.rs"]);
+        git(&["commit", "-q", "-m", "change", "--author", author]);
+    };
+    git(&["init", "-q", "-b", "main"]);
+    commit("Ada <ada@example.com>", "one\ntwo\nthree\nfour\nfive\n");
+    git(&["checkout", "-q", "-b", "side"]);
+    commit("Bob <bob@example.com>", "one\nTWO\nthree\nfour\nfive\n");
+    commit("Bob <bob@example.com>", "one\nTWO\nthree\nFOUR\nfive\n");
+    git(&["checkout", "-q", "main"]);
+    git(&["merge", "-q", "--no-ff", "-m", "merge", "side"]);
+    let cut = dir.path().join("cut");
+    let url = format!("file://{}", whole.display());
+    let to = cut.to_str().expect("UTF-8");
+    git(&["clone", "-q", "--depth", "3", &url, to]);
+
+    let cache = dir.path().join("cache");
+    let out = everyone(&cache, &cut, &["--partial", "--offline"]);
+    assert_eq!(out["complete"], true);
+    let people = out["people"].as_array().expect("people").iter();
+    let mut lines: Vec<_> = people
+        .map(|p| (p["name"].as_str(), p["surviving"].as_u64()))
+        .collect();
+    lines.sort_unstable();
+    assert_eq!(lines, [(Some("Ada"), Some(3)), (Some("Bob"), Some(2))]);
 }
 
 #[test]

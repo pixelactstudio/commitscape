@@ -12,7 +12,7 @@ import {
   type LaidHill,
 } from "./hillsLayout";
 import { useArrival, usePointer, useTween, useWidth } from "./hooks";
-import { clamp, f1, paint, periodOf, sum } from "./math";
+import { clamp, f1, paint, periodOf, sum, uprights } from "./math";
 import { DataTable, Label, Ramp, Surface, Words, type TipSpec } from "./surface";
 
 export type HillTarget = { row: string; day?: number };
@@ -147,10 +147,10 @@ export function Hills({
   const to = clamp(toProp ?? days, from, days);
   const ranked = useMemo(() => rankRows(rows, from, to, maxRows), [rows, from, to, maxRows]);
   const extra = releases ? 46 : 24;
-  const room = useRef<HTMLDivElement>(null);
+  const place = useRef<HTMLDivElement>(null);
   const [given, setGiven] = useState(0);
   useLayoutEffect(() => {
-    const el = room.current;
+    const el = place.current;
     if (!fill || !el || typeof ResizeObserver === "undefined") return;
     setGiven(Math.round(el.clientHeight));
     const watch = new ResizeObserver(() => setGiven(Math.round(el.clientHeight)));
@@ -176,28 +176,46 @@ export function Hills({
   const n = target.rows.length;
   const moving = useTween([from, to, ...target.scales, ...target.rows.map((r) => r.base)], box);
   const [tFrom = from, tTo = to] = moving;
-  const tScales = moving.slice(2, 2 + n);
-  const tBases = moving.slice(2 + n);
-  const settled = tFrom === from && tTo === to && tScales.every((v, i) => v === target.scales[i]);
-  const flowing = settled ? target.rows.map((r) => r.base) : tBases;
-  const k = fill && given > extra ? stretchFactor(flowing, given - extra) : 1;
-  const layout =
-    settled && k === 1
-      ? target
-      : layoutHills(ranked, {
-          width,
-          from: settled ? from : Math.round(tFrom),
-          to: settled ? to : Math.round(tTo),
-          amp,
-          rowMin,
-          rowAmp,
-          by: target.own ? "row" : "all",
-          labelWidth,
-          valueWidth,
-          scales: (settled ? target.scales : tScales).map((v) => v * k),
-          bases: flowing.map((b) => Math.round(b * k)),
-          marks: !monthly,
-        });
+  const settled =
+    tFrom === from && tTo === to && target.scales.every((v, i) => v === moving[2 + i]);
+  const room = fill && given > extra ? given - extra : undefined;
+  const layout = useMemo(() => {
+    const flowing = settled ? target.rows.map((r) => r.base) : moving.slice(2 + n);
+    const k = stretchFactor(flowing, room);
+    if (settled && k === 1) return target;
+    return layoutHills(ranked, {
+      width,
+      from: settled ? from : Math.round(tFrom),
+      to: settled ? to : Math.round(tTo),
+      amp,
+      rowMin,
+      rowAmp,
+      by: target.own ? "row" : "all",
+      labelWidth,
+      valueWidth,
+      scales: (settled ? target.scales : moving.slice(2, 2 + n)).map((v) => v * k),
+      bases: flowing.map((b) => Math.round(b * k)),
+      marks: !monthly,
+    });
+  }, [
+    ranked,
+    target,
+    moving,
+    settled,
+    room,
+    n,
+    tFrom,
+    tTo,
+    width,
+    from,
+    to,
+    amp,
+    rowMin,
+    rowAmp,
+    labelWidth,
+    valueWidth,
+    monthly,
+  ]);
   const shownFrom = settled ? from : Math.round(tFrom);
 
   useArrival(box, still);
@@ -333,14 +351,22 @@ export function Hills({
       }
     >
       <g transform={`translate(${labelWidth} 0)`}>
-        {(releases ?? [])
-          .filter((r) => r.day >= from && r.day < to)
-          .map((r) => (
-            <path key={r.name} d={`M${f1(x(r.day))} 0V${H}`} stroke={paint("line-default")} />
-          ))}
-        {marks.map((m) => (
-          <path key={m.at} d={`M${f1(x(m.at))} ${H - 4}V${H + 2}`} stroke={paint("line-strong")} />
-        ))}
+        <path
+          d={uprights(
+            (releases ?? []).filter((r) => r.day >= from && r.day < to).map((r) => x(r.day)),
+            0,
+            H,
+          )}
+          stroke={paint("line-default")}
+        />
+        <path
+          d={uprights(
+            marks.map((m) => x(m.at)),
+            H - 4,
+            H + 2,
+          )}
+          stroke={paint("line-strong")}
+        />
         {layout.rows.map((row, j) => (
           <Row
             key={row.id}
@@ -430,7 +456,7 @@ export function Hills({
   if (!fill) return drawing;
   return (
     <div
-      ref={room}
+      ref={place}
       className="relative flex-1"
       style={{ minHeight: (target.rows.at(-1)?.base ?? 0) + 10 + extra }}
     >

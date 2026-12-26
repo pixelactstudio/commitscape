@@ -1,6 +1,6 @@
 import { useId } from "react";
-import { Switch as Root, SwitchThumb } from "@ui-sdk/react/switch";
 import { cx, ringAround } from "./cx";
+import { keepEnter } from "./keyboard";
 
 export type SwitchProps = {
   checked: boolean;
@@ -25,12 +25,17 @@ export function Switch({
   const id = useId();
   return (
     <span className={cx("inline-flex items-center gap-2", className)}>
-      <Root
+      <button
         id={id}
-        checked={checked}
-        onCheckedChange={(next) => onChange(next === true)}
+        type="button"
+        role="switch"
+        aria-checked={checked}
         disabled={disabled}
+        onClick={() => onChange(!checked)}
+        onKeyDown={keepEnter}
         aria-label={hideLabel ? label : undefined}
+        data-checked={checked ? "" : undefined}
+        data-disabled={disabled ? "" : undefined}
         data-preview={preview}
         className={cx(
           "inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full p-0.5 data-disabled:cursor-default data-disabled:opacity-50",
@@ -38,8 +43,11 @@ export function Switch({
           ringAround,
         )}
       >
-        <SwitchThumb className="block size-4 rounded-full bg-[var(--text-inverse)] shadow-[0_1px_3px_#0000001a] transition-transform duration-(--move-quick) data-checked:translate-x-4 motion-reduce:transition-none" />
-      </Root>
+        <span
+          data-checked={checked ? "" : undefined}
+          className="block size-4 rounded-full bg-[var(--text-inverse)] shadow-[0_1px_3px_#0000001a] transition-transform duration-(--move-quick) data-checked:translate-x-4 motion-reduce:transition-none"
+        />
+      </button>
       {!hideLabel && (
         <label htmlFor={id} className="type-body-14 text-primary">
           {label}

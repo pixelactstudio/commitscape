@@ -1,4 +1,5 @@
-import { memo, useMemo } from "react";
+import { Fragment, memo, useMemo } from "react";
+import { dotPaths } from "./dots";
 import { count, num } from "./format";
 import { useArrival, usePointer, useWidth } from "./hooks";
 import { layoutHotspots, type HotFile } from "./hotspotsLayout";
@@ -16,6 +17,10 @@ export type HotspotsProps = {
   width?: number;
 };
 
+type Look = { edge: [number, string] | null; face: [number, string]; soft?: boolean };
+
+const across = (radius: number) => Math.round(radius * 200) / 100;
+
 const Dots = memo(function Dots({
   dots,
   radius,
@@ -25,41 +30,49 @@ const Dots = memo(function Dots({
   radius: number;
   dense: boolean;
 }) {
+  const ringed = (r: number, face: string, edge: string, wide: number): Look => ({
+    edge: [r + wide / 2, edge],
+    face: [r - wide / 2, face],
+  });
+  const active = (r: number, face: string): Look =>
+    dense ? { edge: null, face: [r, face], soft: true } : ringed(r, face, "surface-sheet", 1);
+  const looks: Record<string, Look> = {
+    you: active(radius, "data-you"),
+    "you big": active(radius + 1.6, "data-you"),
+    active: active(radius, "data-amount-5"),
+    "active big": active(radius + 1.6, "data-amount-5"),
+    quiet: ringed(radius + 0.2, "status-watch", "surface-sheet", 1),
+    gone: ringed(radius + 0.2, "surface-sheet", "status-act", dense ? 1.1 : 1.75),
+  };
+  const lookOf = ({ state, you, big }: HotFile) =>
+    state === "Active"
+      ? `${you ? "you" : "active"}${big ? " big" : ""}`
+      : state === "Quiet"
+        ? "quiet"
+        : "gone";
+  const paths = dotPaths(
+    [...dots].reverse().map(({ file, x, y }) => {
+      const look = lookOf(file);
+      const { edge, face } = looks[look]!;
+      return { x, y, look, r: (edge ?? face)[0] };
+    }),
+  );
   return (
-    <g>
-      {[...dots]
-        .reverse()
-        .map(({ file, x, y }) =>
-          file.state === "Active" ? (
-            <circle
-              key={file.id}
-              cx={f1(x)}
-              cy={f1(y)}
-              r={file.big ? radius + 1.6 : radius}
-              fill={paint(file.you ? "data-you" : "data-amount-5")}
-              {...(dense ? { fillOpacity: 0.55 } : { stroke: paint("surface-sheet") })}
+    <g strokeLinecap="round">
+      {paths.map(({ look, d }, i) => {
+        const { edge, face, soft } = looks[look]!;
+        return (
+          <Fragment key={i}>
+            {edge && <path d={d} stroke={paint(edge[1])} strokeWidth={across(edge[0])} />}
+            <path
+              d={d}
+              stroke={paint(face[1])}
+              strokeWidth={across(face[0])}
+              strokeOpacity={soft ? 0.55 : undefined}
             />
-          ) : file.state === "Quiet" ? (
-            <circle
-              key={file.id}
-              cx={f1(x)}
-              cy={f1(y)}
-              r={radius + 0.2}
-              fill={paint("status-watch")}
-              stroke={paint("surface-sheet")}
-            />
-          ) : (
-            <circle
-              key={file.id}
-              cx={f1(x)}
-              cy={f1(y)}
-              r={radius + 0.2}
-              fill={paint("surface-sheet")}
-              stroke={paint("status-act")}
-              strokeWidth={dense ? 1.1 : 1.75}
-            />
-          ),
-        )}
+          </Fragment>
+        );
+      })}
     </g>
   );
 });

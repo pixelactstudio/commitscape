@@ -1,6 +1,8 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::HashSet;
+use std::sync::Arc;
 
-use commitscape_core::{civil_from_unix, AuthorId, CommitMeta, FileClass, FileId};
+use commitscape_core::{civil_from_unix, CommitMeta, FileClass, FileId};
+use commitscape_metrics::facts::Tally;
 use commitscape_report::api::PersonRef;
 use serde::Serialize;
 
@@ -8,7 +10,9 @@ use crate::git::{FILE_BIG, FILE_BINARY, FILE_BYTES_MAX, FILE_LINK, FILE_STORED};
 use crate::languages::{is_binary_path, language_of};
 use crate::loaded::LoadedPack;
 use crate::pulls::pull_of;
-use crate::view::{compare_text, counts, joined, kind_code, lines_of, person_of, Lines, OTHER};
+use crate::view::{
+    compare_text, counts, joined, kind_code, lines_of, person_of, Among, Lines, Under, OTHER,
+};
 
 pub const CODE_LOG_PAGE: usize = 50;
 
@@ -113,42 +117,41 @@ pub struct CodeLog {
 
 struct Wanted {
     kind: &'static str,
-    files: Vec<FileId>,
-    mask: Vec<bool>,
+    under: Option<Arc<Under>>,
+    among: Among,
 }
 
 impl Wanted {
-    fn has(&self, file: FileId) -> bool {
-        self.mask.get(file.idx()).copied().unwrap_or(false)
+    fn files(&self) -> &[FileId] {
+        self.under.as_ref().map_or(&[], |u| u.files.as_slice())
+    }
+
+    fn commits(&self) -> usize {
+        self.under.as_ref().map_or(0, |u| u.on_mainline.len())
+    }
+
+    fn newest(&self, skipped: usize) -> impl Iterator<Item = u32> + '_ {
+        let under = self.under.iter();
+        under.flat_map(move |u| u.on_mainline.newest(skipped))
     }
 }
 
 fn wanted(held: &LoadedPack, path: &str) -> Wanted {
     let index = &held.pack.index;
-    let view = held.view();
-    let (kind, files) = if path.is_empty() || path.ends_with('/') {
-        let files = view.files_under(index, path);
-        (
-            if files.is_empty() {
-                "missing"
-            } else {
-                "folder"
-            },
-            files,
-        )
-    } else {
-        match view.file_named(path) {
-            Some(f) if view.head(index, f).is_some() => ("file", vec![f]),
-            _ => ("missing", Vec::new()),
-        }
-    };
-    let mut mask = vec![false; index.paths.len()];
-    for f in &files {
-        if let Some(m) = mask.get_mut(f.idx()) {
-            *m = true;
-        }
+    let folder = path.is_empty() || path.ends_with('/');
+    let there = folder || held.view().live_file(index, path).is_some();
+    let under = there.then(|| held.under(path));
+    let under = under.filter(|u| !u.files.is_empty());
+    let files = under.as_ref().map(|u| u.files.as_slice());
+    Wanted {
+        among: Among::of(index, files.unwrap_or_default()),
+        kind: match (&under, folder) {
+            (None, _) => "missing",
+            (Some(_), true) => "folder",
+            (Some(_), false) => "file",
+        },
+        under,
     }
-    Wanted { kind, files, mask }
 }
 
 fn class_label(class: FileClass) -> &'static str {
@@ -187,18 +190,35 @@ fn bus_factor(owners: &[u32], total: u32) -> Option<usize> {
     Some(n)
 }
 
-fn ranked(counted: &HashMap<AuthorId, u32>) -> Vec<(AuthorId, u32)> {
-    let mut rows: Vec<(AuthorId, u32)> = counted.iter().map(|(&k, &v)| (k, v)).collect();
-    rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    rows
+struct Year {
+    year: i64,
+    commits: u32,
+    counted: u32,
+    lines: Lines,
 }
 
-#[derive(Default)]
-struct Year {
-    commits: u32,
-    lines: Lines,
-    owners: HashMap<AuthorId, u32>,
-    counted: u32,
+impl Year {
+    fn told(self, held: &LoadedPack, makers: &mut Tally) -> CodeYear {
+        let mut top = makers.owners();
+        makers.clear();
+        top.truncate(YEAR_OWNERS);
+        let shown: u32 = top.iter().map(|o| o.commits).sum();
+        let lines = self.lines.filter(|_| held.pack.lines_mainline);
+        CodeYear {
+            year: self.year,
+            commits: self.commits,
+            added: lines.map(|l| l.0),
+            removed: lines.map(|l| l.1),
+            owners: top
+                .into_iter()
+                .map(|o| YearOwner {
+                    person: held.person(o.author),
+                    commits: o.commits,
+                })
+                .collect(),
+            others: self.counted.saturating_sub(shown),
+        }
+    }
 }
 
 /// A file's or folder's story, as `storyOf` told it and `codeStory` read the other paths a file had: what it is at HEAD, its commits and people, when it was born and last changed, who holds it and whether they are still a Maintainer, its share of fixes and its years.
@@ -207,14 +227,9 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
     let index = &pack.index;
     let view = held.view();
     let want = wanted(held, path);
-    let commits: Vec<u32> = if want.kind == "missing" {
-        Vec::new()
-    } else {
-        held.under_mainline(path)
-    };
     let mut bytes = 0u64;
     let mut lines = 0u64;
-    for &f in &want.files {
+    for &f in want.files() {
         let h = view.head(index, f);
         bytes += h.map_or(0, |h| h.bytes);
         lines += h
@@ -222,7 +237,7 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
             .map_or(0, |h| u64::from(h.loc));
     }
     let head = if want.kind == "file" {
-        want.files.first().and_then(|&f| view.head(index, f))
+        want.files().first().and_then(|&f| view.head(index, f))
     } else {
         None
     };
@@ -249,21 +264,32 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
             flags: link | kind,
         }
     });
-    let mut people: HashSet<AuthorId> = HashSet::new();
-    let mut owners: HashMap<AuthorId, u32> = HashMap::new();
-    let mut years: BTreeMap<i64, Year> = BTreeMap::new();
+    let mut people = Tally::new(index.authors.len());
+    let mut owners = Tally::new(index.authors.len());
+    let mut makers = Tally::new(index.authors.len());
+    let mut years: Vec<CodeYear> = Vec::new();
+    let mut now: Option<Year> = None;
     let (mut counted, mut fixes, mut classified) = (0u32, 0u32, 0u32);
-    for c in commits
-        .iter()
-        .filter_map(|&c| index.commits.get(c as usize))
-    {
+    let (mut born, mut last) = (None, None);
+    for c in want.newest(0).filter_map(|c| index.commits.get(c as usize)) {
+        last = last.or(Some(c));
+        born = Some(c);
         let p = person_of(index, c);
         if let Some(p) = p {
-            people.insert(p);
+            people.add(p);
         }
-        let y = years.entry(civil_from_unix(c.time).0).or_default();
+        let year = civil_from_unix(c.time).0;
+        if now.as_ref().is_some_and(|y| y.year != year) {
+            years.extend(now.take().map(|y| y.told(held, &mut makers)));
+        }
+        let y = now.get_or_insert(Year {
+            year,
+            commits: 0,
+            counted: 0,
+            lines: None,
+        });
         y.commits += 1;
-        y.lines = joined(y.lines, lines_of(index, c, |f| want.has(f)));
+        y.lines = joined(y.lines, lines_of(index, c, |f| want.among.has(f)));
         if !counts(&pack.options, c) {
             continue;
         }
@@ -276,54 +302,30 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
         if kind == FIXES {
             fixes += 1;
         }
-        let Some(who) = p else {
-            continue;
-        };
-        *owners.entry(who).or_insert(0) += 1;
-        *y.owners.entry(who).or_insert(0) += 1;
+        if let Some(who) = p {
+            owners.add(who);
+            makers.add(who);
+        }
     }
-    let ranked_owners = ranked(&owners);
-    let holders = ranked_owners
+    years.extend(now.map(|y| y.told(held, &mut makers)));
+    years.reverse();
+    let owners = owners.owners();
+    let holders = owners
         .iter()
         .take(HOLDERS)
-        .map(|&(who, n)| CodeHolder {
-            person: held.person(who),
-            commits: n,
+        .map(|o| CodeHolder {
+            person: held.person(o.author),
+            commits: o.commits,
             share: if counted > 0 {
-                f64::from(n) / f64::from(counted)
+                f64::from(o.commits) / f64::from(counted)
             } else {
                 0.0
             },
-            maintainer: view.maintainers.contains(&who),
+            maintainer: view.maintainers(index).contains(&o.author),
         })
         .collect();
-    let lines_shown = pack.lines_mainline;
-    let years = years
-        .into_iter()
-        .map(|(year, y)| {
-            let mut top = ranked(&y.owners);
-            top.truncate(YEAR_OWNERS);
-            let shown: u32 = top.iter().map(|&(_, k)| k).sum();
-            let lines = y.lines.filter(|_| lines_shown);
-            CodeYear {
-                year,
-                commits: y.commits,
-                added: lines.map(|l| l.0),
-                removed: lines.map(|l| l.1),
-                owners: top
-                    .into_iter()
-                    .map(|(who, k)| YearOwner {
-                        person: held.person(who),
-                        commits: k,
-                    })
-                    .collect(),
-                others: y.counted.saturating_sub(shown),
-            }
-        })
-        .collect();
-    let at = |c: Option<&u32>| c.and_then(|&c| index.commits.get(c as usize));
     let paths = if want.kind == "file" {
-        other_paths(held, want.files.first().copied(), path)
+        other_paths(held, want.files().first().copied(), path)
     } else {
         Vec::new()
     };
@@ -332,20 +334,18 @@ pub fn story(held: &LoadedPack, path: &str) -> CodeStory {
         kind: want.kind,
         anchor: pack.anchor,
         file,
-        files: want.files.len(),
+        files: want.files().len(),
         bytes,
         lines,
-        commits: commits.len(),
+        commits: want.commits(),
         counted,
-        people: people.len(),
-        born: at(commits.last()).map(|c| moment(held, c)),
-        last: at(commits.first()).map(|c| moment(held, c)),
+        people: people.people(),
+        born: born.map(|c| moment(held, c)),
+        last: last.map(|c| moment(held, c)),
         holders,
         bus_factor: if want.kind == "folder" {
-            bus_factor(
-                &ranked_owners.iter().map(|&(_, n)| n).collect::<Vec<_>>(),
-                counted,
-            )
+            let commits: Vec<u32> = owners.iter().map(|o| o.commits).collect();
+            bus_factor(&commits, counted)
         } else {
             None
         },
@@ -364,9 +364,8 @@ fn other_paths(held: &LoadedPack, file: Option<FileId>, path: &str) -> Vec<Strin
         .pack
         .index
         .paths
-        .departures()
-        .filter(|&(f, _)| f == file)
-        .map(|(_, p)| String::from_utf8_lossy(p).into_owned())
+        .earlier(file)
+        .map(|p| String::from_utf8_lossy(p).into_owned())
         .filter(|p| p != path)
         .collect::<HashSet<_>>()
         .into_iter()
@@ -380,20 +379,15 @@ pub fn code_log(held: &LoadedPack, path: &str, page: u32) -> CodeLog {
     let pack = &held.pack;
     let index = &pack.index;
     let want = wanted(held, path);
-    let all: Vec<u32> = if want.kind == "missing" {
-        Vec::new()
-    } else {
-        held.under_mainline(path)
-    };
-    let pages = all.len().div_ceil(CODE_LOG_PAGE).max(1);
+    let total = want.commits();
+    let pages = total.div_ceil(CODE_LOG_PAGE).max(1);
     let from = (page as usize).saturating_sub(1) * CODE_LOG_PAGE;
-    let commits = all
-        .iter()
-        .skip(from)
+    let commits = want
+        .newest(from)
         .take(CODE_LOG_PAGE)
-        .filter_map(|&c| index.commits.get(c as usize))
+        .filter_map(|c| index.commits.get(c as usize))
         .map(|c| {
-            let lines = lines_of(index, c, |f| want.has(f)).filter(|_| pack.lines_mainline);
+            let lines = lines_of(index, c, |f| want.among.has(f)).filter(|_| pack.lines_mainline);
             let subject = index.subject_of(c);
             CodeCommit {
                 sha: c.id.to_hex(),
@@ -415,7 +409,7 @@ pub fn code_log(held: &LoadedPack, path: &str, page: u32) -> CodeLog {
         .collect();
     CodeLog {
         path: path.to_string(),
-        total: all.len(),
+        total,
         page,
         pages,
         commits,

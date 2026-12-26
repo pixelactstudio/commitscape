@@ -1,5 +1,6 @@
 import { num } from "./format";
-import { band, clamp, hill, mono, peak, samples, spread, sum, type Point } from "./math";
+import { band, mono } from "./curve";
+import { clamp, hill, peak, samples, spread, sum, type Point } from "./math";
 
 export type RiverPerson = {
   id: string;

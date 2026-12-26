@@ -61,11 +61,12 @@ impl Read {
             releases: self.releases.clone(),
             lines_counted: self.lines_counted,
             accounts: self.accounts.clone(),
+            known: None,
             avatars: false,
             commit_link: None,
             emails: false,
-            mainline: self.reading.mainline.clone(),
-            arrival: self.reading.arrival.clone(),
+            mainline: self.reading.mainline.clone().into(),
+            arrival: self.reading.arrival.clone().into(),
             release_commits: self.reading.release_commits.clone(),
             parents: self.reading.parents.clone(),
             extra: Default::default(),
@@ -98,6 +99,7 @@ pub fn read(repo: &Path, lines: bool, budget: Option<Duration>, anchor: i64) -> 
             skip_files: commitscape_metrics::skipped_files(&loaded.index),
             mainline: Some(mainline.bits.clone()),
             budget,
+            ..LinePlan::default()
         };
         let store = LineStore::for_repo(&options, &loaded.index.repo);
         let mut pass = line_pass(
@@ -176,7 +178,7 @@ pub async fn serve(packs: &[(&str, &Pack)]) -> Served {
         let path = source.join(key);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let mut bytes = Vec::new();
-        write_pack(&mut (*pack).clone(), &mut bytes).unwrap();
+        write_pack(pack, &mut bytes).unwrap();
         std::fs::write(path, bytes).unwrap();
     }
     let engine = commitscape_engine::engine(&Settings {

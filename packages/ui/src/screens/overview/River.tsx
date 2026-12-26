@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useMemo } from "react";
 import { ChevronRight } from "@untitledui/icons";
 import type { Landscape, River as Data } from "@commitscape/data";
 import {
@@ -144,7 +144,11 @@ export function RiverPane({
     : river.people === 0
       ? `Commits a ${unit} by person.`
       : `Commits a ${unit} by person. The river is widest where the ${unit} was busiest, ${grouped(river.most)} ${river.most === 1 ? "commit" : "commits"}.`;
-  const streams = streamsOf(river, landscape, you, kept, dayAt(landscape.to, offset));
+  const end = dayAt(landscape.to, offset);
+  const streams = useMemo(
+    () => streamsOf(landscape.river, landscape, you, kept, end),
+    [landscape, you, kept, end],
+  );
   const widest = Math.ceil(Math.max(0, ...streams.map((s) => textWidth(s.name)))) + 28;
   const open = (target: { person: string }) => {
     const id = Number(target.person);

@@ -1,8 +1,10 @@
-use std::collections::HashMap;
+use std::sync::LazyLock;
 
+use commitscape_core::Names;
 use serde::Serialize;
 
 use crate::analysis::Analysis;
+use crate::quick::QuickMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Language {
@@ -22,71 +24,71 @@ pub struct Languages {
 
 impl Analysis<'_> {
     pub fn languages(&self) -> Languages {
-        let index = self.index();
+        (*self.facts().keep(|| self.count_languages())).clone()
+    }
+
+    fn count_languages(&self) -> Languages {
+        let files = self.files();
         let mut out = Languages {
-            languages: Vec::new(),
+            languages: files.languages.iter().map(|&l| Language::none(l)).collect(),
             data_files: 0,
             data_lines: 0,
             other_files: 0,
             other_lines: 0,
         };
-        let mut seen: HashMap<&[u8], Written> = HashMap::new();
         for h in self.code() {
             let lines = u64::from(h.loc);
-            let name = index
-                .paths
-                .path_name(h.path)
-                .map(file_name)
-                .unwrap_or_default();
-            let written = match by_name(name) {
-                Some(written) => written,
-                None => match extension(name) {
-                    Some(e) => *seen.entry(e).or_insert_with(|| by_extension(e)),
-                    None => Written::Unknown,
+            let (count, all) = match files.language_at(h.file) {
+                Some(at) => match out.languages.get_mut(at) {
+                    Some(l) => (&mut l.files, &mut l.lines),
+                    None => continue,
                 },
+                None if files.is_data(h.file) => (&mut out.data_files, &mut out.data_lines),
+                None => (&mut out.other_files, &mut out.other_lines),
             };
-            match written {
-                Written::Code(language) => {
-                    match out.languages.iter_mut().find(|l| l.name == language) {
-                        Some(l) => {
-                            l.files += 1;
-                            l.lines += lines;
-                        }
-                        None => out.languages.push(Language {
-                            name: language,
-                            files: 1,
-                            lines,
-                        }),
-                    }
-                }
-                Written::Data => {
-                    out.data_files += 1;
-                    out.data_lines += lines;
-                }
-                Written::Unknown => {
-                    out.other_files += 1;
-                    out.other_lines += lines;
-                }
-            }
+            *count += 1;
+            *all += lines;
         }
+        out.languages.retain(|l| l.files > 0);
         out.languages
             .sort_by(|a, b| b.lines.cmp(&a.lines).then(a.name.cmp(b.name)));
         out
     }
 }
 
+impl Language {
+    fn none(name: &'static str) -> Language {
+        Language {
+            name,
+            files: 0,
+            lines: 0,
+        }
+    }
+}
+
+/// What files are written in by their names, each extension looked up once.
+#[derive(Default)]
+pub(crate) struct Tongues<'p> {
+    seen: QuickMap<&'p [u8], Written>,
+}
+
+impl<'p> Tongues<'p> {
+    pub(crate) fn written(&mut self, name: &'p [u8]) -> Written {
+        match by_name(name) {
+            Some(written) => written,
+            None => match extension(name) {
+                Some(e) => *self.seen.entry(e).or_insert_with(|| by_extension(e)),
+                None => Written::Unknown,
+            },
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
-enum Written {
+pub(crate) enum Written {
     Code(&'static str),
     Data,
     Unknown,
-}
-
-fn file_name(path: &[u8]) -> &[u8] {
-    match path.iter().rposition(|&b| b == b'/') {
-        Some(i) => path.get(i + 1..).unwrap_or_default(),
-        None => path,
-    }
 }
 
 pub fn language_of(path: &[u8]) -> Option<&'static str> {
@@ -98,8 +100,11 @@ pub fn language_of(path: &[u8]) -> Option<&'static str> {
     }
 }
 
+static NAMED: LazyLock<Names> = LazyLock::new(|| Names::of(BY_NAME.iter().map(|&(name, _)| name)));
+
 fn by_name(name: &[u8]) -> Option<Written> {
-    if let Some(&(_, language)) = BY_NAME.iter().find(|(n, _)| n.as_bytes() == name) {
+    let found = || BY_NAME.iter().find(|(n, _)| n.as_bytes() == name);
+    if let Some(&(_, language)) = NAMED.has(name).then(found).flatten() {
         return Some(Written::Code(language));
     }
     (name.starts_with(b"Dockerfile.") || name.starts_with(b"Containerfile."))

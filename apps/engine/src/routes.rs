@@ -143,16 +143,50 @@ impl Engine {
         make: impl FnOnce(&LoadedPack) -> Option<Vec<u8>> + Send + 'static,
     ) -> Result<Option<Bytes>, WorkError> {
         let engine = self.clone();
-        self.work
+        let asked = held.clone();
+        let made = self
+            .work
             .run(move || {
                 if let Some(hit) = engine.kept(&key) {
                     return Some(hit);
                 }
-                let bytes = Bytes::from(make(&held)?);
+                let mut bytes = make(&held)?;
+                bytes.shrink_to_fit();
+                let bytes = Bytes::from(bytes);
                 engine.keep(key, bytes.clone());
                 Some(bytes)
             })
-            .await
+            .await;
+        self.prepare_after(asked);
+        made
+    }
+
+    /// After a pack's first question, makes the parts answers share and the answers its Releases screen asks first while nothing is being asked, so that a later question does not pay for them.
+    fn prepare_after(self: &Arc<Self>, held: Arc<LoadedPack>) {
+        if !held.first_question() {
+            return;
+        }
+        let pack = Arc::downgrade(&held);
+        let engine = self.clone();
+        tokio::spawn(async move {
+            for step in 0..LoadedPack::STEPS {
+                let pack = pack.clone();
+                let made = move || pack.upgrade().map(|held| held.prepare(step));
+                if engine.work.run_ahead(made).await.flatten().is_none() {
+                    return;
+                }
+            }
+            let keeper = engine.clone();
+            let made = move || {
+                let held = pack.upgrade()?;
+                for (question, mut bytes) in answer::releases_ahead(&held) {
+                    bytes.shrink_to_fit();
+                    keeper.keep(format!("{}\n{question}", held.key), Bytes::from(bytes));
+                }
+                Some(())
+            };
+            engine.work.run_ahead(made).await;
+        });
     }
 
     /// One question's answer from a pack, kept by pack and question, worked out on the CPU pool the first time.
@@ -198,19 +232,17 @@ impl Engine {
             Some(hit) => Some(hit),
             None => {
                 let held = self.pack(pack).await?;
-                match held.screens.get(&params::key(&path, &uncut)) {
-                    Some(stored) => {
-                        self.keep(whole_key, stored.clone());
-                        Some(stored.clone())
-                    }
-                    None => {
-                        let (at, ask) = (path.clone(), uncut);
-                        self.made(whole_key, held, move |held| {
-                            serde_json::to_vec(&answer::whole(held, &at, &ask)?).ok()
-                        })
-                        .await?
-                    }
+                let question = params::key(&path, &uncut);
+                if params::cuts(&path) && !held.screens.holds(&question) {
+                    let page = move |held: &LoadedPack| answer::page(held, &path, &uncut, &ask);
+                    return Ok(self.made(key, held, page).await?);
                 }
+                let at = path.clone();
+                self.made(whole_key, held, move |held| {
+                    let stored = held.screens.get(&question);
+                    stored.or_else(|| answer::whole(held, &at, &uncut))
+                })
+                .await?
             }
         };
         let Some(whole) = whole else {
