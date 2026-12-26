@@ -1,14 +1,23 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { oncePainted } from "./idle";
 
-let frames: (() => void)[] = [];
+let paint: () => void;
 let paints: unknown[] = [];
 
 beforeEach(() => {
   vi.useFakeTimers();
-  frames = [];
   paints = [];
-  vi.stubGlobal("requestAnimationFrame", (frame: () => void) => frames.push(frame));
+  paint = () => undefined;
+  vi.stubGlobal(
+    "PerformanceObserver",
+    class {
+      constructor(seen: () => void) {
+        paint = seen;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
   vi.spyOn(performance, "getEntriesByType").mockImplementation(
     () => paints as PerformanceEntryList,
   );
@@ -20,18 +29,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("work waits for the first paint, and is done once", () => {
+const seen = (visibilityState: DocumentVisibilityState) =>
+  vi.stubGlobal("document", { visibilityState });
+
+test("work waits for the first paint, however late, and is done once", () => {
+  seen("visible");
   const work = vi.fn();
   oncePainted(work);
+  vi.advanceTimersByTime(500);
   expect(work).not.toHaveBeenCalled();
-  frames[0]!();
+  paint();
   vi.advanceTimersByTime(1);
   expect(work).toHaveBeenCalledTimes(1);
-  vi.advanceTimersByTime(1000);
+  vi.advanceTimersByTime(5000);
   expect(work).toHaveBeenCalledTimes(1);
 });
 
-test("work goes on at once on a painted page, and in time where nothing is painted", () => {
+test("work goes on at once on a painted page, and soon in a tab nobody sees", () => {
+  seen("hidden");
   const work = vi.fn();
   oncePainted(work);
   vi.advanceTimersByTime(100);
@@ -39,4 +54,12 @@ test("work goes on at once on a painted page, and in time where nothing is paint
   paints = [{}];
   oncePainted(work);
   expect(work).toHaveBeenCalledTimes(2);
+});
+
+test("a page that is never painted is still taken over", () => {
+  seen("visible");
+  const work = vi.fn();
+  oncePainted(work);
+  vi.advanceTimersByTime(2000);
+  expect(work).toHaveBeenCalledTimes(1);
 });

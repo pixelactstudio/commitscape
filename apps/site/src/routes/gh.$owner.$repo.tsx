@@ -102,14 +102,8 @@ import {
   running,
 } from "#/lib/queries";
 import { useReportedHref } from "#/lib/reported";
-import {
-  drawnGit,
-  prefetchTree,
-  siteGit,
-  treeUrl,
-  warmCode,
-  warmReviews,
-} from "#/lib/git-source";
+import { screenFiles } from "#/lib/takeover";
+import { drawnGit, prefetchTree, siteGit, treeUrl, warmCode, warmReviews } from "#/lib/git-source";
 import { DigestHooks } from "#/components/DigestHooks";
 import { PullConversation } from "#/components/PullConversation";
 import { siteSource } from "#/lib/source";
@@ -223,11 +217,12 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
         .catch(() => null));
     await drawn;
     const ahead =
-      lookup.report && typeof window === "undefined"
+      import.meta.env.SSR && lookup.report
         ? fetchedAfter(context.queryClient, params.owner, params.repo, lookup.report.at, deps)
         : [];
     return {
       ahead,
+      drawn: !!lookup.report,
       was:
         old && same?.id === lookup.id && `${old.owner}/${old.name}`.toLowerCase() !== lookup.id
           ? `${old.owner}/${old.name}`
@@ -239,21 +234,30 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
       screen: toRoute(deps).screen,
     };
   },
-  head: ({ loaderData, params }) => {
+  head: ({ loaderData, params, match }) => {
     const name = loaderData?.name ?? `${params.owner}/${params.repo}`;
     const title =
       loaderData && loaderData.screen !== "overview"
         ? `${TITLES[loaderData.screen]} · ${name} · ${PRODUCT}`
         : `${name} on ${PRODUCT}`;
     const words = loaderData?.description || "Who built it, and how each of them stands.";
+    const code =
+      import.meta.env.SSR && loaderData?.drawn ? screenFiles(toRoute(match.search)) : [];
     return {
-      links: loaderData?.ahead.map((href) => ({
-        rel: "preload",
-        as: "fetch",
-        href,
-        crossOrigin: "anonymous" as const,
-        fetchPriority: "low" as const,
-      })),
+      links: [
+        ...code.map((href) => ({
+          rel: "modulepreload",
+          href,
+          fetchPriority: "low" as const,
+        })),
+        ...(loaderData?.ahead ?? []).map((href) => ({
+          rel: "preload",
+          as: "fetch",
+          href,
+          crossOrigin: "anonymous" as const,
+          fetchPriority: "low" as const,
+        })),
+      ],
       meta: [
         { title },
         { name: "description", content: words },

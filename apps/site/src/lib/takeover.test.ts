@@ -25,12 +25,12 @@ test("a page names the files of the screen it draws, each once", () => {
     "screens/Terrain.tsx": ["/assets/terrain.js", "/assets/shared.js"],
     "terrain/Stage.tsx": ["/assets/shared.js"],
   };
-  expect(screenFiles("/gh/acme/ownership", "", files)).toEqual(["/assets/overview.js"]);
-  expect(screenFiles("/gh/acme/ownership", "?screen=universe", files)).toEqual([
+  const report = "/gh/acme/ownership";
+  expect(screenFiles(screenAt(report, "")!, files)).toEqual(["/assets/overview.js"]);
+  expect(screenFiles(screenAt(report, "?screen=universe")!, files)).toEqual([
     "/assets/terrain.js",
     "/assets/shared.js",
   ]);
-  expect(screenFiles("/dashboard", "", files)).toEqual([]);
 });
 
 test("the screen's code is fetched only where the server drew a Report", async () => {

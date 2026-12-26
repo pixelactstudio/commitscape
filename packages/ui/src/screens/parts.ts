@@ -40,35 +40,25 @@ export const OnePull = later<ScreenProps & { number: number }>(() =>
   import("./pulls/OnePull").then((m) => m.OnePull),
 );
 
-const PARTS: Record<string, { load: () => Promise<void> }[]> = {
-  [PART_MODULE.everyone]: [Everyone],
-  [PART_MODULE.person]: [PersonScreen, PersonName],
-  [PART_MODULE.commitList]: [CommitList],
-  [PART_MODULE.oneCommit]: [OneCommit],
-  [PART_MODULE.pullLists]: [PullLists],
-  [PART_MODULE.pullsTime]: [PullsTime],
-  [PART_MODULE.onePull]: [OnePull],
-};
+/** The parts of a screen that an address asks for, where a screen shows a list or one thing of it. */
+export function partsOf(route: Route): { load: () => Promise<void> }[] {
+  if (route.screen === "people")
+    return route.id === undefined ? [Everyone] : [PersonScreen, PersonName];
+  if (route.screen === "commits") return [route.sha ? OneCommit : CommitList];
+  if (route.screen === "pulls")
+    return [route.pr !== undefined ? OnePull : viewOf(route) === "time" ? PullsTime : PullLists];
+  return [];
+}
 
 function partModules(route: Route): string[] {
   if (route.screen === "people")
     return [route.id === undefined ? PART_MODULE.everyone : PART_MODULE.person];
   if (route.screen === "commits")
     return [route.sha ? PART_MODULE.oneCommit : PART_MODULE.commitList];
-  if (route.screen === "pulls")
-    return [
-      route.pr !== undefined
-        ? PART_MODULE.onePull
-        : viewOf(route) === "time"
-          ? PART_MODULE.pullsTime
-          : PART_MODULE.pullLists,
-    ];
-  return [];
+  if (route.screen !== "pulls") return [];
+  if (route.pr !== undefined) return [PART_MODULE.onePull];
+  return [viewOf(route) === "time" ? PART_MODULE.pullsTime : PART_MODULE.pullLists];
 }
-
-/** The parts of a screen that an address asks for, where a screen shows a list or one thing of it. */
-export const partsOf = (route: Route): { load: () => Promise<void> }[] =>
-  partModules(route).flatMap((module) => PARTS[module] ?? []);
 
 /** The modules the browser fetches to draw a Report at an address, as `modules.ts` names them. */
 export const modulesOf = (route: Route): string[] => [

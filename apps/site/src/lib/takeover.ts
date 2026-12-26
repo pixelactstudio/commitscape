@@ -14,9 +14,8 @@ export function screenAt(pathname: string, search: string): Route | null {
 }
 
 /** The files a page names in its head, so the browser fetches the code of its screen beside its own rather than after it. */
-export function screenFiles(pathname: string, search: string, files = SCREEN_FILES): string[] {
-  const route = screenAt(pathname, search);
-  return route ? [...new Set(modulesOf(route).flatMap((module) => files[module] ?? []))] : [];
+export function screenFiles(route: Route, files = SCREEN_FILES): string[] {
+  return [...new Set(modulesOf(route).flatMap((module) => files[module] ?? []))];
 }
 
 type Streamed = { $RB?: unknown[]; $RV?: (waiting: unknown[]) => void };
