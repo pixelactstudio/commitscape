@@ -9,12 +9,7 @@ const csrf = createCsrfMiddleware({ filter: (ctx) => ctx.handlerType === "server
 const named = createMiddleware({ type: "function" }).server(
   async ({ next, method, serverFnMeta }) => {
     (await import("./server/telemetry")).nameServerFn(method, serverFnMeta.name);
-    const done = (globalThis as any).__span?.("fn", serverFnMeta.name);
-    try {
-      return await next();
-    } finally {
-      done?.();
-    }
+    return next();
   },
 );
 

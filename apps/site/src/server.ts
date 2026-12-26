@@ -15,7 +15,6 @@ import { isCall, keeping, keptCall, keptResponse, listenForChanges } from "./ser
 import { keepReportsPlain, nameRequest } from "./server/telemetry";
 import { deps } from "./server/viewer";
 import { warmSite } from "./server/warm";
-import { probed } from "./server/probe";
 
 keepReportsPlain(new URL(env.BETTER_AUTH_URL).host);
 
@@ -89,10 +88,8 @@ export default createServerEntry({
     nameRequest(request, fnBase);
     active += 1;
     try {
-      return await probed(request, async () => {
-        if (isCall(request)) return keptCall(request, async () => site.fetch(request));
-        return (await keptResponse(request, fnBase)) ?? (await site.fetch(request));
-      });
+      if (isCall(request)) return await keptCall(request, async () => site.fetch(request));
+      return (await keptResponse(request, fnBase)) ?? (await site.fetch(request));
     } finally {
       active -= 1;
       answeredAt = Date.now();
