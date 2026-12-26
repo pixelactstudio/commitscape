@@ -15,21 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - repo: facebook/react
-            two: v16.2.0
-            three: v15.0.0,v17.0.0
-          - repo: rust-lang/rust
-            two: 1.23.0
-            three: 1.0.0,1.45.0
+        repo: [facebook/react, rust-lang/rust]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
-          python3 .github/scripts/perf/clones.py ${{ matrix.repo }} "$RUNNER_TEMP/clones" ${{ matrix.two }} ${{ matrix.three }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: clones-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/clones/rows.jsonl
-          retention-days: 7
+      - run: python3 .github/scripts/perf/clones.py ${{ matrix.repo }} "$RUNNER_TEMP/clones"
