@@ -1,31 +1,15 @@
+import glob
 import json
 import os
 import shutil
+import statistics
 import subprocess
 import sys
-import threading
 import time
 
 repo, work = sys.argv[1], sys.argv[2]
 url = f"https://github.com/{repo}.git"
-
-
-def env(*extra, trace=None):
-    config = [
-        ("fetch.writeCommitGraph", "true"),
-        ("core.commitGraph", "true"),
-        ("gc.auto", "0"),
-        ("maintenance.auto", "false"),
-        ("pack.threads", str(os.cpu_count())),
-        *extra,
-    ]
-    found = {**os.environ, "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_COUNT": str(len(config))}
-    for i, (key, value) in enumerate(config):
-        found[f"GIT_CONFIG_KEY_{i}"] = key
-        found[f"GIT_CONFIG_VALUE_{i}"] = value
-    if trace:
-        found["GIT_TRACE2_EVENT"] = trace
-    return found
+base = {**os.environ, "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0"}
 
 
 def fresh(name):
@@ -34,44 +18,36 @@ def fresh(name):
     return path
 
 
-def timed(args, cwd=None, extra=(), trace=None):
-    started = time.time()
-    ran = subprocess.run(["git", *args], cwd=cwd, env=env(*extra, trace=trace), capture_output=True)
-    return {"s": round(time.time() - started, 2), "code": ran.returncode}
-
-
-def clone(dir, filter="blob:none", **how):
-    return timed(["clone", "--quiet", "--no-checkout", f"--filter={filter}", "--", url, dir], **how)
-
-
-def slow(trace):
-    names, found = {}, []
-    for line in open(trace):
-        e = json.loads(line)
-        key = (e.get("sid"), e.get("child_id"))
-        if e["event"] == "child_start":
-            names[key] = " ".join(e["argv"][:4])
-        if e["event"] == "child_exit" and e["t_rel"] > 0.2:
-            found.append(f"child {names.get(key, '?')}: {e['t_rel']:.2f}")
-        if e["event"] == "region_leave" and e["t_rel"] > 0.2:
-            found.append(f"{e.get('category')}/{e.get('label')} depth {e['sid'].count('/')}: {e['t_rel']:.2f}")
-    return found
-
-
-def row(option, rep, result):
-    print(json.dumps({"repo": repo, "option": option, "rep": rep, **result}), flush=True)
-
-
 os.makedirs(work, exist_ok=True)
-for rep in (1, 2):
-    for option, extra in (("builder env", ()), ("no reverse index", (("pack.writeReverseIndex", "false"),))):
-        trace = f"{work}/trace-{rep}-{len(extra)}.json"
-        result = clone(fresh("one"), extra=extra, trace=trace)
-        row(option, rep, {**result, "slow": slow(trace)})
-    beside = {}
-    thread = threading.Thread(target=lambda: beside.update(commits=clone(fresh("commits"), "tree:0")))
-    thread.start()
-    blobless = clone(fresh("one"))
-    thread.join()
-    authors = timed(["log", "--all", "--format=%H%x09%ct%x09%aE"], cwd=f"{work}/commits")
-    row("blobless beside commits-only", rep, {"blobless": blobless, "commits": beside["commits"], "authors": authors})
+source = fresh("source")
+subprocess.run(["git", "clone", "--quiet", "--bare", "--filter=blob:none", "--", url, source], env=base, check=True)
+pack = f"{work}/whole.pack"
+shutil.copy(max(glob.glob(f"{source}/objects/pack/*.pack"), key=os.path.getsize), pack)
+
+variants = {
+    "as cloned": ([], {}),
+    "no reverse index": (["-c", "pack.writeReverseIndex=false"], {}),
+    "no fsync": (["-c", "core.fsync=none"], {}),
+    "huge pages": ([], {"GLIBC_TUNABLES": "glibc.malloc.hugetlb=1"}),
+    "no reverse index, huge pages": (["-c", "pack.writeReverseIndex=false"], {"GLIBC_TUNABLES": "glibc.malloc.hugetlb=1"}),
+}
+took = {name: [] for name in variants}
+for rep in range(5):
+    order = list(variants) if rep % 2 == 0 else list(reversed(list(variants)))
+    for name in order:
+        config, extra = variants[name]
+        target = fresh("target")
+        subprocess.run(["git", "init", "--quiet", "--bare", target], env=base, check=True)
+        os.sync()
+        with open(pack, "rb") as data:
+            started = time.time()
+            subprocess.run(
+                ["git", *config, "-c", "pack.threads=4", f"--git-dir={target}", "index-pack", "--stdin", "--fix-thin", "--promisor"],
+                env={**base, **extra},
+                stdin=data,
+                stdout=subprocess.DEVNULL,
+                check=True,
+            )
+            took[name].append(round(time.time() - started, 2))
+for name, all in took.items():
+    print(json.dumps({"repo": repo, "option": name, "median": statistics.median(all), "all": all}), flush=True)
