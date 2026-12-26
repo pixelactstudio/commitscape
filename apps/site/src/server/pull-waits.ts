@@ -373,6 +373,26 @@ export async function reviewPairs(
   });
 }
 
+/** Of pull requests in order of their wait, those opened in the year up to each end: how many and the median of their waits, between the two in the middle. */
+function trailingMedians(
+  created: readonly number[],
+  waits: readonly number[],
+  ends: readonly number[],
+): ReviewTrend["months"] {
+  const inside = new Float64Array(waits.length);
+  return ends.map((until) => {
+    let n = 0;
+    for (let i = 0; i < waits.length; i++) {
+      const at = created[i] as number;
+      if (at >= until - YEAR && at <= until) inside[n++] = waits[i] as number;
+    }
+    if (n === 0) return { until, pulls: 0, median: null };
+    const low = inside[(n - 1) >> 1] as number;
+    const high = inside[n >> 1] as number;
+    return { until, pulls: n, median: (low + high) / 2 };
+  });
+}
+
 /** The First review at the end of each of the last forty-nine months, each the median over the pull requests opened in the twelve months up to then. */
 export async function reviewTrend(
   deps: Deps,
@@ -389,24 +409,14 @@ export async function reviewTrend(
       : Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - TREND_MONTHS + 2 + i, 1) / 1000 - 1,
   );
   return counted(deps, row, "trend", {}, at, async (db) => {
-    const found = rowsOf<{ until: number | string; pulls: number; median: number | string | null }>(
+    const [all] = rowsOf<{ created: number[]; waits: number[] }>(
       await db.execute(sql`
-        with w as (
-          select o.created_at, o.wait from ${openedWaits(row.id, { since: (ends[0] ?? at) - YEAR, until: at })} o
-          where o.wait is not null
-        )
-        select e.until, count(w.wait)::int as pulls, percentile_cont(0.5) within group (order by w.wait) as median
-        from unnest(${sql.param(ends)}::bigint[]) as e(until)
-        left join w on w.created_at between e.until - ${YEAR} and e.until
-        group by e.until order by e.until`),
+      select coalesce(array_agg(o.created_at::float8 order by o.wait), '{}') as created,
+        coalesce(array_agg(o.wait::float8 order by o.wait), '{}') as waits
+      from ${openedWaits(row.id, { since: (ends[0] ?? at) - YEAR, until: at })} o
+      where o.wait is not null`),
     );
-    return {
-      read: row.pullsReadAt !== null || found.some((m) => num(m.pulls) > 0),
-      months: found.map((m) => ({
-        until: Number(m.until),
-        pulls: num(m.pulls),
-        median: maybe(m.median),
-      })),
-    };
+    const months = trailingMedians(all?.created ?? [], all?.waits ?? [], ends);
+    return { read: row.pullsReadAt !== null || months.some((m) => m.pulls > 0), months };
   });
 }
