@@ -1139,9 +1139,9 @@ async function experiments(k: Known): Promise<void> {
   );
   const split = cookie.indexOf("=");
   for (const [name, query] of targets)
-    for (const variant of ["base", "nofont", "nojs", "noavatar"]) {
+    for (const variant of ["base", "nojs"]) {
       const got: number[][] = [];
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 10; i++) {
         const context = await browser.newContext({
           viewport: { width: 1440, height: 900 },
           javaScriptEnabled: variant !== "nojs",
@@ -1150,23 +1150,6 @@ async function experiments(k: Known): Promise<void> {
           { name: cookie.slice(0, split), value: cookie.slice(split + 1), url: site },
         ]);
         const page = await context.newPage();
-        if (variant === "nofont") await page.route(/\.woff2/, (r) => r.abort());
-        if (variant === "noavatar") await page.route(/github/, (r) => r.abort());
-        const traced = variant === "base" && i < 3 && name !== "overview";
-        if (traced)
-          await browser.startTracing(page, {
-            categories: [
-              "devtools.timeline",
-              "disabled-by-default-devtools.timeline",
-              "disabled-by-default-devtools.timeline.frame",
-              "blink.user_timing",
-              "loading",
-              "toplevel",
-              "cc",
-              "viz",
-              "gpu",
-            ],
-          });
         await page.goto(`${site}/gh/${k.id}${query ? `?${query}` : ""}`, { waitUntil: "load" });
         await sleep(1500);
         got.push(
@@ -1176,11 +1159,6 @@ async function experiments(k: Known): Promise<void> {
               .loadEventEnd,
           ]),
         );
-        if (traced)
-          writeFileSync(
-            join(out, `chrome-${name.replace(/[^a-z]+/g, "-")}-${i}.json`),
-            await browser.stopTracing(),
-          );
         await context.close();
       }
       add("exp", `${name} ${variant}`, {
