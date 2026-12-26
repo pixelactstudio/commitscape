@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { SearchRow } from "@commitscape/data";
-import { schema, seedIndex, type Db } from "@commitscape/server";
-import { testDb } from "#/test/deps";
+import { hearing, schema, seedIndex, type Db } from "@commitscape/server";
+import { eq } from "drizzle-orm";
+import { heard, heardDb, testDb } from "#/test/deps";
+import { fileListsRead } from "./file-lists";
 import {
   apart,
   closest,
@@ -13,8 +15,17 @@ import {
   type SearchRepo,
 } from "./search-yours";
 
-const { githubReleases, people, pullRequests, repoBranches, repoPeople, repositories, repoTags } =
-  schema;
+const {
+  githubReleases,
+  indexFiles,
+  people,
+  pullRequests,
+  repoBranches,
+  repoPeople,
+  repositories,
+  repoTags,
+  storedIndexes,
+} = schema;
 
 const sha = (n: number) => n.toString(16).padStart(40, "a");
 
@@ -252,4 +263,93 @@ test("two letters swapped are one step apart", () => {
   expect(apart("rocket", "engine", 2)).toBe(3);
   expect(closest("ab", ["abc"])).toBeNull();
   expect(wordsOf("  #Fix  The Pad ")).toEqual(["fix", "the", "pad"]);
+});
+
+describe("files searched from the lists kept in memory", () => {
+  const PATHS = [
+    "src/Launch/Pad.ts",
+    "src/launch.ts",
+    "src/relaunch/a_b%c.ts",
+    "docs/launch/README.md",
+    "docs/launching.md",
+    "lib/\u00fcnit/L\u00c4unch.ts",
+    "lib/unit/launch.ts",
+    "launch",
+    "tools/pad/launch-pad.sh",
+  ];
+  const asks = ["launch", "Pad", "src launch", "ts", "a_b%c", "unit", "lib/", "md", "none-at-all"];
+
+  async function seeded(db: Db, name: string) {
+    const repoId = `acme/${name}`;
+    await db
+      .insert(repositories)
+      .values({ id: repoId, owner: "acme", name, reportKey: `r/${name}`, reportAt: 1 });
+    return seedIndex(db, repoId, {
+      anchor: 100,
+      persons: [{ id: 1, name: "Bo" }],
+      files: [
+        ...PATHS.map((path, i) => ({ file: i + 1, path })),
+        { file: 90, path: "gone/launch.ts", alive: false },
+      ],
+      commits: [],
+    });
+  }
+
+  test("are the files the database finds, in its order, and are read again once the index changes", async () => {
+    const asked: string[] = [];
+    const db = await heardDb(asked);
+    try {
+      const si = await seeded(db, "rocket");
+      await seeded(db, "fuel");
+      await heard();
+      const repos = [listed("rocket"), listed("fuel")];
+      const all = () =>
+        Promise.all(
+          [undefined, "acme/rocket"].flatMap((repo) =>
+            asks.map(async (q) => {
+              const said = await searchYours(
+                db,
+                repos,
+                { q, kind: "file", repo },
+                CONTENT_KINDS,
+                async () => null,
+              );
+              return said.groups;
+            }),
+          ),
+        );
+      hearing(false);
+      const fromDatabase = await all();
+      hearing(true);
+      await all();
+      await fileListsRead();
+      asked.length = 0;
+      expect(await all()).toEqual(fromDatabase);
+      expect(
+        asked.filter((query) => query.includes("ilike") && query.includes("union all")),
+      ).toEqual([]);
+      await db.insert(indexFiles).values({
+        si,
+        file: 91,
+        path: "launch.new",
+        folder: 0,
+        born: 0,
+        last: 0,
+        alive: true,
+      });
+      await db.update(storedIndexes).set({ loadedAt: 101 }).where(eq(storedIndexes.id, si));
+      await heard();
+      const said = await searchYours(
+        db,
+        repos,
+        { q: "launch.new", kind: "file", repo: "acme/rocket" },
+        CONTENT_KINDS,
+        async () => null,
+      );
+      expect(said.groups[0]?.rows).toMatchObject([{ path: "launch.new" }]);
+      await fileListsRead();
+    } finally {
+      hearing(false);
+    }
+  });
 });
