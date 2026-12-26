@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createCipheriv, randomBytes } from "node:crypto";
 import { appendFile, mkdir, mkdtemp as made, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -99,17 +99,20 @@ test("a later save uploads only the chunks R2 does not hold, and deletes the one
   expect([...now].filter((k) => !first.has(k))).toHaveLength(1);
 });
 
+const sameBytes = (n: number) =>
+  createCipheriv("aes-128-ctr", Buffer.alloc(16, 1), Buffer.alloc(16)).update(Buffer.alloc(n));
+
 test("bytes inserted into a large file upload only the chunks around them, and it comes back the same", async () => {
   const storage = memoryStorage();
   const root = await cache();
   const columns = join(root, "key-0123456789abcdef", "00000000000000aa.cols");
-  const whole = randomBytes(24 << 20);
+  const whole = sameBytes(24 << 20);
   await writeFile(columns, whole);
   const first = await saveState({ storage, keys }, "acme/rocket", root);
   expect(first.chunks).toBeGreaterThan(8);
   const inserted = Buffer.concat([
     whole.subarray(0, 10 << 20),
-    randomBytes(4096),
+    Buffer.alloc(4096, 7),
     whole.subarray(10 << 20),
   ]);
   await writeFile(columns, inserted);

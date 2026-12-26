@@ -102,7 +102,8 @@ import {
   running,
 } from "#/lib/queries";
 import { useReportedHref } from "#/lib/reported";
-import { drawnGit, prefetchTree, siteGit, warmCode, warmReviews } from "#/lib/git-source";
+import { screenFiles } from "#/lib/takeover";
+import { drawnGit, prefetchTree, siteGit, treeUrl, warmCode, warmReviews } from "#/lib/git-source";
 import { DigestHooks } from "#/components/DigestHooks";
 import { PullConversation } from "#/components/PullConversation";
 import { siteSource } from "#/lib/source";
@@ -215,7 +216,13 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
         .ensureQueryData(lookupQuery(old.owner, old.name))
         .catch(() => null));
     await drawn;
+    const ahead =
+      import.meta.env.SSR && lookup.report
+        ? fetchedAfter(context.queryClient, params.owner, params.repo, lookup.report.at, deps)
+        : [];
     return {
+      ahead,
+      drawn: !!lookup.report,
       was:
         old && same?.id === lookup.id && `${old.owner}/${old.name}`.toLowerCase() !== lookup.id
           ? `${old.owner}/${old.name}`
@@ -227,14 +234,29 @@ export const Route = createFileRoute("/gh/$owner/$repo")({
       screen: toRoute(deps).screen,
     };
   },
-  head: ({ loaderData, params }) => {
+  head: ({ loaderData, params, match }) => {
     const name = loaderData?.name ?? `${params.owner}/${params.repo}`;
     const title =
       loaderData && loaderData.screen !== "overview"
         ? `${TITLES[loaderData.screen]} · ${name} · ${PRODUCT}`
         : `${name} on ${PRODUCT}`;
     const words = loaderData?.description || "Who built it, and how each of them stands.";
+    const code = import.meta.env.SSR && loaderData?.drawn ? screenFiles(toRoute(match.search)) : [];
     return {
+      links: [
+        ...code.map((href) => ({
+          rel: "modulepreload",
+          href,
+          fetchPriority: "low" as const,
+        })),
+        ...(loaderData?.ahead ?? []).map((href) => ({
+          rel: "preload",
+          as: "fetch",
+          href,
+          crossOrigin: "anonymous" as const,
+          fetchPriority: "low" as const,
+        })),
+      ],
       meta: [
         { title },
         { name: "description", content: words },
@@ -310,6 +332,28 @@ type Deps = Partial<
     >
 >;
 
+/** What the screen an address asks for reads once the browser has drawn it, for the page to name so it is fetched with the page. */
+function fetchedAfter(
+  queryClient: ReturnType<typeof useQueryClient>,
+  owner: string,
+  repo: string,
+  at: number,
+  deps: Deps,
+): string[] {
+  const { screen } = toRoute(deps);
+  if (screen === "universe") {
+    const head = queryClient.getQueryData(reportHeadQuery(owner, repo, at).queryKey);
+    const atlas = head && siteSource(owner, repo, head.at, head.meta, head.ranges).atlas;
+    return atlas ? [`${atlas}&part=map`, `${atlas}&part=names`] : [];
+  }
+  const folder = !deps.code || deps.code === "/" || deps.code.endsWith("/");
+  if ((screen === "code" && folder) || screen === "deps") {
+    const status = queryClient.getQueryData(gitStatusQuery(owner, repo, at).queryKey);
+    return status ? [treeUrl(owner, repo, status.builtAt)] : [];
+  }
+  return [];
+}
+
 async function warm(
   queryClient: ReturnType<typeof useQueryClient>,
   owner: string,
@@ -372,6 +416,8 @@ async function warm(
       queryClient.prefetchQuery(forkPullsQuery(git)),
     ]);
   }
+  if (deps.screen === "code" && typeof window !== "undefined")
+    void prefetchTree(queryClient, owner, repo, status).catch(() => null);
   if (deps.code && deps.code !== "/" && !deps.code.endsWith("/")) {
     const code = warmCode(queryClient, owner, repo, status, deps.code).catch(() => null);
     if (typeof window === "undefined") await code;
