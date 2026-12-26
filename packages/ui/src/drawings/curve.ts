@@ -7,7 +7,12 @@ const OFF_BY = 0.12;
 
 const tenth = (n: number): number => Math.round(n * 10);
 
-const short = (tenths: number): string => String(tenths / 10).replace(/^(-?)0\./, "$1.");
+const short = (tenths: number): string => {
+  const last = tenths % 10;
+  const whole = (tenths - last) / 10;
+  if (last === 0) return String(whole);
+  return `${tenths < 0 ? "-" : ""}${whole === 0 ? "" : Math.abs(whole)}.${Math.abs(last)}`;
+};
 
 /** Writes a path in tenths of a pixel, each step from where the last one ended and with no mark a reader can do without. */
 export class Pen {

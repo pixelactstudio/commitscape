@@ -3,6 +3,7 @@ import { appendCss } from "@commitscape/vite-config/append-css";
 import { chunkFiles } from "@commitscape/vite-config/chunk-files";
 import { tanstackStartConfig } from "@commitscape/vite-config/tanstack-start";
 import { usedAstryx } from "@commitscape/vite-config/used-astryx";
+import { MODULES } from "@commitscape/ui/screen-modules";
 import { sentryTanstackStart } from "@sentry/tanstackstart-react/vite";
 import { devtools } from "@tanstack/devtools-vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -32,6 +33,16 @@ export default tanstackStartConfig({
         of: new URL("./src/lib/posthog.ts", import.meta.url),
         to: new URL("./src/lib/posthog-files.ts", import.meta.url),
         name: "POSTHOG_FILES",
+      }),
+      chunkFiles({
+        of: Object.fromEntries(
+          MODULES.map((module) => [
+            module,
+            new URL(`../../packages/ui/src/${module}`, import.meta.url),
+          ]),
+        ),
+        to: new URL("./src/lib/screen-files.ts", import.meta.url),
+        name: "SCREEN_FILES",
       }),
     ],
     devtools: devtools(),

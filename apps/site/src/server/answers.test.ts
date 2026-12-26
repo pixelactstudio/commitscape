@@ -4,7 +4,7 @@ import { describe, expect, test } from "vite-plus/test";
 import { askOf, key, limited, OVERVIEW_TOP, type People, type Params } from "@commitscape/data";
 import { now, schema, seedIndex, sha256, storeReport, type SeedIndex } from "@commitscape/server";
 import { fakeEngine, packed, testDeps, viewer, type Asked } from "#/test/deps";
-import { forgetPack, packOf, wholeDays } from "./answers";
+import { forgetPack, keptText, packOf, wholeDays } from "./answers";
 import { NoPack } from "./engine-service";
 import { SiteError } from "./http";
 import { RANGE_LIMIT } from "./limits";
@@ -108,6 +108,13 @@ const failure = (p: Promise<unknown>) =>
     () => null,
     (e: SiteError) => [e.status, e.message],
   );
+
+test("a text is handed out before its compression ends, and packed all the same", async () => {
+  const text = JSON.stringify("x".repeat(40_000));
+  const got = await keptText("early", async () => text);
+  expect(got?.text).toBe(text);
+  expect(brotliDecompressSync((await got?.br) ?? new Uint8Array()).toString()).toBe(text);
+});
 
 describe("a Report's answers as plain JSON", () => {
   test("say a repository is archived when GitHub does, whatever its history says", async () => {

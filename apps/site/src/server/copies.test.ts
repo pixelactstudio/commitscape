@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vite-plus/test";
@@ -17,6 +18,7 @@ import {
 } from "@commitscape/server";
 import { fakeEngine, packed, repoFacts, signedIn, testDeps, viewer, type Asked } from "#/test/deps";
 import { graphqlOf, hub, type Hub } from "#/test/estate";
+import { answeringRequest, giveWay } from "./busy";
 import {
   copiesFinishing,
   copiesOf,
@@ -26,6 +28,7 @@ import {
   makeCopy as giveCopy,
   NOT_PUBLIC,
   readCopy,
+  resumeCopies,
   sharedWork,
   type Maker,
 } from "./copies";
@@ -735,6 +738,33 @@ describe("reading a Copy", () => {
     );
     expect(await pulls(id)).not.toBeNull();
     expect((await stored(id)).pending).toBeUndefined();
+  });
+
+  test("what a restart left ungathered is gathered when the Site starts again", async () => {
+    const w = await setUp();
+    const { id } = await makeCopy(w.deps, as("ann"), ROCKET);
+    const stored = async () =>
+      (await readCopyBody(w.deps.storage, id, 0))?.body as { pending?: true; asked: object };
+    const whole = await stored();
+    await w.deps.storage.put(
+      copyKey(id, 0),
+      gzipSync(JSON.stringify({ ...whole, asked: {}, pending: true })),
+      { type: "application/gzip" },
+    );
+    await resumeCopies(w.deps);
+    expect((await stored()).pending).toBeUndefined();
+    expect(Object.keys((await stored()).asked).sort()).toEqual(Object.keys(whole.asked).sort());
+  });
+
+  test("work gathered ahead gives way to a request, until somebody waits for it", async () => {
+    let awaited = false;
+    await answeringRequest(async () => {
+      const gathering = giveWay(() => awaited, 60_000).then(() => "gathering");
+      expect(await Promise.race([gathering, sleep(100).then(() => "given way")])).toBe("given way");
+      awaited = true;
+      expect(await gathering).toBe("gathering");
+      await giveWay(() => false, 10);
+    });
   });
 
   test.each([

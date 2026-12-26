@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { areaUnder, band, crest, land, loop, mono, polygon, straight } from "./curve";
+import { areaUnder, band, crest, land, loop, mono, Pen, polygon, straight } from "./curve";
 import { distance, drawn } from "./drawn";
 import { hill, type Point } from "./math";
 
@@ -58,6 +58,13 @@ describe("mono", () => {
     const turned = points.map(([x, y]): Point => [y, x]);
     expect(far(turned, mono(points, true))).toBeLessThan(0.25);
   });
+});
+
+test("writes every step as its number reads, with no zero before the point", () => {
+  for (let tenths = -2500; tenths <= 2500; tenths++) {
+    const read = String(tenths / 10).replace(/^(-?)0\./, "$1.");
+    expect(new Pen().move(tenths / 10, 700).toString()).toBe(`M${read} 700`);
+  }
 });
 
 test("two bands meet on the line between them", () => {

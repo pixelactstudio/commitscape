@@ -1,5 +1,7 @@
 export function grouped(n: number): string {
-  return Math.round(n).toLocaleString("en-US");
+  const whole = Math.round(n);
+  if (whole >= 0 && whole < 1000 && !Object.is(whole, -0)) return String(whole);
+  return whole.toLocaleString("en-US");
 }
 
 export function compact(n: number): string {

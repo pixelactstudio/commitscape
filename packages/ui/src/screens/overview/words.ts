@@ -1,7 +1,7 @@
 import type { Hills, Outline, PersonRef, PullStats, PullWaits, River } from "@commitscape/data";
 import type { ReleasedPackage } from "../../briefs";
 import { briefly } from "../../pulls/time";
-import { dayAt } from "../../format";
+import { dayAt, grouped } from "../../format";
 
 const DAY = 86_400;
 
@@ -22,7 +22,7 @@ export const MONTHS = [
 
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
-export const grouped = (n: number): string => Math.round(n).toLocaleString("en-US");
+export { grouped };
 
 /** A number where room is short: in full under 10,000, then in k or M. */
 export function short(n: number): string {

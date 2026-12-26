@@ -254,3 +254,11 @@ test("the usual first review is worked out over the twelve months up to each mon
   });
   expect(trend.months[0]).toMatchObject({ pulls: 0, median: null });
 });
+
+test("the usual first review of an even number of pull requests is between the middle two", async () => {
+  const deps = await stored();
+  await deps.db.insert(pullRequests).values(pull(31, AT - 5 * DAY));
+  await deps.db.insert(pullReviews).values(review(31, "bo", AT - 5 * DAY + 10 * HOUR));
+  const trend = await reviewTrend(deps, viewer(), "acme", "rocket", AT);
+  expect(trend.months.at(-1)).toEqual({ until: AT, pulls: 4, median: 6 * HOUR });
+});

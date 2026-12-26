@@ -40,6 +40,7 @@ export {
 } from "./pulls/queries";
 export { askOf as reviewsAskOf } from "./screens/people/data";
 export { loadRoute, ScreenSkeleton } from "./screens/registry";
+export { modulesOf } from "./screens/parts";
 export { date, grouped, many } from "./format";
 export {
   addressOf,

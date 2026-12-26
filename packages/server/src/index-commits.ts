@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
   afterCommit,
   afterOf,
@@ -54,7 +54,12 @@ const escaped = (word: string) => word.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 type Who = { signature: number; person: number | null; ref: PersonRef };
 
-async function peopleOf(db: Db, si: number, signatures?: number[]): Promise<Who[]> {
+async function peopleOf(
+  db: Db,
+  si: number,
+  signatures?: number[],
+  person?: number,
+): Promise<Who[]> {
   if (signatures?.length === 0) return [];
   const rows = await db
     .select({
@@ -69,6 +74,11 @@ async function peopleOf(db: Db, si: number, signatures?: number[]): Promise<Who[
       and(
         eq(indexPeople.si, si),
         signatures ? inArray(indexPeople.signature, signatures) : undefined,
+        person === undefined
+          ? undefined
+          : person === UNKNOWN_PERSON
+            ? isNull(indexPeople.person)
+            : eq(indexPeople.person, person),
       ),
     );
   return rows.map((r) => ({
@@ -145,8 +155,11 @@ export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<Comm
     .from(storedIndexes)
     .where(eq(storedIndexes.id, ask.si));
   if (!index) return null;
-  const byName = ask.person !== undefined || wordsOf(ask.q).length > 0;
-  const named = byName ? await peopleOf(db, ask.si) : [];
+  const byWords = wordsOf(ask.q).length > 0;
+  const byName = ask.person !== undefined || byWords;
+  const named = byName
+    ? await peopleOf(db, ask.si, undefined, byWords ? undefined : ask.person)
+    : [];
   const where = conditions(ask, named, index.snapshot?.offset);
   const time = sql`(${indexCommits.at} + ${indexCommits.authorDelta})`;
   const filtered = where.length > 1;

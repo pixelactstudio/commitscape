@@ -185,6 +185,10 @@ export async function warmCode(
   });
 }
 
+/** Where the file tree of a repository's build is read. */
+export const treeUrl = (owner: string, repo: string, builtAt: number): string =>
+  `${base(owner, repo)}/git/tree.json?v=${builtAt}`;
+
 /** Warms the file tree, which the Code window needs first. */
 export async function prefetchTree(
   queryClient: QueryClient,
@@ -196,9 +200,7 @@ export async function prefetchTree(
   await queryClient.prefetchQuery({
     queryKey: gitKeyOf(id, "tree"),
     queryFn: async () =>
-      (await (
-        await read(`${base(owner, repo)}/git/tree.json?v=${status.builtAt}`)
-      ).json()) as GitTree,
+      (await (await read(treeUrl(owner, repo, status.builtAt))).json()) as GitTree,
     staleTime: Infinity,
   });
 }

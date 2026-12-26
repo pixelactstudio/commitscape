@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { sql, type SQL } from "drizzle-orm";
+import { inArray, sql, type SQL } from "drizzle-orm";
 import {
   isGathering,
   key,
@@ -11,6 +11,7 @@ import {
 } from "@commitscape/data";
 import { schema, shaRange, type Db } from "@commitscape/server";
 import type { DashboardRepo } from "./dashboard";
+import { fileList, type FileList, type Named } from "./file-lists";
 import { unlistedAmong } from "./people";
 import { rowsOf } from "./pulls";
 
@@ -34,6 +35,7 @@ const NAMES_COMPARED = 4000;
 const KIND_MS = 1500;
 const SEARCH_MS = 3000;
 const DEPS = key("/api/deps", {});
+const LISTS_SEARCHED = 8;
 
 export const NAME_KINDS: readonly SearchKind[] = [
   "repository",
@@ -229,24 +231,95 @@ async function releaseRows(db: Db, { ids, words, limit, all }: Where): Promise<S
   }));
 }
 
-async function fileRows(db: Db, { ids, words, limit, all }: Where): Promise<SearchRow[]> {
-  const rows = rowsOf<{ id: string; path: string; folder: boolean }>(
+type FileHit = { id: string; path: string; folder: boolean };
+
+const isAscii = (word: string) => Buffer.byteLength(word) === word.length;
+
+const inPath = (column: string, match: (column: string) => SQL, ascii: boolean): SQL =>
+  ascii
+    ? sql`case when octet_length(${sql.raw(column)}) = length(${sql.raw(column)}) then ${match(`${column} collate "C"`)} else ${match(column)} end`
+    : match(column);
+
+async function filesByQuery(db: Db, { ids, words, limit }: Where): Promise<FileHit[]> {
+  const ascii = words.every(isAscii);
+  const found = (column: string) => inPath(column, (c) => holds(c, words), ascii);
+  const base = `split_part(path, '/', -1)`;
+  return rowsOf<FileHit>(
     await db.execute(sql`
       select id, path, folder from (
         select r.id, f.path, false as folder, f.last
         from ${repositories} r join ${indexFiles} f on f.si = r.index_id and f.alive
-        where r.id = any(${list(ids)}) and (${holds("f.path", words)})
+        where r.id = any(${list(ids)}) and (${found("f.path")})
         union all
         select r.id, d.path, true, null from ${repositories} r join ${indexFolders} d on d.si = r.index_id and d.path <> ''
-        where r.id = any(${list(ids)}) and (${holds("d.path", words)})
+        where r.id = any(${list(ids)}) and (${found("d.path")})
           and exists (select 1 from ${indexFiles} f where f.si = d.si and f.folder = d.id and f.alive)
       ) x
-      order by (regexp_replace(path, '^.*/', '') ilike ${`${escaped(words[0] ?? "")}%`}) desc,
-        (regexp_replace(path, '^.*/', '') ilike ${`%${escaped(words.at(-1) ?? "")}%`}) desc, folder desc, length(path), path, id
+      order by (${inPath(base, (c) => starts(c, words), ascii)}) desc,
+        (${inPath(base, (c) => holds(c, words.slice(-1)), ascii)}) desc, folder desc, length(path), path, id
       limit ${limit}`),
   );
+}
+
+type Ranked = Named & { rank: number };
+
+function best(from: FileList, words: readonly string[], limit: number): Ranked[] {
+  const [first = ""] = words;
+  const last = words.at(-1) ?? "";
+  const ranks: Ranked[][] = Array.from({ length: 8 }, () => []);
+  for (const [folder, entries] of [from.folders, from.files].entries()) {
+    for (const entry of entries) {
+      if (!words.every((w) => entry.low.includes(w))) continue;
+      const rank =
+        (entry.base.startsWith(first) ? 0 : 4) + (entry.base.includes(last) ? 0 : 2) + folder;
+      const same = ranks[rank];
+      if (same && same.length < limit) same.push({ ...entry, rank });
+      if (folder === 1 && (ranks[0]?.length ?? 0) + (ranks[1]?.length ?? 0) >= limit) break;
+    }
+  }
+  return ranks.flat().slice(0, limit);
+}
+
+/** The files `filesByQuery` finds, from the lists kept in memory; null when one is not there, or a word is not of ASCII letters, which only the database folds as it does the paths. */
+async function filesByList(
+  db: Db,
+  { ids, words, limit }: Where,
+  lists: Db,
+): Promise<FileHit[] | null> {
+  if (ids.length > LISTS_SEARCHED || !words.every(isAscii)) return null;
+  const rows = await db
+    .select({ id: repositories.id, si: repositories.indexId })
+    .from(repositories)
+    .where(inArray(repositories.id, ids));
+  const read = rows.flatMap((r) =>
+    r.si === null ? [] : [{ id: r.id, held: fileList(lists, r.si) }],
+  );
+  if (read.some((r) => r.held === null)) return null;
+  const hits = read.flatMap(({ id, held }) =>
+    held ? best(held, words, limit).map((hit) => ({ id, ...hit })) : [],
+  );
+  const shown = (hit: (typeof hits)[number]) => ({
+    id: hit.id,
+    path: hit.path,
+    folder: hit.rank % 2 === 0,
+  });
+  if (new Set(hits.map((h) => h.id)).size < 2) return hits.map(shown);
+  const ordered = rowsOf<{ n: number }>(
+    await db.execute(sql`
+      select n::int as n from unnest(${sql.param(hits.map((h) => h.id))}::text[], ${sql.param(hits.map((h) => h.path))}::text[], ${sql.param(hits.map((h) => h.rank))}::int[])
+        with ordinality as c(id, path, rank, n)
+      order by rank, length(path), path, id limit ${limit}`),
+  );
+  return ordered.flatMap(({ n }) => {
+    const hit = hits[n - 1];
+    return hit ? [shown(hit)] : [];
+  });
+}
+
+async function fileRows(db: Db, where: Where, lists: Db): Promise<SearchRow[]> {
+  const rows = (await filesByList(db, where, lists)) ?? (await filesByQuery(db, where));
   return rows.map((f) => ({
-    ...named(all, f.id),
+    ...named(where.all, f.id),
     kind: "file",
     path: f.path,
     folder: f.folder,
@@ -444,7 +517,7 @@ export async function searchYours(
     person: personRows,
     branch: branchRows,
     release: releaseRows,
-    file: fileRows,
+    file: (one, asked) => fileRows(one, asked, db),
     commit: commitRows,
   };
   const found = new Map<SearchKind, SearchRow[]>();

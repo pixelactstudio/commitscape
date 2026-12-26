@@ -2,6 +2,7 @@ import type { Params } from "@commitscape/data";
 import { later } from "../later";
 import type { ListState } from "../pulls/ListView";
 import type { Route } from "../route";
+import { PART_MODULE, SCREEN_MODULE } from "./modules";
 import type { ScreenProps } from "./props";
 import { viewOf } from "./pulls/links";
 
@@ -48,3 +49,21 @@ export function partsOf(route: Route): { load: () => Promise<void> }[] {
     return [route.pr !== undefined ? OnePull : viewOf(route) === "time" ? PullsTime : PullLists];
   return [];
 }
+
+function partModules(route: Route): string[] {
+  if (route.screen === "people")
+    return [route.id === undefined ? PART_MODULE.everyone : PART_MODULE.person];
+  if (route.screen === "commits")
+    return [route.sha ? PART_MODULE.oneCommit : PART_MODULE.commitList];
+  if (route.screen !== "pulls") return [];
+  if (route.pr !== undefined) return [PART_MODULE.onePull];
+  return [viewOf(route) === "time" ? PART_MODULE.pullsTime : PART_MODULE.pullLists];
+}
+
+/** The modules the browser fetches to draw a Report at an address, as `modules.ts` names them. */
+export const modulesOf = (route: Route): string[] => [
+  SCREEN_MODULE[route.screen],
+  ...partModules(route),
+  ...(route.screen === "universe" ? [PART_MODULE.stage] : []),
+  ...(route.screen === "overview" ? [] : [PART_MODULE.needs]),
+];
