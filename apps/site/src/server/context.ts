@@ -45,11 +45,16 @@ export function reports(): Storage {
     });
     storage = {
       ...objects,
-      get: (key) =>
-        objects.get(key).catch((e: unknown) => {
-          notAgain();
-          throw e;
-        }),
+      get: (key) => {
+        const done = (globalThis as any).__span?.("s3", key);
+        return objects
+          .get(key)
+          .finally(() => done?.())
+          .catch((e: unknown) => {
+            notAgain();
+            throw e;
+          });
+      },
     };
   }
   return storage;
