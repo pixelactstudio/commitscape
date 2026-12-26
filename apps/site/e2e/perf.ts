@@ -1138,35 +1138,84 @@ async function experiments(k: Known): Promise<void> {
     ["terrain", "one person", "risk, all time", "overview"].includes(name),
   );
   const split = cookie.indexOf("=");
-  for (const [name, query] of targets)
-    for (const variant of ["base", "nojs"]) {
-      const got: number[][] = [];
-      for (let i = 0; i < 10; i++) {
-        const context = await browser.newContext({
-          viewport: { width: 1440, height: 900 },
-          javaScriptEnabled: variant !== "nojs",
+  const variants = ["wait", "early", "nopreload", "nojs"];
+  let replaced = 0;
+  const visit = async (query: string, variant: string) => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      javaScriptEnabled: variant !== "nojs",
+    });
+    await context.addCookies([
+      { name: cookie.slice(0, split), value: cookie.slice(split + 1), url: site },
+    ]);
+    const page = await context.newPage();
+    await page.route(/\/gh\/[^/]+\/[^/?]+(\?|$)/, async (r) => {
+      const res = await r.fetch();
+      const html = await res.text();
+      await r.fulfill({
+        response: res,
+        body:
+          variant === "nopreload" ? html.replace(/<link rel="modulepreload"[^>]*>/g, "") : html,
+      });
+    });
+    await page.route(/\/assets\/index-[^/]*\.js$/, async (r) => {
+      const res = await r.fetch();
+      let js = await res.text();
+      if (variant === "early")
+        js = js.replace(/\?(2e3|2000):(100|1e2)\b/, () => {
+          replaced += 1;
+          return "?100:100";
         });
-        await context.addCookies([
-          { name: cookie.slice(0, split), value: cookie.slice(split + 1), url: site },
-        ]);
-        const page = await context.newPage();
-        await page.goto(`${site}/gh/${k.id}${query ? `?${query}` : ""}`, { waitUntil: "load" });
-        await sleep(1500);
-        got.push(
-          await page.evaluate(() => [
-            performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0,
-            (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming)
-              .loadEventEnd,
-          ]),
+      await r.fulfill({ response: res, body: js });
+    });
+    const url = `${site}/gh/${k.id}${query ? `?${query}` : ""}`;
+    return { context, page, url };
+  };
+  for (const [name, query] of targets) {
+    const got = new Map(variants.map((v) => [v, [] as number[][]]));
+    for (let i = 0; i < 12; i++)
+      for (const variant of variants) {
+        const { context, page, url } = await visit(query, variant);
+        const started = performance.now();
+        await page.goto(url, { waitUntil: "load" });
+        if (variant !== "nojs") await quiet(page);
+        const ready = performance.now() - started;
+        const fcp = await page.evaluate(
+          () => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0,
         );
+        got.get(variant)!.push([fcp, ready]);
         await context.close();
       }
+    for (const [variant, runs] of got)
       add("exp", `${name} ${variant}`, {
         repo: k.id,
-        fcp: got.map((g) => round(g[0] ?? 0, 0)),
-        load: got.map((g) => round(g[1] ?? 0, 0)),
+        replaced,
+        fcp_p50: round(at(runs.map((r) => r[0] ?? 0), 0.5), 0),
+        ready_p50: round(at(runs.map((r) => r[1] ?? 0), 0.5), 0),
+        fcp: runs.map((r) => round(r[0] ?? 0, 0)),
       });
-    }
+    if (name === "terrain")
+      for (let i = 0; i < 4; i++) {
+        const { context, page, url } = await visit(query, "wait");
+        await browser.startTracing(page, {
+          categories: [
+            "devtools.timeline",
+            "disabled-by-default-devtools.timeline",
+            "disabled-by-default-devtools.timeline.frame",
+            "disabled-by-default-cc.debug.scheduler",
+            "blink.user_timing",
+            "loading",
+            "toplevel",
+            "cc",
+            "viz",
+          ],
+        });
+        await page.goto(url, { waitUntil: "load" });
+        await sleep(1500);
+        writeFileSync(join(out, `chrome-${i}.json`), await browser.stopTracing());
+        await context.close();
+      }
+  }
   await browser.close();
 }
 
