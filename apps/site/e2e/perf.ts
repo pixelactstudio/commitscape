@@ -1133,90 +1133,66 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
 
 async function experiments(k: Known): Promise<void> {
   const executablePath = process.env.CHROMIUM || undefined;
-  const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+  const launch = () => chromium.launch({ ...(executablePath ? { executablePath } : {}) });
   const targets = screensOf(k).filter(([name]) =>
     ["terrain", "one person", "risk, all time", "overview"].includes(name),
   );
   const split = cookie.indexOf("=");
-  const variants = ["wait", "early", "nopreload", "nojs"];
-  let replaced = 0;
-  const visit = async (query: string, variant: string) => {
-    const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      javaScriptEnabled: variant !== "nojs",
-    });
+  const visit = async (browser: Awaited<ReturnType<typeof launch>>, url: string, early: boolean) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await context.addCookies([
       { name: cookie.slice(0, split), value: cookie.slice(split + 1), url: site },
     ]);
     const page = await context.newPage();
-    await page.route(/\/gh\/[^/]+\/[^/?]+(\?|$)/, async (r) => {
-      const res = await r.fetch();
-      const html = await res.text();
-      await r.fulfill({
-        response: res,
-        body:
-          variant === "nopreload" ? html.replace(/<link rel="modulepreload"[^>]*>/g, "") : html,
-      });
-    });
-    await page.route(/\/assets\/index-[^/]*\.js$/, async (r) => {
-      const res = await r.fetch();
-      let js = await res.text();
-      if (variant === "early")
-        js = js.replace(/\?(2e3|2000):(100|1e2)\b/, () => {
-          replaced += 1;
-          return "?100:100";
-        });
-      await r.fulfill({ response: res, body: js });
-    });
-    const url = `${site}/gh/${k.id}${query ? `?${query}` : ""}`;
-    return { context, page, url };
+    if (early)
+      await page.addInitScript(() =>
+        Object.defineProperty(document, "visibilityState", { get: () => "hidden" }),
+      );
+    const started = performance.now();
+    await page.goto(url, { waitUntil: "load" });
+    await quiet(page);
+    const ready = performance.now() - started;
+    const fcp = await page.evaluate(
+      () => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0,
+    );
+    await context.close();
+    return [fcp, ready];
   };
   for (const [name, query] of targets) {
-    const got = new Map(variants.map((v) => [v, [] as number[][]]));
-    for (let i = 0; i < 12; i++)
-      for (const variant of variants) {
-        const { context, page, url } = await visit(query, variant);
-        const started = performance.now();
-        await page.goto(url, { waitUntil: "load" });
-        if (variant !== "nojs") await quiet(page);
-        const ready = performance.now() - started;
-        const fcp = await page.evaluate(
-          () => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0,
-        );
-        got.get(variant)!.push([fcp, ready]);
-        await context.close();
-      }
-    for (const [variant, runs] of got)
-      add("exp", `${name} ${variant}`, {
+    const url = `${site}/gh/${k.id}${query ? `?${query}` : ""}`;
+    const got = new Map<string, number[][]>();
+    const keep = (key: string, run: number[]) => got.set(key, [...(got.get(key) ?? []), run]);
+    const shared = await launch();
+    for (let block = 0; block < 16; block++) {
+      const early = block % 4 === 1 || block % 4 === 2;
+      for (let i = 0; i < 3; i++)
+        keep(`in turn ${early ? "early" : "wait"}`, await visit(shared, url, early));
+    }
+    await shared.close();
+    for (let i = 0; i < 24; i++) {
+      const early = i % 4 === 1 || i % 4 === 2;
+      const fresh = await launch();
+      keep(`fresh ${early ? "early" : "wait"}`, await visit(fresh, url, early));
+      await fresh.close();
+    }
+    for (const [variant, runs] of got) {
+      const fcp = runs.map((r) => r[0] ?? 0);
+      add("exp", `${name}, ${variant}`, {
         repo: k.id,
-        replaced,
-        fcp_p50: round(at(runs.map((r) => r[0] ?? 0), 0.5), 0),
-        ready_p50: round(at(runs.map((r) => r[1] ?? 0), 0.5), 0),
-        fcp: runs.map((r) => round(r[0] ?? 0, 0)),
+        n: runs.length,
+        fcp_p25: round(at(fcp, 0.25), 0),
+        fcp_p50: round(at(fcp, 0.5), 0),
+        fcp_p75: round(at(fcp, 0.75), 0),
+        ready_p50: round(
+          at(
+            runs.map((r) => r[1] ?? 0),
+            0.5,
+          ),
+          0,
+        ),
       });
-    if (name === "terrain")
-      for (let i = 0; i < 4; i++) {
-        const { context, page, url } = await visit(query, "wait");
-        await browser.startTracing(page, {
-          categories: [
-            "devtools.timeline",
-            "disabled-by-default-devtools.timeline",
-            "disabled-by-default-devtools.timeline.frame",
-            "disabled-by-default-cc.debug.scheduler",
-            "blink.user_timing",
-            "loading",
-            "toplevel",
-            "cc",
-            "viz",
-          ],
-        });
-        await page.goto(url, { waitUntil: "load" });
-        await sleep(1500);
-        writeFileSync(join(out, `chrome-${i}.json`), await browser.stopTracing());
-        await context.close();
-      }
+    }
   }
-  await browser.close();
 }
 
 async function database(): Promise<void> {
