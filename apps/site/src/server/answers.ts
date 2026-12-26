@@ -145,9 +145,13 @@ export async function keptText(
     const making = async (done: (p: Packed) => void): Promise<Packed> => {
       const text = await make();
       if (text === null) throw NOTHING;
-      const p = await packed(pack(text, quality));
+      const p = pack(text, quality);
       done(p);
       sent.refresh(key);
+      void p.br?.then(
+        () => sent.refresh(key),
+        () => undefined,
+      );
       return p;
     };
     const entry: Made = { packed: making((p) => void (entry.done = p)), done: null };
