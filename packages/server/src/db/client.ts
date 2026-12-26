@@ -25,6 +25,25 @@ export function createDb(
     options: "-c jit=off",
   });
   pool.on("error", (e) => console.error("postgres:", e.message));
+  pool.on("connect", (client: any) => {
+    const query = client.query.bind(client);
+    client.query = (...args: any[]) => {
+      const done = (globalThis as any).__span?.("db", String(args[0]?.text ?? args[0]));
+      if (!done) return query(...args);
+      const last = args.length - 1;
+      if (typeof args[last] === "function") {
+        const back = args[last];
+        args[last] = (...got: any[]) => {
+          done();
+          back(...got);
+        };
+        return query(...args);
+      }
+      const out = query(...args);
+      out?.then?.(done, done);
+      return out;
+    };
+  });
   return { db: drizzle(pool, { schema, logger: noted && { logQuery: noted } }), pool };
 }
 
