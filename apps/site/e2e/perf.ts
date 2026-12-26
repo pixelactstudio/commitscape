@@ -1138,13 +1138,27 @@ async function experiments(k: Known): Promise<void> {
     ["terrain", "one person", "risk, all time", "overview"].includes(name),
   );
   const split = cookie.indexOf("=");
-  const visit = async (browser: Awaited<ReturnType<typeof launch>>, url: string, early: boolean) => {
+  const variants = ["new", "wait without preloads", "early", "old"];
+  const shuffled = () =>
+    variants
+      .map((v) => [Math.random(), v] as const)
+      .sort((a, b) => a[0] - b[0])
+      .map((pair) => pair[1]);
+  const visit = async (browser: Awaited<ReturnType<typeof launch>>, url: string, variant: string) => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await context.addCookies([
       { name: cookie.slice(0, split), value: cookie.slice(split + 1), url: site },
     ]);
     const page = await context.newPage();
-    if (early)
+    await page.route(/\/gh\/[^/]+\/[^/?]+(\?|$)/, async (r) => {
+      const res = await r.fetch();
+      const [first = "", ...rest] = (await res.text()).split('rel="icon"');
+      let later = rest.join('rel="icon"');
+      if (variant === "old" || variant === "wait without preloads")
+        later = later.replace(/<link rel="(modulepreload"|preload" as="fetch")[^>]*>/g, "");
+      await r.fulfill({ response: res, body: `${first}rel="icon"${later}` });
+    });
+    if (variant === "early" || variant === "old")
       await page.addInitScript(() =>
         Object.defineProperty(document, "visibilityState", { get: () => "hidden" }),
       );
@@ -1163,18 +1177,16 @@ async function experiments(k: Known): Promise<void> {
     const got = new Map<string, number[][]>();
     const keep = (key: string, run: number[]) => got.set(key, [...(got.get(key) ?? []), run]);
     const shared = await launch();
-    for (let block = 0; block < 16; block++) {
-      const early = block % 4 === 1 || block % 4 === 2;
-      for (let i = 0; i < 3; i++)
-        keep(`in turn ${early ? "early" : "wait"}`, await visit(shared, url, early));
-    }
+    for (let round_ = 0; round_ < 6; round_++)
+      for (const variant of shuffled())
+        for (let i = 0; i < 3; i++) keep(`in turn ${variant}`, await visit(shared, url, variant));
     await shared.close();
-    for (let i = 0; i < 24; i++) {
-      const early = i % 4 === 1 || i % 4 === 2;
-      const fresh = await launch();
-      keep(`fresh ${early ? "early" : "wait"}`, await visit(fresh, url, early));
-      await fresh.close();
-    }
+    for (let i = 0; i < 12; i++)
+      for (const variant of shuffled()) {
+        const fresh = await launch();
+        keep(`fresh ${variant}`, await visit(fresh, url, variant));
+        await fresh.close();
+      }
     for (const [variant, runs] of got) {
       const fcp = runs.map((r) => r[0] ?? 0);
       add("exp", `${name}, ${variant}`, {
