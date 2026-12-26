@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import {
   askedName,
   endsWhole,
@@ -52,6 +52,7 @@ import { comparedNames } from "#/lib/compare";
 import { AGES_PATH, linesByYear } from "./ages";
 import { packOf } from "./answers";
 import { branchConflicts } from "./branch-conflicts";
+import { giveWay } from "./busy";
 import { comparisonOf } from "./comparison";
 import { DIGEST_PATH } from "./digest";
 import { gatheredAnswer, gatheredRow } from "./gathered";
@@ -110,6 +111,7 @@ const AT_ONCE = 6;
 const GATHERING_AT_ONCE = 2;
 const BODIES = 64 * 1024 ** 2;
 const ID = /^[A-Za-z0-9_-]{22}$/;
+const RESUMED = 20;
 const WINDOWS = ["30d", "90d", "1y", "all"] as const;
 
 export const NOT_PUBLIC =
@@ -178,6 +180,7 @@ async function askedOf(
   id: string,
   owner: string,
   name: string,
+  turn: () => Promise<void>,
 ): Promise<Record<string, unknown>> {
   const kept: Record<string, unknown> = {};
   const jobs: [name: string, run: () => Promise<unknown>][] = [];
@@ -241,6 +244,7 @@ async function askedOf(
   await each(
     jobs,
     async ([ask, run]) => {
+      await turn();
       const value = await quiet(run());
       if (value !== null && value !== undefined) kept[ask] = value;
     },
@@ -386,7 +390,7 @@ async function reportsCopy(
   };
 }
 
-const finishing = new Map<string, Promise<void>>();
+const finishing = new Map<string, { awaited: boolean; running: Promise<void> }>();
 
 async function asCopied(deps: Deps, viewer: Viewer, id: string, body: ReportBody) {
   const row = await readable(deps, viewer, body.owner, body.name);
@@ -403,33 +407,74 @@ async function asCopied(deps: Deps, viewer: Viewer, id: string, body: ReportBody
   return copied && (row.githubId === null || row.githubId === copied.githubId) ? row : null;
 }
 
-async function completePart(deps: Deps, viewer: Viewer, id: string, part: number): Promise<void> {
+async function completePart(
+  deps: Deps,
+  viewer: Viewer,
+  id: string,
+  part: number,
+  turn: () => Promise<void>,
+): Promise<void> {
+  await turn();
   const found = await readCopyBody(deps.storage, id, part);
   const body = found?.body as ReportBody | undefined;
   if (!body?.pending) return;
   const { pending: _, ...whole } = body;
   const row = await asCopied(deps, viewer, id, body);
   if (!row) return;
-  const asked = await askedOf(deps, viewer, row.id, body.owner, body.name);
+  const asked = await askedOf(deps, viewer, row.id, body.owner, body.name, turn);
+  await turn();
   if (!(await asCopied(deps, viewer, id, body))) return;
   await completeCopy(deps.db, deps.storage, id, part, { ...whole, asked });
 }
 
-/** Gathers what one part of a Report's Copy answers about pull requests, issues and branches, which is done after its link is given; whoever asks for one of those answers before it is done waits for this. */
-export function finishPart(deps: Deps, viewer: Viewer, id: string, part: number): Promise<void> {
+/** Gathers what one part of a Report's Copy answers about pull requests, issues and branches, which is done after its link is given, giving way to requests unless somebody waits for it: whoever asks for one of those answers before it is done does. */
+export function finishPart(
+  deps: Deps,
+  viewer: Viewer,
+  id: string,
+  part: number,
+  { ahead = false } = {},
+): Promise<void> {
   const key = `${id}/${part}`;
-  let running = finishing.get(key);
-  if (!running) {
-    running = aside(() => completePart(deps, viewer, id, part)).finally(() =>
+  let job = finishing.get(key);
+  if (!job) {
+    const made = { awaited: !ahead, running: Promise.resolve() };
+    const turn = () => giveWay(() => made.awaited);
+    made.running = aside(() => completePart(deps, viewer, id, part, turn)).finally(() =>
       finishing.delete(key),
     );
-    finishing.set(key, running);
+    finishing.set(key, (job = made));
   }
-  return running;
+  if (!ahead) job.awaited = true;
+  return job.running;
 }
 
 /** Waits for every Copy still being gathered. */
-export const copiesFinishing = () => Promise.allSettled([...finishing.values()]);
+export const copiesFinishing = () =>
+  Promise.allSettled([...finishing.values()].map((job) => job.running));
+
+/** Somebody who is not signed in, as whom a shared Report is gathered when its maker is not asking. */
+export const anyone = (address: string): Viewer => ({
+  address,
+  sameOrigin: true,
+  session: async () => null,
+  token: async () => null,
+});
+
+/** Gathers what a restart left ungathered of the Reports shared in the last day, one part after another; an older one is gathered when somebody first asks for it. */
+export async function resumeCopies(deps: Deps): Promise<void> {
+  const shared = await deps.db
+    .select({ id: copies.id, parts: copies.parts })
+    .from(copies)
+    .where(and(inArray(copies.kind, ["report", "compare"]), gt(copies.createdAt, now() - DAY)))
+    .orderBy(desc(copies.createdAt))
+    .limit(RESUMED);
+  for (const { id, parts } of shared)
+    for (let part = 0; part < parts; part++)
+      await finishPart(deps, anyone("resume"), id, part, { ahead: true }).catch((e: unknown) =>
+        console.warn(`Copy ${id} not gathered yet`, e),
+      );
+}
 
 async function listed(
   deps: Deps,
@@ -637,7 +682,7 @@ export async function makeCopy(
   if ("refused" in kept) throw new SiteError(...NOT_KEPT[kept.refused]);
   if (copy.kind === "report" || copy.kind === "compare")
     for (const part of parts.keys())
-      void finishPart(deps, maker, kept.id, part).catch((e: unknown) =>
+      void finishPart(deps, maker, kept.id, part, { ahead: true }).catch((e: unknown) =>
         console.warn(`Copy ${kept.id} not gathered yet`, e),
       );
   return { id: kept.id, path: copy.path(kept.id), made: true };

@@ -8,6 +8,7 @@ import { bearerOf, holderOf } from "./server/api-tokens";
 import { auth } from "./server/auth";
 import { answeringRequest, busy } from "./server/busy";
 import { db, engine, reports, siteTokenOf } from "./server/context";
+import { resumeCopies } from "./server/copies";
 import { env } from "./server/env";
 import { gate, unkept } from "./server/gate";
 import { makeGitFiles } from "./server/git";
@@ -59,6 +60,7 @@ const ahead = {
     made.later("card drawing", async () => (await import("./server/cards")).warmDrawing());
     made.later("pdf writing", async () => (await import("./server/work-pdf")).warmPdf());
     EVERY_VISITORS.forEach(draw);
+    void resumeCopies(deps()).catch((e: unknown) => console.warn("Copies not resumed", e));
   },
   repository: (owner: string, name: string) =>
     made.later(`cards ${owner}/${name}`, async () => {

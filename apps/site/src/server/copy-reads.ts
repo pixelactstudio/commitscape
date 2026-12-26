@@ -19,7 +19,15 @@ import { AGES_PATH } from "./ages";
 import { isKept, isRange, keptText, type askedKey } from "./answers";
 import { missingReason } from "./catalog";
 import type { CommitAsk } from "./commits";
-import { bodyOf, finishPart, gone, within, type CopiedPull, type ReportBody } from "./copies";
+import {
+  anyone,
+  bodyOf,
+  finishPart,
+  gone,
+  within,
+  type CopiedPull,
+  type ReportBody,
+} from "./copies";
 import { DIGEST_PATH } from "./digest";
 import { NoPack } from "./engine-service";
 import { SiteError } from "./http";
@@ -316,13 +324,7 @@ async function gathered(
   part: number,
 ): Promise<ReportBody> {
   if (!r.body.pending) return r.body;
-  const anyone = {
-    address,
-    sameOrigin: true,
-    session: async () => null,
-    token: async () => null,
-  };
-  await finishPart(deps, anyone, r.row.id, part);
+  await finishPart(deps, anyone(address), r.row.id, part);
   return bodyOf<ReportBody>(deps, r.row, part);
 }
 
