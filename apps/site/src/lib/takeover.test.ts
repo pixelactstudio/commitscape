@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { loadRoute } from "@commitscape/ui";
 import type { AnyRouter } from "@tanstack/react-router";
 import { expect, test, vi } from "vite-plus/test";
-import { beforeTakeover, placeLateParts, screenAt } from "./takeover";
+import { beforeTakeover, placeLateParts, screenAt, screenFiles } from "./takeover";
 
 vi.mock("@commitscape/ui", async (original) => ({
   ...(await original<typeof import("@commitscape/ui")>()),
@@ -17,6 +17,20 @@ test("the screen a page draws its Report with is told from its address", () => {
   expect(screenAt("/u/alice/acme/ownership", "")?.screen).toBe("people");
   for (const path of ["/u/alice", "/u/alice/work/abc", "/gh/acme/ownership/copy/abc", "/dashboard"])
     expect(screenAt(path, "")).toBeNull();
+});
+
+test("a page names the files of the screen it draws, each once", () => {
+  const files = {
+    "screens/Overview.tsx": ["/assets/overview.js"],
+    "screens/Terrain.tsx": ["/assets/terrain.js", "/assets/shared.js"],
+    "terrain/Stage.tsx": ["/assets/shared.js"],
+  };
+  expect(screenFiles("/gh/acme/ownership", "", files)).toEqual(["/assets/overview.js"]);
+  expect(screenFiles("/gh/acme/ownership", "?screen=universe", files)).toEqual([
+    "/assets/terrain.js",
+    "/assets/shared.js",
+  ]);
+  expect(screenFiles("/dashboard", "", files)).toEqual([]);
 });
 
 test("the screen's code is fetched only where the server drew a Report", async () => {
