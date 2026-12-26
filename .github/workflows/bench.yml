@@ -61,6 +61,8 @@ jobs:
           for repo in $CLONE; do
             dir="$RUNNER_TEMP/remotes/${repo#*/}.git"
             git clone --bare --quiet "https://github.com/$repo" "$dir"
+            git -C "$dir" config uploadpack.allowFilter true
+            git -C "$dir" config uploadpack.allowAnySHA1InWant true
             remotes="${remotes:+$remotes,}$repo=$dir"
           done
           echo "E2E_REMOTES=$remotes" >> "$GITHUB_ENV"
