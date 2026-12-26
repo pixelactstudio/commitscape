@@ -943,18 +943,6 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
           perf: { lcp: number; cls: number; long: number; n: number };
         };
         w.perf = { lcp: 0, cls: 0, long: 0, n: 0 };
-        const seen = ((window as unknown as { seen: unknown[] }).seen = [] as unknown[]);
-        const note = (type: string) =>
-          new PerformanceObserver((l) =>
-            l.getEntries().forEach((e) => seen.push(e.toJSON())),
-          ).observe({ type, buffered: true });
-        for (const type of ["paint", "longtask", "long-animation-frame", "resource"]) note(type);
-        let frames = 0;
-        const frame = () => {
-          seen.push({ entryType: "frame", startTime: performance.now() });
-          if (++frames < 6) requestAnimationFrame(frame);
-        };
-        requestAnimationFrame(frame);
         const watch = (type: string, fn: (e: PerformanceEntry) => void) =>
           new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({
             type,
@@ -988,28 +976,11 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
         functionsSeen.set(known, [...(functionsSeen.get(known) ?? []), r.timing().responseEnd]);
       });
       const started = performance.now();
-      let html = "";
       const ok = await page
         .goto(`${base}${path}`, { waitUntil: "load", timeout: 60_000 })
-        .then(async (answer) => {
-          if (i === 2) html = (await answer?.text().catch(() => "")) ?? "";
-          return quiet(page);
-        })
+        .then(() => quiet(page))
         .catch(() => false);
       const ready = performance.now() - started;
-      if (i === 2 && wanted("trace")) {
-        const trace = await page
-          .evaluate(() => ({
-            nav: performance.getEntriesByType("navigation")[0]?.toJSON(),
-            seen: (window as unknown as { seen: unknown[] }).seen,
-          }))
-          .catch(() => null);
-        appendFileSync(
-          join(out, "trace.jsonl"),
-          `${JSON.stringify({ name, repo: k?.id ?? null, base, ready, html: html.length, trace })}\n`,
-        );
-        writeFileSync(join(out, `page-${(k?.id ?? "site").replace("/", "-")}-${name.replace(/[^a-z0-9]+/gi, "-")}.html`), html);
-      }
       const seen = await page
         .evaluate(() => {
           const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
@@ -1129,82 +1100,6 @@ async function browse(k: Known | null, base = site, list?: [string, string][]): 
       p95_ms: round(at(times, 0.95)),
     });
   await browser.close();
-}
-
-async function experiments(k: Known): Promise<void> {
-  const executablePath = process.env.CHROMIUM || undefined;
-  const launch = () => chromium.launch({ ...(executablePath ? { executablePath } : {}) });
-  const targets = screensOf(k).filter(([name]) =>
-    ["terrain", "one person", "risk, all time", "overview"].includes(name),
-  );
-  const split = cookie.indexOf("=");
-  const variants = ["new", "wait without preloads", "early", "old"];
-  const shuffled = () =>
-    variants
-      .map((v) => [Math.random(), v] as const)
-      .sort((a, b) => a[0] - b[0])
-      .map((pair) => pair[1]);
-  const visit = async (browser: Awaited<ReturnType<typeof launch>>, url: string, variant: string) => {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    await context.addCookies([
-      { name: cookie.slice(0, split), value: cookie.slice(split + 1), url: site },
-    ]);
-    const page = await context.newPage();
-    await page.route(/\/gh\/[^/]+\/[^/?]+(\?|$)/, async (r) => {
-      const res = await r.fetch();
-      const [first = "", ...rest] = (await res.text()).split('rel="icon"');
-      let later = rest.join('rel="icon"');
-      if (variant === "old" || variant === "wait without preloads")
-        later = later.replace(/<link rel="(modulepreload"|preload" as="fetch")[^>]*>/g, "");
-      await r.fulfill({ response: res, body: `${first}rel="icon"${later}` });
-    });
-    if (variant === "early" || variant === "old")
-      await page.addInitScript(() =>
-        Object.defineProperty(document, "visibilityState", { get: () => "hidden" }),
-      );
-    const started = performance.now();
-    await page.goto(url, { waitUntil: "load" });
-    await quiet(page);
-    const ready = performance.now() - started;
-    const fcp = await page.evaluate(
-      () => performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0,
-    );
-    await context.close();
-    return [fcp, ready];
-  };
-  for (const [name, query] of targets) {
-    const url = `${site}/gh/${k.id}${query ? `?${query}` : ""}`;
-    const got = new Map<string, number[][]>();
-    const keep = (key: string, run: number[]) => got.set(key, [...(got.get(key) ?? []), run]);
-    const shared = await launch();
-    for (let round_ = 0; round_ < 6; round_++)
-      for (const variant of shuffled())
-        for (let i = 0; i < 3; i++) keep(`in turn ${variant}`, await visit(shared, url, variant));
-    await shared.close();
-    for (let i = 0; i < 12; i++)
-      for (const variant of shuffled()) {
-        const fresh = await launch();
-        keep(`fresh ${variant}`, await visit(fresh, url, variant));
-        await fresh.close();
-      }
-    for (const [variant, runs] of got) {
-      const fcp = runs.map((r) => r[0] ?? 0);
-      add("exp", `${name}, ${variant}`, {
-        repo: k.id,
-        n: runs.length,
-        fcp_p25: round(at(fcp, 0.25), 0),
-        fcp_p50: round(at(fcp, 0.5), 0),
-        fcp_p75: round(at(fcp, 0.75), 0),
-        ready_p50: round(
-          at(
-            runs.map((r) => r[1] ?? 0),
-            0.5,
-          ),
-          0,
-        ),
-      });
-    }
-  }
 }
 
 async function database(): Promise<void> {
@@ -1460,10 +1355,6 @@ await phase("browser", async () => {
     child.kill();
   }
 });
-if (wanted("exp"))
-  await phase("experiments", async () => {
-    for (const k of known) await experiments(k);
-  });
 await database();
 add(
   "engine",

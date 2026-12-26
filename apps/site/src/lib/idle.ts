@@ -10,21 +10,17 @@ export function afterIdle(work: () => void): void {
   else window.addEventListener("load", idle, { once: true });
 }
 
-const UNSEEN_MS = 100;
+const PAINTS_IN = 100;
 
-const UNPAINTED_MS = 2000;
-
-/** Does `work` once the browser has painted the page, or a tenth of a second from now in a tab behind others, which is not painted. */
+/** Does `work` once the browser has painted the page, or a tenth of a second from now where it paints nothing, as in a tab behind others. */
 export function oncePainted(work: () => void): void {
-  if (performance.getEntriesByType("paint").length > 0) return work();
   let done = false;
-  const painted = new PerformanceObserver(() => setTimeout(now));
   const now = () => {
     if (done) return;
     done = true;
-    painted.disconnect();
     work();
   };
-  painted.observe({ type: "paint" });
-  setTimeout(now, document.visibilityState === "visible" ? UNPAINTED_MS : UNSEEN_MS);
+  if (performance.getEntriesByType("paint").length > 0) return now();
+  requestAnimationFrame(() => setTimeout(now));
+  setTimeout(now, PAINTS_IN);
 }
