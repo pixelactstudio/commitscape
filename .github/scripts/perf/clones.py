@@ -44,20 +44,21 @@ def read(dir, lazy):
 shutil.rmtree(work, ignore_errors=True)
 os.makedirs(work)
 with_rev, without = f"{work}/with", f"{work}/without"
-subprocess.run(["git", "clone", "--quiet", "--no-checkout", "--filter=blob:none", "--", url, with_rev], env=base, check=True)
+subprocess.run(["git", "clone", "--quiet", "--no-checkout", "--", url, with_rev], env=base, check=True)
 git(with_rev, "commit-graph", "write", "--reachable", "--no-progress")
-read(with_rev, True)
+print("cloned", flush=True)
 shutil.copytree(with_rev, without, symlinks=True)
 removed = glob.glob(f"{without}/.git/objects/pack/*.rev")
 for path in removed:
     os.remove(path)
 runs = {"with": [], "without": []}
 hashes = {"with": set(), "without": set()}
-for rep in range(5):
+for rep in range(3):
     for name in ("with", "without") if rep % 2 == 0 else ("without", "with"):
         took, seen, branches = read(with_rev if name == "with" else without, False)
         runs[name].append(took)
         hashes[name].add(seen)
+        print(json.dumps({"rep": rep, "rev": name, "took": {k: round(v, 2) for k, v in took.items()}}), flush=True)
 packs = len(glob.glob(f"{without}/.git/objects/pack/*.pack"))
 version = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout.strip()
 for name, all in runs.items():
