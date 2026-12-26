@@ -2,11 +2,11 @@ import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite-plus";
 
 export interface ChunkFilesOptions {
-  /** The module the browser imports later than the page's own code. */
-  of: URL;
+  /** The module the browser imports later than the page's own code, or several by name. */
+  of: URL | Record<string, URL>;
   /** The module that tells the server which files hold it. */
   to: URL;
-  /** The list that module exports. */
+  /** What that module exports: the list, or a list by name where several modules are asked for. */
   name: string;
 }
 
@@ -40,21 +40,30 @@ export function filesOf(built: Built, module: string): string[] {
 
 /** Tells the server which built files hold a module the browser imports later, so a page can name them in its head. */
 export function chunkFiles({ of, to, name }: ChunkFilesOptions): Plugin {
-  const module = fileURLToPath(of);
+  const asked = of instanceof URL ? { "": of } : of;
+  const modules = Object.entries(asked).map(([key, url]) => [key, fileURLToPath(url)] as const);
   const list = fileURLToPath(to);
-  let files: string[] = [];
+  let found: Record<string, string[]> = {};
   return {
     name: "commitscape-chunk-files",
     apply: "build",
     enforce: "pre",
     generateBundle(_options, built) {
       const { consumer, base } = this.environment.config;
-      if (consumer === "client") files = filesOf(built, module).map((file) => `${base}${file}`);
+      if (consumer !== "client") return;
+      found = Object.fromEntries(
+        modules.map(([key, module]) => [
+          key,
+          filesOf(built, module).map((file) => `${base}${file}`),
+        ]),
+      );
     },
     transform(_code, id) {
       if (id.split("?")[0] !== list || this.environment.config.consumer === "client") return;
-      if (files.length === 0) this.error(`No built file of the browser's holds ${module}`);
-      return { code: `export const ${name} = ${JSON.stringify(files)};`, map: null };
+      const none = modules.find(([key]) => !found[key]?.length);
+      if (none) this.error(`No built file of the browser's holds ${none[1]}`);
+      const value = of instanceof URL ? found[""] : found;
+      return { code: `export const ${name} = ${JSON.stringify(value)};`, map: null };
     },
   };
 }
