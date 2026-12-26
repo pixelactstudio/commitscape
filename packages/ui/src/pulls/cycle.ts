@@ -1,7 +1,7 @@
-import { PULL_SIZES, type PullSize, type PullWaits } from "@commitscape/data";
+import { PULL_SIZES, REVIEWS_USUAL, type PullSize, type PullWaits } from "@commitscape/data";
 import { MONTHS } from "../drawings/format";
 import { grouped } from "../format";
-import { capital, lasted, spelled, took } from "./time";
+import { briefly, capital, lasted, spelled, took } from "./time";
 
 const DAY = 86_400;
 
@@ -27,7 +27,16 @@ export const SIZE_RANGE: Record<PullSize, { row: string; phrase: string }> = {
   xl: { row: "1,000 or more", phrase: "over 1,000 lines" },
 };
 
-/** The page's finding: how long the first review takes, beside the year before, over what was merged. */
+/** How long a step up to a review usually takes here; null while too few were reviewed to call it usual. */
+export function usualWait(
+  waits: PullWaits | null | undefined,
+  stage: "pickup" | "review" = "pickup",
+): number | null {
+  const step = waits?.steps.find((s) => s.stage === stage);
+  return step && step.n >= REVIEWS_USUAL ? step.median : null;
+}
+
+/** The page's finding: how long the First review takes, beside the year before, or that nobody gave one. */
 export function cycleLead(
   waits: PullWaits,
   window: string,
@@ -36,25 +45,34 @@ export function cycleLead(
   const now = pickup?.median ?? null;
   const was = pickup?.before?.median ?? null;
   const span = IN_WINDOW[window] ?? " in the dates chosen";
-  if (waits.merged === 0) {
+  if (waits.merged === 0 && now === null) {
     const note =
       window === "all" ? "Merged pull requests are timed here." : "A longer Window may show more.";
     return { title: `Nothing was merged${span}`, note, short: note };
   }
   const title =
     now === null
-      ? "Nothing merged here was reviewed"
-      : was !== null && took(was) !== took(now)
-        ? `The first review comes in ${took(now)}, it was ${took(was)}`
-        : `The first review comes in ${took(now)}`;
+      ? window === "all"
+        ? "Nobody has reviewed a pull request yet"
+        : `Nobody reviewed a pull request${span}`
+      : was !== null && briefly(was) !== briefly(now)
+        ? `The first review comes in ${briefly(now)}, it was ${briefly(was)}`
+        : `The first review comes in ${briefly(now)}`;
   const pin = waits.mergedBefore
     ? "The pin is the median, the dashed hill is the year before."
     : "The pin is the median.";
-  const merged = `The ${grouped(waits.merged)} pull ${waits.merged === 1 ? "request" : "requests"} merged${span}, by how long each step took. The pin is the median`;
+  const merged =
+    waits.merged === 0
+      ? `Nothing was merged${span}`
+      : `The ${grouped(waits.merged)} pull ${waits.merged === 1 ? "request" : "requests"} merged${span}, by how long each step took`;
+  const reviews =
+    now === null || !pickup
+      ? " A review by a bot does not count."
+      : ` The first review is over the ${grouped(pickup.n)} opened${window === "all" ? "" : " then"} that got one.`;
   return {
     title,
-    note: waits.mergedBefore ? `${merged}; the dashed hill is the year before.` : `${merged}.`,
-    short: `${grouped(waits.merged)} merged${span}. ${pin}`,
+    note: `${merged}.${reviews} ${pin}`,
+    short: `${grouped(waits.merged)} merged${span}.${reviews} ${pin}`,
   };
 }
 
@@ -87,6 +105,13 @@ export function sizeFinding(waits: PullWaits): {
   };
 }
 
+/** How many pull requests the folders are told over, when that is not all the reviewed ones. */
+export function folderNote({ folderPulls: over }: PullWaits): string {
+  return over && over.n < over.of
+    ? ` Over ${grouped(over.n)} of the ${grouped(over.of)} reviewed, those whose files were read.`
+    : "";
+}
+
 export function folderFinding(waits: PullWaits): { title: string; short: string } {
   const slowest = waits.folders[0];
   const even = waits.folders.length > 1 && waits.folders.every((f) => f.median === slowest?.median);
@@ -98,16 +123,41 @@ export function folderFinding(waits: PullWaits): { title: string; short: string 
 
 export type Month = { label: string; name: string; median: number };
 
-/** The last twelve months with a reviewed pull request, by the month each was opened. */
+const monthNumber = (start: number) => {
+  const d = new Date(start * 1000);
+  return d.getUTCFullYear() * 12 + d.getUTCMonth();
+};
+
+const reviewedMonths = (waits: PullWaits) =>
+  waits.months.filter((m) => m.median !== null).slice(-12);
+
+/** The last twelve months with a reviewed pull request, by the month each was opened, in order; with their years when they are not all of one. */
 export function monthsOf(waits: PullWaits): Month[] {
-  return waits.months
-    .flatMap((m) => {
-      if (m.median === null) return [];
-      const d = new Date(m.start * 1000);
-      const name = MONTHS[d.getUTCMonth()] ?? "";
-      return [{ label: name.slice(0, 3), name, median: m.median }];
-    })
-    .slice(-12);
+  const found = reviewedMonths(waits);
+  const years = new Set(found.map((m) => new Date(m.start * 1000).getUTCFullYear()));
+  return found.map((m) => {
+    const d = new Date(m.start * 1000);
+    const name = MONTHS[d.getUTCMonth()] ?? "";
+    const year = years.size > 1 ? ` ${d.getUTCFullYear()}` : "";
+    return {
+      label: `${name.slice(0, 3)}${year}`,
+      name: `${name}${year}`,
+      median: m.median as number,
+    };
+  });
+}
+
+/** What the months are, whether some between them are left out, and what the dashed line is. */
+export function monthNote(waits: PullWaits, yearBefore: number | null): string {
+  const found = reviewedMonths(waits).map((m) => monthNumber(m.start));
+  const gaps = (found.at(-1) ?? 0) - (found[0] ?? 0) >= found.length;
+  return [
+    "The wait for a first review by the month a pull request was opened.",
+    ...(gaps ? ["Months without a review are left out."] : []),
+    ...(yearBefore === null
+      ? []
+      : [`The dashed line is the ${took(yearBefore)} of the year before.`]),
+  ].join(" ");
 }
 
 export function monthFinding(months: readonly Month[]): string {
@@ -129,17 +179,23 @@ export function lateFinding(late: PullWaits["late"]): {
   note: string;
   short: { title: string; note: string };
 } {
-  const past = late.past === null ? null : took(late.past);
-  if (late.total === 0 || past === null)
+  if (late.past === null)
+    return {
+      title: "No usual wait yet",
+      note: "Too few pull requests got a first review to say which wait too long.",
+      short: { title: "No usual wait yet", note: "Too few got a first review to say." },
+    };
+  const past = briefly(late.past);
+  if (late.total === 0)
     return {
       title: "Nothing waits longer than usual",
-      note: "No open pull request is past the usual wait without a first review.",
+      note: `Drafts aside, every open pull request without a first review was opened less than ${past} ago.`,
       short: { title: "Nothing waits longer than usual", note: "Every open one is within it." },
     };
-  const waited = `${capital(spelled(late.total))} ${late.total === 1 ? "has" : "have"} waited longer than that`;
+  const title = `${capital(spelled(late.total))} ${late.total === 1 ? "has" : "have"} been open longer than that`;
   return {
-    short: { title: waited, note: "Open now, and nobody has looked." },
-    title: `${waited} already`,
-    note: `Open pull requests past ${past} without a first review.${late.total > late.longest.length ? ` The ${spelled(late.longest.length)} longest.` : ""}`,
+    short: { title, note: "Nobody has reviewed them." },
+    title,
+    note: `Pull requests opened more than ${past} ago without a first review.${late.total > late.longest.length ? ` The ${spelled(late.longest.length)} longest.` : ""}`,
   };
 }

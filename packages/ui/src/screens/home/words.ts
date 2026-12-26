@@ -1,4 +1,5 @@
 import {
+  madeBy,
   upgradeStep,
   type LatelyEvent,
   type MyRepository,
@@ -54,7 +55,7 @@ export function needWords(item: NeedItem): NeedWords {
     return {
       title: `${item.name}${item.version ? ` ${item.version}` : ""} has a known vulnerability`,
       reason: `${severity} ${fix}${more}`,
-      action: "See the fix",
+      action: item.fixed ? "See the fix" : "See it",
       href: `/gh/${item.repo}?screen=deps`,
     };
   }
@@ -113,9 +114,9 @@ export function waitTitle(count: number): string {
   return `${capital(word(count))} ${count === 1 ? "thing waits" : "things wait"} for you`;
 }
 
-/** Where the list of what waits comes from: the repositories Home follows that have a Report, which can be fewer than all of yours. */
+/** Where the list of what waits comes from: pull requests wherever they are on GitHub, and the rest from the repositories Home follows that have a Report. */
 export const waitNote = (reports: number, checked: string | null): string =>
-  `From ${plural(reports, "repository", "repositories")} with a Report${checked === null ? "" : `, checked ${checked}`}.`;
+  `Pull requests from all of GitHub${reports === 0 ? "" : `, the rest from ${plural(reports, "repository", "repositories")} with a Report`}${checked === null ? "" : `, checked ${checked}`}.`;
 
 const startOfDay = (at: number) => {
   const d = new Date(at * 1000);
@@ -238,8 +239,7 @@ export function weekWords(repo: MyRepository): string {
   if (week.commits === 0)
     return week.merged ? `${grouped(week.merged)} merged, no commit` : "Nothing in seven days";
   const yours = repo.yours ? sum(repo.yours.slice(-7)) : 0;
-  const by =
-    yours >= week.commits ? ", all yours" : ` by ${plural(week.people, "person", "people")}`;
+  const by = yours >= week.commits ? ", all yours" : ` ${madeBy(week.people, week.bots)}`;
   const merged = week.merged ? `, ${grouped(week.merged)} merged` : "";
   const first = week.newcomers ? `, ${plural(week.newcomers, "first-timer")}` : "";
   return `${plural(week.commits, "commit")}${by}${merged}${first}`;
@@ -269,7 +269,7 @@ export function yourRepositories(
     name: repo?.name ?? theirs!.name,
     weeks: weeksOf(repo?.days ?? null),
     lastWeek: repo ? weekWords(repo) : "Not read",
-    commits: theirs?.opened ? sum(theirs.made) - sum(theirs.opened) : (repo?.yourCommits ?? null),
+    commits: theirs?.commits ? sum(theirs.commits) : (repo?.yourCommits ?? null),
     pulls: theirs?.opened ? sum(theirs.opened) : null,
     reviews: theirs ? sum(theirs.reviewed) : null,
     year: theirs?.total ?? null,

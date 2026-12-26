@@ -1,6 +1,6 @@
 import { AlertTriangle, GitPullRequest, RefreshCw01, Users01 } from "@untitledui/icons";
 import type { Outline } from "@commitscape/data";
-import { Button, Fact, Finding, useWaitSign } from "../../ds";
+import { Button, Fact, Finding, useReportClock, useWaitSign } from "../../ds";
 import { useGitOptional } from "../../git/source";
 import { useTo } from "../../entityLink";
 import { GIT_SCREENS, type Screen } from "../../route";
@@ -132,6 +132,9 @@ export function About({
   you: number | null;
 }) {
   const bus = outline?.bus_factor ?? null;
+  const { offset } = useReportClock();
+  const sole = outline?.people === 1 ? outline.most : null;
+  const bots = sole ? Math.max(0, outline!.commits - sole.commits) : 0;
   return (
     <section
       aria-labelledby="about-title"
@@ -177,8 +180,12 @@ export function About({
           {outline.first_commit !== null && (
             <Fact
               name="First commit"
-              value={longDate(outline.first_commit)}
-              detail={`${grouped(outline.commits)} ${outline.commits === 1 ? "commit" : "commits"} by ${grouped(outline.people)} ${outline.people === 1 ? "author" : "authors"}`}
+              value={longDate(outline.first_commit, offset)}
+              detail={
+                sole && bots > 0
+                  ? `${grouped(sole.commits)} ${sole.commits === 1 ? "commit" : "commits"} by 1 author, ${grouped(bots)} by Bots`
+                  : `${grouped(outline.commits)} ${outline.commits === 1 ? "commit" : "commits"} by ${grouped(outline.people)} ${outline.people === 1 ? "author" : "authors"}`
+              }
             />
           )}
           <Fact

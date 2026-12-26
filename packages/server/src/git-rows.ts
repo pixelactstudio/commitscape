@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   GIT_FORMAT,
   OTHER_TAGS,
@@ -7,11 +7,14 @@ import {
   type GitBranchDetail,
   type GitBranches,
   type GitBranchInsight,
+  type GitCommitSets,
   type GitConflict,
   type GitHolder,
 } from "@commitscape/data";
 import type { Db } from "./db/client";
 import { recordBuildEvents, tagEvents } from "./events";
+import { gitCommitSetsKey, readGitJson } from "./git-data";
+import { PULLS_VERSION } from "./pulls";
 import {
   indexPeople,
   indexPersons,
@@ -23,6 +26,7 @@ import {
   repoTags,
   repositories,
 } from "./db/schema";
+import type { Storage } from "./storage";
 
 export type KeptBlob = { lines: number; binary: boolean };
 
@@ -78,7 +82,7 @@ export async function writeBranches(
   await recordBuildEvents(db, repoId, events);
 }
 
-export type BranchPerson = { login: string | null; bot: boolean };
+export type BranchPerson = { login: string | null; bot: boolean; name?: string };
 
 const BOT_NAME = /\[bot\]$|^dependabot|^renovate|^github-actions|^greenkeeper|^snyk-bot/i;
 
@@ -86,7 +90,7 @@ const BOT_NAME = /\[bot\]$|^dependabot|^renovate|^github-actions|^greenkeeper|^s
 export const isBotAuthor = (name: string, login: string | null): boolean =>
   BOT_NAME.test(name) || (login ?? "").endsWith("[bot]");
 
-/** Who each author name in a repository's live Stored Index is, by the name in lower case: their GitHub login (the one of the person with most commits when names are shared) and whether they are a bot. */
+/** Who each author name in a repository's live Stored Index is, by the name in lower case: their GitHub login (the one of the person with most commits when names are shared), the one name the Index knows them by, and whether they are a bot. */
 export async function branchPeople(db: Db, repoId: string): Promise<Map<string, BranchPerson>> {
   const [repo] = await db
     .select({ si: repositories.indexId })
@@ -98,6 +102,7 @@ export async function branchPeople(db: Db, repoId: string): Promise<Map<string, 
       name: sql<string>`lower(${indexPeople.name})`,
       login: indexPeople.login,
       bot: indexPeople.bot,
+      person: indexPeople.personName,
     })
     .from(indexPeople)
     .leftJoin(
@@ -110,19 +115,48 @@ export async function branchPeople(db: Db, repoId: string): Promise<Map<string, 
       sql`${indexPeople.login} is null`,
       sql`${indexPersons.commits} desc nulls last`,
     );
-  return new Map(rows.map((r) => [r.name, { login: r.login, bot: r.bot }]));
+  return new Map(
+    rows.map((r) => [
+      r.name,
+      { login: r.login, bot: r.bot, ...(r.person ? { name: r.person } : {}) },
+    ]),
+  );
 }
 
-/** Branches with their tips' logins filled in from the Stored Index's people where the email did not name one, and bots marked. */
+const folded = (name: string) =>
+  name.normalize("NFKD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+function onePerPerson<B extends { author: string; login: string | null }>(branches: B[]): B[] {
+  const logins = new Map<string, Set<string>>();
+  for (const b of branches)
+    if (b.login) {
+      const found = logins.get(folded(b.author)) ?? new Set<string>();
+      logins.set(folded(b.author), found.add(b.login.toLowerCase()));
+    }
+  const names = new Map<string, string>();
+  return branches.map((b) => {
+    const known = logins.get(folded(b.author));
+    const login = b.login ?? (known?.size === 1 ? ([...known][0] ?? null) : null);
+    const who = login?.toLowerCase() ?? ` ${folded(b.author)}`;
+    const author = names.get(who) ?? b.author;
+    names.set(who, author);
+    return { ...b, author, login };
+  });
+}
+
+/** Branches with their tips' logins filled in from the Stored Index's people where the email did not name one, bots marked, and each person under one name and login however they wrote their name. */
 export function withPeople<B extends { author: string; login: string | null; bot?: boolean }>(
   branches: B[],
   people: ReadonlyMap<string, BranchPerson>,
 ): B[] {
-  return branches.map((b) => {
-    const p = people.get(b.author.toLowerCase());
-    const login = b.login ?? p?.login ?? null;
-    return { ...b, login, bot: (p?.bot ?? false) || isBotAuthor(b.author, login) };
-  });
+  return onePerPerson(
+    branches.map((b) => {
+      const p = people.get(b.author.toLowerCase());
+      const login = b.login ?? p?.login ?? null;
+      const bot = (p?.bot ?? false) || isBotAuthor(b.author, login);
+      return { ...b, author: p?.name ?? b.author, login, bot };
+    }),
+  );
 }
 
 /** How many commits on the Mainline touched each file at HEAD in a repository's live Stored Index, by path, Merge Commits left out; every commit counts when no Mainline is known. */
@@ -182,7 +216,14 @@ async function withPulls(db: Db, repoId: string, root: string, rows: BranchRow[]
   return rows.map(({ repoId: _repoId, ...b }) => {
     const p = b.name === root ? undefined : pullOf.get(b.name);
     const pull = p
-      ? { number: p.number, state: p.state, title: p.title, mergedAt: p.mergedAt, draft: p.draft }
+      ? {
+          number: p.number,
+          state: p.state,
+          title: p.title,
+          mergedAt: p.mergedAt,
+          updatedAt: p.updatedAt,
+          draft: p.draft,
+        }
       : null;
     const tookIt = pull?.state === "MERGED" && pull.mergedAt !== null && b.at <= pull.mergedAt;
     return {
@@ -195,8 +236,59 @@ async function withPulls(db: Db, repoId: string, root: string, rows: BranchRow[]
   });
 }
 
-/** A repository's branches and tags as the Branches screen reads them, or null when its Builds have read none. */
-export async function readBranches(db: Db, repoId: string): Promise<GitBranches | null> {
+async function pullsInto(db: Db, repoId: string, names: string[]) {
+  const owner = (repoId.split("/")[0] ?? "").toLowerCase();
+  const mine = eq(pullRequests.repoId, repoId);
+  const [[repo], merged, open, [any]] = await Promise.all([
+    db
+      .select({
+        readAt: repositories.pullsReadAt,
+        cursor: repositories.pullsCursor,
+        version: repositories.pullsVersion,
+      })
+      .from(repositories)
+      .where(eq(repositories.id, repoId)),
+    db
+      .selectDistinct({ base: pullRequests.baseRef })
+      .from(pullRequests)
+      .where(and(mine, eq(pullRequests.state, "MERGED"), inArray(pullRequests.baseRef, names))),
+    db
+      .select({
+        base: pullRequests.baseRef,
+        head: pullRequests.headRef,
+        headOwner: pullRequests.headOwner,
+        fork: pullRequests.fromFork,
+      })
+      .from(pullRequests)
+      .where(
+        and(
+          mine,
+          eq(pullRequests.state, "OPEN"),
+          or(inArray(pullRequests.baseRef, names), inArray(pullRequests.headRef, names)),
+        ),
+      ),
+    db
+      .select({ number: pullRequests.number })
+      .from(pullRequests)
+      .where(and(mine, eq(pullRequests.state, "MERGED")))
+      .limit(1),
+  ]);
+  return {
+    read: !!repo && repo.readAt !== null && repo.cursor === null && repo.version >= PULLS_VERSION,
+    merged: new Set(merged.map((p) => p.base)),
+    open: new Set(
+      open.flatMap((p) => [p.base, p.fork !== true || p.headOwner === owner ? p.head : null]),
+    ),
+    any: !!any,
+  };
+}
+
+/** A repository's branches and tags as the Branches screen reads them, each marked when pull requests keep it from being deleted, or null when its Builds have read none. With `storage`, the commits the branches share are counted once. */
+export async function readBranches(
+  db: Db,
+  repoId: string,
+  storage?: Storage,
+): Promise<GitBranches | null> {
   const [git] = await db.select().from(repoGit).where(eq(repoGit.repoId, repoId));
   if (!git) return null;
   const [rows, tags, kept] = await Promise.all([
@@ -217,9 +309,19 @@ export async function readBranches(db: Db, repoId: string): Promise<GitBranches 
       .where(eq(repoBranchDetails.repoId, repoId)),
   ]);
   if (rows.length === 0) return null;
-  const [branches, since] = await Promise.all([
+  const [branches, since, into, commitSets] = await Promise.all([
     withPulls(db, repoId, git.branch, rows),
     tagsSince(db, repoId, tags),
+    pullsInto(
+      db,
+      repoId,
+      rows.map((b) => b.name),
+    ),
+    storage
+      ? readGitJson<GitCommitSets>(storage, gitCommitSetsKey(git.prefix, git.builtAt)).catch(
+          () => null,
+        )
+      : null,
   ]);
   const ticksOf = new Map(kept.map((k) => [k.position, k.ticks]));
   return {
@@ -231,8 +333,16 @@ export async function readBranches(db: Db, repoId: string): Promise<GitBranches 
     inferred: git.inferred,
     branches: branches.map(({ position, ...b }) => {
       const ticks = ticksOf.get(position);
-      return ticks && ticks.length > 0 ? { ...b, ticks } : b;
+      return {
+        ...b,
+        ...(ticks && ticks.length > 0 ? { ticks } : {}),
+        ...(into.open.has(b.name) ? { openPull: true } : {}),
+        ...(into.merged.has(b.name) ? { pulledInto: true } : {}),
+      };
     }),
+    ...(into.read ? { pullsRead: true } : {}),
+    ...(into.any ? { everPulled: true } : {}),
+    ...(commitSets ? { commitSets } : {}),
     tags: tags.map((t) => {
       const n = since.get(t.sha);
       return { name: t.name, sha: t.sha, at: t.at, ...(n === undefined ? {} : { since: n }) };

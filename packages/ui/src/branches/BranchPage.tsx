@@ -119,14 +119,14 @@ export function BranchPage({
         />
         <Fact
           name="Last commit"
-          value={since(f.at, f.anchor)}
+          value={since(f.at, f.now)}
           detail={
             f.subject ? <span className="line-clamp-2 break-words">{f.subject}</span> : undefined
           }
         />
         <Fact
           name="Started"
-          value={f.started === null ? "Not known" : since(f.started, f.anchor)}
+          value={f.started === null ? "Not known" : since(f.started, f.now)}
           detail="When it left its parent"
         />
         {!merged && (
@@ -154,10 +154,10 @@ export function BranchPage({
           }
         />
       </dl>
-      {merged ? (
-        <MergedPane name={f.name} trunk={f.trunk} repo={repo} />
-      ) : (
+      {!merged ? (
         <Work f={f} github={github} detail={detail} conflicts={conflicts} onBranches={onBranches} />
+      ) : (
+        f.kept === null && <MergedPane name={f.name} trunk={f.trunk} repo={repo} />
       )}
     </div>
   );
@@ -281,7 +281,7 @@ function Work({
                 {c.sha.slice(0, 7)}
               </span>
               <span className="w-28 shrink-0 text-right type-small-13 whitespace-nowrap text-tertiary max-sm:hidden">
-                {since(c.at, f.anchor)}
+                {since(c.at, f.now)}
               </span>
             </li>
           ))}
@@ -351,7 +351,7 @@ function Work({
           )}
         </section>
         {conflicts && conflicts.length > 0 && (
-          <MainChanged conflicts={conflicts} anchor={f.anchor} trunk={f.trunk} />
+          <MainChanged conflicts={conflicts} now={f.now} trunk={f.trunk} />
         )}
       </div>
       {detail.cut && (
@@ -370,11 +370,11 @@ function Work({
 
 function MainChanged({
   conflicts,
-  anchor,
+  now,
   trunk,
 }: {
   conflicts: readonly GitConflict[];
-  anchor: number;
+  now: number;
   trunk: string;
 }): ReactNode {
   const shown = conflicts.slice(0, CONFLICTS_SHOWN);
@@ -403,7 +403,7 @@ function MainChanged({
               {fileName(c.path)}
             </EntityLink>
             <span className="min-w-0 flex-1 truncate type-small-13 text-tertiary">
-              {many(c.commits, "commit", "commits")}, the last {since(c.last, anchor)}
+              {many(c.commits, "commit", "commits")}, the last {since(c.last, now)}
               {c.name ? ` by ${c.name}` : ""}
             </span>
           </li>

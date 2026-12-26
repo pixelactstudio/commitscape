@@ -11,6 +11,7 @@ import {
   Presence,
   Pressable,
   ringInside,
+  useReportClock,
 } from "../../ds";
 import { Growth, VitalSigns } from "../../drawings";
 import { dayName } from "../../drawings/format";
@@ -75,15 +76,22 @@ export function VitalsView(props: VitalsViewProps) {
 }
 
 function Kept({ name, vitals, trend, licence, logins, href }: VitalsViewProps) {
+  const clock = useReportClock();
   const keep = vitals.maintainers;
-  const review = trend?.read ? trend.months.at(-1)?.median : null;
+  const review = trend?.read ? trend.months.at(-1) : undefined;
   const facts = [
     { value: grouped(keep.length), words: keep.length === 1 ? "Maintainer" : "Maintainers" },
     {
       value: grouped(vitals.releases.in_year),
       words: vitals.releases.in_year === 1 ? "release in 12 months" : "releases in 12 months",
     },
-    ...(review != null ? [{ value: inHours(review), words: "to a first review" }] : []),
+    ...(review
+      ? [
+          review.median === null
+            ? { value: "Nobody", words: "reviewed in 12 months" }
+            : { value: inHours(review.median), words: "first review, 12 months" },
+        ]
+      : []),
     ...(licence ? [{ value: licence, words: "licence" }] : []),
   ];
   const state = vitals.status === "abandoned" ? "gone" : vitals.status === "quiet" ? "quiet" : null;
@@ -114,7 +122,7 @@ function Kept({ name, vitals, trend, licence, logins, href }: VitalsViewProps) {
             <span className="min-w-0 break-words">{stateTitle(name, vitals.status)}</span>
           </h2>
           <p className="max-w-140 type-body-14 text-primary max-sm:text-secondary">
-            {stateWords(vitals)}
+            {stateWords(vitals, clock)}
           </p>
         </div>
         {keep.length > 0 && (
@@ -179,9 +187,9 @@ function Kept({ name, vitals, trend, licence, logins, href }: VitalsViewProps) {
   );
 }
 
-const scoredOn = (date: string) => {
+const scoredOn = (date: string, now: number) => {
   const day = new Date(date);
-  return dayName(day, day.getUTCFullYear() !== new Date().getUTCFullYear());
+  return dayName(day, day.getUTCFullYear() !== new Date(now * 1000).getUTCFullYear());
 };
 
 function Meaning({ status, phone = false }: { status: Vitals["status"]; phone?: boolean }) {
@@ -347,6 +355,7 @@ function Others(props: VitalsViewProps) {
 }
 
 function Scorecard({ data, allChecks, href }: VitalsViewProps & { data: Signals }) {
+  const { now } = useReportClock();
   const card = data.scorecard;
   if (!card)
     return (
@@ -361,7 +370,7 @@ function Scorecard({ data, allChecks, href }: VitalsViewProps & { data: Signals 
     <Column>
       <PaneHeader
         title={`${card.score.toFixed(1)} of 10 on the OpenSSF Scorecard`}
-        note={`Scored on ${scoredOn(card.date)}. ${
+        note={`Scored on ${scoredOn(card.date, now)}. ${
           shown.length < checks.length
             ? `${capital(inWords(shown.length))} of its ${checks.length} checks.`
             : `All ${checks.length} checks.`
@@ -523,6 +532,7 @@ function OthersOnPhone({
   about,
   href,
 }: VitalsViewProps & { data: Signals }) {
+  const { now } = useReportClock();
   const list = data.community ? standardsOf(data.community.files, licence, about) : null;
   const missing = list?.filter((f) => !f.found).map((f) => f.name.toLowerCase()) ?? [];
   const total = dependents(data);
@@ -533,7 +543,7 @@ function OthersOnPhone({
           {
             name: "Scorecard",
             value: `${data.scorecard.score.toFixed(1)} of 10`,
-            detail: `OpenSSF, on ${dayName(new Date(data.scorecard.date))}`,
+            detail: `OpenSSF, on ${scoredOn(data.scorecard.date, now)}`,
           },
         ]
       : []),

@@ -6,42 +6,32 @@ import {
   pullSizeOf,
   type BoardGroup,
   type BoardPull,
-  type CheckCounts,
   type PullBoard,
   type PullChecks,
 } from "@commitscape/data";
 import { now, schema } from "@commitscape/server";
 import { pullsStateOf } from "./pull-reading";
-import { DAY, pullRowOf, rowsOf, type PullDb, type ReviewDb } from "./pulls";
+import { byPeople } from "./pull-reviews";
+import { DAY, pullRowOf, rowsOf, storedCounts, type PullDb, type ReviewDb } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 
 const { pullRequests, pullReviews } = schema;
 
 export const BOARD_ROWS = 500;
 
-/** How many of a stored pull request's checks passed, failed and still ran when it was last read. */
-export function storedCounts(
-  p: Pick<PullDb, "checksPassed" | "checksFailed" | "checksTotal">,
-): CheckCounts | null {
-  if (!p.checksTotal) return null;
-  const passed = p.checksPassed ?? 0;
-  const failed = p.checksFailed ?? 0;
-  return { passed, failed, running: p.checksTotal - passed - failed, total: p.checksTotal };
-}
-
 const latest = (times: (number | null | undefined)[]): number | null => {
   const known = times.filter((t): t is number => typeof t === "number");
   return known.length > 0 ? Math.max(...known) : null;
 };
 
-/** Who acts next on an open pull request, and since when: the viewer when they are asked for a review or it is their own and wants an answer or a merge, else its first reviewer, its author, whoever merges it or the reviewers who spoke already; idle when nobody touched it for ninety days. */
+/** Who acts next on an open pull request, and since when: the viewer when they are asked for a review or it is their own and wants an answer or a merge, else its first reviewer, its author, whoever merges it or the people who reviewed it already. One nobody touched for ninety days is idle, and has waited since the same moment. */
 export function turnOf(
   p: PullDb,
   reviews: ReviewDb[],
   you: string | null,
   at: number,
 ): { group: BoardGroup; since: number } {
-  const theirs = reviews.filter((r) => r.reviewer !== p.author);
+  const theirs = byPeople(reviews, p.author);
   const spoke = latest(theirs.map((r) => r.lastAt ?? r.firstAt));
   const wanting = theirs.filter((r) => r.state === "changes_requested");
   const approvals = theirs.filter((r) => r.state === "approved");
@@ -49,7 +39,7 @@ export function turnOf(
   const approved =
     !wants &&
     (p.reviewDecision === "approved" || (p.reviewDecision === null && approvals.length > 0));
-  const failing = p.checks === "failure" || p.checks === "error";
+  const failing = p.checks === "failure" || p.checks === "error" || (p.checksFailed ?? 0) > 0;
   const mine = you !== null && p.author === you;
   const answer = latest(wanting.map((r) => r.lastAt ?? r.firstAt)) ?? spoke ?? p.updatedAt;
   const ready = latest(approvals.map((r) => r.approvedAt ?? r.lastAt)) ?? spoke ?? p.updatedAt;
@@ -57,13 +47,16 @@ export function turnOf(
   if (request && !p.draft && !mine) return { group: "you", since: request.at ?? p.createdAt };
   if (mine && !p.draft && (wants || failing || approved))
     return { group: "you", since: wants ? answer : approved && !failing ? ready : p.updatedAt };
-  if (p.updatedAt < at - PULL_STALE_DAYS * DAY) return { group: "idle", since: p.updatedAt };
-  if (p.draft) return { group: "author", since: p.createdAt };
-  if (wants) return { group: "author", since: answer };
-  if (failing) return { group: "author", since: p.updatedAt };
-  if (approved) return { group: "merge", since: ready };
-  if (theirs.length === 0) return { group: "first_review", since: p.createdAt };
-  return { group: "reviewers", since: spoke ?? p.updatedAt };
+  const turn = (): { group: BoardGroup; since: number } => {
+    if (p.draft) return { group: "author", since: p.createdAt };
+    if (wants) return { group: "author", since: answer };
+    if (failing) return { group: "author", since: p.updatedAt };
+    if (approved) return { group: "merge", since: ready };
+    if (theirs.length === 0) return { group: "first_review", since: p.createdAt };
+    return { group: "reviewers", since: spoke ?? p.updatedAt };
+  };
+  const next = turn();
+  return p.updatedAt < at - PULL_STALE_DAYS * DAY ? { ...next, group: "idle" } : next;
 }
 
 /** A repository's open pull requests by who acts next, each with how long it waits for them, its checks, size and folders; from what is stored, never waiting for GitHub. */

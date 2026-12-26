@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { createAuthClient } from "better-auth/react";
 import { forgetPerson } from "#/lib/analytics";
 import { HOME, returnTo, SIGN_IN } from "#/lib/access";
@@ -20,8 +21,10 @@ export async function signIn(next?: string): Promise<string | null> {
   return answer === null ? "unreachable" : answer.error ? (answer.error.code ?? "unknown") : null;
 }
 
-/** Signs out and forgets the cached viewer and, in analytics, the person, and what this browser opened. */
-export async function signOut() {
+/** Signs out and forgets the cached viewer and, in analytics, the person, and what this browser opened. Every query is stopped and dropped first, so none is asked without a session; load a new page afterwards. */
+export async function signOut(queries: QueryClient) {
+  await queries.cancelQueries();
+  queries.clear();
   await authClient.signOut();
   forgetViewer();
   forgetPerson();

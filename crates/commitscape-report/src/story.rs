@@ -69,10 +69,6 @@ pub struct Habit {
     pub everyone: f64,
 }
 
-fn landed_day(c: &CommitMeta) -> i64 {
-    c.landed_clock().div_euclid(DAY)
-}
-
 fn author_day(c: &CommitMeta) -> i64 {
     c.author_clock().div_euclid(DAY)
 }
@@ -94,7 +90,10 @@ pub fn months(a: &Analysis<'_>, counted: bool) -> Vec<MonthPoint> {
     let Some(first) = commits.peek() else {
         return Vec::new();
     };
-    let (from, last) = (Month::of(first.time).0, Month::of(to.max(first.time)).0);
+    let (from, last) = (
+        Month::of(a.clock(first.time)).0,
+        Month::of(a.clock(to.max(first.time))).0,
+    );
     let mut out = Vec::new();
     let mut lines = 0i64;
     for m in from..=last {
@@ -106,7 +105,7 @@ pub fn months(a: &Analysis<'_>, counted: bool) -> Vec<MonthPoint> {
             lines: None,
         };
         let mut people: HashSet<AuthorId> = HashSet::new();
-        while let Some(c) = commits.next_if(|c| c.time < end) {
+        while let Some(c) = commits.next_if(|c| a.clock(c.time) < end) {
             point.commits += 1;
             people.extend(a.person_of(c));
             if counted {
@@ -126,14 +125,14 @@ pub fn months(a: &Analysis<'_>, counted: bool) -> Vec<MonthPoint> {
 pub fn person_months(a: &Analysis<'_>, people: &[AuthorId]) -> (Vec<i64>, Vec<Vec<u32>>) {
     let window = a.window();
     let index = a.index();
-    let to = Month::of(window.to).0;
+    let to = Month::of(a.clock(window.to)).0;
     let from = match window.from {
-        Some(f) => Month::of(f).0,
+        Some(f) => Month::of(a.clock(f)).0,
         None => {
             let first = a
                 .window_commits()
                 .next()
-                .map_or(to, |c| Month::of(c.time).0);
+                .map_or(to, |c| Month::of(a.clock(c.time)).0);
             first.max(to + 1 - MONTHS_ALL_TIME as i64)
         }
     }
@@ -142,7 +141,7 @@ pub fn person_months(a: &Analysis<'_>, people: &[AuthorId]) -> (Vec<i64>, Vec<Ve
     let at: HashMap<AuthorId, usize> = people.iter().enumerate().map(|(i, &p)| (p, i)).collect();
     let mut out = vec![vec![0u32; starts.len()]; people.len()];
     for c in non_merge(a) {
-        let m = Month::of(c.time).0;
+        let m = Month::of(a.clock(c.time)).0;
         if m < from || m > to {
             continue;
         }
@@ -178,7 +177,7 @@ pub fn weeks(a: &Analysis<'_>, first_day: i64, days: usize, counted: bool) -> Ve
         .collect();
     let mut people: Vec<HashSet<AuthorId>> = vec![HashSet::new(); n];
     for c in non_merge(a) {
-        let w = (monday(landed_day(c)) - first) / 7;
+        let w = (monday(a.day(c.time)) - first) / 7;
         let (Some(p), Some(who)) = (
             usize::try_from(w).ok().and_then(|w| out.get_mut(w)),
             usize::try_from(w).ok().and_then(|w| people.get_mut(w)),
@@ -194,7 +193,7 @@ pub fn weeks(a: &Analysis<'_>, first_day: i64, days: usize, counted: bool) -> Ve
     }
     let before = first - 364;
     for c in a.history_commits().filter(|c| !c.is_merge()) {
-        let w = (monday(landed_day(c)) - before) / 7;
+        let w = (monday(a.day(c.time)) - before) / 7;
         if let Some(p) = usize::try_from(w).ok().and_then(|w| out.get_mut(w)) {
             p.year_before += 1;
         }
@@ -232,7 +231,7 @@ pub fn offsets(a: &Analysis<'_>) -> Vec<OffsetCount> {
 pub fn landed(a: &Analysis<'_>) -> Vec<u32> {
     let mut out = vec![0u32; 5];
     for c in non_merge(a).filter(|c| a.person_of(c).is_some()) {
-        let slot = match landed_day(c) - author_day(c) {
+        let slot = match c.landed_clock().div_euclid(DAY) - author_day(c) {
             i64::MIN..=0 => 0,
             1 => 1,
             2..=3 => 2,

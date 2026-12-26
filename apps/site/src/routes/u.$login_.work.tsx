@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useDeferredValue, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Download01, Eye, File06, Link01, Share07 } from "@untitledui/icons";
 import {
@@ -8,10 +8,12 @@ import {
   inFilter,
   isWorkGate,
   periodDates,
+  periodFault,
   PRODUCT,
   type Work,
   type WorkGate,
   type WorkItem,
+  type WorkMore,
 } from "@commitscape/data";
 import { reasonOf } from "@commitscape/ui/arriving";
 import {
@@ -30,6 +32,7 @@ import { Button, useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { YouSpace } from "#/components/YouSpace";
 import { deleteMyCopy, shareCopy } from "#/functions/copies";
+import { getWork } from "#/functions/work";
 import { signIn } from "#/lib/auth-client";
 import { useHydrated } from "#/lib/hydrated";
 import { profileLookupQuery, workMoreQuery, workQuery } from "#/lib/queries";
@@ -66,8 +69,15 @@ export const Route = createFileRoute("/u/$login_/work")({
   },
   loaderDeps: ({ search }) => ({ from: search.from, to: search.to }),
   loader: async ({ params, context, deps }) => {
-    void context.queryClient.prefetchQuery(workQuery(params.login, deps.from, deps.to, null));
-    void context.queryClient.prefetchQuery(workMoreQuery(params.login, deps.from, deps.to, null));
+    if (!periodFault(deps.from, deps.to)) {
+      const client = context.queryClient;
+      const asked = workQuery(params.login, deps.from, deps.to, null);
+      void client.prefetchQuery(asked).then(() => {
+        const read = client.getQueryData(asked.queryKey);
+        if (read && !isWorkGate(read) && !read.reading)
+          void client.prefetchQuery(workMoreQuery(params.login, deps.from, deps.to, null));
+      });
+    }
     return {
       lookup: await context.queryClient.ensureQueryData(profileLookupQuery(params.login)),
       origin: context.origin ?? "",
@@ -152,14 +162,38 @@ function useSet() {
     void navigate({ search: (s) => ({ ...s, ...change }), replace: true, resetScroll: false });
 }
 
-function Editor({ login, name, self }: { login: string; name: string; self: boolean }) {
+function usePeriod(search: Search) {
+  const set = useSet();
+  const at = `${search.from} ${search.to}`;
+  const [seen, setSeen] = useState(at);
+  const [picked, setPicked] = useState<Period | null>(null);
+  if (seen !== at) {
+    setSeen(at);
+    if (picked !== "dates") setPicked(null);
+  }
+  const choose = (p: Period) => {
+    setPicked(p);
+    if (p !== "dates") set({ ...presets()[p], off: undefined, filter: undefined });
+  };
+  return { period: picked ?? periodOf(search), onPeriod: choose };
+}
+
+type Person = { login: string; name: string; self: boolean };
+type Controls = Person & ReturnType<typeof usePeriod>;
+
+function Editor({ login, name, self }: Person) {
   const search = Route.useSearch();
   const set = useSet();
   const { user } = Route.useRouteContext();
   const hydrated = useHydrated();
-  const base = useQuery(workQuery(login, search.from, search.to, null)).data;
+  const fault = periodFault(search.from, search.to);
+  const base = useQuery({
+    ...workQuery(login, search.from, search.to, null),
+    enabled: !fault,
+  }).data;
   const gated = !!base && isWorkGate(base);
-  const actions = hydrated && base !== undefined && !(gated && !user);
+  const actions = hydrated && !fault && !(gated && !user);
+  const controls: Controls = { login, name, self, ...usePeriod(search) };
   return (
     <YouSpace
       title="Proof of work"
@@ -181,23 +215,34 @@ function Editor({ login, name, self }: { login: string; name: string; self: bool
           </Button>
         </div>
       )}
-      <Section
-        fallback={<Coming />}
-        error={(e, retry) => (
-          <Said
-            title="This Proof of Work could not be read"
-            text={
-              e.name === "TimeoutError" || !e.message
-                ? "GitHub stopped answering. Nothing is lost: try again, or pick a shorter period."
-                : reasonOf(e)
-            }
-          >
-            <Button onClick={retry}>Try again</Button>
-          </Said>
-        )}
-      >
-        <Read login={login} name={name} self={self} />
-      </Section>
+      {fault ? (
+        <Choosing {...controls} fault={fault} />
+      ) : (
+        <Section
+          resetKey={`${search.from} ${search.to} ${search.filter ?? ""}`}
+          fallback={
+            <Choosing {...controls}>
+              <Coming />
+            </Choosing>
+          }
+          error={(e, retry) => (
+            <Choosing {...controls} told>
+              <Said
+                title="This Proof of Work could not be read"
+                text={
+                  e.name === "TimeoutError" || !e.message
+                    ? "GitHub stopped answering. Nothing is lost: try again, or pick a shorter period."
+                    : reasonOf(e)
+                }
+              >
+                <Button onClick={retry}>Try again</Button>
+              </Said>
+            </Choosing>
+          )}
+        >
+          <Read {...controls} />
+        </Section>
+      )}
     </YouSpace>
   );
 }
@@ -211,25 +256,96 @@ function Coming() {
   );
 }
 
-function Read({ login, name, self }: { login: string; name: string; self: boolean }) {
+function Read(controls: Controls) {
   const search = Route.useSearch();
-  const { data: base } = useSuspenseQuery(workQuery(login, search.from, search.to, null));
-  if (isWorkGate(base))
-    return search.filter ? (
-      <Narrowed login={login} name={name} self={self} />
-    ) : (
+  const from = useDeferredValue(search.from);
+  const to = useDeferredValue(search.to);
+  const filter = useDeferredValue(search.filter ?? null);
+  const { data: base, error } = useSuspenseQuery(workQuery(controls.login, from, to, null));
+  if (!isWorkGate(base)) return <Shown {...controls} latest={base} stopped={error !== null} />;
+  if (filter) return <Narrowed {...controls} from={from} to={to} filter={filter} />;
+  return (
+    <Choosing {...controls} told>
       <Gated gate={base} />
-    );
-  return <Shown login={login} name={name} self={self} work={base} />;
+    </Choosing>
+  );
 }
 
-function Narrowed({ login, name, self }: { login: string; name: string; self: boolean }) {
+function Narrowed({
+  from,
+  to,
+  filter,
+  ...controls
+}: Controls & { from: string; to: string; filter: string }) {
+  const { data: read, error } = useSuspenseQuery(workQuery(controls.login, from, to, filter));
+  if (isWorkGate(read))
+    return (
+      <Choosing {...controls} told>
+        <Gated gate={read} />
+      </Choosing>
+    );
+  return <Shown {...controls} latest={read} stopped={error !== null} />;
+}
+
+/** The Proof of Work last read with something on it stays, dimmed, while the one asked for is read. */
+function Shown({ latest, stopped, ...controls }: Controls & { latest: Work; stopped: boolean }) {
+  const { login } = controls;
   const search = Route.useSearch();
-  const { data: read } = useSuspenseQuery(
-    workQuery(login, search.from, search.to, search.filter ?? null),
+  const client = useQueryClient();
+  const empty = !!latest.reading && latest.items.length === 0;
+  const [last, setLast] = useState(latest);
+  if (!empty && last !== latest) setLast(latest);
+  const work = empty ? last : latest;
+  const nothingYet = !!work.reading && work.items.length === 0;
+  const more = useQuery({
+    ...workMoreQuery(login, work.from, work.to, work.filter),
+    enabled: !work.reading,
+  }).data;
+  const again = useMutation({
+    mutationFn: () =>
+      getWork({
+        data: { login, from: latest.from, to: latest.to, filter: latest.filter, again: true },
+      }),
+    onSuccess: (read) =>
+      client.setQueryData(workQuery(login, latest.from, latest.to, latest.filter).queryKey, read),
+  });
+  const retry = (
+    <Button variant="tertiary" onClick={() => again.mutate()} loading={again.isPending}>
+      Read it again
+    </Button>
   );
-  if (isWorkGate(read)) return <Gated gate={read} />;
-  return <Shown login={login} name={name} self={self} work={read} />;
+  const unread = work.capped.unread;
+  const missing =
+    latest.reading && stopped ? (
+      <>GitHub stopped answering before the end. {retry}</>
+    ) : latest.reading ? (
+      empty ? (
+        "Reading GitHub."
+      ) : (
+        "Still reading GitHub. This is what is read so far."
+      )
+    ) : unread ? (
+      <>
+        {cappedWords({ prDays: [], repositoryDays: [], unread })} {retry}
+      </>
+    ) : more === null ? (
+      "What was released and reviewed could not be read, so it is left off."
+    ) : null;
+  return (
+    <Choosing
+      {...controls}
+      work={nothingYet ? undefined : work}
+      more={more ?? null}
+      missing={missing}
+      stale={
+        work.from !== search.from ||
+        work.to !== search.to ||
+        (work.filter !== null && work.filter !== (search.filter ?? null))
+      }
+    >
+      <Coming />
+    </Choosing>
+  );
 }
 
 const count = (n: number, one: string) =>
@@ -297,38 +413,44 @@ function repositoriesOf(items: readonly WorkItem[], off: ReadonlySet<string>, pr
     .sort((a, b) => b.count - a.count || a.repo.localeCompare(b.repo));
 }
 
-function Shown({
+/** The choosing and the page: the controls stay whatever the page holds, and `children` stands for a page there is none of. */
+function Choosing({
   login,
   name,
   self,
+  period,
+  onPeriod,
   work,
-}: {
-  login: string;
-  name: string;
-  self: boolean;
-  work: Work;
+  more = null,
+  fault = null,
+  missing = null,
+  told = false,
+  stale = false,
+  children,
+}: Controls & {
+  work?: Work;
+  more?: WorkMore | null;
+  fault?: string | null;
+  missing?: ReactNode;
+  told?: boolean;
+  stale?: boolean;
+  children?: ReactNode;
 }) {
   const search = Route.useSearch();
   const set = useSet();
   const { user } = Route.useRouteContext();
-  const [dates, setDates] = useState(false);
-  const more = useSuspenseQuery(workMoreQuery(login, search.from, search.to, work.filter)).data;
-  const shown = chosen(work, search, self);
+  const shown = work ? chosen(work, search, self) : null;
   const off = new Set(offOf(search));
-  const inPlace = work.items.filter((i) => inFilter(i, search.filter ?? null));
-  const period = dates ? "dates" : periodOf(search);
-  const proof = proofOf(shown.items, search.from, search.to, more);
-  const repositories = repositoriesOf(inPlace, off, search.prs === "only");
+  const inPlace = work?.items.filter((i) => inFilter(i, search.filter ?? null)) ?? null;
+  const proof = work && shown ? proofOf(shown.items, work.from, work.to, more) : null;
+  const repositories = inPlace ? repositoriesOf(inPlace, off, search.prs === "only") : null;
   const panel = (
     <ProofPanel
       period={period}
       from={search.from}
       to={search.to}
-      onPeriod={(p) => {
-        if (p === "dates") return setDates(true);
-        setDates(false);
-        set({ ...presets()[p], off: undefined, filter: undefined });
-      }}
+      fault={fault}
+      onPeriod={onPeriod}
       onDates={(from, to) => set({ from, to })}
       filter={search.filter ?? null}
       onFilter={(filter) => set({ filter: filter ?? undefined })}
@@ -336,36 +458,33 @@ function Shown({
       onRepositories={(repos, on) => {
         const next = offAfter(
           off,
-          repositories.map((r) => r.repo),
+          (repositories ?? []).map((r) => r.repo),
           repos,
           on,
         );
         set({ off: next.length > 0 ? next.join(",") : undefined });
       }}
       private={
-        self && inPlace.some((i) => i.private) ? (search.show === "counts" ? "count" : "out") : null
+        self && inPlace?.some((i) => i.private)
+          ? search.show === "counts"
+            ? "count"
+            : "out"
+          : null
       }
       onPrivate={(v) => set({ show: v === "count" ? "counts" : undefined })}
-      reviews={user ? { on: search.reviews !== 0, count: more ? more.reviews.pulls : null } : null}
+      reviews={
+        user && work ? { on: search.reviews !== 0, count: more ? more.reviews.pulls : null } : null
+      }
       onReviews={(on) => set({ reviews: on ? undefined : 0 })}
-      commits={{
-        on: search.prs !== "only",
-        count: inPlace.filter((i) => i.kind === "commit").length,
-      }}
+      commits={
+        inPlace
+          ? {
+              on: search.prs !== "only",
+              count: inPlace.filter((i) => i.kind === "commit").length,
+            }
+          : null
+      }
       onCommits={(on) => set({ prs: on ? undefined : "only" })}
-    />
-  );
-  const doc = (
-    <ProofDoc
-      login={login}
-      name={name}
-      from={search.from}
-      to={search.to}
-      at={work.at}
-      items={shown.items}
-      more={more}
-      reviews={search.reviews !== 0}
-      capped={cappedWords(work.capped)}
     />
   );
   return (
@@ -376,33 +495,51 @@ function Shown({
           ? "The page beside this is what they get."
           : `The page beside this is ${firstName(name)}’s public work.`
       }
-      pieces={proof.pieces}
-      days={proof.days}
+      pieces={proof?.pieces ?? null}
+      days={proof?.days ?? 0}
       drawing={
-        <ProofPosts
-          items={shown.items}
-          proof={proof}
-          from={search.from}
-          label={`${name}: a post for each piece of work`}
-          height={72}
-          width={358}
-        />
+        work && shown && proof ? (
+          <ProofPosts
+            items={shown.items}
+            proof={proof}
+            from={work.from}
+            label={`${name}: a post for each piece of work`}
+            height={72}
+            width={358}
+          />
+        ) : null
       }
       panel={panel}
       bar={
-        <>
-          <Button size="lg" icon={Eye} onClick={() => set({ see: 1 })} className="flex-1">
-            See the page
-          </Button>
-          <Send login={login} self={self} phone />
-        </>
+        work ? (
+          <>
+            <Button size="lg" icon={Eye} onClick={() => set({ see: 1 })} className="flex-1">
+              See the page
+            </Button>
+            <Send login={login} self={self} phone />
+          </>
+        ) : null
       }
-      missing={
-        more === null
-          ? "What was released and reviewed could not be read, so it is left off."
-          : null
+      missing={missing}
+      told={told}
+      stale={stale}
+      doc={
+        work && shown ? (
+          <ProofDoc
+            login={login}
+            name={name}
+            from={work.from}
+            to={work.to}
+            at={work.at}
+            items={shown.items}
+            more={more}
+            reviews={search.reviews !== 0}
+            capped={cappedWords(shown.capped)}
+          />
+        ) : (
+          children
+        )
       }
-      doc={doc}
     />
   );
 }
@@ -422,10 +559,6 @@ function Send({
   const search = Route.useSearch();
   const notify = useNotify();
   const [made, setMade] = useState<string | null>(null);
-  const work = useQuery({
-    ...workQuery(login, search.from, search.to, search.filter ?? null),
-    enabled: self && !gated,
-  }).data;
   const put = (url: string, said: string) =>
     void Promise.resolve(navigator.clipboard?.writeText(url) ?? Promise.reject(new Error())).then(
       () => notify({ text: said }),
@@ -473,10 +606,10 @@ function Send({
   });
   const copy = () => {
     if (gated) return void signIn(here());
-    if (self && work && !isWorkGate(work)) return share.mutate();
+    if (self) return share.mutate();
     put(
       `${window.location.origin}/u/${login}/work?${queryOf({ ...search, see: undefined }, false)}`,
-      self ? "Link copied. Others who open it see your public work." : "Link copied",
+      "Link copied",
     );
   };
   return (

@@ -92,6 +92,7 @@ const base = (owner: string, name: string): Side => ({
     oldCode: null,
     scorecard: null,
   },
+  releaseGap: null,
   why: {},
   series: null,
   people: [],

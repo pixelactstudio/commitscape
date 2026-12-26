@@ -258,12 +258,13 @@ async function merge(
     INSERT INTO index_commits (si, sha, at, "offset", author_delta, signature, kind, flags, arrival, subject, scope, files, changes)
     SELECT ${si}, sha, at, "offset", author_delta, signature, kind, flags, arrival, subject, scope, files, changes FROM s_commits
     ON CONFLICT (si, sha) DO NOTHING`);
+  const counted = sql`(cardinality(l.added) = 0 OR cardinality(array_remove(l.added, NULL)) > 0)`;
   const lines = (from: SQL) =>
     db.execute(sql`
       INSERT INTO index_commit_lines (si, sha, added, removed)
       SELECT ${si}, l.sha, coalesce((SELECT sum(x) FROM unnest(l.added) AS x), 0), coalesce((SELECT sum(x) FROM unnest(l.removed) AS x), 0)
       FROM ${from} l JOIN index_commits c ON c.si = ${si} AND c.sha = l.sha
-      WHERE l.added IS NOT NULL
+      WHERE l.added IS NOT NULL AND ${counted}
       ON CONFLICT (si, sha) DO UPDATE SET added = excluded.added, removed = excluded.removed
       WHERE (index_commit_lines.added, index_commit_lines.removed) IS DISTINCT FROM (excluded.added, excluded.removed)`);
   await lines(sql`s_commits`);
@@ -274,7 +275,13 @@ async function merge(
         UPDATE index_commits c SET flags = m.flags, arrival = m.arrival FROM s_mainline m
         WHERE c.si = ${si} AND c.sha = m.sha AND (c.flags <> m.flags OR c.arrival IS DISTINCT FROM m.arrival)`),
     );
-    changed.lines = rowCount(await lines(sql`s_lines`));
+    changed.lines =
+      rowCount(await lines(sql`s_lines`)) +
+      rowCount(
+        await db.execute(sql`
+          DELETE FROM index_commit_lines c USING s_lines l
+          WHERE c.si = ${si} AND c.sha = l.sha AND l.added IS NOT NULL AND NOT ${counted}`),
+      );
   }
   await db.execute(sql`
     WITH existing AS (SELECT id, path FROM index_folders WHERE si = ${si}),

@@ -4,7 +4,7 @@ use commitscape_metrics::{Analysis, Window};
 use serde::Serialize;
 
 use super::ground::{written, Axis, Group, Groups, LandFile, TopFolders};
-use super::risk::people_by_file;
+use super::risk::summary::main_owners_counted;
 use super::Input;
 use crate::api::PersonRef;
 use crate::presence::Lasts;
@@ -58,7 +58,7 @@ impl Land {
             Window::all(a.window().to),
             input.options,
         );
-        let owners = people_by_file(&whole, Some(&files.iter().map(|h| h.file).collect()));
+        let owners = main_owners_counted(&whole, Some(&files.iter().map(|h| h.file).collect()));
         let lasts = Lasts::of(index, input.mainline, a.window().to);
         let tops = TopFolders::of(a, &HashSet::new());
         let outside = tops.groups.list.len();
@@ -83,10 +83,7 @@ impl Land {
         let land = files
             .iter()
             .map(|h| {
-                let owner = owners
-                    .get(&h.file)
-                    .and_then(|o| o.first())
-                    .map(|o| o.author);
+                let owner = owners.get(&h.file).map(|o| o.author);
                 if let Some(p) = owner {
                     people.push(p);
                 }

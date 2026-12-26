@@ -111,7 +111,8 @@ const solo = (
     window="1y"
     days={Array.from({ length: 364 }, (_, i) => (i % 7 < 5 && i % 3 ? (i % 11) + 1 : 0))}
     folders={6}
-    files={212}
+    unowned={{ lines: 0, share: 0 }}
+    bots={34}
     reviews={null}
     href="#"
   />

@@ -194,10 +194,10 @@ impl Outline {
         let known = summary::knowledge(&code, &summary::main_owners(&whole), lasts);
         let without = known.lines - known.active;
         let rhythm = rhythm_of(input.releases, anchor);
-        let weeks_start = Step::Week.start(anchor) - (WEEKS - 1) * 7 * DAY;
+        let weeks_start = Step::Week.start(whole.clock(anchor)) - (WEEKS - 1) * 7 * DAY;
         let mut weeks = vec![0u32; WEEKS as usize];
         for c in whole.window_commits().filter(|c| !c.is_merge()) {
-            let week = (c.landed_clock() - weeks_start).div_euclid(7 * DAY);
+            let week = (whole.clock(c.time) - weeks_start).div_euclid(7 * DAY);
             if let Ok(week) = usize::try_from(week) {
                 add(&mut weeks, week.min(WEEKS as usize - 1));
             }
@@ -213,7 +213,7 @@ impl Outline {
             first_commit: totals.first_commit,
             last_commit: last.map(|l| l.0),
             last_by: last.map(|l| cx.person(index, l.1)),
-            commits: (totals.commits - totals.merges) as u32,
+            commits: whole.commit_count(),
             people: totals.people as u32,
             files: totals.files,
             folders: folder_count(&whole),
@@ -265,7 +265,10 @@ impl Outline {
             weeks,
             waiting: Shipping::of(input).map(|s| {
                 (1..=WEEKS)
-                    .map(|w| s.waiting((weeks_start + w * 7 * DAY - 1).min(anchor)))
+                    .map(|w| {
+                        let next = whole.day_start((weeks_start + w * 7 * DAY).div_euclid(DAY));
+                        s.waiting((next - 1).min(anchor))
+                    })
                     .collect()
             }),
             left_behind: LeftBehind::of(&whole, &cx, &shared.ownership.directories, lasts),

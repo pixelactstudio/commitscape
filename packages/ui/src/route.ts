@@ -15,7 +15,7 @@ export const SCREEN_LIST = [
   { screen: "issues", title: "Issues", group: "Work", git: true, hidden: true },
   {
     screen: "digest",
-    title: "This week",
+    title: "Last week",
     group: "Work",
     git: true,
     unwindowed: true,
@@ -481,8 +481,9 @@ export function otherRequests(route: Route, params: Params): [string, Params][] 
       return route.person === undefined ? [["/api/activity", activityAsked(route, params)]] : [];
     case "people":
       return route.id === undefined
-        ? []
+        ? [["/api/outline", {}]]
         : [
+            ["/api/crowd", params],
             ["/api/land", params],
             ["/api/falls", { id: route.id }],
           ];
@@ -497,22 +498,18 @@ export function otherRequests(route: Route, params: Params): [string, Params][] 
   }
 }
 
-/** What the Files screen asks `/api/folder` for: the facts of each folder its address opens, from the outermost in, so the tree is drawn once with them. */
+/** What the Files screen asks `/api/folder` for: the facts of the root and of each folder its address opens, from the outermost in, so the tree is drawn once with them. */
 export function folderRequests(
   route: Route,
   params: Params,
   reader: number | null,
 ): [string, Params][] {
   const path = route.code === undefined || route.code === "/" ? "" : route.code.replace(/^\/+/, "");
-  if (route.screen !== "code" || !path.endsWith("/")) return [];
-  const parts = path.slice(0, -1).split("/");
-  return parts.map((_, i) => [
+  if (route.screen !== "code" || (path !== "" && !path.endsWith("/"))) return [];
+  const parts = path.split("/").slice(0, -1);
+  return ["", ...parts.map((_, i) => `${parts.slice(0, i + 1).join("/")}/`)].map((folder) => [
     "/api/folder",
-    {
-      ...params,
-      path: `${parts.slice(0, i + 1).join("/")}/`,
-      ...(reader === null ? {} : { id: reader }),
-    },
+    { ...params, path: folder, ...(reader === null ? {} : { id: reader }) },
   ]);
 }
 

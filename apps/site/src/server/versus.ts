@@ -17,72 +17,44 @@ import {
   type VersusSpan,
 } from "@commitscape/data";
 import { survivingTotal } from "./engine";
-import { graphql } from "./graphql";
 import { SiteError } from "./http";
+import { sumSince } from "./listed-days";
 import { choicesOf } from "./people";
-import { COUNTED, inPublic, type Counted } from "./person-days";
-import { readProfile, STORED_ONLY, type ProfileDeps, type ProfileViewer } from "./profiles";
+import {
+  profileNow,
+  readProfile,
+  STORED_ONLY,
+  type ProfileDeps,
+  type ProfileViewer,
+} from "./profiles";
 
 const VERSUS_PRS_FOR = 3 * 365 * 86_400;
 
-const COLLECTED = `totalCommitContributions totalPullRequestReviewContributions
-      commitContributionsByRepository${COUNTED} pullRequestReviewContributionsByRepository${COUNTED}`;
-
-const COUNTS = `query($login: String!, $to: DateTime!, $month: DateTime!, $quarter: DateTime!, $year: DateTime!) {
-  user(login: $login) {
-    month: contributionsCollection(from: $month, to: $to) { ${COLLECTED} }
-    quarter: contributionsCollection(from: $quarter, to: $to) { ${COLLECTED} }
-    year: contributionsCollection(from: $year, to: $to) { ${COLLECTED} }
-  }
-}`;
-
-type Collection = {
-  totalCommitContributions: number;
-  totalPullRequestReviewContributions: number;
-  commitContributionsByRepository?: Counted;
-  pullRequestReviewContributionsByRepository?: Counted;
-};
-
-/** A person's commits and reviews in public repositories in each Window, asked of GitHub for exactly those days; null without a token or when GitHub does not answer. */
-async function countsOf(
-  deps: ProfileDeps,
-  token: string | null,
-  login: string,
-): Promise<VersusPerson["counted"] | null> {
-  if (!token) return null;
-  const to = Math.floor(Date.now() / 1000);
-  const from = (span: VersusSpan) =>
-    new Date((to - VERSUS_SPANS[span] * 86_400) * 1000).toISOString();
-  const answer = await graphql<{
-    user: Partial<Record<"month" | "quarter" | "year", Collection>> | null;
-  }>({ api: deps.github.api, token, fetcher: deps.github.fetcher }, COUNTS, {
-    login,
-    to: new Date(to * 1000).toISOString(),
-    month: from("30d"),
-    quarter: from("90d"),
-    year: from("1y"),
-  }).catch(() => null);
-  const count = (c: Collection | undefined) =>
-    c && {
-      commits: inPublic(c.totalCommitContributions, c.commitContributionsByRepository),
-      reviews: inPublic(
-        c.totalPullRequestReviewContributions,
-        c.pullRequestReviewContributionsByRepository,
-      ),
+/** A person's commits and reviews in public repositories in each Window, from the days GitHub listed; undefined when it listed none. */
+function countedOf({ year }: Profile, at: number): VersusPerson["counted"] {
+  if (!year) return undefined;
+  const today = Math.floor(at / 86_400);
+  const count = (span: VersusSpan) => {
+    const from = today - VERSUS_SPANS[span] + 1;
+    return {
+      commits: sumSince(year.commits, year.firstDay, from),
+      reviews: sumSince(year.reviews, year.firstDay, from),
     };
-  const month = count(answer?.user?.month);
-  const quarter = count(answer?.user?.quarter);
-  const year = count(answer?.user?.year);
-  return month && quarter && year ? { "30d": month, "90d": quarter, "1y": year } : null;
+  };
+  return { "30d": count("30d"), "90d": count("90d"), "1y": count("1y") };
 }
 
-async function read(deps: ProfileDeps, login: string, reader: ProfileViewer, full = true) {
+type Behind = { again?: boolean };
+
+async function read(deps: ProfileDeps, login: string, reader: ProfileViewer, behind?: Behind) {
   if (!isLogin(login)) throw new SiteError(404, "That is not a GitHub username.");
   const chosen = await choicesOf(deps, login);
   if (chosen.hidden || !chosen.versus)
     throw new SiteError(404, `@${login} has chosen to stay out of comparisons.`);
   const since = Math.floor(Date.now() / 86_400_000) * 86_400 - VERSUS_PRS_FOR;
-  const p = await readProfile(deps, reader, login, full, full ? since : undefined);
+  const p = behind
+    ? await profileNow(deps, reader, login, { full: true, since, wait: false, ...behind })
+    : await readProfile(deps, reader, login, true, since);
   const engine = await survivingTotal(deps.db, login);
   return { p, engine };
 }
@@ -143,6 +115,7 @@ export function personOf(
     engine: engine ? { surviving: engine.surviving, oldest: engine.oldest } : null,
     now: at,
   };
+  const counted = countedOf(p, at);
   return {
     identity: p.identity,
     totals: p.totals,
@@ -160,7 +133,15 @@ export function personOf(
     archetypes: archetypesOf(input),
     achievements: achievementsOf(input),
     repositories: p.repositories.filter((r) => !r.private).length,
-    read: { prs: p.read.prs, prsTotal: p.read.prsTotal, complete: p.read.complete },
+    read: {
+      prs: p.read.prs,
+      prsTotal: p.read.prsTotal,
+      complete: p.read.complete,
+      ...(p.read.missing ? { missing: p.read.missing } : {}),
+      ...(p.read.reading ? { reading: true } : {}),
+      ...(p.read.failed ? { failed: true } : {}),
+    },
+    ...(counted ? { counted } : {}),
     merged: mergedOf(p, firstDay + from),
     windows: {
       "30d": windowTotals(p, VERSUS_SPANS["30d"], at),
@@ -170,27 +151,23 @@ export function personOf(
   };
 }
 
-/** Two people side by side in full: each view's winner, then their years, languages, traits and the repositories they share; read from GitHub by `reader` when not stored, with their pull requests of the last three years unless `full` is false, when what needs those waits for a second read. */
+/** Two people side by side in full: each view's winner, then their years, languages, traits and the repositories they share; read from GitHub by `reader` when not stored, with their pull requests of the last three years. With `behind` it answers with what is stored, each person saying whether more is being read; `again` asks GitHub once more after it failed. */
 export async function versusFullOf(
   deps: ProfileDeps,
   a: string,
   b: string,
   reader: ProfileViewer = STORED_ONLY,
-  full = true,
+  behind?: Behind,
 ): Promise<VersusFull> {
   if (a.toLowerCase() === b.toLowerCase())
     throw new SiteError(400, "A Versus needs two different people.");
-  const [x, y] = await Promise.all([read(deps, a, reader, full), read(deps, b, reader, full)]);
-  const token = full ? await reader.token().catch(() => null) : null;
-  const [ca, cb] = await Promise.all([countsOf(deps, token, a), countsOf(deps, token, b)]);
-  const counted = (p: VersusPerson, c: VersusPerson["counted"] | null): VersusPerson =>
-    c ? { ...p, counted: c } : p;
+  const [x, y] = await Promise.all([read(deps, a, reader, behind), read(deps, b, reader, behind)]);
   const [sa, sb] = [side(x.p, x.engine?.surviving ?? null), side(y.p, y.engine?.surviving ?? null)];
   return {
     a: sa,
     b: sb,
     rows: versusRows(sa, sb),
-    people: { a: counted(personOf(x.p, x.engine), ca), b: counted(personOf(y.p, y.engine), cb) },
+    people: { a: personOf(x.p, x.engine), b: personOf(y.p, y.engine) },
     shared: sharedRepositories(x.p.repositories, y.p.repositories),
     between: betweenOf(x.p, y.p),
   };

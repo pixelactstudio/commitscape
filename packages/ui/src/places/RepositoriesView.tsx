@@ -73,6 +73,14 @@ const yearLabel = (r: MyRepository) =>
         r.yourCommits ? `, ${grouped(r.yourCommits)} of them yours` : ""
       }`;
 
+const lastDayWords = (rest: readonly MyRepository[]) => {
+  const dated = rest.filter((r) => r.lastCommit !== null).length;
+  if (dated === 0) return "";
+  return dated === rest.length
+    ? " The day beside each is its last change."
+    : " A day beside one is its last change.";
+};
+
 const isNew = (r: MyRepository) =>
   r.days !== null &&
   r.commits !== null &&
@@ -142,7 +150,10 @@ export function RepositoriesView(props: RepositoriesViewProps) {
     kept.length,
   );
   const chips = whoseChips(kept, login);
-  const rows = [...waiting, ...shown];
+  const rows = sort === "visit" ? [...waiting, ...shown] : shown;
+  const line = (r: MyRepository) => <PhoneLine key={r.id} repo={r} login={login} now={now} />;
+  const phone = (r: MyRepository) =>
+    waiting.includes(r) ? <PhoneWaiting key={r.id} repo={r} needs={needs} /> : line(r);
   const head = SORTS.find((s) => s.value === sort)!.head;
   const menuOf = (r: MyRepository): (MenuChoice | null)[] => [
     { id: "open", label: "Open", icon: ArrowRight, href: pageOf(r) },
@@ -294,16 +305,12 @@ export function RepositoriesView(props: RepositoriesViewProps) {
             </ul>
           </div>
           <div className="flex flex-col sm:hidden">
-            {waiting.map((r) => (
-              <PhoneWaiting key={r.id} repo={r} needs={needs} />
-            ))}
+            {sort === "visit" && waiting.map(phone)}
             <div className="flex h-9 items-center gap-3 border-y border-line-default bg-surface-sunken px-4 type-body-14 text-secondary">
               <span className="flex-1">{head}</span>
               <span>Commits in 12 months</span>
             </div>
-            {shown.map((r) => (
-              <PhoneLine key={r.id} repo={r} login={login} now={now} />
-            ))}
+            {shown.map(sort === "visit" ? line : phone)}
           </div>
         </>
       )}
@@ -313,7 +320,7 @@ export function RepositoriesView(props: RepositoriesViewProps) {
             <div className="flex flex-wrap items-baseline gap-x-2 px-2">
               <h3 className="type-heading-16 text-primary">The other {rest.length}</h3>
               <p className="type-body-14 text-secondary">
-                You have not opened them for a month. The day beside each is its last change.
+                You have not opened them for a month.{lastDayWords(rest)}
               </p>
             </div>
             <ul className="columns-4 gap-6 @max-4xl:columns-2">

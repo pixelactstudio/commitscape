@@ -100,9 +100,15 @@ impl Analysis<'_> {
         let mut lately: HashMap<AuthorId, u32> = HashMap::new();
         let mut earlier: HashMap<AuthorId, u32> = HashMap::new();
         let mut in_year: HashMap<AuthorId, u32> = HashMap::new();
+        let (mut commits, mut commits_before) = (0, 0);
         for c in self.history_commits() {
             if c.is_merge() || c.time > end {
                 continue;
+            }
+            if c.time > recent {
+                commits += 1;
+            } else if c.time > before {
+                commits_before += 1;
             }
             let Some(person) = self.person_of(c) else {
                 continue;
@@ -175,8 +181,8 @@ impl Analysis<'_> {
             releases,
             answers,
             trend: Trend {
-                commits: lately.values().sum(),
-                commits_before: earlier.values().sum(),
+                commits,
+                commits_before,
                 people: lately.len() as u32,
                 people_before: earlier.len() as u32,
             },

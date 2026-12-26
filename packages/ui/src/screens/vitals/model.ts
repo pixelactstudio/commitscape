@@ -9,7 +9,7 @@ import type {
 } from "@commitscape/data";
 import type { Sign } from "../../drawings";
 import { hours, MONTHS } from "../../drawings/format";
-import { grouped } from "../../format";
+import { date, dayAt, grouped } from "../../format";
 import { ago, capital, inWords } from "../say";
 
 export const STATES: readonly { state: VitalsStatus; word: string; means: string }[] = [
@@ -29,13 +29,13 @@ const DAY = 86_400;
 function releasedWords(days: number): string {
   if (days < 1) return "today";
   if (days < 2) return "yesterday";
-  if (days < 45) return `${Math.round(days)} days ago`;
+  if (days < 45) return `${days} days ago`;
   if (days < 365) return `${Math.round(days / 30.4)} months ago`;
   return days < 730 ? "over a year ago" : `${Math.floor(days / 365)} years ago`;
 }
 
-/** Why the repository stands where it does, in sentences. */
-export function stateWords(v: Vitals): string {
+/** Why the repository stands where it does, in sentences, its last commit and release told on the Report clock. */
+export function stateWords(v: Vitals, { now, offset }: { now: number; offset: number }): string {
   const keep = v.maintainers.length;
   const why: Record<VitalsStatus, string> = {
     active:
@@ -49,27 +49,32 @@ export function stateWords(v: Vitals): string {
   };
   const facts: string[] = [];
   if (v.last_commit !== null) {
-    const old = v.anchor - v.last_commit;
+    const old = now - v.last_commit;
     facts.push(
       old < 30 * DAY
-        ? `the last commit is ${ago(v.anchor, v.last_commit).replace(/ ago$|^yesterday$/, "") || "one day"} old`
-        : `the last commit was ${ago(v.anchor, v.last_commit)}`,
+        ? `the last commit is ${ago(now, v.last_commit).replace(/ ago$|^yesterday$/, "") || "one day"} old`
+        : `the last commit was on ${date(v.last_commit, offset)}`,
     );
   }
-  if (v.releases.since_last_days !== null)
-    facts.push(`the last release came out ${releasedWords(v.releases.since_last_days)}`);
+  if (v.releases.since_last_days !== null) {
+    const released = v.anchor - v.releases.since_last_days * DAY;
+    facts.push(
+      `the last release came out ${releasedWords(dayAt(now, offset) - dayAt(released, offset))}`,
+    );
+  }
   return facts.length ? `${why[v.status]} ${capital(facts.join(", "))}.` : why[v.status];
 }
 
 export const inHours = (seconds: number) => hours(seconds / 3600);
 
-/** The median wait of the month of the trend that stands nearest before each point. */
+/** The median wait of the month of the trend that stands nearest to each point; the last point is now, and has the trend's last. */
 export function reviewAt(
   points: readonly SignPoint[],
   trend: ReviewTrend | null | undefined,
 ): (number | null)[] {
   const months = trend?.read ? trend.months : [];
-  return points.map((p) => {
+  return points.map((p, i) => {
+    if (i === points.length - 1) return months.at(-1)?.median ?? null;
     let found: number | null = null;
     let away = 45 * DAY;
     for (const m of months) {
@@ -122,7 +127,7 @@ export function signsOf(signs: Signs, reviews: (number | null)[] | null, phone: 
             id: "review",
             name: "First review",
             phone: "First review",
-            note: "Median wait",
+            note: "Median wait, 12 months",
             values: reviews,
             format: inHours,
           },

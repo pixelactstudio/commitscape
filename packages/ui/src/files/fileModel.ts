@@ -1,5 +1,6 @@
 import type { BlameRange, GitPerson } from "@commitscape/data";
 import type { Part, Run } from "../drawings";
+import { dayAt } from "../format";
 import { ago, firstName } from "./words";
 
 export function linesOf(text: string): string[] {
@@ -97,13 +98,14 @@ const painted = (tones: (string | null)[], legend: Legend[]): Painted => ({
   runs: runsOf(tones),
 });
 
-const yearOf = (seconds: number) => new Date(seconds * 1000).getUTCFullYear();
+const yearOf = (seconds: number, offset: number) =>
+  new Date(dayAt(seconds, offset) * 86_400_000).getUTCFullYear();
 
 const STEPS = [6, 5, 4, 3, 2, 1];
 
 /** Lines by the year they were written: the newest year strongest, the years past the sixth together. */
-export function byYear(ranges: readonly BlameRange[], total: number): Painted {
-  const years = eachLine(ranges, total, (r) => yearOf(r.at));
+export function byYear(ranges: readonly BlameRange[], total: number, offset = 0): Painted {
+  const years = eachLine(ranges, total, (r) => yearOf(r.at, offset));
   const found = [...new Set(years.filter((y): y is number => y !== null))].sort((a, b) => b - a);
   const step = (year: number) => STEPS[Math.min(found.indexOf(year), STEPS.length - 1)]!;
   const legend = found.slice(0, STEPS.length).map((year, i) => ({
@@ -117,10 +119,15 @@ export function byYear(ranges: readonly BlameRange[], total: number): Painted {
 }
 
 /** The share of the lines written in the year of `now`, or null when blame says nothing. */
-export function thisYear(ranges: readonly BlameRange[], total: number, now: number): number | null {
-  const years = eachLine(ranges, total, (r) => yearOf(r.at)).filter((y) => y !== null);
+export function thisYear(
+  ranges: readonly BlameRange[],
+  total: number,
+  now: number,
+  offset = 0,
+): number | null {
+  const years = eachLine(ranges, total, (r) => yearOf(r.at, offset)).filter((y) => y !== null);
   if (!years.length) return null;
-  const year = yearOf(now);
+  const year = yearOf(now, offset);
   return years.filter((y) => y === year).length / years.length;
 }
 
@@ -167,18 +174,19 @@ export function notesOf(
   ranges: readonly BlameRange[],
   now: number,
   isYou: (p: GitPerson) => boolean,
+  offset = 0,
 ): Note[] {
   let before = "";
   const notes: Note[] = [];
   for (const r of [...ranges].sort((a, b) => a.from - b.from)) {
-    const d = new Date(r.at * 1000);
+    const d = new Date(dayAt(r.at, offset) * 86_400_000);
     const key = `${keyOf(r.person)} ${d.getUTCFullYear()} ${d.getUTCMonth()}`;
     if (key === before) continue;
     before = key;
     const name = isYou(r.person) ? "You" : firstName(r.person.name);
     notes.push({
       line: r.from,
-      words: `${name}, ${ago(r.at, now)}`,
+      words: `${name}, ${ago(r.at, now, offset)}`,
       title: `${r.subject}. ${r.person.name}, ${r.sha.slice(0, 7)}`,
       sha: r.sha,
     });

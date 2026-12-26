@@ -86,6 +86,25 @@ export const v: VersusFull = {
   between: null,
 };
 
+const waiting = (p: VersusPerson, ended: "reading" | "failed"): VersusPerson => ({
+  ...p,
+  read: {
+    prs: 0,
+    prsTotal: 100,
+    complete: false,
+    reading: ended === "reading",
+    failed: ended === "failed",
+  },
+  windows: undefined,
+  counted: undefined,
+  totals: { ...p.totals, linesAdded: null, hoursToMerge: null },
+});
+
+const partly = (ended: "reading" | "failed"): VersusFull => ({
+  ...v,
+  people: { a, b: waiting(b, ended) },
+});
+
 const picker = (
   <Button size="sm" icon={SwitchHorizontal01}>
     Somebody else
@@ -123,13 +142,17 @@ const gallery: Gallery = {
       name: "Still reading",
       width: 1440,
       height: 1827,
-      node: framed(<VersusView {...base} you={null} together="loading" reading />),
+      node: framed(
+        <VersusView {...base} v={partly("reading")} you={null} together="loading" reading />,
+      ),
     },
     {
       name: "A part failed",
       width: 1440,
       height: 1827,
-      node: framed(<VersusView {...base} together="failed" failed onRetry={() => {}} />),
+      node: framed(
+        <VersusView {...base} v={partly("failed")} together="failed" failed onRetry={() => {}} />,
+      ),
     },
   ],
 };

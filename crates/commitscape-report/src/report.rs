@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use commitscape_core::{AuthorId, Index, ParentTable};
-use commitscape_metrics::{Analysis, Options, Span};
+use commitscape_metrics::{report_offset, Analysis, Mainline, Options, Span};
 use rayon::prelude::*;
 use serde::Serialize;
 
@@ -72,6 +72,7 @@ impl Report {
             history: "complete".to_string(),
             lines: if self.lines_counted { "counted" } else { "off" }.to_string(),
             avatars: self.avatars,
+            offset: report_offset(&self.index, Mainline::of(&self.mainline)),
         }
     }
 

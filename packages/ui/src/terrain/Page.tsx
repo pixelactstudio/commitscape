@@ -25,6 +25,7 @@ import { HistoryStrip } from "../drawings/HistoryStrip";
 import type { LandFile } from "../drawings/land";
 import { Button } from "../ds/Button";
 import { cx } from "../ds/cx";
+import { useReportClock } from "../ds/now";
 import { SHEET, VEIL } from "../ds/frame/PhoneNav";
 import { IconButton } from "../ds/IconButton";
 import { PhoneSheetHead } from "../ds/PhoneSheetHead";
@@ -203,6 +204,8 @@ export function TerrainPage(props: TerrainPageProps) {
 
   const laid = shown?.laid ?? null;
   const scene = shown?.scene ?? null;
+  const { now, offset } = useReportClock();
+  const asOf = ground && scene && scene.to < ground.newest ? scene.to : now;
   const level = laid?.level ?? null;
   const span = spanWords(view.from, view.to, ground?.origin ?? 0);
   const lit = hover ?? only;
@@ -552,7 +555,15 @@ export function TerrainPage(props: TerrainPageProps) {
         const said =
           laid &&
           scene &&
-          pointedLines(laid, scene, { rank: col.files[0]!, island: col.island }, null, null, span);
+          pointedLines(
+            laid,
+            scene,
+            { rank: col.files[0]!, island: col.island },
+            null,
+            null,
+            span,
+            asOf,
+          );
         return { title: said ? said.title : "", detail: said ? `${said.lines.join(". ")}.` : "" };
       }}
       names={(i) => {
@@ -578,6 +589,7 @@ export function TerrainPage(props: TerrainPageProps) {
           column?.rank === pointed.rank ? column : null,
           pointed.rank >= 0 ? ownerWords(ground, scene, pointed.rank, you) : null,
           span,
+          asOf,
         )
       : null;
 
@@ -604,7 +616,6 @@ export function TerrainPage(props: TerrainPageProps) {
         parentName={name}
         gone={stretch.gone}
         left={stretch.left}
-        now={ground.newest}
         people={ground.people}
         you={you}
         span={span}
@@ -616,7 +627,7 @@ export function TerrainPage(props: TerrainPageProps) {
     ) : null;
 
   const finding = replay
-    ? `${shortMonth(replay.to)}: ${grouped(scene?.files ?? 0)} of the files of today`
+    ? `${shortMonth(replay.to, offset)}: ${grouped(scene?.files ?? 0)} of the files of today`
     : laid && scene
       ? findingOf(laid, scene, you, span)
       : null;

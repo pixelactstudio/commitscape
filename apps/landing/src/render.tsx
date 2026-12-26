@@ -1,8 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { PRODUCT } from "@commitscape/data";
+import { DrawnAsOfContext } from "@commitscape/ui/ds";
 import { themeCss } from "@commitscape/ui/theme";
 import { drawShelf } from "./cards";
 import { LANDING_URL } from "./env";
+import { ANCHOR } from "./page/atlas";
 import { Page } from "./page/Page";
 
 export const TITLE = `${PRODUCT}: know any repository by its history`;
@@ -59,7 +61,13 @@ export async function render() {
   return {
     head,
     theme: `<style>${themeCss()}</style>`,
-    body: asPictures(renderToStaticMarkup(<Page shelf={shelf} />)),
+    body: asPictures(
+      renderToStaticMarkup(
+        <DrawnAsOfContext value={ANCHOR}>
+          <Page shelf={shelf} />
+        </DrawnAsOfContext>,
+      ),
+    ),
     files: Object.assign({}, ...shelf.map((card) => card.files)) as Record<string, string>,
   };
 }

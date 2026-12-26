@@ -65,6 +65,10 @@ type Picture = (form: CardForm, theme: Theme, narrow: boolean) => string;
 type Look = "card" | "phone" | "readme";
 
 const THEMES: Theme[] = ["light", "dark"];
+
+/** What a picture is of: the old one stays while only its colours change, never while it becomes another Card or shape. */
+const pictured = (form: CardForm) => `${form.base}/${form.shape}`;
+
 const ROOMY_ONLY = "hidden [@media(min-height:860px)_and_(min-width:1024px)]:block";
 const ROOMY_HIDDEN = "[@media(min-height:860px)_and_(min-width:1024px)]:hidden";
 
@@ -144,6 +148,25 @@ const count = (n: number) =>
   ][n] ?? String(n);
 
 const FIRST_ON_PHONE = 6;
+
+/** Why a group has no Card, and what brings one. */
+const NONE: Record<AboutKind, { before: (name: string) => string; open: string; after: string }> = {
+  repository: {
+    before: (name) => `Nothing public is read of ${name} yet.`,
+    open: "Open it",
+    after: ", and its Cards appear here once it is read.",
+  },
+  organisation: {
+    before: (name) => `No public repository of ${name} is read yet.`,
+    open: "Open one of them",
+    after: ", and its Card appears here once that is read.",
+  },
+  versus: {
+    before: (name) => `There is nothing to put beside ${name} yet.`,
+    open: "Open their Profile",
+    after: ", and the Card appears here once it is read.",
+  },
+};
 
 function Row({
   entry,
@@ -242,15 +265,15 @@ function Sections({
           <p className="px-2 pb-2 type-small-13 text-secondary">
             {named ? (
               <>
-                Nothing is read of {named.name} yet.{" "}
+                {NONE[section.about].before(named.name)}{" "}
                 <a
                   href={pageOf(section.about, named.name)}
                   className="inline-flex items-center gap-1 text-primary underline"
                 >
-                  Open it once
+                  {NONE[section.about].open}
                   <LinkExternal01 size={12} aria-hidden />
                 </a>
-                , and its Cards appear here.
+                {NONE[section.about].after}
               </>
             ) : (
               "Choose one, and its Cards appear here."
@@ -303,6 +326,7 @@ function Readme({
           <Bars widths={["w-full", "w-2/3"]} />
         </span>
         <SteadyImage
+          key={pictured(form)}
           src={picture(form, theme, false)}
           alt={`${entry.alt}, in ${theme}`}
           width={form.width}
@@ -436,6 +460,7 @@ export function CardsView({
                   style={{ "--ratio": form.width / form.height } as CSSProperties}
                 >
                   <SteadyImage
+                    key={pictured(form)}
                     src={picture(form, t, false)}
                     alt={`${entry.alt}, in ${t}`}
                     width={form.width}
@@ -447,6 +472,7 @@ export function CardsView({
             {seen === "phone" && (
               <div className="w-full" style={{ maxWidth: NARROW_SIZE.width * 1.4 }}>
                 <SteadyImage
+                  key={pictured(form)}
                   src={picture(form, theme, true)}
                   alt={`${entry.alt}, in ${theme}, smaller`}
                   width={NARROW_SIZE.width}

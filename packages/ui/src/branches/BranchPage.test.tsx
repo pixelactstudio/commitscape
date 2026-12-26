@@ -21,8 +21,9 @@ const facts: BranchFacts = {
   subject: "Try the idea",
   parent: null,
   pull: null,
-  anchor: NOW,
+  now: NOW,
   trunk: "main",
+  kept: "unread",
 };
 
 const page: BranchPageProps = {

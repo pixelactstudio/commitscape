@@ -413,6 +413,7 @@ pub fn run(args: DepsArgs) -> anyhow::Result<()> {
         registries.as_ref(),
         client.as_ref().map_err(Clone::clone),
         anchor,
+        None,
     );
     match &asked {
         GitHubAsked::Read => {}

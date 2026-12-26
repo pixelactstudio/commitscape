@@ -9,18 +9,19 @@ const DAY = 86_400_000;
 export function useWaiting(login: string | null): number | null {
   const hydrated = useHydrated();
   const { data } = useQuery({ ...needsQuery(), enabled: false });
-  const asked = hydrated && data && data.github !== "failed" ? data.items.length : null;
+  const asked = hydrated && data ? data.items.length : null;
+  const whole = data?.github !== "failed";
   const [kept, setKept] = useState<number | null>(null);
   useEffect(() => {
     if (!login) return;
     const name = `waiting:${login.toLowerCase()}`;
     try {
-      if (asked !== null) localStorage.setItem(name, `${asked} ${Date.now()}`);
+      if (asked !== null && whole) localStorage.setItem(name, `${asked} ${Date.now()}`);
       const [count, at] = (localStorage.getItem(name) ?? "").split(" ").map(Number);
       setKept(at !== undefined && Date.now() - at < DAY ? (count ?? null) : null);
     } catch {
       setKept(null);
     }
-  }, [login, asked]);
+  }, [login, asked, whole]);
   return login ? (asked ?? kept) : null;
 }

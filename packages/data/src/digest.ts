@@ -30,13 +30,14 @@ export type VitalsReading = {
   bus_factor: number | null;
 };
 
-/** One week of a repository, Monday to Sunday in UTC: its commits and people on the default branch, who made their first commit, the pull requests merged, the releases, and how its Vitals changed since the week before. */
+/** One week of a repository, Monday to Sunday in UTC: its commits on the default branch, Bots' among them, the people who made the others, who made their first commit, the pull requests merged, the releases, and how its Vitals changed since the week before. */
 export type Digest = {
   repo: string;
   from: number;
   to: number;
   latest: number;
   commits: number;
+  bots: number;
   people: number;
   new_people: DigestPerson[];
   pulls: { merged: number; list: DigestPull[] } | null;

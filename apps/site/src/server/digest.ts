@@ -3,6 +3,7 @@ import { and, between, count, desc, eq } from "drizzle-orm";
 import {
   key,
   lastWeek,
+  madeBy,
   WEEK,
   weekStart,
   type Digest,
@@ -14,6 +15,7 @@ import {
 } from "@commitscape/data";
 import { now, schema, type Db } from "@commitscape/server";
 import { SiteError } from "./http";
+import { repositoryWeeks } from "./repository-days";
 
 const { githubReleases, pullRequests, vitalsWeeks } = schema;
 
@@ -31,6 +33,7 @@ type Repo = {
   owner: string;
   name: string;
   pullsReadAt: number | null;
+  indexId: number | null;
 };
 
 /** The week a digest is asked for: `from` when it is a Monday 00:00 UTC no later than the last whole week, else the last whole week; a 400 for any other `from`. */
@@ -136,7 +139,8 @@ export async function digestOf(
     ask(key("/api/releases", { top: 200 })) as Promise<{ tags?: Tag[] } | null>,
     ask("/api/vitals") as Promise<Vitalish | null>,
   ]);
-  const [merged, list, published, read] = await Promise.all([
+  const [weeks, merged, list, published, read] = await Promise.all([
+    repositoryWeeks(db, repo.indexId === null ? [] : [repo.id], from, to),
     db
       .select({ n: count() })
       .from(pullRequests)
@@ -166,13 +170,15 @@ export async function digestOf(
       shipped.set(t.name, { tag: t.name, at: t.time, url: null });
   for (const r of published)
     shipped.set(r.tag, { tag: r.tag, at: shipped.get(r.tag)?.at ?? r.at ?? from, url: r.url });
+  const week = weeks.get(repo.id);
   return {
     repo: `${repo.owner}/${repo.name}`,
     from,
     to,
     latest,
-    commits: people?.basis?.commits ?? 0,
-    people: people?.basis?.people ?? 0,
+    commits: week?.commits ?? people?.basis?.commits ?? 0,
+    bots: week?.bots ?? 0,
+    people: week?.people ?? people?.basis?.people ?? 0,
     new_people: people?.first_timers ?? [],
     pulls:
       repo.pullsReadAt === null
@@ -199,12 +205,12 @@ const plural = (n: number, one: string, more: string) => `${n} ${n === 1 ? one :
 
 /** A digest's title: the repository and its week. */
 export const digestTitle = (d: Digest): string =>
-  `${d.repo}: the week of ${day(d.from)} to ${day(d.to)}`;
+  `${d.repo}: the week of ${day(d.from)} to ${day(d.to)}, UTC`;
 
 /** A digest as lines of text for a chat message or a feed item, linking to its page at `url`. */
 export function digestLines(d: Digest, url: string): string[] {
   const lines = [
-    `${plural(d.commits, "commit", "commits")} by ${plural(d.people, "person", "people")} on the default branch.`,
+    `${plural(d.commits, "commit", "commits")} ${madeBy(d.people, d.bots)} on the default branch.`,
   ];
   if (d.new_people.length > 0)
     lines.push(

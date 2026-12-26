@@ -31,7 +31,7 @@ export function dayLabel(d: Date): string {
 /** The dates a span covers, written out; all time starts at `first` when it is known. */
 export function spanRange(span: YouSpan, now = new Date(), first?: Date | null): string | null {
   const days = spanDays(span);
-  const from = days === null ? first : new Date(now.getTime() - days * 86_400_000);
+  const from = days === null ? first : new Date(now.getTime() - (days - 1) * 86_400_000);
   return from ? `${dayLabel(from)} – ${dayLabel(now)}` : null;
 }
 

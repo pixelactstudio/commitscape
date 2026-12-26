@@ -1,14 +1,18 @@
 use std::collections::{HashMap, HashSet};
 
 use commitscape_core::{AuthorId, FileId, HeadFile, Index};
-use commitscape_metrics::{Analysis, Owner, Window};
+use commitscape_metrics::{Analysis, Window};
 use serde::Serialize;
 
 use super::ground::{
     counted, inside_of, next_of, written, Axis, Counted, Group, Groups, Knower, LandFile, Nested,
     RowMain, Tally, TopFolders,
 };
-use super::risk::{self, hot, people_by_file, Periods};
+use super::risk::{
+    self, hot,
+    summary::{is_code_file, main_owners_counted},
+    Periods,
+};
 use super::Input;
 use crate::api::{role_word, Context, PersonRef};
 use crate::presence::{Lasts, Presence};
@@ -121,8 +125,14 @@ pub struct FileLine {
     pub yours: Option<Counted>,
 }
 
-fn hot_files(a: &Analysis<'_>) -> HashSet<FileId> {
-    hot(a).found.iter().map(|h| h.file).collect()
+/// The Window's Hotspots with the Code Role, the ones the Risk map lists.
+pub fn hot_files(a: &Analysis<'_>) -> HashSet<FileId> {
+    hot(a)
+        .found
+        .iter()
+        .map(|h| h.file)
+        .filter(|&f| is_code_file(a.index(), f))
+        .collect()
 }
 
 struct Teller<'c> {
@@ -139,7 +149,7 @@ impl Teller<'_> {
             files: g.files,
             commits: t.commits,
             counts: t.counts.clone(),
-            last: g.last,
+            last: g.last.max(t.last),
             hotspots: g.hotspots,
             main: t.main(self.index, self.cx, self.lasts),
             yours: yours.map(Tally::counted),
@@ -187,7 +197,7 @@ impl Folders {
                     files: g.files,
                     commits: t.commits,
                     counts: t.counts.clone(),
-                    last: g.last,
+                    last: g.last.max(t.last),
                     hotspots: g.hotspots,
                     main: t.main(index, &cx, &lasts),
                     inside: inside
@@ -218,10 +228,6 @@ impl Folders {
             total: tops.groups.list.len() as u32,
         }
     }
-}
-
-fn main_of(owners: &HashMap<FileId, Vec<Owner>>, file: FileId) -> Option<AuthorId> {
-    owners.get(&file)?.first().map(|o| o.author)
 }
 
 /// A folder and what is right inside it as groups: the folder itself first, then its folders, then its longest files.
@@ -342,10 +348,10 @@ impl FolderFacts {
         let under: Vec<&HeadFile> = written(index)
             .filter(|h| opened.groups.of(h.file).any(|g| g == 0))
             .collect();
-        let owners = people_by_file(&whole, Some(&under.iter().map(|h| h.file).collect()));
+        let owners = main_owners_counted(&whole, Some(&under.iter().map(|h| h.file).collect()));
         let mut by_owner: HashMap<AuthorId, (u32, u64)> = HashMap::new();
         for h in &under {
-            if let Some(p) = main_of(&owners, h.file) {
+            if let Some(p) = owners.get(&h.file).map(|o| o.author) {
                 let e = by_owner.entry(p).or_default();
                 e.0 += 1;
                 e.1 += u64::from(h.loc);
@@ -408,7 +414,7 @@ impl FolderFacts {
             fixes: tally.fixes,
             repo_commits: found.commits,
             repo_fixes: found.fixes,
-            last: row.last,
+            last: row.last.max(tally.last),
             hotspots: row.hotspots,
             main: tally.main(index, &cx, &lasts),
             holder: holder.map(|(p, (files, lines))| FolderHolder {
@@ -451,7 +457,7 @@ impl FolderFacts {
                 .into_iter()
                 .take(LONGEST)
                 .map(|h| {
-                    let owner = main_of(&owners, h.file);
+                    let owner = owners.get(&h.file).map(|o| o.author);
                     LandFile {
                         path: index.paths.path_lossy(h.file),
                         lines: h.loc,
@@ -515,6 +521,40 @@ mod tests {
             ("Bob", 3, 0.6)
         );
         assert_eq!(f.folders[1].last, Some(ANCHOR - 9 * 86_400));
+    }
+
+    #[test]
+    fn a_folder_last_changed_when_a_file_no_longer_in_it_did() {
+        let mut index = Script::new()
+            .commit(80, ANN, &["src/kept.rs"])
+            .commit(20, ANN, &["src/gone.rs"])
+            .lines("src/kept.rs", 10)
+            .index();
+        let gone = index.paths.get(b"src/gone.rs").unwrap();
+        index.head.retain(|h| h.file != gone);
+        let a = Analysis::new(&index, Window::last(90, ANCHOR), Options::default());
+        let input = scripted::input(&index, &[]);
+        let last = Some(ANCHOR - 20 * 86_400);
+        assert_eq!(Folders::of(&input, &a, "90d").folders[0].last, last);
+        let facts = FolderFacts::of(&input, &a, "90d", "src/", None).unwrap();
+        assert_eq!(facts.last, last);
+    }
+
+    #[test]
+    fn folders_count_the_hotspots_the_risk_map_lists_the_code_ones() {
+        let index = Script::new()
+            .commits(5, 20, ANN, &["src/a.rs", "tests/a_test.rs"])
+            .commit(9, ANN, &["src/b.rs", "src/c.rs"])
+            .lines("src/a.rs", 50)
+            .lines("tests/a_test.rs", 50)
+            .lines("src/b.rs", 1)
+            .lines("src/c.rs", 1)
+            .index();
+        let a = Analysis::new(&index, Window::last(90, ANCHOR), Options::default());
+        assert_eq!(hot(&a).found.len(), 2);
+        let f = Folders::of(&scripted::input(&index, &[]), &a, "90d");
+        assert_eq!(f.hotspots, 1);
+        assert_eq!(f.folders.iter().map(|g| g.hotspots).sum::<u32>(), 1);
     }
 
     #[test]

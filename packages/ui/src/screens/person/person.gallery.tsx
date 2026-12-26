@@ -10,7 +10,6 @@ import {
   PERSON_NEW,
 } from "../../../gallery/atlas/crowd";
 import { TOTAL } from "../../../gallery/atlas";
-import { END } from "../../../gallery/atlas/random";
 import { Frame, PageBar, type FrameNav } from "../../ds";
 import { PeopleSkeleton } from "../People";
 import { PersonView, type PersonViewProps } from "./PersonView";
@@ -42,7 +41,6 @@ function One(props: Partial<PersonViewProps>) {
       whole={null}
       repo="atlas"
       window="1y"
-      anchor={END / 1000}
       login="jordan"
       you={false}
       readerLogin="maya"

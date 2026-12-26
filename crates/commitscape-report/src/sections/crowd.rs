@@ -160,8 +160,11 @@ impl<'i> Everyone<'i> {
             e.in_window += inside;
         }
         let first = made.values().map(|m| m.first).min().unwrap_or(window.to);
-        let weeks_start = Step::Week.start(first);
-        let weeks = (window.to - weeks_start).div_euclid(7 * DAY).max(0) as u32 + 1;
+        let weeks_start = Step::Week.start(whole.clock(first));
+        let weeks = (whole.clock(window.to) - weeks_start)
+            .div_euclid(7 * DAY)
+            .max(0) as u32
+            + 1;
         Everyone {
             lasts: Lasts::of(input.index, input.mainline, window.to),
             whole,
@@ -209,7 +212,7 @@ impl<'i> Everyone<'i> {
                 *weekly
                     .entry(p)
                     .or_default()
-                    .entry(self.week(c.landed_clock()))
+                    .entry(self.week(self.whole.clock(c.time)))
                     .or_default() += 1;
             }
         }
@@ -259,7 +262,8 @@ struct Layers {
 }
 
 fn layers(everyone: &Everyone<'_>) -> Layers {
-    let to = Month::of(everyone.whole.window().to).0;
+    let clock = |t: i64| everyone.whole.clock(t);
+    let to = Month::of(clock(everyone.whole.window().to)).0;
     let Some(first) = everyone.made.values().map(|m| m.first).min() else {
         return Layers {
             month_starts: Vec::new(),
@@ -267,7 +271,7 @@ fn layers(everyone: &Everyone<'_>) -> Layers {
             cohorts: Vec::new(),
         };
     };
-    let from = Month::of(first).0;
+    let from = Month::of(clock(first)).0;
     let months = (to - from).max(0) as usize + 1;
     let mut seen: HashSet<(u32, AuthorId)> = HashSet::new();
     let mut month_people = vec![0u32; months];
@@ -276,14 +280,14 @@ fn layers(everyone: &Everyone<'_>) -> Layers {
         let Some(p) = everyone.whole.person_of(c) else {
             continue;
         };
-        let m = ((Month::of(c.time).0 - from).max(0) as usize).min(months - 1);
+        let m = ((Month::of(clock(c.time)).0 - from).max(0) as usize).min(months - 1);
         if !seen.insert((m as u32, p)) {
             continue;
         }
         add(&mut month_people, m);
         let came = everyone.made.get(&p).map_or(c.time, |m| m.first);
         let counts = by_year
-            .entry(year_of(came))
+            .entry(year_of(clock(came)))
             .or_insert_with(|| vec![0; months]);
         add(counts, m);
     }
@@ -293,7 +297,7 @@ fn layers(everyone: &Everyone<'_>) -> Layers {
             let theirs = everyone
                 .made
                 .iter()
-                .filter(|(_, m)| year_of(m.first) == year);
+                .filter(|(_, m)| year_of(clock(m.first)) == year);
             let (mut came, mut here) = (0, 0);
             for (&p, _) in theirs {
                 came += 1;

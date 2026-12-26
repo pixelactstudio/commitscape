@@ -334,7 +334,10 @@ async function keepProfile(w: World, profile: Profile, scope = "public") {
     scope,
     identity: JSON.stringify(profile.identity),
     identityAt: now(),
-    raw: JSON.stringify({ months: {} }),
+    raw: JSON.stringify({
+      months: {},
+      listed: { spans: [], year: null, open: {}, unshown: {} },
+    }),
     data: JSON.stringify(profile),
     fetchedAt: profile.fetchedAt,
   });

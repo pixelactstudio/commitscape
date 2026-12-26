@@ -1,15 +1,23 @@
 import { useContext, useEffect, useMemo, useState } from "react";
-import { useQueries, useQuery } from "@tanstack/react-query";
-import type { FileTable, FolderFacts, Folders, Risk, Yours } from "@commitscape/data";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
+import {
+  TOP_MAX,
+  type FileTable,
+  type FolderFacts,
+  type Folders,
+  type Risk,
+  type Yours,
+} from "@commitscape/data";
 import { dataQuery, sectionOf, useLazyData, useSection, useSource } from "../data";
 import type { GitSource } from "../git/source";
 import { LoginsContext, useIsReader, useReader } from "../reader";
 import { useTo } from "../entityLink";
+import { useReportClock } from "../ds/now";
 import { codeLink, codePath, isFolderPath } from "../code/address";
 import { treeQuery } from "../code/data";
 import type { ScreenProps } from "../screens/props";
 import { person } from "../to";
-import { count } from "../drawings/format";
+import { count, num } from "../drawings/format";
 import { FilesView, RowsLoading, type FilesViewProps } from "./FilesView";
 import {
   filesSize,
@@ -25,6 +33,7 @@ import {
 import { columnWords, languageName, spanWords, windowStart } from "./words";
 
 const EVERY_FILE = 1000;
+const HOTSPOTS_PAGE = 200;
 const ROLES = [
   { value: "code", label: "Code" },
   { value: "test", label: "Test" },
@@ -62,6 +71,7 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
   const isYou = useIsReader();
   const { id: reader } = useReader();
   const to = useTo();
+  const { now } = useReportClock();
   const path = codePath(route);
   const told = useSection<Folders>("/api/folders", params);
   const folders = told.data;
@@ -90,13 +100,13 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
     top: EVERY_FILE,
     roles: narrow.role ?? "all",
   });
+  const [hotShown, setHotShown] = useState(HOTSPOTS_PAGE);
   const risk = useLazyData<Risk>(mode === "hotspots" && !searching ? "/api/risk" : null, {
     window: params.window,
     from: params.from,
     to: params.to,
     list: "hotspots",
-    top: EVERY_FILE,
-    roles: "all",
+    top: hotShown,
   });
   const yours = useLazyData<Yours>(reader === null ? null : "/api/yours", {
     ...params,
@@ -114,23 +124,26 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
     ),
   });
   const top = useQuery({
-    ...dataQuery<FolderFacts>(source, "/api/folder", folderParams(folders?.place ?? "")),
+    ...dataQuery<FolderFacts>(source, "/api/folder", folderParams("")),
     enabled: !!folders && mode === "folders" && !searching,
+    placeholderData: keepPreviousData,
   });
   const opened = new Map<string, Opened>(
     list.map((folder, i) => [folder, openedAs(asked[i]?.data)]),
   );
 
-  const rows = folders
-    ? treeRows({
-        told: folders,
-        open,
-        opened,
-        all,
-        yours: yours.data,
-        root: top.data ? openedAs(top.data) : null,
-      })
-    : null;
+  const rows =
+    folders && !top.isLoading
+      ? treeRows({
+          told: folders,
+          open,
+          opened,
+          all,
+          yours: yours.data,
+          root: top.data ? openedAs(top.data) : null,
+          head: tree.data,
+        })
+      : null;
 
   const address = (change: Parameters<typeof go>[0]) => go(change, true);
   const toggle = (folder: string, on: boolean) => {
@@ -191,7 +204,7 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
     if (risk.error) instead = <Instead words="The Hotspots could not be read." />;
     else if (!risk.data) waiting();
     else {
-      const hot = risk.data.hotspots.slice(0, 200).map((h): Found & { counts: number[] } => ({
+      const hot = risk.data.hotspots.map((h): Found & { counts: number[] } => ({
         path: h.path,
         lines: h.lines,
         commits: h.churn,
@@ -200,16 +213,26 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
         hot: false,
         counts: h.churn_by,
       }));
+      const total = risk.data.lists.hotspots?.total ?? hot.length;
+      const which =
+        hot.length < total
+          ? `The first ${num(hot.length)} of ${count(total, "Hotspot")}`
+          : count(total, "Hotspot");
+      busy = risk.stale;
       found = {
         rows: hot,
-        total: risk.data.hotspots.length,
-        words: hot.length
-          ? `${count(hot.length, "Hotspot")}, long files that keep changing ${spanWords(span)}.`
+        total,
+        words: total
+          ? `${which}, long code files that keep changing ${spanWords(span)}.`
           : `No file is a Hotspot ${spanWords(span)}.`,
+        more:
+          hot.length < total && hotShown < TOP_MAX
+            ? () => setHotShown((n) => Math.min(n + HOTSPOTS_PAGE, TOP_MAX))
+            : null,
       };
     }
   } else if (told.error) instead = <Instead words="The folders could not be read." />;
-  else if (told.gathering) instead = <RowsLoading />;
+  else if (told.gathering || !rows) instead = <RowsLoading />;
 
   return (
     <FilesView
@@ -224,6 +247,7 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
             : ""
       }
       strip={folders ? stripOf(folders) : null}
+      place={folders?.place ?? ""}
       selected={path || null}
       mode={mode}
       onMode={(m) => address({ view: m === "folders" ? undefined : m, find: undefined })}
@@ -253,15 +277,19 @@ export function Files({ git, meta, route, go, params }: ScreenProps & { git: Git
       instead={instead}
       columns={columnWords(span)}
       per={per}
-      now={meta.anchor}
-      since={windowStart(span, meta.anchor, route.from)}
+      now={now}
+      since={windowStart(
+        span,
+        meta.anchor,
+        route.from === undefined ? undefined : route.from * 86_400,
+      )}
       busy={busy}
       isYou={(p) => isYou({ id: p.id, login: p.login ?? logins.get(p.id) ?? null })}
       onOpenFolder={toggle}
       onMore={(folder) => setAll((now) => new Set([...now, folder]))}
       onRetry={(folder) => {
-        const i = list.indexOf(folder);
-        void asked[i]?.refetch();
+        if (folder === "") void top.refetch();
+        else void asked[list.indexOf(folder)]?.refetch();
       }}
       onFile={(file) => go({ ...codeLink(route, file), find: undefined, view: undefined })}
       folderHref={(folder) => git.href(codeLink(route, folder))}

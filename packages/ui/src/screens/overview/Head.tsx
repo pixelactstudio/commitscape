@@ -1,4 +1,4 @@
-import { cx, Presence, type PresenceState } from "../../ds";
+import { cx, Presence, useReportClock, type PresenceState } from "../../ds";
 import type { Outline } from "@commitscape/data";
 import { ago, percent, short } from "./words";
 
@@ -30,7 +30,11 @@ export function standingOf(
 
 type Fact = { value: string; label: string };
 
-function factsOf(repo: RepoInfo, outline: Outline | null, anchor: number): Fact[] {
+function factsOf(
+  repo: RepoInfo,
+  outline: Outline | null,
+  clock: { now: number; offset: number },
+): Fact[] {
   const out: Fact[] = [];
   const language = outline?.language;
   if (language)
@@ -45,7 +49,8 @@ function factsOf(repo: RepoInfo, outline: Outline | null, anchor: number): Fact[
   if (hidden)
     out.push({ value: "Private", label: repo.yours ? "only you can see it" : "with access only" });
   const last = outline?.releases.last;
-  if (last) out.push({ value: last.name, label: `released ${ago(last.time, anchor)}` });
+  if (last)
+    out.push({ value: last.name, label: `released ${ago(last.time, clock.now, clock.offset)}` });
   return out;
 }
 
@@ -60,7 +65,7 @@ export function Head({
   anchor: number;
 }) {
   const standing = standingOf(repo, outline, anchor);
-  const facts = factsOf(repo, outline, anchor);
+  const facts = factsOf(repo, outline, useReportClock());
   const long = repo.name.length > 24;
   return (
     <section

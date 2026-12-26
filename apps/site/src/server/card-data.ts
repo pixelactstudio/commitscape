@@ -36,9 +36,9 @@ import {
 import { repoId, schema } from "@commitscape/server";
 import { engineOf, survivingTotal } from "./engine";
 import { SiteError } from "./http";
-import { isHidden, unlistedAmong } from "./people";
+import { isBot, isHidden, unlistedAmong } from "./people";
 import { personDaysOf } from "./person-days";
-import { NotRead, publicOnly, STORED_ONLY, stillOpen } from "./profiles";
+import { asShown, NotRead, publicOnly, STORED_ONLY, upgraded } from "./profiles";
 import { reportEntry, type Deps } from "./repos";
 import { standingsOf } from "./standings";
 import { versusOf } from "./versus";
@@ -64,7 +64,9 @@ export async function storedProfile(deps: Deps, login: string): Promise<Profile 
     .select({ data: profiles.data, raw: profiles.raw })
     .from(profiles)
     .where(and(eq(profiles.login, login.toLowerCase()), eq(profiles.scope, "public")));
-  return row?.data && publicOnly(row) ? stillOpen(deps.db, JSON.parse(row.data) as Profile) : null;
+  return row?.data && publicOnly(row)
+    ? asShown(deps.db, upgraded(JSON.parse(row.data) as Profile))
+    : null;
 }
 
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
@@ -172,9 +174,9 @@ export async function personCardData(
     engineOf(deps, anonymous, login),
     survivingTotal(deps.db, login),
   ]);
-  const shift = end - (PERSON_DAYS - 2) - days.firstDay;
+  const shift = end - PERSON_DAYS + 1 - days.firstDay;
   const aligned = (list: readonly number[]) =>
-    Array.from({ length: PERSON_DAYS - 1 }, (_, i) => list[i + shift] ?? 0);
+    Array.from({ length: PERSON_DAYS }, (_, i) => list[i + shift] ?? 0);
   const worked = days.repositories
     .map((r) => ({ name: r.name, made: aligned(r.made), reviewed: aligned(r.reviewed) }))
     .filter((r) => sum(r.made) + sum(r.reviewed) > 0);
@@ -266,7 +268,12 @@ async function headOf(deps: Deps, owner: string, repo: string): Promise<Head> {
   };
 }
 
-/** A person's place among everyone who committed in a repository in 12 months. */
+const peopleOf = (year: People): People["people"] =>
+  year.people
+    .filter((p) => !isBot(p.person.login, p.person.name))
+    .sort((a, b) => b.commits - a.commits);
+
+/** A person's place among everyone who committed in a repository in 12 months, its Bots left out. */
 export async function placeCardData(
   deps: Deps,
   login: string,
@@ -281,7 +288,7 @@ export async function placeCardData(
     window: "1y",
   });
   if (!year) return null;
-  const order = [...year.people].sort((a, b) => b.commits - a.commits);
+  const order = peopleOf(year);
   const at = order.findIndex((q) => q.person.login?.toLowerCase() === login.toLowerCase());
   return {
     person: { login: row.login ?? login, name: row.name },
@@ -355,10 +362,11 @@ export async function peopleCardData(
     window: "1y",
   });
   if (!year) return null;
-  const order = [...year.people].sort((a, b) => b.commits - a.commits);
+  const order = peopleOf(year);
+  const bots = year.people.length - order.length;
   return {
     repo: head.data,
-    total: year.basis?.people ?? order.length,
+    total: year.basis ? year.basis.people - bots : order.length,
     people: (await listed(deps, order)).slice(0, 7).map((p) => ({
       login: p.person.login,
       name: p.person.name,
@@ -376,8 +384,7 @@ export async function landCardData(
   const land = await entry<Land>(deps, head.data.owner, head.data.name, "/api/land", {
     window: "1y",
   });
-  if (!land) return null;
-  const folder = (path: string) => (path.includes("/") ? path.slice(0, path.indexOf("/")) : "/");
+  if (!land || !head.outline) return null;
   return {
     repo: head.data,
     files: land.land.map((f) => ({ path: f.path, lines: f.lines, commits: f.commits })),
@@ -387,11 +394,8 @@ export async function landCardData(
       lines: r.lines,
       commits: r.commits,
     })),
-    lines: land.lines,
-    folders: new Set([
-      ...land.land.map((f) => folder(f.path)),
-      ...land.rest.map((r) => r.folder.replace(/\/$/, "") || "/"),
-    ]).size,
+    lines: head.outline.code_lines,
+    folders: head.outline.folders,
   };
 }
 
@@ -491,7 +495,7 @@ export async function repoStripCardData(
   const year = await entry<People>(deps, head.data.owner, head.data.name, "/api/people", {
     window: "1y",
   });
-  const order = [...(year?.people ?? [])].sort((a, b) => b.commits - a.commits);
+  const order = year ? peopleOf(year) : [];
   return {
     repo: head.data,
     language: head.language,

@@ -106,7 +106,7 @@ export function BranchesChart({
         {pieces.map((p, i) => {
           const left = axis.at(p.newest);
           const right = axis.at(p.oldest);
-          const thick = thicknessOf(p.ahead);
+          const thick = thicknessOf(p.weight);
           const href = hrefOf(p);
           const live = p.open !== null || p.filter !== null;
           const row = (
@@ -129,7 +129,7 @@ export function BranchesChart({
                   <span className="shrink-0 truncate type-small-13 text-tertiary">{p.note}</span>
                 )}
                 <span className="ml-auto w-12 shrink-0 pl-2 text-right type-small-13 text-secondary">
-                  {grouped(p.ahead)}
+                  {p.ahead === null ? "–" : grouped(p.ahead)}
                 </span>
               </span>
               <span aria-hidden style={grid} className="relative mx-3 block h-full min-h-7.5">
@@ -159,7 +159,6 @@ export function BranchesChart({
                   href={href}
                   data-piece={i}
                   tabIndex={i === focus ? 0 : -1}
-                  aria-label={describe(p)}
                   title={describe(p)}
                   onClick={(e) => {
                     if (href !== undefined && p.open !== null) {

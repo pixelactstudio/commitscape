@@ -14,7 +14,7 @@ import { SearchField, SkeletonRow } from "../ds";
 import type { Route } from "../route";
 import { PersonName, PersonScreen } from "./Person";
 import { PeopleView, type ReadLives } from "./people/PeopleView";
-import { Solo } from "./people/Solo";
+import { Solo, type SoloProps } from "./people/Solo";
 import { Thousands } from "./people/Thousands";
 import { PeopleTrouble } from "./people/Trouble";
 import { rowOfLife, type Listed, type RowContext } from "./people/lines";
@@ -182,23 +182,27 @@ function Everyone(props: ScreenProps) {
     );
   if (data.people === 1) {
     const only = data.lives[0];
-    return only ? (
-      <Suspense fallback={<PeopleSkeleton />}>
-        <SoloData
-          {...props}
-          person={rowOfLife(only, context)}
-          window={window}
-          folders={outline.data?.folders ?? 0}
-          files={outline.data?.files ?? 0}
-          reviews={
-            typeof reviews === "object" && reviews
-              ? reviews.people.reduce((n, p) => n + p.reviewed, 0)
-              : null
-          }
-          href={links.href(only.person.id)}
-        />
-      </Suspense>
-    ) : (
+    if (only) {
+      const solo = {
+        person: rowOfLife(only, context),
+        window,
+        folders: outline.data?.folders ?? 0,
+        unowned: outline.data
+          ? { lines: outline.data.without_active, share: outline.data.without_active_share }
+          : null,
+        reviews:
+          typeof reviews === "object" && reviews
+            ? reviews.people.reduce((n, p) => n + p.reviewed, 0)
+            : null,
+        href: links.href(only.person.id),
+      };
+      return (
+        <Suspense fallback={<Solo {...solo} days={null} bots={0} />}>
+          <SoloData params={params} {...solo} />
+        </Suspense>
+      );
+    }
+    return (
       <PeopleEmpty
         title="One person committed here"
         note="Their commits are not on the default branch."
@@ -222,34 +226,11 @@ function Everyone(props: ScreenProps) {
   );
 }
 
-function SoloData({
-  params,
-  person,
-  window,
-  folders,
-  files,
-  reviews,
-  href,
-}: ScreenProps & {
-  person: ReturnType<typeof rowOfLife>;
-  window: string;
-  folders: number;
-  files: number;
-  reviews: number | null;
-  href: string | undefined;
-}) {
-  const answer = useSection<PersonAnswer>("/api/person", { ...params, id: person.id });
-  return (
-    <Solo
-      person={person}
-      window={window}
-      days={answer.data?.days ?? null}
-      folders={folders}
-      files={files}
-      reviews={reviews}
-      href={href}
-    />
-  );
+function SoloData({ params, ...solo }: Omit<SoloProps, "days" | "bots"> & { params: Params }) {
+  const answer = useSection<PersonAnswer>("/api/person", { ...params, id: solo.person.id });
+  const directory = useSection<Directory>("/api/people", params);
+  const bots = directory.data?.bots.reduce((n, b) => n + b.commits, 0) ?? 0;
+  return <Solo {...solo} days={answer.data?.days ?? null} bots={bots} />;
 }
 
 function Find({ route, go }: NamedProps) {

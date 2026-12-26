@@ -95,10 +95,12 @@ impl Analysis<'_> {
         let options = self.options();
         let mut counted_for = vec![0u32; nodes.len()];
         let mut made: HashMap<(usize, AuthorId), u32> = HashMap::new();
+        let mut bulk: HashMap<(usize, AuthorId), u32> = HashMap::new();
         for (n, commit) in self.window_commits().enumerate() {
-            if !counts(commit, &options) {
+            if commit.is_merge() {
                 continue;
             }
+            let counted = counts(commit, &options);
             let Some(author) = self.person_of(commit) else {
                 continue;
             };
@@ -115,29 +117,22 @@ impl Analysis<'_> {
                     let Some(node) = nodes.get_mut(i) else {
                         break;
                     };
-                    node.churn += 1;
-                    *made.entry((i, author)).or_default() += 1;
+                    if counted {
+                        node.churn += 1;
+                        *made.entry((i, author)).or_default() += 1;
+                    } else {
+                        *bulk.entry((i, author)).or_default() += 1;
+                    }
                     at = node.parent;
                 }
             }
         }
 
-        let mut best: Vec<Option<Owner>> = vec![None; nodes.len()];
-        for (&(at, author), &commits) in &made {
-            if let Some(slot) = best.get_mut(at) {
-                let better = slot.is_none_or(|b| {
-                    commits > b.commits || (commits == b.commits && author < b.author)
-                });
-                if better {
-                    *slot = Some(Owner { author, commits });
-                }
-            }
-        }
+        let best = most_of(&made, nodes.len());
         drop(made);
-        for (node, owner) in nodes.iter_mut().zip(best) {
-            if owner.is_some() {
-                node.owner = owner;
-            }
+        let best_bulk = most_of(&bulk, nodes.len());
+        for (node, owner) in nodes.iter_mut().zip(best.into_iter().zip(best_bulk)) {
+            node.owner = owner.0.or(owner.1);
         }
 
         let sizes: Vec<(u64, String)> = nodes.iter().map(|n| (n.lines, n.name.clone())).collect();
@@ -156,6 +151,20 @@ impl Analysis<'_> {
         }
         CodeMap { nodes }
     }
+}
+
+fn most_of(made: &HashMap<(usize, AuthorId), u32>, nodes: usize) -> Vec<Option<Owner>> {
+    let mut best: Vec<Option<Owner>> = vec![None; nodes];
+    for (&(at, author), &commits) in made {
+        if let Some(slot) = best.get_mut(at) {
+            let better = slot
+                .is_none_or(|b| commits > b.commits || (commits == b.commits && author < b.author));
+            if better {
+                *slot = Some(Owner { author, commits });
+            }
+        }
+    }
+    best
 }
 
 fn node(name: String, path: String, parent: Option<usize>, file: Option<FileId>) -> MapNode {

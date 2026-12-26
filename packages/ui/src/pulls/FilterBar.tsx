@@ -125,7 +125,7 @@ export function SortMenu({
         render={
           <button
             type="button"
-            aria-label="Order"
+            aria-label={`Order: ${options.find((o) => o.value === value)?.label ?? value}`}
             className={cx(
               "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 type-body-14 whitespace-nowrap text-secondary hov:bg-surface-hover hov:text-primary",
               ringInside,

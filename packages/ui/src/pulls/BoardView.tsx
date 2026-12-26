@@ -64,10 +64,11 @@ export function firstShown(board: PullBoard, filter: BoardFilter, sort: string):
   return groupsOf(rows).find((g) => FIRST_SHOWN[g.group] > 0)?.rows[0]?.number ?? null;
 }
 
-export function waitingOf(board: PullBoard): Waiting[] {
+export function waitingOf(board: PullBoard, now: number): Waiting[] {
   return board.rows.map((r) => ({
     id: String(r.number),
-    hours: Math.max(0, board.at - r.since) / 3600,
+    hours: Math.max(0, now - r.since) / 3600,
+    words: waited(Math.max(0, now - r.since)),
     mine: r.group === "you",
     name: r.title,
     ...(r.author ? { who: r.author } : {}),
@@ -92,7 +93,12 @@ export function ColumnHeads({ end }: { end: string }) {
         <span className="w-11 shrink-0 @max-lg:hidden">Size</span>
         <span className="w-11 shrink-0 text-right @max-2xl:hidden">Lines</span>
         <span className="w-13 shrink-0 @max-2xl:hidden">Review</span>
-        <span className="w-11.5 shrink-0 text-right">{end}</span>
+        <span
+          className="w-11.5 shrink-0 text-right"
+          title={end === COLUMNS_END.waited ? "Since it was last somebody’s turn" : undefined}
+        >
+          {end}
+        </span>
       </div>
     </div>
   );
@@ -132,6 +138,7 @@ function PhoneMore({ label, onClick }: { label: string; onClick: () => void }) {
 
 export type BoardViewProps = {
   board: PullBoard;
+  now: number;
   filter: BoardFilter;
   onFilter: (change: BoardFilter) => void;
   options: FilterOptions;
@@ -150,6 +157,7 @@ export type BoardViewProps = {
 /** Every open pull request by who acts next: the finding, how long each has waited, the filters, the groups, and the chosen one beside them. */
 export function BoardView({
   board,
+  now,
   filter,
   onFilter,
   options,
@@ -200,13 +208,13 @@ export function BoardView({
     f: () => search.current?.focus(),
   });
 
-  const lead = leadOf(board);
-  const waiting = waitingOf(board);
+  const lead = leadOf(board, now);
+  const waiting = waitingOf(board, now);
   const title = stale ? lead.title.replace(/waits? for you$/, "waited for you") : lead.title;
   const sub = stale ? `At ${stale.since}. Something may have moved since.` : lead.sub;
   const drawing = (height: number) => (
     <Waits
-      label="Open pull requests by how long each has waited"
+      label="Open pull requests by how long each waits for the next step"
       items={waiting}
       height={height}
       width={height > 48 ? 358 : 400}
@@ -236,7 +244,7 @@ export function BoardView({
           author={who(r.author ?? "someone")}
           lines={r.additions + r.deletions}
           reviewers={reviewersOf(r)}
-          waiting={waited(Math.max(0, board.at - r.since))}
+          waiting={waited(Math.max(0, now - r.since))}
           selected={r.number === selected}
           href={links.pull(r.number)}
           onOpen={(e) => {
@@ -257,7 +265,7 @@ export function BoardView({
       yours={r.yours}
       lines={r.additions + r.deletions}
       checks={checksOf(r).state}
-      waiting={waited(Math.max(0, board.at - r.since))}
+      waiting={waited(Math.max(0, now - r.since))}
       href={links.pull(r.number)}
     />
   );
@@ -281,7 +289,7 @@ export function BoardView({
             <div className="flex w-100 max-w-full flex-col gap-2 max-xl:w-89 max-sm:hidden">
               <div className="flex items-center gap-4">
                 <span className="flex-1 type-small-13 text-secondary">
-                  Open, by how long each has waited
+                  Open, by how long each waits for the next step
                 </span>
                 <Key tone="you">For you</Key>
               </div>
@@ -344,7 +352,7 @@ export function BoardView({
                       <GroupHeader
                         title={GROUP_WORDS[group].title}
                         count={own.length}
-                        note={group === "idle" ? idleNote(own, board.at) : GROUP_WORDS[group].note}
+                        note={group === "idle" ? idleNote(own, now) : GROUP_WORDS[group].note}
                         open={open}
                         onClick={() => setClosed((c) => ({ ...c, [group]: open }))}
                         className="sm:top-13"

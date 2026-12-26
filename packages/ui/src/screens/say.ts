@@ -28,13 +28,13 @@ const DAY = 24 * HOUR;
 
 const some = (n: number, one: string) => (n === 1 ? `a ${one}` : `${n} ${one}s`);
 
-/** How long before `now` a moment was, such as "12 minutes ago" or "yesterday"; the date from a month on. */
-export function ago(now: number, at: number): string {
+/** How long before `now` a moment was, such as "12 minutes ago" or "yesterday"; the date from a month on, on a clock `offset` minutes east of UTC. */
+export function ago(now: number, at: number, offset = 0): string {
   const s = Math.max(0, now - at);
   if (s < HOUR) return `${some(Math.max(1, Math.round(s / 60)), "minute")} ago`;
   if (s < DAY) return s < 1.5 * HOUR ? "an hour ago" : `${Math.round(s / HOUR)} hours ago`;
   const days = Math.round(s / DAY);
   if (days === 1) return "yesterday";
   if (days < 30) return `${days} days ago`;
-  return `on ${date(at)}`;
+  return `on ${date(at, offset)}`;
 }

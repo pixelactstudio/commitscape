@@ -40,8 +40,7 @@ export const madeIn = (ids: readonly string[], during: SQL, day?: SQL): SQL => s
 const people = (ids: readonly string[]) => sql`
   from made join ${repositories} r on r.index_id = made.si and r.id = any(${texts(ids)})
   left join ${indexPeople} p on p.si = made.si and p.signature = made.signature
-  left join ${repoPeople} rp on rp.repo_id = r.id and rp.report_key = r.report_key and rp.person_id = p.person
-  where p.bot is not true`;
+  left join ${repoPeople} rp on rp.repo_id = r.id and rp.report_key = r.report_key and rp.person_id = p.person`;
 
 /** How many commits each repository got on each of `count` days from `firstDay`, and how many of them were one person's; from the Stored Indexes, so only for repositories that have one. */
 export async function repositoryDays(
@@ -62,7 +61,7 @@ export async function repositoryDays(
     db.execute(sql`
       with ${madeIn(ids, sql`c.at >= ${(firstDay - 1) * DAY}`)}
       select r.id, made.day, sum(made.n)::int as n,
-        coalesce(sum(made.n) filter (where lower(rp.login) = ${login?.toLowerCase() ?? ""}), 0)::int as mine
+        coalesce(sum(made.n) filter (where p.bot is not true and lower(rp.login) = ${login?.toLowerCase() ?? ""}), 0)::int as mine
       ${people(ids)} group by 1, 2`),
   ]);
   for (const r of rowsOf<{ id: string; last: number | string | null }>(read))
@@ -87,7 +86,7 @@ export async function repositoryDays(
   return out;
 }
 
-/** What happened in each repository from one moment to another: commits and the people who made them, those there for the first time, pull requests opened and merged, reviews begun and releases. */
+/** What happened in each repository from one moment to another: commits, Bots' among them, the people who made the others, those there for the first time, pull requests opened and merged, reviews begun and releases. */
 export async function repositoryWeeks(
   db: Db,
   ids: readonly string[],
@@ -99,6 +98,7 @@ export async function repositoryWeeks(
   for (const id of ids)
     out.set(id, {
       commits: 0,
+      bots: 0,
       people: 0,
       newcomers: 0,
       opened: 0,
@@ -110,8 +110,9 @@ export async function repositoryWeeks(
   const found = await Promise.all([
     db.execute(sql`
       with ${madeIn(ids, sql`c.at between ${from} and ${to}`, sql`0`)}
-      select r.id, sum(made.n)::int as commits, count(distinct p.person)::int as people,
-        (count(distinct p.person) filter (where rp.first between ${from} and ${to}))::int as newcomers
+      select r.id, sum(made.n)::int as commits, coalesce(sum(made.n) filter (where p.bot), 0)::int as bots,
+        (count(distinct p.person) filter (where p.bot is not true))::int as people,
+        (count(distinct p.person) filter (where p.bot is not true and rp.first between ${from} and ${to}))::int as newcomers
       ${people(ids)} group by r.id`),
     db.execute(sql`
       select repo_id as id, (count(*) filter (where ${inside("created_at")}))::int as opened,
@@ -119,7 +120,7 @@ export async function repositoryWeeks(
       from ${pullRequests} where repo_id = any(${texts(ids)}) and updated_at >= ${from} group by repo_id`),
     db.execute(sql`
       select repo_id as id, count(*)::int as reviews from ${pullReviews}
-      where repo_id = any(${texts(ids)}) and ${inside("first_at")} group by repo_id`),
+      where repo_id = any(${texts(ids)}) and ${inside("first_at")} and reviewer not like '%[bot]' group by repo_id`),
     db.execute(sql`
       select repo_id as id, count(*)::int as releases from ${githubReleases}
       where repo_id = any(${texts(ids)}) and ${inside("published_at")} group by repo_id`),

@@ -4,6 +4,7 @@ import { Tide } from "../drawings/Tide";
 import { Avatar } from "../ds/Avatar";
 import { Choice } from "../ds/Choice";
 import { cx, ringInside, rowRing } from "../ds/cx";
+import { useReportClock } from "../ds/now";
 import { PaneHeader } from "../ds/PaneHeader";
 import { Pressable } from "../ds/Pressable";
 import { ReleaseRow } from "../ds/ReleaseRow";
@@ -65,10 +66,12 @@ const MONTHS = [
   "December",
 ];
 
-const plainDay = (time: number, anchor: number) => {
-  const d = new Date(time * 1000);
+const plainDay = (time: number, now: number, offset: number) => {
+  const d = new Date((time + offset * 60) * 1000);
   const year =
-    d.getUTCFullYear() === new Date(anchor * 1000).getUTCFullYear() ? "" : ` ${d.getUTCFullYear()}`;
+    d.getUTCFullYear() === new Date((now + offset * 60) * 1000).getUTCFullYear()
+      ? ""
+      : ` ${d.getUTCFullYear()}`;
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${year}`;
 };
 
@@ -97,6 +100,7 @@ export function ReleasesView({
   majors,
 }: ReleasesViewProps) {
   const [active, setActive] = useState<string | null>(null);
+  const { now, offset } = useReportClock();
   const { go, href } = useTo();
   const open = (tag: string) => {
     if (href(to.release(tag)) !== undefined) go(to.release(tag));
@@ -228,7 +232,7 @@ export function ReleasesView({
                     version={l.version}
                     wide={wide}
                     what={l.pre ? `Pre-release${l.words ? `. ${l.words}` : ""}` : l.words}
-                    day={date(l.time)}
+                    day={date(l.time, offset)}
                     gap={l.after === null ? null : many(l.after, "day", "days")}
                     commits={l.commits}
                     yours={yours.get(l.tag)}
@@ -255,7 +259,7 @@ export function ReleasesView({
                       {l.version}
                     </Stretch>
                     <span className="shrink-0 type-body-14 text-secondary">
-                      {plainDay(l.time, anchor)}
+                      {plainDay(l.time, now, offset)}
                     </span>
                   </div>
                   {l.words && <span className="type-body-16 text-primary">{l.words}</span>}

@@ -103,7 +103,7 @@ test("a gather clones shallow without file contents, stores what commitscape wro
   const { db, storage, calls, ctx } = await setUp(
     "reading\ngithub: not_asked: there is no GitHub token\n",
   );
-  await storage.put(gatheredKey("acme/rocket", "old"), "old", { type: "application/gzip" });
+  await storage.put(gatheredKey("acme/rocket", "old"), "{}", { type: "application/gzip" });
   await db.insert(schema.gathered).values({
     repoId: "acme/rocket",
     head: "old",
@@ -122,6 +122,8 @@ test("a gather clones shallow without file contents, stores what commitscape wro
     "--filter=blob:none",
   ]);
   expect(clone?.args).toContain("https://github.test/acme/rocket.git");
+  const gather = calls.find((c) => c.cmd === "commitscape");
+  expect(flagOf(gather?.args ?? [], "--before")).toMatch(/before\.json$/);
   const key = gatheredKey("acme/rocket", "abc");
   expect(
     JSON.parse(gunzipSync(storage.objects.get(key)?.body ?? new Uint8Array()).toString()),

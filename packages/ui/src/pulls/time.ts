@@ -4,9 +4,9 @@ import { grouped } from "../format";
 const HOUR = 3600;
 const DAY = 24 * HOUR;
 
-/** A wait in a row, in the fewest letters: "45m", "5h", "88d". */
+/** A wait in a row, in the fewest letters: "45m", "5h", "88d". Like `lasted` and `ago` it counts only what is over, so all three name the same number. */
 export function waited(seconds: number): string {
-  if (seconds < HOUR) return `${Math.max(1, Math.round(seconds / 60))}m`;
+  if (seconds < HOUR) return `${Math.max(1, Math.floor(seconds / 60))}m`;
   if (seconds < DAY) return `${Math.floor(seconds / HOUR)}h`;
   return `${grouped(Math.floor(seconds / DAY))}d`;
 }
@@ -25,7 +25,7 @@ const unit = (n: number, one: string) => `${grouped(n)} ${n === 1 ? one : `${one
 
 /** A length of time in a sentence: "40 minutes", "6 hours", "341 days", "6 years". */
 export function lasted(seconds: number): string {
-  if (seconds < HOUR) return unit(Math.max(1, Math.round(seconds / 60)), "minute");
+  if (seconds < HOUR) return unit(Math.max(1, Math.floor(seconds / 60)), "minute");
   if (seconds < DAY) return unit(Math.floor(seconds / HOUR), "hour");
   if (seconds < 730 * DAY) return unit(Math.floor(seconds / DAY), "day");
   return unit(Math.floor(seconds / (365.25 * DAY)), "year");

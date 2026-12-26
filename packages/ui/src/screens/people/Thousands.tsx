@@ -10,11 +10,12 @@ import {
   Pressable,
   ringInside,
   SearchField,
+  useReportClock,
 } from "../../ds";
 import { Arrivals, lifeScale } from "../../drawings";
 import { grouped, month } from "../../format";
 import { LivesHead, LivesRows, PhoneLives, type Opens, type Sheet } from "./Lives";
-import { lifeOf, rowOfLife, type Listed, type RowContext } from "./lines";
+import { lifeOf, rowOfLife, yearAt, type Listed, type RowContext } from "./lines";
 import { Coming, listedOfLife, Part, Standing, type ReadLives } from "./PeopleView";
 import { chunks, matches, type PeopleState, type Presence } from "./state";
 import { inWindow, stillHereNote, windowName } from "./words";
@@ -116,7 +117,8 @@ export function Thousands(props: ThousandsProps) {
     window: undefined,
     columns: { window: column, reviews: false, all: false },
   };
-  const anchorYear = new Date(props.anchor * 1000).getUTCFullYear();
+  const { offset } = useReportClock();
+  const anchorYear = yearAt(props.anchor, offset);
   const newest = crowd.cohorts.at(-1);
   const years = useMemo(
     () =>
@@ -147,12 +149,23 @@ export function Thousands(props: ThousandsProps) {
         view.find !== ""
           ? matches(view.find, l.person.name, context.loginOf(l.person))
           : view.year !== null
-            ? new Date(l.first * 1000).getUTCFullYear() === view.year
+            ? yearAt(l.first, offset) === view.year
             : l.state === view.state,
       )
       .sort((a, b) => b.inWindow - a.inWindow || b.commits - a.commits);
     return { rows: kept.slice(0, busiest.length + view.more * PAGE), total: kept.length };
-  }, [crowd, byId, directory, view.state, view.find, view.year, view.more, narrowed, context]);
+  }, [
+    crowd,
+    byId,
+    directory,
+    view.state,
+    view.find,
+    view.year,
+    view.more,
+    narrowed,
+    context,
+    offset,
+  ]);
 
   const rest = listed ? listed.total - listed.rows.length : 0;
 

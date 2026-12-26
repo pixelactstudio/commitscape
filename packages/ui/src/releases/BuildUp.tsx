@@ -1,4 +1,5 @@
 import { mono, type Point } from "../drawings/math";
+import { useReportClock } from "../ds/now";
 import { date } from "../format";
 import { BUILD_KINDS } from "./model";
 
@@ -22,6 +23,7 @@ export function BuildUp({
   to: number;
   height?: number;
 }) {
+  const { offset } = useReportClock();
   const soft = rows.map((r) => smooth(smooth(r, 2), 1));
   const days = soft[0]?.length ?? 0;
   if (days === 0) return null;
@@ -67,8 +69,8 @@ export function BuildUp({
         />
       </svg>
       <figcaption className="flex justify-between type-label-12 text-tertiary">
-        <span>{from === null ? "" : date(from).replace(/ \d{4}$/, "")}</span>
-        <span>{date(to).replace(/ \d{4}$/, "")}</span>
+        <span>{from === null ? "" : date(from, offset).replace(/ \d{4}$/, "")}</span>
+        <span>{date(to, offset).replace(/ \d{4}$/, "")}</span>
       </figcaption>
     </figure>
   );

@@ -1,32 +1,46 @@
 import { useContext } from "react";
 import { ChevronRight } from "@untitledui/icons";
 import type { Landscape, River as Data } from "@commitscape/data";
-import { PaneHeader, Person, Pressable, ringInside, rowRing, Stretch, cx } from "../../ds";
+import {
+  PaneHeader,
+  Person,
+  Pressable,
+  ringInside,
+  rowRing,
+  Stretch,
+  cx,
+  useReportClock,
+} from "../../ds";
 import { River, type RiverPerson } from "../../drawings";
 import { textWidth } from "../../drawings/format";
+import { dayAt } from "../../format";
 import { LoginsContext } from "../../reader";
 import { useTo } from "../../entityLink";
 import * as to from "../../to";
 import { useKept } from "./Drawing";
-import { dayNumber, isoDay } from "./series";
+import { isoDay } from "./series";
 import { grouped, inSpan, MANY_PEOPLE, percent, riverWords, namer, type Span } from "./words";
 
 const band = (from: number, until: number | null, people: number) =>
   `${grouped(people)} with ${until === null ? `over ${from - 1}` : from === until ? "one" : `${from} to ${until}`}`;
+
+const botsOf = (landscape: Landscape) =>
+  Math.max(0, landscape.now.commits - landscape.river.commits);
 
 function streamsOf(
   river: Data,
   landscape: Landscape,
   you: number | null,
   kept: ReturnType<typeof useKept>,
+  last: number,
 ): RiverPerson[] {
   const who = namer(you);
   const series = (key: string, counts: number[]) =>
     kept(key, {
       base: landscape.first_day,
-      length: dayNumber(landscape.to) - landscape.first_day + 1,
+      length: last - landscape.first_day + 1,
       from: landscape.first_day,
-      to: dayNumber(landscape.to),
+      to: last,
       periods: { ...landscape.periods, counts },
     });
   if (river.people > MANY_PEOPLE)
@@ -70,25 +84,59 @@ function AllPeople({ people, className }: { people: number; className: string })
   );
 }
 
+/** A repository one person wrote: the finding and who, where a river of one band would only say it again. */
+export function OnlyAuthor({
+  landscape,
+  you,
+  span,
+}: {
+  landscape: Landscape;
+  you: number | null;
+  span: Span;
+}) {
+  const { href } = useTo();
+  const logins = useContext(LoginsContext);
+  const { now } = useReportClock();
+  const words = riverWords(landscape.river, you, span, now, botsOf(landscape));
+  const only = landscape.river.rows[0];
+  return (
+    <section
+      aria-labelledby="river-title"
+      className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-4 p-6 max-sm:px-4"
+    >
+      <PaneHeader id="river-title" title={words.title} note={words.note} />
+      {only && (
+        <Person
+          name={only.person.name}
+          login={only.person.login ?? logins.get(only.person.id)}
+          who={only.person.id === you ? "you" : "somebody"}
+          size={32}
+          detail={only.folders.map((f) => f.folder.replace(/\/$/, "")).join(", ")}
+          href={href(to.person(only.person.id))}
+        />
+      )}
+    </section>
+  );
+}
+
 export function RiverPane({
   landscape,
   you,
   span,
-  anchor,
   active,
   onActive,
 }: {
   landscape: Landscape;
   you: number | null;
   span: Span;
-  anchor: number;
   active: string | null;
   onActive: (person: string | null) => void;
 }) {
   const { go } = useTo();
   const kept = useKept();
+  const { now, offset } = useReportClock();
   const river = landscape.river;
-  const words = riverWords(river, you, span, anchor);
+  const words = riverWords(river, you, span, now, botsOf(landscape));
   const unit = landscape.periods.step === "month" ? "month" : "week";
   const huge = river.people > MANY_PEOPLE;
   const note = huge
@@ -96,7 +144,7 @@ export function RiverPane({
     : river.people === 0
       ? `Commits a ${unit} by person.`
       : `Commits a ${unit} by person. The river is widest where the ${unit} was busiest, ${grouped(river.most)} ${river.most === 1 ? "commit" : "commits"}.`;
-  const streams = streamsOf(river, landscape, you, kept);
+  const streams = streamsOf(river, landscape, you, kept, dayAt(landscape.to, offset));
   const widest = Math.ceil(Math.max(0, ...streams.map((s) => textWidth(s.name)))) + 28;
   const open = (target: { person: string }) => {
     const id = Number(target.person);
@@ -145,7 +193,6 @@ export function WhoList({
   landscape,
   you,
   span,
-  anchor,
   active,
   onActive,
   column = false,
@@ -154,7 +201,6 @@ export function WhoList({
   landscape: Landscape;
   you: number | null;
   span: Span;
-  anchor: number;
   active: string | null;
   onActive: (person: string | null) => void;
   column?: boolean;
@@ -162,8 +208,9 @@ export function WhoList({
 }) {
   const { href } = useTo();
   const logins = useContext(LoginsContext);
+  const { now } = useReportClock();
   const river = landscape.river;
-  const words = riverWords(river, you, span, anchor);
+  const words = riverWords(river, you, span, now, botsOf(landscape));
   const id = column ? "who-title-side" : "who-title";
   return (
     <section

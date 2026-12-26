@@ -28,7 +28,8 @@ export type PersonLandProps = {
 /** The files of a person's parts as a land of their own, an island a part. */
 export function groundOfParts(parts: PersonParts): Ground {
   return {
-    folders: parts.parts.map(({ part }) => ({
+    folders: parts.parts.map(({ part }, at) => ({
+      at,
       path: part.folder,
       name: part.folder.replace(/\/$/, ""),
       lines: part.lines,
@@ -71,7 +72,10 @@ export function PersonLand({
     [whole, parts],
   );
   const scene = useMemo(() => ground && landOfGround(ground, 6), [ground]);
-  const held = useMemo(() => (all ? heldIn(all.fall) : null), [all]);
+  const held = useMemo(
+    () => (all && ground ? heldIn(all.fall, ground.folders) : null),
+    [all, ground],
+  );
   const whose = useMemo((): Whose[] => {
     if (!ground) return [];
     if (all) return whoseOf(ground, all.fall, parts.state === "active");

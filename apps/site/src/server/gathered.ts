@@ -59,7 +59,7 @@ function wanted(
   return (row.gatheredAt ?? 0) < at - GATHERED_FOR || (row.github === "not_asked" && hasToken);
 }
 
-/** Asks the Builder to gather a repository's Gathered Sections when it never has, when they are a day old, when GitHub was not asked and the viewer has a token to lend, or when `lacking` says the stored ones lack a key; never twice within ten minutes, within the address's limit, and never for someone signed out. The viewer's token is lent, sealed, for the gather to ask GitHub with. Returns whether a gather is on its way. */
+/** Asks the Builder to gather a repository's Gathered Sections when it never has, when they are a day old, when GitHub was not asked and the viewer has a token to lend, or when `lacking` says the stored ones miss a key or most registry answers; never twice within ten minutes, within the address's limit, and never for someone signed out. The viewer's token is lent, sealed, for the gather to ask GitHub with. Returns whether a gather is on its way. */
 export async function requestGather(
   deps: Deps,
   viewer: Viewer,
@@ -86,7 +86,12 @@ export async function requestGather(
   return true;
 }
 
-/** A Gathered Section of a readable repository: its stored answer, asking for a fresh gather when that one is due; else whether one is on its way. */
+const mostlySilent = (value: unknown): boolean => {
+  const summary = (value as { summary?: { total?: number; unanswered?: number } } | null)?.summary;
+  return (summary?.unanswered ?? 0) * 2 > (summary?.total ?? 0);
+};
+
+/** A Gathered Section of a readable repository: its stored answer, asking for a fresh gather when that one is due or the registries gave most of it no answer; else whether one is on its way. */
 export async function gatheredEntry(
   deps: Deps,
   viewer: Viewer,
@@ -95,9 +100,8 @@ export async function gatheredEntry(
 ): Promise<GatheredFound> {
   const row = await gatheredRow(deps, repo.id);
   const value = row ? await gatheredAnswer(deps, row, key) : undefined;
-  const asking = requestGather(deps, viewer, repo, !!row?.key && value === undefined).catch(
-    () => false,
-  );
+  const lacking = !!row?.key && (value === undefined || mostlySilent(value));
+  const asking = requestGather(deps, viewer, repo, lacking).catch(() => false);
   if (row && value !== undefined)
     return { kind: "answer", value, version: `${row.key}@${row.gatheredAt ?? 0}` };
   return (await asking) ? { kind: "gathering" } : { kind: "none" };

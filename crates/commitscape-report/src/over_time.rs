@@ -71,7 +71,12 @@ impl Periods {
     /// The periods a Window falls in, from its start (its first counted commit when it has none) to its end: weeks up to 400 days, months beyond.
     pub fn of(a: &Analysis<'_>) -> Periods {
         let from = first_of(a);
-        Periods::stepped(Step::of(from, a.window().to), from, a.window().to)
+        Periods::on_clock(a, Step::of(from, a.window().to))
+    }
+
+    /// The periods of `step` a Window falls in by the Report clock. Each starts at 00:00 UTC of its first day, so ask for a moment as that clock reads it (`Analysis::clock`).
+    pub fn on_clock(a: &Analysis<'_>, step: Step) -> Periods {
+        Periods::stepped(step, a.clock(first_of(a)), a.clock(a.window().to))
     }
 
     /// The periods of `step` from `from` to `to`.
@@ -154,17 +159,19 @@ impl LineRule {
         if c.is_merge() || self.options.is_bulk(c) || c.flags.contains(CommitFlags::BLAME_IGNORED) {
             return None;
         }
-        let mut out = (0u64, 0u64);
-        for change in index.changes_of(c) {
+        let changes = index.changes_of(c);
+        let mut out = changes.is_empty().then_some((0u64, 0u64));
+        for change in changes {
             if self.skipped.get(change.file.idx()).copied().unwrap_or(true) {
                 continue;
             }
             if let Some(d) = change.lines() {
-                out.0 += u64::from(d.added);
-                out.1 += u64::from(d.removed);
+                let sum = out.get_or_insert((0, 0));
+                sum.0 += u64::from(d.added);
+                sum.1 += u64::from(d.removed);
             }
         }
-        Some(out)
+        out
     }
 }
 
@@ -172,7 +179,7 @@ fn net(added: u64, removed: u64) -> i64 {
     added as i64 - removed as i64
 }
 
-/// Lines added and removed in each period of the Window, and the lines there were at each period's end, from the Lines Changed counted for each person (Merge, Bulk and blame-ignored commits, generated and vendored files and lockfiles left out; Bots counted); `before` is the lines from the commits before the Window.
+/// The non-Merge commits of each period of the Window, its lines added and removed, and the lines there were at each period's end, from the Lines Changed counted for each person (Merge, Bulk and blame-ignored commits, generated and vendored files and lockfiles left out; Bots counted); `before` is the lines from the commits before the Window.
 pub fn lines_over_time(a: &Analysis<'_>, counted: bool, periods: &Periods) -> LinesOverTime {
     let index = a.index();
     let window = a.window();
@@ -190,13 +197,11 @@ pub fn lines_over_time(a: &Analysis<'_>, counted: bool, periods: &Periods) -> Li
         .collect();
     let mut before = 0i64;
     if counted {
-        for c in a.history_commits() {
-            let Some((added, removed)) = rule.lines(index, c) else {
-                continue;
-            };
+        for c in a.history_commits().filter(|c| !c.is_merge()) {
+            let (added, removed) = rule.lines(index, c).unwrap_or_default();
             let at = window
                 .contains(c.time)
-                .then(|| periods.at(c.time))
+                .then(|| periods.at(a.clock(c.time)))
                 .flatten();
             match at.and_then(|i| out.get_mut(i)) {
                 Some(p) => {
@@ -684,7 +689,7 @@ pub fn activity_over_time(
         .collect();
     let mut files: Vec<Vec<u32>> = vec![Vec::new(); out.len()];
     for c in a.window_commits().filter(|c| !c.is_merge()) {
-        let Some(i) = periods.at(c.time) else {
+        let Some(i) = periods.at(a.clock(c.time)) else {
             continue;
         };
         let (Some(p), Some(f)) = (out.get_mut(i), files.get_mut(i)) else {

@@ -36,6 +36,7 @@ const digest: Digest = {
   to: at("2026-12-14T00:00:00Z") - 1,
   latest: at("2026-12-07T00:00:00Z"),
   commits: 12,
+  bots: 0,
   people: 1,
   new_people: [
     { person: { id: 3, name: "Ada", colour: null, login: "ada" }, first: 0, commits: 2 },
@@ -65,7 +66,9 @@ test("the feed escapes what it is given", () => {
     "https://site/gh/a/b?screen=digest",
     (from) => `https://site/gh/a/b?screen=digest&id=${from}`,
   );
-  expect(xml).toContain("<title>acme/&lt;rocket&gt;: the week of 2026-12-07 to 2026-12-13</title>");
+  expect(xml).toContain(
+    "<title>acme/&lt;rocket&gt;: the week of 2026-12-07 to 2026-12-13, UTC</title>",
+  );
   expect(xml).toContain("&amp;id=");
   expect(xml).not.toContain("<rocket>");
   expect(xml.match(/<item>/g)?.length).toBe(1);

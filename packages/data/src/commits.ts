@@ -71,6 +71,8 @@ export type Query = {
   scope?: string;
   since?: number;
   until?: number;
+  /** The Report clock's offset in minutes, which `since` and `until` are days on. */
+  clock?: number;
   weekday?: number;
   hour?: number;
   merges?: 0 | 1;
@@ -82,6 +84,7 @@ export type Prepared = {
   who: string[];
   person: number[];
   times: number[];
+  landed: number[];
   offsets: number[];
   merge: boolean[];
   mainline: boolean[];
@@ -129,7 +132,7 @@ export function prepare(
     CommitList,
     "subjects" | "people" | "person" | "times" | "offsets" | "merge" | "kind"
   > &
-    Partial<Pick<CommitList, "mainline" | "scope" | "scopes" | "ids">>,
+    Partial<Pick<CommitList, "landed" | "mainline" | "scope" | "scopes" | "ids">>,
 ): Prepared {
   const who = list.people.map((p) =>
     [p.person.name, p.person.login ?? "", ...p.emails].join(" ").toLowerCase(),
@@ -139,6 +142,7 @@ export function prepare(
     who,
     person: list.person,
     times: list.times,
+    landed: list.landed ?? list.times,
     offsets: list.offsets,
     merge: list.merge,
     mainline: list.mainline ?? [],
@@ -165,15 +169,13 @@ export function search(p: Prepared, q: Query): Int32Array {
     if (q.to !== undefined && t > q.to) continue;
     if (q.merges === 0 && p.merge[i]) continue;
     if (q.mainline !== undefined && (p.mainline[i] ?? true) !== (q.mainline === 1)) continue;
-    if (
-      q.weekday !== undefined ||
-      q.hour !== undefined ||
-      q.since !== undefined ||
-      q.until !== undefined
-    ) {
+    if (q.since !== undefined || q.until !== undefined) {
+      const { day } = localTime(p.landed[i] ?? t, q.clock ?? 0);
+      if (q.since !== undefined && day < q.since) continue;
+      if (q.until !== undefined && day > q.until) continue;
+    }
+    if (q.weekday !== undefined || q.hour !== undefined) {
       const local = localTime(t, p.offsets[i] ?? 0);
-      if (q.since !== undefined && local.day < q.since) continue;
-      if (q.until !== undefined && local.day > q.until) continue;
       if (q.weekday !== undefined && local.weekday !== q.weekday) continue;
       if (q.hour !== undefined && local.hour !== q.hour) continue;
     }
@@ -210,6 +212,7 @@ function after(found: Int32Array, seq: number): number {
 export function listPager(
   list: Omit<CommitList, "landed"> & { landed?: number[] },
   finder?: Finder,
+  clock = 0,
 ): (query: CommitQuery, cursor?: string) => Promise<CommitPage> {
   let own = finder ?? null;
   const found = new Map<string, Promise<Int32Array>>();
@@ -227,6 +230,7 @@ export function listPager(
       to: query.to,
       since: query.since,
       until: query.until,
+      clock,
       weekday: query.weekday,
       hour: query.hour,
       merges: query.merges,

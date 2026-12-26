@@ -6,6 +6,7 @@ import {
   fixCommand,
   lead,
   levelOf,
+  managerOf,
   moreWords,
   reasonLine,
   terraceTitle,
@@ -77,6 +78,20 @@ test("the fix is the lowest version that closes every vulnerability", () => {
   );
 });
 
+test("the fix is written for the package manager of the nearest lockfile", () => {
+  const files = new Set(["pnpm-lock.yaml", "web/bun.lock", "cli/yarn.lock"]);
+  const at = (manifest: string) => managerOf(dep({ manifests: [manifest] }), files);
+  expect(
+    ["package.json", "apps/a/package.json", "web/package.json", "cli/package.json"].map(at),
+  ).toEqual(["pnpm", "pnpm", "bun", "yarn"]);
+  expect(managerOf(dep(), new Set())).toBe("npm");
+  const dev = dep({ dev: true });
+  expect(fixCommand(dev, "pnpm")).toBe("pnpm add -D left-pad@3.0.0");
+  expect(fixCommand(dev, "yarn")).toBe("yarn add -D left-pad@3.0.0");
+  expect(fixCommand(dev, "bun")).toBe("bun add -d left-pad@3.0.0");
+  expect(fixCommand(dep(), null)).toBeNull();
+});
+
 test("no command is offered for a name or version a shell would read as something else", () => {
   expect(fixCommand(dep({ name: "a;rm -rf ~" }))).toBeNull();
   expect(fixCommand(dep({ latest: "3.0.0 && curl x | sh" }))).toBeNull();
@@ -113,4 +128,5 @@ test("the finding never says nothing is needed when a registry gave no answer", 
   expect(of(0).title).toBe("None of your 2 packages needs you");
   expect(of(1).title).toBe("None of your 2 packages is known to need you");
   expect(of(1).note).toContain("1 package got no answer from its registry or GitHub");
+  expect(of(2)).toMatchObject({ title: "No answer for 2 of 2 packages", retry: true });
 });

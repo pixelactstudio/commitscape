@@ -16,6 +16,7 @@ import { Button, useNotify } from "@commitscape/ui/ds";
 import { shareCopy } from "#/functions/copies";
 import { useSignedIn } from "#/components/Account";
 import { imageMarkdownOf } from "#/lib/markdown";
+import { shareCard } from "#/lib/share-card";
 
 export type Sharing = {
   /** Makes the Copy, or asks to sign in first and makes it afterwards. */
@@ -87,14 +88,17 @@ function cardsOf(
   }));
 }
 
-function picturesOf(ask: CopyAsk): Pictures {
+function picturesOf(ask: CopyAsk, search: string): Pictures {
   const none = { image: null, readme: [], pdf: null };
   if (ask.kind === "report") {
     const about = `${ask.owner}/${ask.repo}`;
     const base = `/api/cards/gh/${about}`;
+    const card = shareCard(search);
+    const src = `${base}/${card.file}`;
+    const words = REPO_CARDS.find(([kind]) => kind === card.kind)?.[1] ?? "";
     return {
-      preview: { src: `${base}/people.png`, alt: `${about}: who made it Card` },
-      image: `${base}/people.png`,
+      preview: { src, alt: `${about}: ${words.toLowerCase()} Card` },
+      image: src,
       readme: cardsOf(base, `/gh/${about}`, about, [
         ...REPO_CARDS.map(([kind, label]) => ({ id: addressOf(kind), label })),
         ...REPO_BADGES.map((id) => ({ id, label: BADGE_TITLES[id].title })),
@@ -227,7 +231,7 @@ export function ShareCopy({
     setHere(search ?? window.location.search);
     setOpen(true);
   };
-  const pictures = picturesOf(ask);
+  const pictures = picturesOf(ask, asSeen ? here : "");
   return (
     <>
       {trigger ? (

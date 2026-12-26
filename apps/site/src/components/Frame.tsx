@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMatches, useRouteContext, useRouterState, useSearch } from "@tanstack/react-router";
 import {
   Building07,
@@ -220,6 +220,7 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
   const orgs = placed ? belong.data : undefined;
   const list = placed ? tiles.data : undefined;
   const pin = usePin();
+  const queries = useQueryClient();
   const back = wayBack(path);
   const login = user?.login ?? null;
   const me = login ? `/u/${login}` : null;
@@ -353,7 +354,8 @@ function useParts(onSearch: (() => void) | undefined): SiteParts {
             id: "sign-out",
             label: "Sign out",
             icon: LogOut01,
-            onSelect: () => void signOut().then(() => globalThis.location.assign("/sign-in")),
+            onSelect: () =>
+              void signOut(queries).then(() => globalThis.location.assign("/sign-in")),
           },
         ],
       }

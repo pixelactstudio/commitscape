@@ -15,6 +15,12 @@ use crate::osv::{self, advisory_from, batch_body, batch_ids, Advisory, Query};
 use crate::Remote;
 
 pub const AT_ONCE: usize = 8;
+const ASK_AGAIN_AFTER: [Duration; 3] = [
+    Duration::from_secs(2),
+    Duration::from_secs(10),
+    Duration::from_secs(30),
+];
+const ASK_AGAIN_WITHIN: Duration = Duration::from_secs(600);
 const BODY_LIMIT: u64 = 64 * 1024 * 1024;
 const NPM_LIMIT: u64 = 1024 * 1024 * 1024;
 const INACTIVE: &str = "Development Status :: 7 - Inactive";
@@ -103,6 +109,72 @@ pub enum RegistryError {
     Failed(String),
     #[error("the registry's answer could not be read: {0}")]
     Unreadable(String),
+}
+
+impl RegistryError {
+    /// Whether the same question may be answered a moment later: the registry could not be reached, was busy or asked to slow down.
+    pub fn passing(&self) -> bool {
+        match self {
+            RegistryError::Failed(_) => true,
+            RegistryError::Status(status) => matches!(status, 408 | 425 | 429 | 500..=599),
+            RegistryError::NotFound(_) | RegistryError::Unreadable(_) => false,
+        }
+    }
+}
+
+type Answer<T> = Result<T, RegistryError>;
+
+fn ask_once<T: Send>(
+    left: &[usize],
+    ask: &(impl Fn(usize) -> Answer<T> + Sync),
+) -> Vec<(usize, Answer<T>)> {
+    let next = AtomicUsize::new(0);
+    let mut answers = Vec::with_capacity(left.len());
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..AT_ONCE.min(left.len()))
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    while let Some(&i) = left.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        done.push((i, ask(i)));
+                    }
+                    done
+                })
+            })
+            .collect();
+        for worker in workers {
+            answers.extend(worker.join().unwrap_or_default());
+        }
+    });
+    answers
+}
+
+/// Asks `count` questions at most eight at a time, then after each wait asks again those whose failure may pass, so that one bad moment does not lose them all; the answers are in the order of the questions.
+pub fn ask_each<T: Send>(
+    count: usize,
+    waits: &[Duration],
+    ask: impl Fn(usize) -> Answer<T> + Sync,
+) -> Vec<Answer<T>> {
+    let started = Instant::now();
+    let mut answers: Vec<Answer<T>> = (0..count)
+        .map(|_| Err(RegistryError::Failed("not asked".to_string())))
+        .collect();
+    let mut left: Vec<usize> = (0..count).collect();
+    let mut waits = waits.iter();
+    loop {
+        for (i, answer) in ask_once(&left, &ask) {
+            if let Some(slot) = answers.get_mut(i) {
+                *slot = answer;
+            }
+        }
+        left.retain(|&i| matches!(answers.get(i), Some(Err(e)) if e.passing()));
+        match waits.next() {
+            Some(wait) if !left.is_empty() && started.elapsed() < ASK_AGAIN_WITHIN => {
+                std::thread::sleep(*wait);
+            }
+            _ => return answers,
+        }
+    }
 }
 
 /// A unix time from an ISO 8601 date and time with any fraction of a second and a `Z` or `±HH:MM` offset.
@@ -1009,10 +1081,14 @@ impl Registries {
     /// Asks OSV which advisories affect each package at its version, a thousand in a request, sending only ecosystems, names and versions; then reads each advisory once, at most eight at a time. An advisory OSV does not describe keeps only its id.
     pub fn advisories(&self, queries: &[Query]) -> Result<Vec<Vec<Advisory>>, RegistryError> {
         let mut ids: Vec<Vec<String>> = Vec::with_capacity(queries.len());
-        for chunk in queries.chunks(osv::BATCH) {
+        let chunks: Vec<&[Query]> = queries.chunks(osv::BATCH).collect();
+        for answer in ask_each(chunks.len(), &ASK_AGAIN_AFTER, |i| {
+            let chunk = chunks.get(i).copied().unwrap_or_default();
             let body = batch_body(chunk).to_string();
             let answer = self.post("https://api.osv.dev/v1/querybatch", &body)?;
-            ids.extend(batch_ids(&answer, chunk.len())?);
+            batch_ids(&answer, chunk.len())
+        }) {
+            ids.extend(answer?);
         }
         let unique: Vec<String> = ids
             .iter()
@@ -1021,35 +1097,15 @@ impl Registries {
             .collect::<std::collections::BTreeSet<String>>()
             .into_iter()
             .collect();
-        let next = AtomicUsize::new(0);
-        let mut found: HashMap<String, Advisory> = HashMap::new();
-        std::thread::scope(|scope| {
-            let workers: Vec<_> = (0..AT_ONCE.min(unique.len()))
-                .map(|_| {
-                    scope.spawn(|| {
-                        let mut done = Vec::new();
-                        loop {
-                            let i = next.fetch_add(1, Ordering::Relaxed);
-                            let Some(id) = unique.get(i) else {
-                                break;
-                            };
-                            let read = self
-                                .get(id, &format!("https://api.osv.dev/v1/vulns/{id}"), None)
-                                .and_then(|b| advisory_from(&b));
-                            if let Ok(advisory) = read {
-                                done.push(advisory);
-                            }
-                        }
-                        done
-                    })
-                })
-                .collect();
-            for worker in workers {
-                for advisory in worker.join().unwrap_or_default() {
-                    found.insert(advisory.id.clone(), advisory);
-                }
-            }
-        });
+        let found: HashMap<String, Advisory> = ask_each(unique.len(), &ASK_AGAIN_AFTER, |i| {
+            let id = unique.get(i).map_or("", String::as_str);
+            self.get(id, &format!("https://api.osv.dev/v1/vulns/{id}"), None)
+                .and_then(|b| advisory_from(&b))
+        })
+        .into_iter()
+        .flatten()
+        .map(|advisory| (advisory.id.clone(), advisory))
+        .collect();
         Ok(ids
             .into_iter()
             .map(|list| {
@@ -1070,41 +1126,14 @@ impl Registries {
             .collect())
     }
 
-    /// Asks about many packages, each with the version in use, at most eight at a time and crates.io at most once a second, and answers in the order they were asked.
+    /// Asks about many packages, each with the version in use, at most eight at a time and crates.io at most once a second, asking again those a registry was too busy for or could not be reached about, and answers in the order they were asked.
     pub fn packages(
         &self,
         asked: &[(Ecosystem, String, Option<String>)],
     ) -> Vec<Result<Package, RegistryError>> {
-        let next = AtomicUsize::new(0);
-        let mut answers: Vec<Option<Result<Package, RegistryError>>> =
-            asked.iter().map(|_| None).collect();
-        std::thread::scope(|scope| {
-            let workers: Vec<_> = (0..AT_ONCE.min(asked.len()))
-                .map(|_| {
-                    scope.spawn(|| {
-                        let mut done = Vec::new();
-                        loop {
-                            let i = next.fetch_add(1, Ordering::Relaxed);
-                            let Some((ecosystem, name, version)) = asked.get(i) else {
-                                break;
-                            };
-                            done.push((i, self.package(*ecosystem, name, version.as_deref())));
-                        }
-                        done
-                    })
-                })
-                .collect();
-            for worker in workers {
-                for (i, answer) in worker.join().unwrap_or_default() {
-                    if let Some(slot) = answers.get_mut(i) {
-                        *slot = Some(answer);
-                    }
-                }
-            }
-        });
-        answers
-            .into_iter()
-            .map(|a| a.unwrap_or_else(|| Err(RegistryError::Failed("not asked".to_string()))))
-            .collect()
+        ask_each(asked.len(), &ASK_AGAIN_AFTER, |i| match asked.get(i) {
+            Some((ecosystem, name, version)) => self.package(*ecosystem, name, version.as_deref()),
+            None => Err(RegistryError::NotFound(String::new())),
+        })
     }
 }

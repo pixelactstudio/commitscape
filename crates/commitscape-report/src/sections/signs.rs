@@ -36,10 +36,34 @@ pub struct SignPoint {
 }
 
 #[derive(Default)]
-struct Knowing {
+struct Leading {
     made: HashMap<(FileId, AuthorId), u32>,
-    main: HashMap<FileId, Option<(AuthorId, u32)>>,
+    main: HashMap<FileId, (AuthorId, u32)>,
+}
+
+impl Leading {
+    fn add(&mut self, file: FileId, p: AuthorId) {
+        let n = self.made.entry((file, p)).or_default();
+        *n += 1;
+        let main = self.main.entry(file).or_insert((p, 0));
+        if *n > main.1 || *n == main.1 && p < main.0 {
+            *main = (p, *n);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Knowing {
+    counted: Leading,
+    bulk: Leading,
     last: HashMap<AuthorId, i64>,
+}
+
+impl Knowing {
+    fn main(&self, file: FileId) -> Option<AuthorId> {
+        let found = self.counted.main.get(&file);
+        found.or_else(|| self.bulk.main.get(&file)).map(|m| m.0)
+    }
 }
 
 impl Signs {
@@ -60,10 +84,8 @@ impl Signs {
             };
         };
         let code = summary::code_files(index);
+        let told: HashSet<FileId> = code.iter().map(|&(file, _)| file).collect();
         let mut known = Knowing::default();
-        for &(file, _) in &code {
-            known.main.insert(file, None);
-        }
         let mut there: HashSet<FileId> = HashSet::new();
         let mut next = commits.iter().peekable();
         let mut points = Vec::new();
@@ -77,18 +99,18 @@ impl Signs {
                 if let Some(p) = person {
                     known.last.insert(p, c.time);
                 }
+                let made = if counted(&a, c) {
+                    &mut known.counted
+                } else {
+                    &mut known.bulk
+                };
                 for ch in index.changes_of(c) {
-                    let Some(main) = known.main.get_mut(&ch.file) else {
+                    if !told.contains(&ch.file) {
                         continue;
-                    };
+                    }
                     there.insert(ch.file);
-                    let Some(p) = person.filter(|_| counted(&a, c)) else {
-                        continue;
-                    };
-                    let n = known.made.entry((ch.file, p)).or_default();
-                    *n += 1;
-                    if main.is_none_or(|(q, m)| *n > m || *n == m && p < q) {
-                        *main = Some((p, *n));
+                    if let Some(p) = person {
+                        made.add(ch.file, p);
                     }
                 }
             }
@@ -110,8 +132,7 @@ impl Signs {
             let set = bus_factor(&held).0;
             let (mut lines, mut without) = (0u64, 0u64);
             for &(file, loc) in code.iter().filter(|(f, _)| there.contains(f)) {
-                let owner = known.main.get(&file).copied().flatten();
-                let active = owner.is_some_and(|(p, _)| {
+                let active = known.main(file).is_some_and(|p| {
                     Presence::at(known.last.get(&p).copied(), at) == Presence::Active
                 });
                 lines += u64::from(loc);
@@ -171,6 +192,15 @@ mod tests {
         assert_eq!(then.without_active, Some(1.0));
         assert!(s.points[0].at >= ANCHOR - 700 * DAY);
         assert_eq!(s.points[0].without_active, Some(0.0));
+    }
+
+    #[test]
+    fn a_file_only_a_bulk_commit_changed_belongs_to_who_made_it() {
+        let names: Vec<String> = (0..60).map(|n| format!("src/f{n:02}.rs")).collect();
+        let all: Vec<&str> = names.iter().map(String::as_str).collect();
+        let index = Script::new().commit(40, ANN, &all).index();
+        let s = Signs::of(&scripted::input(&index, &[]));
+        assert_eq!(s.points.last().unwrap().without_active, Some(0.0));
     }
 
     #[test]

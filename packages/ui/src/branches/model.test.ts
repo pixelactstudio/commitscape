@@ -2,10 +2,13 @@ import { describe, expect, test } from "vite-plus/test";
 import { GIT_FORMAT, type GitBranch, type GitBranches, type PersonRow } from "@commitscape/data";
 import {
   branchesOf,
+  branchLine,
   changedLast,
   deleteCommand,
+  factsOf,
   forkNote,
   headline,
+  keptWords,
   note,
   since,
   silentBranches,
@@ -42,6 +45,7 @@ const read = (branches: GitBranch[]): GitBranches => ({
   branches,
   tags: [],
   tagsTotal: 0,
+  pullsRead: true,
 });
 
 const person = (login: string, days: number): PersonRow => ({
@@ -72,6 +76,7 @@ describe("branchesOf", () => {
         branch("robot", 1, { bot: true }),
       ]),
       "ANA",
+      NOW,
     );
     expect(got.open.map((b) => [b.name, b.state, b.you, b.position])).toEqual([
       ["fresh", "flight", true, 2],
@@ -86,7 +91,7 @@ describe("branchesOf", () => {
 });
 
 describe("headline and note", () => {
-  const of = (branches: GitBranch[]) => branchesOf(read(branches), null);
+  const of = (branches: GitBranch[]) => branchesOf(read(branches), null, NOW);
 
   test("says what has not moved, singular and plural", () => {
     expect(headline(of([branch("a", 1), branch("b", 100), branch("c", 100)]))).toBe(
@@ -104,7 +109,59 @@ describe("headline and note", () => {
 
   test("with many branches the note says what the old ones hold", () => {
     const branches = Array.from({ length: 41 }, (_, i) => branch(`b${i}`, i < 2 ? 100 : 1));
-    expect(note(of(branches))).toContain("They hold 6 of the 123 commits");
+    const commitSets = {
+      names: branches.map((b) => b.name),
+      sets: [{ commits: 4, in: [0, 1] }, ...branches.map((_, i) => ({ commits: 1, in: [i] }))],
+    };
+    expect(note(branchesOf({ ...read(branches), commitSets }, null, NOW))).toContain(
+      "They hold 6 of the 45 commits",
+    );
+    expect(note(of(branches))).not.toContain("They hold");
+  });
+
+  test("says commits go straight to the default branch only when no pull request was ever merged", () => {
+    expect(note(of([]))).toContain("Commits go straight to main.");
+    expect(note(branchesOf({ ...read([]), everPulled: true }, null, NOW))).toContain(
+      "Nothing is open now.",
+    );
+  });
+
+  test("an age is counted from now, not from when the branches were read", () => {
+    const got = branchesOf(read([branch("a", 1)]), null, NOW + 10 * DAY);
+    expect(headline(got)).toBe("One branch, and it moved 11 days ago");
+  });
+});
+
+describe("what can be deleted", () => {
+  const done = (name: string, more: Partial<GitBranch> = {}) =>
+    branch(name, 4, { merged: true, ...more });
+  const data = read([
+    done("side"),
+    done("dev", { pulledInto: true }),
+    done("release-please--branches--main"),
+    done("staging"),
+    done("topic", { openPull: true }),
+  ]);
+
+  test("a merged branch people still need is kept back, and said why", () => {
+    const got = branchesOf(data, null, NOW);
+    expect(got.merged.filter((b) => b.kept === null).map((b) => b.name)).toEqual(["side"]);
+    expect(keptWords(got.merged)).toBe(
+      "4 merged branches are kept back: 1 has a pull request open, 1 had pull requests merged into it, 1 has a long-lived name, 1 is a Bot’s working branch.",
+    );
+  });
+
+  test("its own page never says it can go", () => {
+    const line = (name: string) => branchLine(factsOf(data, name, null, NOW)!);
+    expect(line("side")).toContain("so it can go.");
+    for (const name of ["dev", "release-please--branches--main", "staging", "topic"])
+      expect(line(name)).not.toContain("can go");
+  });
+
+  test("nothing is offered while pull requests are not all read", () => {
+    const got = branchesOf({ ...data, pullsRead: false }, null, NOW);
+    expect(got.merged.every((b) => b.kept !== null)).toBe(true);
+    expect(keptWords(got.merged)).toContain("Not every pull request is read yet");
   });
 });
 
@@ -133,7 +190,7 @@ describe("deleteCommand", () => {
 });
 
 describe("silentBranches", () => {
-  const data = branchesOf(read([branch("a", 400), branch("b", 200, { ahead: 8 })]), null);
+  const data = branchesOf(read([branch("a", 400), branch("b", 200, { ahead: 8 })]), null, NOW);
 
   test("an author seen lately is not silent", () => {
     expect(silentBranches(data, [person("ana", 3)])).toEqual([]);

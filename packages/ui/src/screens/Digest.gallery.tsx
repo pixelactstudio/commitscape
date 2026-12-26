@@ -15,6 +15,7 @@ const WEEKLY: Digest = {
   to: END - 1,
   latest: FROM,
   commits: 58,
+  bots: 6,
   people: 11,
   new_people: [
     {
@@ -84,6 +85,7 @@ export default {
         source("gallery-digest-quiet", {
           ...WEEKLY,
           commits: 0,
+          bots: 0,
           people: 0,
           new_people: [],
           pulls: null,

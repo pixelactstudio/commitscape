@@ -127,6 +127,14 @@ describe("Gathered Sections on the Site", () => {
     });
   });
 
+  test("a gather most registries did not answer is kept and asked again", async () => {
+    const { deps, asked } = await setUp();
+    const silent = { summary: { total: 3, unanswered: 2 } };
+    await stored(deps, {}, { [KEY]: silent });
+    expect(await reportEntry(deps, withToken(), "acme", "rocket", KEY)).toEqual(silent);
+    await expect.poll(() => asked).toEqual([{ repoId: "acme/rocket" }]);
+  });
+
   test("a gather a day old answers and is asked again", async () => {
     const { deps, asked } = await setUp();
     await stored(deps, { gatheredAt: now() - 2 * 86_400 });

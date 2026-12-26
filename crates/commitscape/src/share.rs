@@ -347,7 +347,7 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
     )?;
     let asked = match &repo {
         Some(repo) => {
-            let g = gathered(repo, remote.as_ref(), client.as_ref());
+            let g = gathered(repo, remote.as_ref(), client.as_ref(), None);
             report.extra.extend(g.answers);
             g.github
         }
@@ -361,6 +361,7 @@ pub fn run(args: ShareArgs) -> anyhow::Result<()> {
                     None,
                     Err("--offline was given".into()),
                     crate::now(),
+                    None,
                 );
                 report
                     .extra

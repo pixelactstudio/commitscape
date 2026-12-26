@@ -1,4 +1,5 @@
 import { expect, test } from "vite-plus/test";
+import { heldBy } from "@commitscape/data";
 import {
   byLinesChanged,
   isVersionTag,
@@ -72,6 +73,13 @@ test("a branch started from another's work is inferred to come out of it, any ot
   expect(by["merged-x"]).toMatchObject({ parent: "main" });
   expect(by.main?.parent).toBeNull();
   expect(out.inferred).toBe(true);
+});
+
+test("a commit two open branches share is counted once between them", async () => {
+  const r = history();
+  const { commitSets } = await readBranches(r.git, limits, 1);
+  expect(commitSets && heldBy(commitSets, ["feature-a", "feature-b"])).toBe(3);
+  expect(commitSets && heldBy(commitSets, ["feature-a", "feature-b", "solo"])).toBe(4);
 });
 
 test("the branches are capped at the most recent tips, the default branch always kept", async () => {

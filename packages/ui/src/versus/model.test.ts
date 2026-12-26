@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { VersusFull, VersusPerson } from "@commitscape/data";
-import { busiest, score, sideDays, viewRows, winnerOf } from "./model";
+import { busiest, isRead, score, sideDays, viewRows, winnerOf } from "./model";
 
 const person = (login: string, over: Partial<VersusPerson> = {}): VersusPerson => ({
   identity: {
@@ -108,6 +108,15 @@ describe("viewRows", () => {
     expect(score(rows, a, b, "a")).toBe("You lead one, Bo leads four");
     expect(score(rows, a, b, null)).toBe("Ada leads one, Bo leads four");
     expect(score(rows, a, b, "b")).toBe("Ada leads one, you lead four");
+  });
+
+  test("both are read only when neither side waits for more", () => {
+    const partly = { prs: 0, prsTotal: 9, complete: false };
+    const newer = { prs: 9, prsTotal: 9, complete: true, reading: true };
+    expect(isRead(full(a, b))).toBe(true);
+    expect(isRead(full({ ...a, read: partly }, b))).toBe(false);
+    expect(isRead(full(a, { ...b, read: newer }))).toBe(true);
+    expect(isRead(full(a, { ...b, read: newer, counted: undefined }))).toBe(false);
   });
 
   test("without counted commits the view says nothing", () => {

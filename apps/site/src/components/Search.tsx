@@ -23,6 +23,7 @@ import { Avatar, RepositoryTile, useNotify, type Icon } from "@commitscape/ui/ds
 import {
   asked,
   grouped,
+  named,
   nearAndFar,
   SearchDialog,
   type SearchGroup,
@@ -209,21 +210,42 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
     },
   ];
 
+  const ofTheseWords = (answer: { isPlaceholderData: boolean }) =>
+    settled === q && !answer.isPlaceholderData;
+  const still = (answer: { isPlaceholderData: boolean }, hits: SearchHit[]) =>
+    ofTheseWords(answer)
+      ? hits
+      : hits.filter((h) => holds(`${h.title} ${h.detail ?? ""} ${h.repo ?? ""}`, q));
+
   const answered: SearchHit[] =
     settled === ""
       ? []
       : [
-          ...(report.data ?? []),
-          ...[namesHere, contentsHere, names, contents].flatMap(
-            (answer) =>
+          ...still(report, report.data ?? []),
+          ...[namesHere, contentsHere, names, contents].flatMap((answer) =>
+            still(
+              answer,
               answer.data?.groups.flatMap((g) => g.rows.map((row) => serverHit(row, known))) ?? [],
+            ),
           ),
         ];
+  const yours = (mine?.repositories ?? [])
+    .map((r): SearchHit => ({
+      id: `repo:${r.id}`,
+      kind: "repository",
+      title: `${r.owner}/${r.name}`,
+      word: "Repository",
+      near: r.id === here,
+      lead: <RepositoryTile weeks={known.weeks(r.id)} size={24} />,
+      href: `/gh/${r.owner}/${r.name}`,
+    }))
+    .filter((hit) => named(hit, q) < 9);
   const found: SearchHit[] =
     q === ""
       ? []
       : [
           ...answered,
+          ...yours,
           ...[...(source?.pages ?? []), ...pages, ...commands].filter((hit) => holds(hit.title, q)),
         ];
 
@@ -271,7 +293,11 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
         });
     }
     if (marked || few || target?.kind === "repository" || wanted === "repository") {
-      for (const p of github.data?.people.slice(0, 3) ?? [])
+      const fresh = ofTheseWords(github);
+      const people = github.data?.people.filter((p) => fresh || holds(p.login, q)) ?? [];
+      const repositories =
+        github.data?.repositories.filter((r) => fresh || holds(`${r.owner}/${r.name}`, q)) ?? [];
+      for (const p of people.slice(0, 3))
         outside.push({
           id: `person:${p.login.toLowerCase()}`,
           kind: "github",
@@ -281,7 +307,7 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
           lead: <Avatar name={p.login} login={p.login} size={24} />,
           href: p.organization ? `/org/${p.login}` : `/u/${p.login}`,
         });
-      for (const r of github.data?.repositories.slice(0, 3) ?? [])
+      for (const r of repositories.slice(0, 3))
         outside.push({
           id: `repo:${r.owner}/${r.name}`.toLowerCase(),
           kind: "github",
@@ -354,8 +380,13 @@ export function Search({ onClose, source }: { onClose: () => void; source: Searc
         },
       ];
 
-  const nearby = q === "" ? [] : grouped(found, q, wanted);
-  const beyond = grouped(outside, q, null).map((g) => ({
+  const lifted = wanted ? [] : outside.filter((hit) => named(hit, q) < 9);
+  const nearby = q === "" ? [] : grouped([...found, ...lifted], q, wanted);
+  const beyond = grouped(
+    outside.filter((hit) => !lifted.includes(hit)),
+    q,
+    "github",
+  ).map((g) => ({
     ...g,
     hits: g.hits.filter((hit) => !found.some((f) => f.id === hit.id)),
   }));

@@ -33,7 +33,8 @@ export function QrCode({ text, size = 204 }: { text: string; size?: number }) {
 export type ShowItProps = {
   identity: Identity;
   years: readonly RingYear[];
-  contributions: number;
+  /** Of the last 12 months, in public; null while they are read. */
+  contributions: number | null;
   /** The address the code opens: a copy anybody can read, or null while it is being made. */
   link: string | null;
   error: string | null;
@@ -57,7 +58,11 @@ export function ShowIt({ identity, years, contributions, link, error, onDone }: 
             <h1 id="show-it-title" className="type-title-28 break-words text-primary">
               {name}
             </h1>
-            <p className="type-body-14 text-secondary">{`${num(contributions)} contributions in 12 months`}</p>
+            <p className="type-body-14 text-secondary">
+              {contributions === null
+                ? "Public work only"
+                : `${num(contributions)} contributions in 12 months`}
+            </p>
           </div>
         </div>
         <div className="mx-auto grid size-64 place-items-center overflow-hidden rounded-lg bg-surface-sunken">

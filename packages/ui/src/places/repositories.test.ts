@@ -50,6 +50,14 @@ describe("arrange", () => {
     expect(a.left.map((r) => r.name)).toEqual(["gone-away"]);
   });
 
+  it("keeps a chosen order whole, and only says which wait", () => {
+    const busy = [repo("big", { commits: 9 }), repo("waits", { commits: 1, waiting: 2 })];
+    const a = arrange(busy, { ...ask, sort: "commits" });
+    expect(a.shown.map((r) => r.name)).toEqual(["big", "waits"]);
+    expect(a.waiting.map((r) => r.name)).toEqual(["waits"]);
+    expect(a.rest).toEqual([]);
+  });
+
   it("fills a short list and shows everything that matches a name", () => {
     expect(arrange([repo("a"), repo("b")], ask).shown).toHaveLength(2);
     expect(arrange(repos, { ...ask, query: "quiet" }).shown.map((r) => r.name)).toEqual(["quiet"]);

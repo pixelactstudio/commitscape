@@ -27,6 +27,7 @@ test("Slack is sent text and Discord content", () => {
     to: 604_799,
     latest: 0,
     commits: 1,
+    bots: 0,
     people: 1,
     new_people: [],
     pulls: null,
@@ -36,10 +37,12 @@ test("Slack is sent text and Discord content", () => {
     vitals: { now: null, before: null, changes: [] },
   } satisfies Digest;
   const slack = JSON.parse(hookBody("slack", d, "https://site/page")) as { text: string };
-  expect(slack.text.split("\n")[0]).toBe("*acme/rocket: the week of 1970-01-01 to 1970-01-07*");
+  expect(slack.text.split("\n")[0]).toBe(
+    "*acme/rocket: the week of 1970-01-01 to 1970-01-07, UTC*",
+  );
   expect(slack.text).toContain("https://site/page");
   const discord = JSON.parse(hookBody("discord", d, "https://site/page")) as { content: string };
   expect(discord.content.split("\n")[0]).toBe(
-    "**acme/rocket: the week of 1970-01-01 to 1970-01-07**",
+    "**acme/rocket: the week of 1970-01-01 to 1970-01-07, UTC**",
   );
 });

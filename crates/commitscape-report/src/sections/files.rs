@@ -83,7 +83,7 @@ impl FileTable {
         let cx = input.context(label);
         let lasts = Lasts::of(index, input.mainline, a.window().to);
         let hot: HashSet<FileId> = hot(a).found.iter().map(|h| h.file).collect();
-        let owners = main_owners_counted(a);
+        let owners = main_owners_counted(a, None);
         let touched = touched(a);
         let mut files: Vec<FileRow> = index
             .head
@@ -132,8 +132,8 @@ impl FileTable {
             files: files.len() as u32,
             lines: files.iter().map(|f| u64::from(f.lines)).sum(),
             changed: files.iter().filter(|f| f.churn > 0).count() as u32,
-            hotspots: hot.len() as u32,
-            commits: a.commits().counted as u32,
+            hotspots: files.iter().filter(|f| f.hot && f.role == "code").count() as u32,
+            commits: a.commit_count(),
         };
         FileTable {
             window: label.to_string(),

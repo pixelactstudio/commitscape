@@ -18,6 +18,7 @@ import {
   isBadge,
   notBuilt,
   optionsKey,
+  shapeOf,
   type BadgeKind,
   type CardOptions,
   type CardTheme,
@@ -304,7 +305,11 @@ export async function cardImage(
     throw new SiteError(404, read.NO_CARDS);
   const options = isBadge(kind)
     ? DEFAULT_OPTIONS
-    : { ...asked, narrow: asked.narrow && CARDS[kind].narrow };
+    : {
+        ...asked,
+        shape: shapeOf(kind) === "card" ? asked.shape : "card",
+        narrow: asked.narrow && asked.shape === "card" && CARDS[kind].narrow,
+      };
   const type = format === "svg" ? "image/svg+xml" : "image/png";
   const at = `${keyOf(kind, subject, theme, "svg", options)}.at`;
   const stored = keyOf(kind, subject, theme, format, options);

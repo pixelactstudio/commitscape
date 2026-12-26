@@ -6,9 +6,12 @@ import {
   type Achievement,
   type Archetype,
   type ArchetypeCheck,
+  type Profile,
+  type TraitInput,
 } from "@commitscape/data";
 import { survivingTotal } from "./engine";
-import { readProfile, type ProfileDeps, type ProfileViewer } from "./profiles";
+import { SiteError } from "./http";
+import { profileNow, type ProfileDeps, type ProfileViewer } from "./profiles";
 
 export type Traits = {
   archetypes: Archetype[];
@@ -17,27 +20,39 @@ export type Traits = {
   checks?: ArchetypeCheck[];
 };
 
-/** A person's Archetypes and Achievements, from their Profile (with their pull requests) and their counted Surviving Lines. */
+/** A person's Archetypes, from their public work whoever asks, so that everyone reads the same, and their Achievements, from the work the reader's own copy of the Profile counts; both with their pull requests and their counted Surviving Lines. Someone hidden is told theirs from their own copy, which nobody else sees. */
 export async function traitsOf(
   deps: ProfileDeps,
   viewer: ProfileViewer,
   login: string,
 ): Promise<Traits> {
-  const p = await readProfile(deps, viewer, login, true);
-  const engine = await survivingTotal(deps.db, login);
-  const input = {
-    totals: p.totals,
-    years: p.years,
-    prs: p.prs,
-    calendar: p.calendar,
-    complete: p.read.complete,
+  const mine = await viewer.login().catch(() => null);
+  const self = mine?.toLowerCase() === login.toLowerCase();
+  const [p, engine] = await Promise.all([
+    profileNow(deps, viewer, login, { full: true }),
+    survivingTotal(deps.db, login),
+  ]);
+  const open = self
+    ? await profileNow(deps, { ...viewer, login: async () => null }, login, { full: true }).catch(
+        (e: unknown) => {
+          if (e instanceof SiteError && e.status === 404) return p;
+          throw e;
+        },
+      )
+    : p;
+  const inputOf = (of: Profile): TraitInput => ({
+    totals: of.totals,
+    years: of.years,
+    prs: of.prs,
+    calendar: of.calendar,
+    complete: of.read.complete,
     engine: engine ? { surviving: engine.surviving, oldest: engine.oldest } : null,
     now: Math.floor(Date.now() / 1000),
-  };
+  });
   return {
-    archetypes: archetypesOf(input),
-    achievements: achievementsOf(input),
-    complete: p.read.complete,
-    checks: archetypeChecks(input),
+    archetypes: archetypesOf(inputOf(open)),
+    achievements: achievementsOf(inputOf(p)),
+    complete: p.read.complete && open.read.complete,
+    checks: archetypeChecks(inputOf(open)),
   };
 }

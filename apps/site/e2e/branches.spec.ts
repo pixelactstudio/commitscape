@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { canGo } from "./can-go";
 
 test("the Branches screen says when there is only the default branch", async ({ page }) => {
   await page.goto("/gh/acme/ownership?screen=branches");
@@ -13,10 +14,7 @@ test("the Branches screen says when there is only the default branch", async ({ 
 
 test("a merged branch can go, with the command that deletes it", async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto("/gh/acme/fuel?screen=branches");
-  await expect(page.getByRole("heading", { name: "1 merged branch can go" })).toBeVisible({
-    timeout: 120_000,
-  });
+  await canGo(page);
   await expect(page.getByText("git push origin --delete side")).toBeVisible();
   await expect(page.getByRole("button", { name: "Copy the whole command" })).toBeVisible();
 
@@ -29,10 +27,7 @@ test("a branch opens on a page of ours that says it can go, and the way back wor
   page,
 }) => {
   test.setTimeout(180_000);
-  await page.goto("/gh/acme/fuel?screen=branches");
-  await expect(page.getByRole("heading", { name: "1 merged branch can go" })).toBeVisible({
-    timeout: 120_000,
-  });
+  await canGo(page);
   await page.getByRole("link", { name: "side", exact: true }).click();
   await expect(page).toHaveURL(/branch=side/);
   await expect(page.getByRole("heading", { level: 2, name: "side" })).toBeVisible();
@@ -51,6 +46,7 @@ test("an address that names no branch says so, whatever characters the name has"
   page,
 }) => {
   test.setTimeout(180_000);
+  await canGo(page);
   await page.goto("/gh/acme/fuel?screen=branches&branch=no%2Fsuch%20%23branch%2050%25");
   await expect(
     page.getByRole("heading", { name: "No branch named no/such #branch 50%" }),
@@ -62,6 +58,7 @@ test("an address that names no branch says so, whatever characters the name has"
 
 test("a branch's page fits a phone", async ({ page }) => {
   test.setTimeout(180_000);
+  await canGo(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/gh/acme/fuel?screen=branches&branch=side");
   await expect(page.getByRole("heading", { name: "It can go" })).toBeVisible({ timeout: 120_000 });

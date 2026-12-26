@@ -55,16 +55,29 @@ pub fn person_of(index: &Index, c: &CommitMeta) -> Option<AuthorId> {
     index.author_of(c).filter(|p| !index.authors.is_bot(*p))
 }
 
-/// The lines a change added and removed as the Stored Index reads them: zero when not counted.
-pub fn lines_of(index: &Index, c: &CommitMeta, wanted: impl Fn(FileId) -> bool) -> (u64, u64) {
+/// Lines added and removed, or None where they were not counted.
+pub type Lines = Option<(u64, u64)>;
+
+/// Two counts of lines together: None only when neither was counted.
+pub fn joined(x: Lines, y: Lines) -> Lines {
+    match (x, y) {
+        (Some((a, r)), Some((b, s))) => Some((a + b, r + s)),
+        (one, other) => one.or(other),
+    }
+}
+
+/// The lines a commit added and removed in the files wanted: None when it changed some and none of them was counted (a Bulk Commit, lockfiles, Generated Files, binary files).
+pub fn lines_of(index: &Index, c: &CommitMeta, wanted: impl Fn(FileId) -> bool) -> Lines {
     index
         .changes_of(c)
         .iter()
         .filter(|ch| wanted(ch.file))
-        .filter_map(|ch| ch.lines())
-        .fold((0, 0), |(a, r), l| {
-            (a + u64::from(l.added), r + u64::from(l.removed))
+        .map(|ch| {
+            ch.lines()
+                .map(|l| (u64::from(l.added), u64::from(l.removed)))
         })
+        .reduce(joined)
+        .unwrap_or(Some((0, 0)))
 }
 
 impl View {
@@ -196,6 +209,14 @@ fn maintainers(index: &Index, mainline: &[u8], anchor: i64) -> HashSet<AuthorId>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_not_counted_are_none_and_never_zero() {
+        assert_eq!(joined(None, None), None);
+        assert_eq!(joined(None, Some((0, 0))), Some((0, 0)));
+        assert_eq!(joined(Some((2, 1)), None), Some((2, 1)));
+        assert_eq!(joined(Some((2, 1)), Some((3, 4))), Some((5, 5)));
+    }
 
     #[test]
     fn a_range_holds_everything_under_a_prefix() {

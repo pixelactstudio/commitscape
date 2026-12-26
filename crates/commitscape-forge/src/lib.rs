@@ -150,7 +150,6 @@ const RESPONSES: &str = "query($owner: String!, $name: String!) {
       nodes {
         createdAt mergedAt author { login __typename }
         reviews(first: 5) { nodes { createdAt author { login __typename } } }
-        comments(first: 5) { nodes { createdAt author { login __typename } } }
       }
     }
   }
@@ -207,11 +206,8 @@ impl GitHub {
                 .filter(|p| p.author.as_ref().is_none_or(|a| !a.is_bot()))
                 .filter_map(|p| {
                     let author = p.author.map(|a| a.login);
-                    let first_review = by_someone_else(
-                        p.reviews.nodes.iter().chain(&p.comments.nodes),
-                        author.as_ref(),
-                    )
-                    .min();
+                    let first_review =
+                        by_someone_else(p.reviews.nodes.iter(), author.as_ref()).min();
                     Some(Pull {
                         created: parse_iso8601(&p.created_at)?,
                         first_review,
@@ -289,8 +285,6 @@ struct PullNode {
     author: Option<Login>,
     #[serde(default)]
     reviews: CommentNodes,
-    #[serde(default)]
-    comments: CommentNodes,
 }
 
 #[derive(Deserialize)]

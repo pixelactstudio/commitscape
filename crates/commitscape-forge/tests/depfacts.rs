@@ -194,3 +194,40 @@ fn a_query_github_is_too_busy_for_is_asked_again_in_halves_and_only_the_rest_is_
     assert!(matches!(down, Err(ForgeError::Busy(503))));
     assert_eq!(asked, 2 + AGAIN);
 }
+
+#[test]
+fn one_failed_or_refused_query_keeps_what_the_others_answered() {
+    let repos: Vec<Remote> = (0..60)
+        .map(|n| remote(&format!("https://github.com/acme/r{n:02}")))
+        .collect();
+    let empty = |remotes: &[Remote]| {
+        let data: serde_json::Map<String, serde_json::Value> = (0..remotes.len())
+            .map(|i| {
+                let facts = serde_json::json!({ "nameWithOwner": "acme/x", "isArchived": false });
+                (format!("r{i}"), facts)
+            })
+            .collect();
+        serde_json::json!({ "data": data }).to_string().into_bytes()
+    };
+    let mut asked = 0;
+    let (found, unanswered) = fetch_with(&repos, Duration::ZERO, |remotes| {
+        asked += 1;
+        if asked == 2 {
+            return Err(ForgeError::Failed("connection reset".into()));
+        }
+        Ok(empty(remotes))
+    })
+    .expect("the rest is answered");
+    assert_eq!((found.len(), unanswered.len()), (60, 0));
+
+    let mut asked = 0;
+    let (found, unanswered) = fetch_with(&repos, Duration::ZERO, |remotes| {
+        asked += 1;
+        if asked == 2 {
+            return Err(ForgeError::RateLimited { reset_at: None });
+        }
+        Ok(empty(remotes))
+    })
+    .expect("the first is answered");
+    assert_eq!((asked, found.len(), unanswered.len()), (2, 20, 40));
+}

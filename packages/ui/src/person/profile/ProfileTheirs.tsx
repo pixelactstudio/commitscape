@@ -1,4 +1,11 @@
-import type { ArchetypeCheck, Identity, PersonDays, Profile, Together } from "@commitscape/data";
+import {
+  PERSON_DAYS,
+  type ArchetypeCheck,
+  type Identity,
+  type PersonDays,
+  type Profile,
+  type Together,
+} from "@commitscape/data";
 import { Scales01, Share07 } from "@untitledui/icons";
 import { useMemo } from "react";
 import { A, Button, IconButton } from "../../ds";
@@ -7,6 +14,7 @@ import { YearIslands } from "../../lands/YearIslands";
 import { Failed, Head, More, Waiting } from "../parts";
 import { dayWords, firstName, ready, times, type Loaded } from "../words";
 import {
+  privateWork,
   pullHref,
   repositoriesOf,
   yearsOf,
@@ -32,15 +40,13 @@ export type ProfileTheirsProps = {
   together: Loaded<Together> | null;
   mergedLast: Loaded<MergedRead> | null;
   built: (owner: string, name: string) => boolean;
+  /** Years GitHub did not answer for. */
+  missing?: readonly number[];
   onShare: () => void;
   /** Said under their name in place of the line every profile carries. */
   footnote?: string;
   onRetry?: () => void;
 };
-
-const ISLAND_ROWS = 364;
-
-const lastYear = (days: readonly number[]) => days.slice(-ISLAND_ROWS);
 
 function Islands({
   days,
@@ -65,8 +71,8 @@ function Islands({
         ? days.repositories.map((r) => ({
             owner: r.owner,
             name: r.name,
-            made: lastYear(r.made),
-            reviewed: lastYear(r.reviewed),
+            made: r.made,
+            reviewed: r.reviewed,
           }))
         : [],
     [days],
@@ -88,7 +94,7 @@ function Islands({
     ? "Nothing public in the last 12 months"
     : phone
       ? `Most of the last 12 months went into ${top.name}`
-      : `${first} worked in ${top.name} on ${num(top.days.filter((v) => v > 0).length)} of ${num(ISLAND_ROWS)} days`;
+      : `${first} worked in ${top.name} on ${num(top.days.filter((v) => v > 0).length)} of ${num(PERSON_DAYS)} days`;
   return (
     <div className="flex flex-col gap-1">
       <Head level={phone ? "lead" : "page"} title={title} note={note} />
@@ -303,6 +309,7 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
   const first = firstName(name);
   const rings = yearsOf(calendar);
   const total = rings.reduce((n, y) => n + y.total, 0);
+  const inPrivate = days !== null && ready(days) ? privateWork(days).total : 0;
   const between = viewer !== null && hasBetween(together) ? together : null;
   return (
     <div className="flex flex-col divide-y divide-line-default">
@@ -345,14 +352,25 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
         >
           <Line />
           <div className="max-sm:hidden">
-            <RingsSummary years={rings} contributions={total} joined={identity.createdAt} />
+            <RingsSummary
+              years={rings}
+              contributions={total}
+              joined={identity.createdAt}
+              missing={props.missing}
+            />
           </div>
           <div className="sm:hidden">
-            <RingsSummary years={rings} contributions={total} joined={identity.createdAt} phone />
+            <RingsSummary
+              years={rings}
+              contributions={total}
+              joined={identity.createdAt}
+              missing={props.missing}
+              phone
+            />
           </div>
           <Line />
           <div className="max-sm:hidden">
-            <TwelveFacts twelve={twelve} checks={checks} />
+            <TwelveFacts twelve={twelve} checks={checks} inPrivate={inPrivate} />
           </div>
           <Line />
           <div className="max-sm:hidden">
@@ -412,7 +430,7 @@ export function ProfileTheirs(props: ProfileTheirsProps) {
           </div>
           <div className="flex flex-col gap-4 p-4 sm:hidden">
             <h2 className="type-heading-20 text-primary">12 months</h2>
-            <TwelveFacts twelve={twelve} checks={checks} phone />
+            <TwelveFacts twelve={twelve} checks={checks} inPrivate={inPrivate} phone />
           </div>
           <div className="p-4 sm:hidden">
             <PublicOnly words={props.footnote} />

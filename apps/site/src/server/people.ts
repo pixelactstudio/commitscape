@@ -1,10 +1,24 @@
 import "@tanstack/react-start/server-only";
 import { and, eq, inArray, or } from "drizzle-orm";
 import type { PrivateShow } from "@commitscape/data";
-import { schema } from "@commitscape/server";
+import { schema, type Db } from "@commitscape/server";
 import type { Deps } from "./repos";
 
-const { people } = schema;
+const { indexPeople, people } = schema;
+
+/** Whether any name an account goes by is a Bot's: GitHub ends those of its apps in [bot]. */
+export const isBot = (...names: (string | null | undefined)[]): boolean =>
+  names.some((name) => /(?:\[bot\]|-bot)$/i.test(name?.trim() ?? ""));
+
+/** The people of a Stored Index that are Bots, by their number in it. */
+export async function botsOf(db: Db, indexId: number | null): Promise<Set<number>> {
+  if (indexId === null) return new Set();
+  const rows = await db
+    .selectDistinct({ person: indexPeople.person })
+    .from(indexPeople)
+    .where(and(eq(indexPeople.si, indexId), eq(indexPeople.bot, true)));
+  return new Set(rows.flatMap((r) => (r.person === null ? [] : [r.person])));
+}
 
 /** The logins that chose to stay out of comparisons, from a list. */
 export async function hiddenAmong(deps: Pick<Deps, "db">, logins: string[]): Promise<Set<string>> {

@@ -4,6 +4,8 @@ export type Waiting = {
   id: string;
   /** How long it has waited. */
   hours: number;
+  /** That wait as the page writes it. */
+  words?: string;
   mine?: boolean;
   name?: string;
   who?: string;

@@ -3,6 +3,7 @@ import { sql, type SQL } from "drizzle-orm";
 import {
   CYCLE_STAGES,
   PULL_SIZES,
+  REVIEWS_USUAL,
   type CycleStage,
   type LatePull,
   type PullSpan,
@@ -14,6 +15,7 @@ import {
 import { now, schema, type Db } from "@commitscape/server";
 import { SiteError } from "./http";
 import { pullsStateOf } from "./pull-reading";
+import { firstReviews, human, inside, openedWaits, peopleReviews } from "./pull-reviews";
 import { rowsOf, spanOf } from "./pulls";
 import { readable, type Deps, type Viewer } from "./repos";
 import { stopped } from "./search-yours";
@@ -22,6 +24,7 @@ const { pullRequests, pullReviews } = schema;
 
 export const WAITS_KEPT = 1000;
 const FOLDER_PULLS = 3;
+const FOLDERS_OVER = 10;
 const CHECKED_PULLS = 3;
 const FOLDERS_WANTED = 6;
 const FOLDERS_DEEP = 4;
@@ -33,6 +36,9 @@ export const KEPT_FOR = 300;
 const KEPT_MAX = 100;
 const WAITS_MS = 8000;
 const TOO_LONG = "There are too many pull requests to count in one go. Choose a shorter span.";
+
+const DAY = 86_400;
+const YEAR = 365 * DAY;
 
 const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
 const maybe = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
@@ -46,20 +52,10 @@ export function spread(sorted: number[], keep = WAITS_KEPT): number[] {
   );
 }
 
-/** The middle of a sorted list, between the two middle ones when it is even; null when it is empty. */
-export function middle(sorted: number[]): number | null {
-  if (sorted.length === 0) return null;
-  const at = (sorted.length - 1) / 2;
-  return ((sorted[Math.floor(at)] ?? 0) + (sorted[Math.ceil(at)] ?? 0)) / 2;
-}
-
-const inside = (column: SQL, span: PullSpan): SQL =>
-  span.since === null
-    ? sql`${column} <= ${span.until}`
-    : sql`${column} between ${span.since} and ${span.until}`;
-
-const human = (column: string) =>
-  sql.raw(`(${column} is not null and ${column} not like '%[bot]')`);
+const sampled = (waits: SQL, n: SQL): SQL => sql`
+  case when ${n} <= ${WAITS_KEPT}::int then coalesce(${waits}, '{}')
+    else array(select (${waits})[1 + round(g * (${n} - 1)::numeric / ${WAITS_KEPT - 1}::int)::int] from generate_series(0, ${WAITS_KEPT - 1}::int) g order by g)
+  end`;
 
 const texts = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 
@@ -67,33 +63,58 @@ type Waits = { n: number; median: number | null; waits: number[] };
 
 const NO_WAITS: Waits = { n: 0, median: null, waits: [] };
 
-/** The waits of the pull requests merged in a span: of each step at most `WAITS_KEPT` spread evenly over all of them, and how long merging took by size. */
+export type FirstReview = Waits & { of: number; withinDay: number };
+
+/** The First review over the pull requests opened in a span, the one place its median is worked out: how many of them got one, the median of their waits, how many waited a day at most, and at most `WAITS_KEPT` of the waits spread evenly over all of them. */
+export async function firstReviewIn(db: Db, repoId: string, span: PullSpan): Promise<FirstReview> {
+  const [found] = rowsOf<{
+    n: number;
+    of: number;
+    day: number;
+    median: number | null;
+    waits: number[];
+  }>(
+    await db.execute(sql`
+      select w.n, w.opened as of, w.day, w.median, ${sampled(sql`w.waits`, sql`w.n`)} as waits
+      from (
+        select count(o.wait)::int as n, count(*)::int as opened,
+          (count(*) filter (where o.wait <= ${DAY}))::int as day,
+          percentile_cont(0.5) within group (order by o.wait) as median,
+          array_agg(o.wait::float8 order by o.wait) filter (where o.wait is not null) as waits
+        from ${openedWaits(repoId, span)} o
+      ) w`),
+  );
+  return {
+    n: num(found?.n),
+    of: num(found?.of),
+    withinDay: num(found?.day),
+    median: maybe(found?.median),
+    waits: found?.waits ?? [],
+  };
+}
+
+/** The waits of the steps of the pull requests merged in a span, all but the First review, which is counted over those opened: of each step at most `WAITS_KEPT` spread evenly over all of them, and how long merging took by size. */
 async function mergedIn(db: Db, repoId: string, span: PullSpan) {
   const size = sql.raw(
     `case ${PULL_SIZES.map((s) => (s.under === null ? `else '${s.id}'` : `when (p.additions + p.deletions) < ${s.under} then '${s.id}'`)).join(" ")} end`,
   );
   const rows = rowsOf<{ of: string; n: number; median: number; waits: number[] }>(
     await db.execute(sql`
-      with r as (
-        select number, min(first_at) as first_review, min(approved_at) as approved
-        from ${pullReviews} where repo_id = ${repoId} group by number
-      ), m as (
+      with m as (
         select ${size} as size, p.merged_at - p.created_at as whole,
           case when p.first_commit_at is not null then greatest(p.created_at - p.first_commit_at, 0) end as coding,
-          case when r.first_review is not null then greatest(r.first_review - p.created_at, 0) end as pickup,
-          case when r.approved is not null then greatest(r.approved - r.first_review, 0) end as review,
-          case when r.approved is not null then greatest(p.merged_at - r.approved, 0) end as merge
-        from ${pullRequests} p left join r on r.number = p.number
+          case when r.approved_at is not null then greatest(r.approved_at - r.first_at, 0) end as review,
+          case when r.approved_at is not null then greatest(p.merged_at - r.approved_at, 0) end as merge
+        from ${pullRequests} p left join ${firstReviews(repoId)} r on r.number = p.number
         where p.repo_id = ${repoId} and p.state = 'MERGED' and p.merged_at is not null and ${inside(sql`p.merged_at`, span)}
       ), w as (
         select s.of, count(*)::int as n, array_agg(s.wait::float8 order by s.wait) as waits
-        from m cross join lateral (values ('coding', m.coding), ('pickup', m.pickup), ('review', m.review), ('merge', m.merge), (m.size, m.whole)) s(of, wait)
+        from m cross join lateral (values ('coding', m.coding), ('review', m.review), ('merge', m.merge), (m.size, m.whole)) s(of, wait)
         where s.wait is not null group by s.of
       )
       select w.of, w.n, (w.waits[(w.n + 1) / 2] + w.waits[w.n / 2 + 1]) / 2 as median,
         case when w.of not in (${texts(CYCLE_STAGES.map((s) => s.id))}) then '{}'
-          when w.n <= ${WAITS_KEPT}::int then w.waits
-          else array(select w.waits[1 + round(g * (w.n - 1)::numeric / ${WAITS_KEPT - 1}::int)::int] from generate_series(0, ${WAITS_KEPT - 1}::int) g order by g)
+          else ${sampled(sql`w.waits`, sql`w.n`)}
         end as waits
       from w`),
   );
@@ -113,15 +134,9 @@ async function mergedIn(db: Db, repoId: string, span: PullSpan) {
   };
 }
 
-/** The first review of the pull requests opened in a span: the usual wait and how long their checks usually took, by month opened, and by folder at the least depth that tells six folders apart, else the one that tells the most, the slowest first. */
+/** The pull requests opened in a span: how long their checks usually took, and the median wait for the First review by month opened and by folder, at the least depth that tells six folders apart, else the one that tells the most, the slowest first. Folders are left out when fewer than `FOLDERS_OVER` of the reviewed ones say which they are in. */
 async function openedIn(db: Db, repoId: string, span: PullSpan) {
-  const opened = sql`
-    with f as (select number, min(first_at) as first_at from ${pullReviews} where repo_id = ${repoId} group by number),
-    o as (
-      select p.created_at, p.folders, p.checks_seconds as checks, case when f.first_at is not null then greatest(f.first_at - p.created_at, 0) end as wait
-      from ${pullRequests} p left join f on f.number = p.number
-      where p.repo_id = ${repoId} and ${inside(sql`p.created_at`, span)}
-    )`;
+  const opened = sql`with o as ${openedWaits(repoId, span)}`;
   const median = sql`percentile_cont(0.5) within group (order by o.wait)`;
   const months = rowsOf<{
     start: number | string | null;
@@ -129,15 +144,24 @@ async function openedIn(db: Db, repoId: string, span: PullSpan) {
     median: number | null;
     checked: number;
     checks: number | null;
+    reviewed: number;
+    placed: number;
   }>(
     await db.execute(sql`${opened}
       select extract(epoch from date_trunc('month', to_timestamp(o.created_at) at time zone 'UTC'))::bigint as start,
         count(*)::int as pulls, ${median} as median,
-        count(o.checks)::int as checked, percentile_cont(0.5) within group (order by o.checks) as checks
+        count(o.checks)::int as checked, percentile_cont(0.5) within group (order by o.checks) as checks,
+        count(o.wait)::int as reviewed, (count(o.wait) filter (where cardinality(o.folders) > 0))::int as placed
       from o group by rollup (1) order by 1`),
   );
+  const all = months.find((m) => m.start === null);
+  const placed = all?.placed ?? 0;
   let folders: PullWaits["folders"] = [];
-  for (let depth = 1; depth <= FOLDERS_DEEP && folders.length < FOLDERS_WANTED; depth++) {
+  for (
+    let depth = 1;
+    placed >= FOLDERS_OVER && depth <= FOLDERS_DEEP && folders.length < FOLDERS_WANTED;
+    depth++
+  ) {
     const found = rowsOf<PullWaits["folders"][number]>(
       await db.execute(sql`${opened}
         select x.folder, count(*)::int as pulls, ${median} as median
@@ -148,9 +172,8 @@ async function openedIn(db: Db, repoId: string, span: PullSpan) {
     );
     if (found.length > folders.length) folders = found;
   }
-  const all = months.find((m) => m.start === null);
   return {
-    usual: maybe(all?.median),
+    folderPulls: { n: placed, of: all?.reviewed ?? 0 },
     checks: all && all.checked >= CHECKED_PULLS ? all.checks : null,
     months: months.flatMap((m) =>
       m.start === null ? [] : [{ start: Number(m.start), pulls: m.pulls, median: maybe(m.median) }],
@@ -159,7 +182,7 @@ async function openedIn(db: Db, repoId: string, span: PullSpan) {
   };
 }
 
-/** The open pull requests without a review for longer than the usual wait: how many, the longest and the folder most of them are in. */
+/** The pull requests that have been open longer than the usual wait and nobody has reviewed: how many, those open the longest and the folder most of them are in. */
 async function lateOf(
   db: Db,
   repoId: string,
@@ -170,7 +193,7 @@ async function lateOf(
   const late = sql`
     from ${pullRequests} p
     where p.repo_id = ${repoId} and p.state = 'OPEN' and p.draft is not true and p.created_at < ${at - usual}::float8
-      and not exists (select 1 from ${pullReviews} v where v.repo_id = p.repo_id and v.number = p.number)`;
+      and not exists (select 1 from ${peopleReviews(repoId)} given where given.number = p.number)`;
   const longest = rowsOf<{
     number: number;
     title: string;
@@ -243,11 +266,11 @@ function counted<T>(
 /** The same length of time a year before; the same dates for a year or less, and nothing to compare with for all time. */
 export function yearBefore(span: PullSpan): PullSpan | null {
   if (span.since === null) return null;
-  const back = Math.max(365 * 86_400, span.until - span.since);
+  const back = Math.max(YEAR, span.until - span.since);
   return { since: span.since - back, until: span.until - back };
 }
 
-/** Every single wait of a repository's merged pull requests, step by step, beside the median and the year before; how long merging took by size, the usual length of the checks of those opened in the Window that a Build read while they were open, the first review by folder and by month opened, and the open ones past the usual wait without a review. */
+/** Every single wait of a repository's merged pull requests, step by step, beside the median and the year before, the First review over those opened in the Window; how long merging took by size, the usual length of the checks of those opened in the Window that a Build read while they were open, the first review by folder and by month opened, and the open ones past the usual wait without a review. */
 export async function pullWaits(
   deps: Deps,
   viewer: Viewer,
@@ -262,13 +285,19 @@ export async function pullWaits(
   const waits = counted(deps, row, "waits", ask, at, async (db) => {
     const merged = await mergedIn(db, row.id, span);
     const then = before && (await mergedIn(db, row.id, before));
-    const { usual, checks, months, folders } = await openedIn(db, row.id, span);
+    const first = await firstReviewIn(db, row.id, span);
+    const firstThen = before && (await firstReviewIn(db, row.id, before));
+    const { checks, months, folders, folderPulls } = await openedIn(db, row.id, span);
     const total = (of: { sizes: { merged: number }[] }) =>
       of.sizes.reduce((n, s) => n + s.merged, 0);
+    const stepOf = (id: CycleStage, of: typeof merged, review: FirstReview): Waits => {
+      if (id !== "pickup") return of.steps.get(id) ?? NO_WAITS;
+      return { n: review.n, median: review.median, waits: review.waits };
+    };
     const steps = CYCLE_STAGES.map(({ id }) => ({
       stage: id,
-      ...(merged.steps.get(id) ?? NO_WAITS),
-      before: then && (then.steps.get(id) ?? NO_WAITS),
+      ...stepOf(id, merged, first),
+      before: then && firstThen && stepOf(id, then, firstThen),
     }));
     return {
       merged: total(merged),
@@ -278,8 +307,9 @@ export async function pullWaits(
       sizes: merged.sizes,
       checks,
       folders,
+      folderPulls,
       months,
-      late: await lateOf(db, row.id, usual, at),
+      late: await lateOf(db, row.id, first.n >= REVIEWS_USUAL ? first.median : null, at),
     };
   });
   const [state, found] = await Promise.all([pullsStateOf(deps, viewer, row), waits]);
@@ -342,7 +372,7 @@ export async function reviewPairs(
   });
 }
 
-/** The usual wait for a first review at the end of each of the last forty-nine months, each the median of the pull requests opened in the twelve months up to then. */
+/** The First review at the end of each of the last forty-nine months, each the median over the pull requests opened in the twelve months up to then. */
 export async function reviewTrend(
   deps: Deps,
   viewer: Viewer,
@@ -360,14 +390,13 @@ export async function reviewTrend(
   return counted(deps, row, "trend", {}, at, async (db) => {
     const found = rowsOf<{ until: number | string; pulls: number; median: number | string | null }>(
       await db.execute(sql`
-        with f as (select number, min(first_at) as first_at from ${pullReviews} where repo_id = ${row.id} group by number),
-        w as (
-          select p.created_at, greatest(f.first_at - p.created_at, 0) as wait
-          from ${pullRequests} p join f on f.number = p.number where p.repo_id = ${row.id} and p.created_at > ${(ends[0] ?? at) - 365 * 86_400}
+        with w as (
+          select o.created_at, o.wait from ${openedWaits(row.id, { since: (ends[0] ?? at) - YEAR, until: at })} o
+          where o.wait is not null
         )
         select e.until, count(w.wait)::int as pulls, percentile_cont(0.5) within group (order by w.wait) as median
         from unnest(${sql.param(ends)}::bigint[]) as e(until)
-        left join w on w.created_at <= e.until and w.created_at > e.until - ${365 * 86_400}
+        left join w on w.created_at between e.until - ${YEAR} and e.until
         group by e.until order by e.until`),
     );
     return {

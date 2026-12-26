@@ -150,6 +150,7 @@ const list = (board: PullBoard, over: Partial<BoardViewProps> = {}) =>
       {bar("open", board)}
       <BoardView
         board={board}
+        now={board.at}
         filter={{}}
         onFilter={noop}
         options={{ authors: [], reviewers: [], labels: [] }}
@@ -434,6 +435,19 @@ export default {
         mergedBefore: null,
         steps: [],
         sizes: [],
+        folders: [],
+        months: [],
+        late: { past: null, total: 0, folder: null, longest: [] },
+      }),
+    },
+    {
+      name: "How long, nobody reviewed",
+      width: 1440,
+      node: time({
+        ...ATLAS_WAITS,
+        steps: ATLAS_WAITS.steps.map((s) =>
+          s.stage === "coding" ? s : { ...s, n: 0, median: null, waits: [], before: null },
+        ),
         folders: [],
         months: [],
         late: { past: null, total: 0, folder: null, longest: [] },

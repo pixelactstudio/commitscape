@@ -44,6 +44,7 @@ test("all time reads the Profile's totals; a shorter span asks GitHub for exactl
             totalIssueContributions: 1,
           },
         },
+        opened: { issueCount: 5 },
         merged: { issueCount: 2 },
       },
     });
@@ -57,6 +58,7 @@ test("all time reads the Profile's totals; a shorter span asks GitHub for exactl
     commits: 12,
     reviews: 4,
     issues: 1,
+    prsOpened: 5,
     prsMerged: 2,
     days: 30,
     read: "github",
@@ -70,6 +72,37 @@ test("all time reads the Profile's totals; a shorter span asks GitHub for exactl
     prsMerged: null,
     contributions: 15,
     failed: "token_lost",
+  });
+});
+
+test("a public Profile that holds a year by day answers for it alone, and GitHub is not asked", async () => {
+  const at = (day: number) => new Date(day * DAY * 1000).toISOString();
+  const ones = Array.from({ length: 365 }, () => 1);
+  const open = {
+    ...profile,
+    scope: "public",
+    year: { firstDay: 20_000 - 364, commits: ones, reviews: ones.map((n) => n * 2) },
+    prs: [
+      { createdAt: at(19_990), mergedAt: at(19_999) },
+      { createdAt: at(19_900), mergedAt: at(19_995) },
+      { createdAt: at(19_998), mergedAt: null },
+    ],
+    read: { complete: true },
+  } as unknown as Profile;
+  const gh = {
+    api: "http://github.test",
+    token: "t",
+    fetcher: (() => {
+      throw new Error("GitHub was asked");
+    }) as unknown as typeof fetch,
+  };
+  expect(await youWindowOf(open, "30d", gh)).toMatchObject({
+    commits: 30,
+    reviews: 60,
+    prsOpened: 2,
+    prsMerged: 2,
+    read: "profile",
+    failed: null,
   });
 });
 

@@ -189,7 +189,7 @@ pub fn fetch(client: &GitHubClient, repos: &[Remote], now: i64) -> Result<Fetche
     })
 }
 
-/// `fetch` with the asking given: a query GitHub answers 502, 503 or 504 to is asked again in halves after a pause, at most `AGAIN` more queries in all, and what still has no answer is named as unanswered; an error when nothing was answered.
+/// `fetch` with the asking given: a query GitHub is too busy for, or that fails on the way, is asked again in halves after a pause, at most `AGAIN` more queries in all, and what still has no answer is named as unanswered. A spent rate limit or a refused token ends the asking and keeps what was answered; an error when nothing was.
 pub fn fetch_with(
     repos: &[Remote],
     pause: Duration,
@@ -201,13 +201,20 @@ pub fn fetch_with(
     let mut unanswered = BTreeSet::new();
     let mut again = AGAIN;
     let mut answered = false;
-    let mut busy = None;
+    let mut why = None;
     let mut asking: VecDeque<(&[String], &[Remote])> =
         keys.chunks(BATCH).zip(remotes.chunks(BATCH)).collect();
     while let Some((keys, remotes)) = asking.pop_front() {
-        let body = match ask(remotes) {
-            Err(ForgeError::Busy(status)) => {
-                busy = Some(status);
+        let (answers, silent) = match ask(remotes).and_then(|b| parse(&b, remotes.len())) {
+            Ok(read) => read,
+            Err(e @ (ForgeError::RateLimited { .. } | ForgeError::BadToken)) => {
+                why = Some(e);
+                unanswered.extend(keys.iter().cloned());
+                unanswered.extend(asking.iter().flat_map(|(keys, _)| keys.iter().cloned()));
+                break;
+            }
+            Err(e) => {
+                why = Some(e);
                 let half = remotes.len() / 2;
                 let halves = [
                     (keys.split_at(half).0, remotes.split_at(half).0),
@@ -224,10 +231,8 @@ pub fn fetch_with(
                 std::thread::sleep(pause);
                 continue;
             }
-            other => other?,
         };
         answered = true;
-        let (answers, silent) = parse(&body, remotes.len())?;
         for (i, (key, facts)) in keys.iter().zip(answers).enumerate() {
             if let Some(facts) = facts {
                 found.insert(key.clone(), facts);
@@ -236,8 +241,8 @@ pub fn fetch_with(
             }
         }
     }
-    match busy {
-        Some(status) if !answered => Err(ForgeError::Busy(status)),
+    match why {
+        Some(e) if !answered => Err(e),
         _ => Ok((found, unanswered)),
     }
 }

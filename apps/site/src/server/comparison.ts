@@ -16,17 +16,16 @@ import {
 import { now, schema, type Db } from "@commitscape/server";
 import { comparedNames } from "#/lib/compare";
 import { SiteError } from "./http";
-import { middle, spread } from "./pull-waits";
+import { firstReviewIn } from "./pull-waits";
 import { rowsOf } from "./pulls";
 import { releaseArrivals } from "./release-arrivals";
 import { repositoryDays } from "./repository-days";
 import { lookup, reportEntry, type Deps, type Viewer } from "./repos";
 
-const { indexCommits, pullRequests, pullReviews, repositories } = schema;
+const { indexCommits, pullRequests, repositories } = schema;
 
 const DAY = 86_400;
 const YEAR = 365;
-const WEEKS = 156;
 const PEOPLE_SHOWN = 120;
 const OLD_YEARS = 3;
 
@@ -78,20 +77,14 @@ export async function releaseTide(db: Db, si: number, at: number): Promise<Relea
 
 async function reviewsOf(db: Db, repoId: string, at: number) {
   const since = at - YEAR * DAY;
-  const [waits, merged] = await Promise.all([
-    db.execute(sql`
-      select greatest(min(v.first_at) - p.created_at, 0) as wait
-      from ${pullRequests} p join ${pullReviews} v on v.repo_id = p.repo_id and v.number = p.number
-      where p.repo_id = ${repoId} and p.created_at between ${since} and ${at}
-      group by p.number, p.created_at`),
+  const [first, merged] = await Promise.all([
+    firstReviewIn(db, repoId, { since, until: at }),
     db.execute(sql`
       select count(*)::int as n from ${pullRequests}
       where repo_id = ${repoId} and state = 'MERGED' and merged_at between ${since} and ${at}`),
   ]);
   return {
-    waits: rowsOf<{ wait: number | string }>(waits)
-      .map((r) => Number(r.wait))
-      .sort((a, b) => a - b),
+    first,
     merged: rowsOf<{ n: number }>(merged)[0]?.n ?? 0,
   };
 }
@@ -113,6 +106,7 @@ const EMPTY: Omit<ComparisonSide, "asked" | "lookup" | "oldBefore"> = {
     oldCode: null,
     scorecard: null,
   },
+  releaseGap: null,
   weeks: null,
   people: [],
   peopleTotal: 0,
@@ -157,16 +151,16 @@ async function sideOf(
     .from(repositories)
     .where(eq(repositories.id, known.id));
   const si = row?.si ?? null;
-  const firstDay = Math.floor(at / DAY) - WEEKS * 7 + 1;
+  const firstDay = Math.floor(at / DAY) - YEAR + 1;
   const [vitals, people, ages, signals, days, pulls, tide, outline] = await Promise.all([
     read(VITALS).then((v) => usable<Vitals>(v)),
     read(PEOPLE).then((v) => usable<People>(v)),
     read(AGES).then((v) => usable<Ages>(v)),
     read(SIGNALS).then((v) => usable<Signals>(v)),
-    si === null ? null : repositoryDays(deps.db, [known.id], me, firstDay, WEEKS * 7),
+    si === null ? null : repositoryDays(deps.db, [known.id], me, firstDay, YEAR),
     row?.pullsReadAt ? reviewsOf(deps.db, known.id, at) : null,
     si === null ? null : releaseTide(deps.db, si, at),
-    words.language ? null : read(OUTLINE).then((v) => usable<Outline>(v)),
+    read(OUTLINE).then((v) => usable<Outline>(v)),
   ]);
   const own = days?.get(known.id);
   const held = new Set((people?.bus_factor?.people ?? []).map((p) => p.person.id));
@@ -176,39 +170,32 @@ async function sideOf(
     .sort((a, b) => a.year - b.year);
   const aged = age.reduce((n, a) => n + a.lines, 0);
   const old = age.reduce((n, a) => n + (a.year < oldBefore ? a.lines : 0), 0);
-  const waits = pulls?.waits ?? [];
   const knowledge = vitals?.knowledge;
   return {
     ...bare,
     words: {
       ...words,
-      language: words.language ?? outline?.language ?? null,
+      language: outline?.language ?? words.language,
       status: vitals?.status ?? null,
       lastCommit: vitals?.last_commit ?? null,
     },
-    yours: own && me ? own.yours.slice(-YEAR).reduce((a, b) => a + b, 0) : null,
+    yours: own && me ? own.yours.reduce((a, b) => a + b, 0) : null,
     numbers: {
       maintainers: vitals?.maintainers.length ?? null,
       busFactor: vitals?.bus_factor ?? null,
       people: people?.basis?.people ?? null,
       lines: vitals?.code_lines ?? null,
       stars: facts?.stars ?? null,
-      commits: people?.basis?.commits ?? null,
+      commits: outline?.year?.commits ?? people?.basis?.commits ?? null,
       merged: pulls?.merged ?? null,
-      firstReview: middle(waits),
+      firstReview: pulls?.first.median ?? null,
       releases: vitals?.releases?.in_year ?? null,
       withoutActiveOwner: knowledge && knowledge.lines > 0 ? 1 - knowledge.active_share : null,
       oldCode: aged > 0 ? old / aged : null,
       scorecard: signals?.scorecard?.score ?? null,
     },
-    weeks: own
-      ? {
-          from: firstDay * DAY,
-          commits: Array.from({ length: WEEKS }, (_, w) =>
-            own.days.slice(w * 7, w * 7 + 7).reduce((a, b) => a + b, 0),
-          ),
-        }
-      : null,
+    releaseGap: vitals?.releases?.typical_gap_days ?? null,
+    weeks: outline?.weeks ? { from: outline.weeks_start, commits: outline.weeks } : null,
     people: authors.slice(0, PEOPLE_SHOWN).map((p) => ({
       name: p.person.name,
       login: p.person.login,
@@ -220,9 +207,9 @@ async function sideOf(
     age,
     reviews: pulls
       ? {
-          waits: spread(waits),
-          pulls: waits.length,
-          withinDay: waits.length > 0 ? waits.filter((w) => w <= DAY).length / waits.length : null,
+          waits: pulls.first.waits,
+          pulls: pulls.first.n,
+          withinDay: pulls.first.n > 0 ? pulls.first.withinDay / pulls.first.n : null,
         }
       : null,
     tide,

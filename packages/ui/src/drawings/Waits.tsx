@@ -74,10 +74,10 @@ export function Waits({
     tip = {
       x: spot.x,
       y: spot.y,
-      title: item.name ?? `Waits ${hours(item.hours)}`,
+      title: item.name ?? `Waits ${item.words ?? hours(item.hours)}`,
       rows: [
         ...(item.who ? [{ name: item.who }] : []),
-        { name: `Waits ${hours(item.hours)}` },
+        { name: `Waits ${item.words ?? hours(item.hours)}` },
         ...(together > 1 ? [{ name: `${count(together, noun)} here` }] : []),
       ],
       above: true,
@@ -106,7 +106,7 @@ export function Waits({
         <DataTable
           caption={label}
           columns={["What", "Waits"]}
-          rows={layout.ordered.map((w) => [w.name ?? w.id, hours(w.hours)])}
+          rows={layout.ordered.map((w) => [w.name ?? w.id, w.words ?? hours(w.hours)])}
         />
       }
     >

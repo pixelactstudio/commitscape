@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { asked, distance, grouped, lit, nearAndFar } from "./match";
+import { asked, distance, grouped, holdAbove, lit, named, nearAndFar } from "./match";
 import type { SearchHit, SearchKindId } from "./model";
 
 const hit = (id: string, kind: SearchKindId, title: string, near = false): SearchHit => ({
@@ -39,6 +39,42 @@ describe("grouped", () => {
     const groups = grouped(hits, "load", null);
     expect(groups.map((g) => g.label)).toEqual(["Files and folders", "Pull requests", "Branches"]);
     expect(groups[0]?.hits).toHaveLength(1);
+  });
+
+  it("puts a repository, page or person called what was typed before everything", () => {
+    const groups = grouped(
+      [
+        hit("file:hexyl.rs", "file", "hexyl.rs"),
+        hit("repo:sharkdp/hexyl", "github", "sharkdp/hexyl"),
+        hit("page:/risk", "page", "Risk"),
+      ],
+      "hexyl",
+      null,
+    );
+    expect(groups.map((g) => g.label)).toEqual(["Best match", "Files and folders", "Go to"]);
+    expect(named(hit("page:/risk", "page", "Risk"), "risk")).toBe(0);
+    expect(named(hit("person:ada", "person", "Ada Byron"), "ada")).toBe(0);
+    expect(named(hit("file:risk", "file", "risk"), "risk")).toBe(9);
+  });
+
+  it("leaves what was down to the chosen line as it was when more comes", () => {
+    const early = grouped([hit("a", "file", "load"), hit("b", "file", "loads")], "load", null);
+    const late = grouped(
+      [
+        hit("z", "pull", "load"),
+        hit("c", "file", "load"),
+        hit("a", "file", "load"),
+        hit("b", "file", "loads"),
+      ],
+      "load",
+      null,
+    );
+    expect(holdAbove(early, late, "a").flatMap((g) => g.hits.map((h) => h.id))).toEqual([
+      "a",
+      "c",
+      "b",
+      "z",
+    ]);
   });
 
   it("keeps one kind, in the groups its hits name", () => {

@@ -21,7 +21,7 @@ import {
 } from "@commitscape/server";
 import { packOf } from "./answers";
 import { askCounts, wantsCount } from "./engine";
-import { unlistedAmong } from "./people";
+import { botsOf, isBot, unlistedAmong } from "./people";
 import { SiteError } from "./http";
 import { allow } from "./limits";
 import { BUILD_LIMIT, canSee, lastBuild, rowOf, type Deps, type Row, type Viewer } from "./repos";
@@ -102,7 +102,7 @@ export function limitStandings(
   return { people: people.filter((r) => keep.has(r.key)), places };
 }
 
-/** Everyone's Standings in one repository the Site has built, view by view and never combined; a private one only for people GitHub shows it to, and nobody who chose to hide but the viewer. With `limit`, only the first in each view, the viewer and the person in focus, with their places and how many there are. Only someone signed in starts work: counting Surviving Lines, and what each person works on. */
+/** Everyone's Standings in one repository the Site has built, view by view and never combined; a private one only for people GitHub shows it to, without its Bots, and nobody who chose to hide but the viewer. With `limit`, only the first in each view, the viewer and the person in focus, with their places and how many there are. Only someone signed in starts work: counting Surviving Lines, and what each person works on. */
 export async function standingsOf(
   deps: Deps,
   viewer: StandingsViewer,
@@ -122,7 +122,7 @@ export async function standingsOf(
       throw new SiteError(404, NO_STANDINGS);
   }
   const me = (await viewer.login().catch(() => null))?.toLowerCase() ?? null;
-  const [engine, merged, opened, reviewed, counts] = await Promise.all([
+  const [engine, merged, opened, reviewed, counts, bots] = await Promise.all([
     deps.db
       .select()
       .from(repoPeople)
@@ -146,6 +146,7 @@ export async function standingsOf(
       .select()
       .from(surviving)
       .where(and(eq(surviving.repoId, id), eq(surviving.reportKey, repo.reportKey))),
+    botsOf(deps.db, repo.indexId),
   ]);
   const rows = new Map<string, StandingRow>();
   const blank = (key: string, login: string | null, name: string): StandingRow => ({
@@ -177,6 +178,7 @@ export async function standingsOf(
   const statuses = new Map<string, (Counted | null)[]>();
   const identities = new Map<string, number[]>();
   for (const e of engine) {
+    if (bots.has(e.personId) || isBot(e.login, e.name)) continue;
     const r = e.login ? byLogin(e.login) : blank(`#${e.personId}`, null, e.name);
     if (!e.login) rows.set(r.key, r);
     r.name = e.name;
@@ -205,11 +207,9 @@ export async function standingsOf(
     if (r.survivingStatus !== "counted") r.surviving = null;
   }
   const pulls = merged.length > 0 || opened.length > 0 || reviewed.length > 0;
-  for (const m of opened)
-    if (m.login && !m.login.endsWith("[bot]")) byLogin(m.login).prsOpened = m.n;
-  for (const m of merged)
-    if (m.login && !m.login.endsWith("[bot]")) byLogin(m.login).prsMerged = m.n;
-  for (const m of reviewed) if (!m.login.endsWith("[bot]")) byLogin(m.login).reviews = m.n;
+  for (const m of opened) if (m.login && !isBot(m.login)) byLogin(m.login).prsOpened = m.n;
+  for (const m of merged) if (m.login && !isBot(m.login)) byLogin(m.login).prsMerged = m.n;
+  for (const m of reviewed) if (!isBot(m.login)) byLogin(m.login).reviews = m.n;
   if (pulls)
     for (const r of rows.values())
       if (r.login) {

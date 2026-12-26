@@ -111,24 +111,9 @@ pub struct MainOwner {
     pub of: u32,
 }
 
-/// Each file's main owner over the whole history up to the Window's end with their commits on it and the commits it had from people: the person with the most non-merge, non-bulk commits on the Mainline that changed it, ties to the one with the lower id.
-pub fn main_owners_counted(a: &Analysis<'_>) -> HashMap<FileId, MainOwner> {
-    let index = a.index();
-    let options = a.options();
-    let mut counted: HashMap<(FileId, AuthorId), u32> = HashMap::new();
-    for c in a.history_commits() {
-        if c.is_merge() || options.is_bulk(c) {
-            continue;
-        }
-        let Some(person) = a.person_of(c) else {
-            continue;
-        };
-        for ch in index.changes_of(c) {
-            *counted.entry((ch.file, person)).or_default() += 1;
-        }
-    }
+fn most_of(made: HashMap<(FileId, AuthorId), u32>) -> HashMap<FileId, MainOwner> {
     let mut best: HashMap<FileId, MainOwner> = HashMap::new();
-    for ((file, person), n) in counted {
+    for ((file, person), n) in made {
         let e = best.entry(file).or_insert(MainOwner {
             author: person,
             commits: n,
@@ -143,15 +128,45 @@ pub fn main_owners_counted(a: &Analysis<'_>) -> HashMap<FileId, MainOwner> {
     best
 }
 
-/// Each file's main owner over the whole history up to the Window's end: the person with the most non-merge, non-bulk commits on the Mainline that changed it, ties to the one with the lower id.
+/// Each file's main owner over the whole history up to the Window's end with their commits on it and the commits it had from people: the person with the most non-merge, non-bulk commits on the Mainline that changed it, or, of a file only Bulk Commits changed, the person with the most of those; ties to the one with the lower id. `only` narrows it to some files.
+pub fn main_owners_counted(
+    a: &Analysis<'_>,
+    only: Option<&HashSet<FileId>>,
+) -> HashMap<FileId, MainOwner> {
+    let index = a.index();
+    let options = a.options();
+    let mut counted: HashMap<(FileId, AuthorId), u32> = HashMap::new();
+    let mut bulk: HashMap<(FileId, AuthorId), u32> = HashMap::new();
+    for c in a.history_commits().filter(|c| !c.is_merge()) {
+        let Some(person) = a.person_of(c) else {
+            continue;
+        };
+        let made = if options.is_bulk(c) {
+            &mut bulk
+        } else {
+            &mut counted
+        };
+        for ch in index.changes_of(c) {
+            if only.is_none_or(|files| files.contains(&ch.file)) {
+                *made.entry((ch.file, person)).or_default() += 1;
+            }
+        }
+    }
+    let mut best = most_of(counted);
+    bulk.retain(|(file, _), _| !best.contains_key(file));
+    best.extend(most_of(bulk));
+    best
+}
+
+/// Each file's main owner, as `main_owners_counted` finds them.
 pub fn main_owners(a: &Analysis<'_>) -> HashMap<FileId, AuthorId> {
-    main_owners_counted(a)
+    main_owners_counted(a, None)
         .into_iter()
         .map(|(f, o)| (f, o.author))
         .collect()
 }
 
-/// Code lines at HEAD by the state of each file's main owner (Active, Quiet, Gone), and the lines of files no person ever changed in a counted commit.
+/// Code lines at HEAD by the state of each file's main owner (Active, Quiet, Gone), and the lines of files no person ever changed.
 pub fn knowledge(
     code: &[(FileId, u32)],
     owners: &HashMap<FileId, AuthorId>,
@@ -224,7 +239,10 @@ pub fn touches(a: &Analysis<'_>, hot: &HashSet<FileId>) -> Touches {
 
 #[cfg(test)]
 mod tests {
+    use commitscape_metrics::{Options, Window};
+
     use super::*;
+    use crate::sections::scripted::{id_of, Script, ANCHOR, ANN, BOB};
 
     #[test]
     fn the_busiest_files_take_their_share_of_the_changes() {
@@ -246,5 +264,32 @@ mod tests {
         assert!(concentration(&[])
             .iter()
             .all(|c| c.files == 0 && c.share == 0.0));
+    }
+
+    #[test]
+    fn a_file_only_bulk_commits_changed_belongs_to_whoever_made_most_of_them() {
+        let names: Vec<String> = (0..60).map(|n| format!("src/f{n:02}.rs")).collect();
+        let all: Vec<&str> = names.iter().map(String::as_str).collect();
+        let index = Script::new()
+            .commits(2, 50, ANN, &all)
+            .commit(40, BOB, &all)
+            .commit(30, BOB, &["src/f00.rs"])
+            .index();
+        let a = Analysis::new(&index, Window::all(ANCHOR), Options::default());
+        let file = |path: &str| index.paths.get(path.as_bytes()).unwrap_or(FileId(u32::MAX));
+        let told = |only: Option<&HashSet<FileId>>, path: &str| {
+            main_owners_counted(&a, only)
+                .get(&file(path))
+                .map(|o| (o.author, o.commits, o.of))
+        };
+        let (ann, bob) = (id_of(&index, ANN), id_of(&index, BOB));
+        assert_eq!(told(None, "src/f00.rs"), Some((bob, 1, 1)));
+        assert_eq!(told(None, "src/f01.rs"), Some((ann, 2, 3)));
+        let one = HashSet::from([file("src/f01.rs")]);
+        assert_eq!(told(Some(&one), "src/f01.rs"), Some((ann, 2, 3)));
+        assert_eq!(told(Some(&one), "src/f00.rs"), None);
+        let lasts = Lasts::of(&index, &[], ANCHOR);
+        let k = knowledge(&code_files(&index), &main_owners(&a), &lasts);
+        assert_eq!((k.lines, k.active, k.nobody), (60, 60, 0));
     }
 }

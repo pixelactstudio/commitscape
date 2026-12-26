@@ -48,7 +48,7 @@ type Pull = AskedOf & {
     nodes?: ({
       state?: string;
       submittedAt?: string | null;
-      author?: { login?: string } | null;
+      author?: { __typename?: string; login?: string } | null;
     } | null)[];
   };
 };
@@ -61,7 +61,7 @@ export type NeedsAnswer = {
 const PULL_FIELDS = `number title url createdAt updatedAt isDraft additions deletions changedFiles
   repository { nameWithOwner isPrivate } author { login }
   head: commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state ${CHECK_CONTEXTS} } } } }
-  latestReviews(first: 10) { nodes { state submittedAt author { login } } }`;
+  latestReviews(first: 10) { nodes { state submittedAt author { __typename login } } }`;
 
 export const NEEDS_QUERY = `query($r: String!, $m: String!) {
   requested: search(query: $r, type: ISSUE, first: 30) { nodes { ... on PullRequest { ${PULL_FIELDS} ${ASKED_FIELDS} } } }
@@ -111,7 +111,9 @@ export function needsFromGitHub(answer: NeedsAnswer, login: string): NeedItem[] 
       deletions: p.deletions ?? null,
       checks: checkCountsOf(commit?.statusCheckRollup?.contexts),
       approvers: reviews.flatMap((r) =>
-        r?.state === "APPROVED" && r.author?.login ? [r.author.login] : [],
+        r?.state === "APPROVED" && r.author?.login && r.author.__typename !== "Bot"
+          ? [r.author.login]
+          : [],
       ),
     });
   };

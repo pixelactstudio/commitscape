@@ -502,6 +502,7 @@ struct Snapshot {
     merges: u64,
     oldest: Option<i64>,
     newest: Option<i64>,
+    offset: Option<i32>,
     languages: Vec<api::Language>,
     code_age: Vec<api::QuarterLines>,
     suspects: Vec<Vec<u32>>,
@@ -517,6 +518,7 @@ fn write_snapshot(dir: &Path, e: &Export<'_>) -> std::io::Result<()> {
         merges: totals.merges,
         oldest: totals.first_commit,
         newest: totals.last_commit,
+        offset: a.offset(),
         languages: a
             .languages()
             .languages

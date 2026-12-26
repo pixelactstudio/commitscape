@@ -155,7 +155,7 @@ test("the repository's page carries its social preview, and the card is served",
   expect(html).toContain('<meta property="og:title" content="acme/ownership on commitscape"/>');
   expect(html).toContain("Three people and two folders");
   expect(html).toMatch(
-    /<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/api\/cards\/gh\/acme\/ownership\/hall-of-fame\.png"\/>/,
+    /<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/api\/cards\/gh\/acme\/ownership\/people\.png"\/>/,
   );
   const card = await request.get("/api/cards/gh/acme/ownership/hall-of-fame.png");
   expect(card.status()).toBe(200);
@@ -164,7 +164,8 @@ test("the repository's page carries its social preview, and the card is served",
 
 test("each way a lookup can fail says so plainly", async ({ page, context }) => {
   test.setTimeout(180_000);
-  await page.goto("/gh/nobody/nothing");
+  const missing = await page.goto("/gh/nobody/nothing");
+  expect(missing?.status()).toBe(404);
   await expect(
     page.getByRole("heading", { name: "There is no repository here that you can see" }),
   ).toBeVisible();

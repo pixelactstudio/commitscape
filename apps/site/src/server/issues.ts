@@ -10,7 +10,7 @@ import type {
   PullSpan,
   PullState,
 } from "@commitscape/data";
-import { now, schema } from "@commitscape/server";
+import { now, reportIndexOf, schema } from "@commitscape/server";
 import { commitDetail } from "./commit";
 import { SiteError } from "./http";
 import { DAY, rowsOf, spanOf } from "./pulls";
@@ -30,6 +30,19 @@ const between = (column: SQL, span: PullSpan): SQL =>
   span.since === null
     ? sql`${column} <= ${span.until}`
     : sql`${column} between ${span.since} and ${span.until}`;
+
+async function shiftOf(deps: Deps, row: Parameters<typeof reportIndexOf>[1]): Promise<number> {
+  const index = await reportIndexOf(deps.storage, row);
+  return (index?.meta.offset ?? 0) * 60;
+}
+
+function spanOn(ask: IssueAsk, at: number, shift: number): PullSpan {
+  const span = spanOf(ask, at);
+  return {
+    since: ask.from === undefined ? span.since : ask.from * DAY - shift,
+    until: ask.to === undefined ? span.until : span.until - shift,
+  };
+}
 
 const PULL_STATES: Record<string, PullState> = {
   OPEN: "open",
@@ -75,7 +88,7 @@ export async function listIssues(
   at: number = now(),
 ): Promise<IssueList> {
   const row = await readable(deps, viewer, owner, name);
-  const span = spanOf(ask, at);
+  const span = spanOn(ask, at, await shiftOf(deps, row));
   const words = (ask.q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
   const numbered = words.some((w) => /^#?\d{1,9}$/.test(w));
   const where: SQL[] = [eq(issues.repoId, row.id)];
@@ -191,12 +204,13 @@ export async function issueStats(
   at: number = now(),
 ): Promise<IssueStats> {
   const row = await readable(deps, viewer, owner, name);
-  const span = spanOf(ask, at);
+  const shift = await shiftOf(deps, row);
+  const span = spanOn(ask, at, shift);
   const repo = sql`${issues.repoId} = ${row.id}`;
   const days = span.since === null ? Infinity : (span.until - span.since) / DAY;
   const unit: "week" | "month" = days <= WEEKLY_UNDER ? "week" : "month";
   const trunc = (column: SQL) =>
-    sql`extract(epoch from date_trunc(${sql.raw(`'${unit}'`)}, to_timestamp(${column}) at time zone 'UTC'))::bigint`;
+    sql`extract(epoch from date_trunc(${sql.raw(`'${unit}'`)}, to_timestamp(${column} + ${shift}) at time zone 'UTC'))::bigint`;
   const opened = between(sql`${issues.createdAt}`, span);
   const closed = sql`${issues.closedAt} is not null and ${between(sql`${issues.closedAt}`, span)}`;
   const [totals, opens, closes, before, authors, closers] = await Promise.all([
@@ -239,8 +253,10 @@ export async function issueStats(
       ? null
       : trendOf(
           unit,
-          span.since === null ? Math.min(...every.map((x) => x.m)) : periodStart(span.since, unit),
-          periodStart(Math.max(span.until, ...every.map((x) => x.m)), unit),
+          span.since === null
+            ? Math.min(...every.map((x) => x.m))
+            : periodStart(span.since + shift, unit),
+          periodStart(Math.max(span.until + shift, ...every.map((x) => x.m)), unit),
           o,
           c,
           before === null ? 0 : Number(rowsOf<{ open: number }>(before)[0]?.open ?? 0),

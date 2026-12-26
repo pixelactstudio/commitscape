@@ -20,7 +20,7 @@ import { MotionProvider } from "@commitscape/ui/motion";
 import { ServerClockContext, ToastHost } from "@commitscape/ui/ds";
 import styles from "@commitscape/ui/styles.css?url";
 import type { getViewer } from "#/functions/account";
-import { isOpenPage, returnTo } from "#/lib/access";
+import { isOpenPage, isRouted, returnTo } from "#/lib/access";
 import { rememberViewer, viewer } from "#/lib/viewer";
 import { Analytics } from "#/integrations/posthog";
 import type { Person } from "#/lib/analytics";
@@ -47,7 +47,8 @@ const PLACES_WAIT = 1200;
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient } & Partial<Viewer>>()({
   beforeLoad: async ({ location }) => {
     const v = await viewer();
-    if (!v.user && location.pathname !== "/" && !isOpenPage(location.pathname))
+    const { pathname } = location;
+    if (!v.user && pathname !== "/" && !isOpenPage(pathname) && isRouted(pathname))
       throw redirect({ to: "/sign-in", search: { next: returnTo(location.href) } });
     return v;
   },

@@ -89,7 +89,11 @@ export function waitsIn(items: readonly NeedItem[], at: string): Waits | null {
   if (!first) return null;
   if (items.length === 1) {
     if (first.kind === "vulnerable")
-      return { reason: ONE.vulnerable, action: "See the fix", href: `${at}?screen=deps` };
+      return {
+        reason: ONE.vulnerable,
+        action: first.fixed ? "See the fix" : "See it",
+        href: `${at}?screen=deps`,
+      };
     if (first.kind === "hotspot")
       return {
         reason: ONE.hotspot,

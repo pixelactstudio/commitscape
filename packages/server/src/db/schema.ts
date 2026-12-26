@@ -800,6 +800,7 @@ export type IndexSnapshot = {
   merges: number;
   oldest: number | null;
   newest: number | null;
+  offset?: number | null;
   languages: { name: string; lines: number }[];
   code_age: { year: number; quarter: number; lines: number }[];
   suspects: number[][];

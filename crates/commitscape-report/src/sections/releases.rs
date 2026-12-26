@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use commitscape_core::{AuthorId, CommitFlags, CommitKind, CommitMeta, FileId, Oid, ParentTable};
+use commitscape_metrics::{report_offset, Mainline};
 use serde::Serialize;
 
 use super::{Asked, Input};
@@ -2087,11 +2088,13 @@ impl ReleaseReport {
         let (lines_added, lines_removed) = total.known(counted);
         let mut waits: Vec<i64> = made.iter().map(|c| (tag.time - c.time).max(0)).collect();
         waits.sort_unstable();
+        let offset = report_offset(index, Mainline::of(input.mainline));
+        let clock = i64::from(offset.unwrap_or(0)) * 60;
         let mut days: BTreeMap<i64, BTreeMap<CommitKind, u32>> = BTreeMap::new();
         for &(i, c) in &kept {
             let at = arrival_of(input, i).unwrap_or(c.time);
             *days
-                .entry(at.div_euclid(DAY) * DAY)
+                .entry((at + clock).div_euclid(DAY) * DAY)
                 .or_default()
                 .entry(c.kind)
                 .or_default() += 1;

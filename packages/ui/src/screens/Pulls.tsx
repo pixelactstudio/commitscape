@@ -2,7 +2,7 @@ import { useContext, useMemo } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BoardPull, PullBoard, PullHeader, PullList, PullRow } from "@commitscape/data";
 import { failureOf } from "../arriving";
-import { PageFailed, useSiteParts } from "../ds";
+import { PageFailed, useReportClock, useSiteParts } from "../ds";
 import { grouped, within } from "../format";
 import {
   PULLS_A_PAGE,
@@ -19,6 +19,7 @@ import { isFiltered, matches, groupsOf, type BoardFilter } from "../pulls/board"
 import { BoardView, firstShown } from "../pulls/BoardView";
 import { ChangesView } from "../pulls/ChangesView";
 import { filesOfPages, filesUnknown } from "../pulls/changes";
+import { usualWait } from "../pulls/cycle";
 import { CycleSkeletonView, CycleView } from "../pulls/CycleView";
 import { EmptyPulls } from "../pulls/Empty";
 import type { Choice, FilterOptions } from "../pulls/FilterBar";
@@ -207,8 +208,15 @@ export function PullsScreen(props: ScreenProps) {
   return <Listed {...props} state={view} />;
 }
 
+/** The open pull request the side panel shows: the one the address names, else the first of the list. */
+export const chosenOpen = (board: PullBoard, route: Route): number | null =>
+  route.id === 0
+    ? null
+    : (route.id ?? firstShown(board, filterOf(route), pullSortOf(route.by) ?? "acts"));
+
 function Open({ meta, route, go }: ScreenProps) {
   const git = useGit();
+  const { now } = useReportClock();
   const links = useLinks(route);
   const board = useQuery(boardQuery(git));
   useWhileReading(git, board.data?.reading);
@@ -235,7 +243,7 @@ function Open({ meta, route, go }: ScreenProps) {
   if (data.more > 0 && (isFiltered(filter) || sort !== "acts"))
     return <Listed meta={meta} route={route} go={go} params={{}} state="open" />;
 
-  const selected = route.id === 0 ? null : (route.id ?? firstShown(data, filter, sort));
+  const selected = chosenOpen(data, route);
   const rows = data.rows.filter((r) => matches(r, filter, data.at));
   const order = sort === "acts" ? groupsOf(rows).flatMap((g) => g.rows) : rows;
   const chosen = data.rows.find((r) => r.number === selected);
@@ -245,6 +253,7 @@ function Open({ meta, route, go }: ScreenProps) {
       <ReadingLine reading={data.reading} />
       <BoardView
         board={data}
+        now={now}
         filter={filter}
         onFilter={(change) => go({ ...routeOfFilter(change), id: undefined }, true)}
         options={optionsOfBoard(data)}
@@ -282,7 +291,7 @@ function Open({ meta, route, go }: ScreenProps) {
             <PeekOf
               pull={chosen}
               you={data.you}
-              now={data.at}
+              now={now}
               links={links}
               order={order.map((r) => r.number)}
               onSelect={onSelect}
@@ -336,7 +345,7 @@ function PeekOf({
       pull={pull}
       insight={insight.data}
       failed={insight.isError}
-      usual={waits.data?.steps.find((s) => s.stage === "pickup")?.median}
+      usual={usualWait(waits.data)}
       you={you}
       now={at}
       links={links}
@@ -349,6 +358,7 @@ function PeekOf({
 
 function Listed({ meta, route, go, state }: ScreenProps & { state: ListState }) {
   const git = useGit();
+  const { now } = useReportClock();
   const client = useQueryClient();
   const links = useLinks(route);
   const ask = pullTableAskOf(
@@ -372,7 +382,6 @@ function Listed({ meta, route, go, state }: ScreenProps & { state: ListState }) 
     return [...seen.values()];
   }, [list.data]);
   const filter = filterOf(route);
-  const at = board.data?.at ?? git.status.builtAt;
   if (!head)
     return list.isError ? (
       <PageFailed words="The list could not be read." onRetry={() => void list.refetch()} />
@@ -418,7 +427,7 @@ function Listed({ meta, route, go, state }: ScreenProps & { state: ListState }) 
         }}
         span={span}
         busy={list.isPlaceholderData}
-        now={at}
+        now={now}
         filter={filter}
         onFilter={(change) =>
           go({ ...routeOfFilter(change), page: undefined, id: undefined }, true)
@@ -444,7 +453,7 @@ function Listed({ meta, route, go, state }: ScreenProps & { state: ListState }) 
             <PeekOf
               pull={chosen}
               you={board.data?.you ?? null}
-              now={at}
+              now={now}
               links={links}
               order={rows.map((r) => r.number)}
               onSelect={onSelect}
@@ -458,6 +467,7 @@ function Listed({ meta, route, go, state }: ScreenProps & { state: ListState }) 
 
 function Time({ meta, route }: ScreenProps) {
   const git = useGit();
+  const { now } = useReportClock();
   const links = useLinks(route);
   const ask = pullStatsAskOf(route, meta.window);
   const waits = useQuery(waitsQuery(git, ask));
@@ -483,7 +493,7 @@ function Time({ meta, route }: ScreenProps) {
         window={ask.window ?? "range"}
         board={board.data}
         links={links}
-        now={board.data?.at ?? git.status.builtAt}
+        now={now}
         allUnreviewed={git.href({
           ...route,
           tab: undefined,
@@ -505,6 +515,7 @@ function Time({ meta, route }: ScreenProps) {
 
 function One({ route, number }: ScreenProps & { number: number }) {
   const git = useGit();
+  const { now } = useReportClock();
   const links = useLinks(route);
   const header = useQuery(headerQuery(git, number));
   const insight = useQuery(insightQuery(git, number));
@@ -552,14 +563,14 @@ function One({ route, number }: ScreenProps & { number: number }) {
     <OneView
       key={number}
       h={h}
-      now={Math.max(board.data?.at ?? 0, git.status.builtAt, h.updatedAt)}
+      now={now}
       you={board.data?.you ?? null}
       links={links}
       insight={insight.data}
       insightFailed={insight.isError}
       onRetry={() => void insight.refetch()}
       waits={waits.data}
-      live={live.data}
+      live={live.isError ? null : live.data}
       tree={tree.isError ? null : tree.data}
       pairs={pairs.data}
       asked={row?.asked}

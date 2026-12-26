@@ -159,6 +159,34 @@ describe("Standings", () => {
     expect(s.people.map((r) => r.key).slice(0, 2)).toEqual(["bob", "alice"]);
   });
 
+  test("a Bot is never ranked: not by its name, nor when only the Stored Index marks it as one", async () => {
+    const deps = await seeded();
+    const row = (personId: number, login: string | null, name: string) => ({
+      repoId: "acme/rocket",
+      reportKey: "r/rocket/b1",
+      personId,
+      name,
+      login,
+      commits: 900,
+      linesAdded: 1,
+      linesRemoved: 1,
+      first: 1,
+      last: 2,
+    });
+    await deps.db
+      .insert(repoPeople)
+      .values([row(8, "renovate[bot]", "renovate"), row(9, null, "Release Robot")]);
+    await deps.db
+      .update(repositories)
+      .set({ indexId: 41 })
+      .where(eq(repositories.id, "acme/rocket"));
+    await deps.db
+      .insert(schema.indexPeople)
+      .values({ si: 41, signature: 0, name: "Release Robot", person: 9, bot: true });
+    const s = await standingsOf(deps, anyone, "acme", "rocket");
+    expect(s.people.map((r) => r.key).sort()).toEqual(["#2", "alice", "bob", "carol"]);
+  });
+
   test("a private repository's Standings are refused to anyone GitHub does not show it to", async () => {
     const deps = await seeded();
     await expect(standingsOf(deps, anyone, "acme", "secret")).rejects.toThrow("No Standings here");
