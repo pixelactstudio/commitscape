@@ -14,6 +14,8 @@ export type GitFile = (typeof GIT_FILES)[number];
 export const gitFileKey = (prefix: string, file: GitFile) => `${prefix}/${file}.json`;
 export const gitPullKey = (prefix: string, number: number) => `${prefix}/pulls/${number}.json`;
 export const gitBlobKey = (prefix: string, sha: string) => `${prefix}/blobs/${sha}`;
+export const gitCommitSetsKey = (prefix: string, builtAt: number) =>
+  `${prefix}/branches/${builtAt}.json`;
 
 const cache = new LRUCache<string, { value: unknown }>({ maxSize: 128 * 1024 * 1024 });
 

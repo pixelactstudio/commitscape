@@ -171,10 +171,14 @@ test("a private repository's warm set is held to its size and count, and a later
 test("a second Build at the same head leaves the files as they are and still looks at branches and pull requests", async () => {
   const { storage, ctx } = await setup();
   await buildGitData(ctx);
-  const before = [...storage.objects.keys()].sort();
+  const keys = () =>
+    [...storage.objects.keys()]
+      .map((k) => k.replace(/\/branches\/\d+\.json$/, "/branches/"))
+      .sort();
+  const before = keys();
   const second = await buildGitData({ ...ctx, buildId: "b2" });
   expect(second.steps.every((s) => s.ok)).toBe(true);
-  expect([...storage.objects.keys()].sort()).toEqual(before);
+  expect(keys()).toEqual(before);
   const [row] = await ctx.db.select().from(repoGit);
   expect(row).toMatchObject({ buildId: "b2", files: 3, stored: 3 });
   expect(row?.bytes).toBeGreaterThan(0);

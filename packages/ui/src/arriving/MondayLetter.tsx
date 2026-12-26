@@ -1,5 +1,5 @@
 import { AlertTriangle, GitPullRequest, UserX01 } from "@untitledui/icons";
-import type { Monday, NeedItem } from "@commitscape/data";
+import { madeBy, type Monday, type NeedItem } from "@commitscape/data";
 import { Logo } from "../ds/Logo";
 import { Button } from "../ds/Button";
 import { Command } from "../ds/Command";
@@ -92,7 +92,7 @@ export function MondayLetter({ monday, feed }: { monday: Monday; feed: MondayFee
         ) : (
           <>
             <p className="type-body-14 text-secondary">
-              {`${day(monday.from)} to ${day(monday.to)}. ${count(commits, "commit")}, ${yours === 0 ? "none" : yours.toLocaleString("en-US")} of them yours.`}
+              {`${day(monday.from)} to ${day(monday.to)}, in UTC. ${count(commits, "commit")}, ${yours === 0 ? "none" : yours.toLocaleString("en-US")} of them yours.`}
             </p>
             <ul>
               {monday.repositories.map((r) => (
@@ -110,7 +110,7 @@ export function MondayLetter({ monday, feed }: { monday: Monday; feed: MondayFee
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate type-body-14-medium text-primary">{r.name}</span>
                         <span className="type-small-13 text-secondary">
-                          {`${count(r.commits, "commit")} by ${count(r.people, "person", "people")}`}
+                          {`${count(r.commits, "commit")} ${madeBy(r.people, r.bots)}`}
                           {r.merged > 0 && `, ${r.merged} merged`}
                           {r.releases.length > 0 && `, released ${r.releases.join(", ")}`}
                         </span>

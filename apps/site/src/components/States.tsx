@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import * as Sentry from "@sentry/tanstackstart-react";
 import { useParams, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import { ArrowUpRight, SearchMd } from "@untitledui/icons";
 import { DeadEnd, failureOf } from "@commitscape/ui/arriving";
 import { Button, Command, PageLoading } from "@commitscape/ui/ds";
 import { InFrame, useFrameKind, useOpenSearch } from "#/components/Frame";
 import { signIn } from "#/lib/auth-client";
+import { report } from "#/lib/monitoring";
 import { isTokenLost, TOKEN_LOST } from "#/lib/token-lost";
 
 function readingOf(params: Record<string, string | undefined>): string {
@@ -51,9 +51,14 @@ function Failure({ error, reset }: ErrorComponentProps) {
       window.location.reload();
       return;
     }
-    const event = Sentry.captureException(error);
     const at = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-    setSeen(Sentry.getClient() ? `${at} and ${event.slice(0, 4)}` : null);
+    let gone = false;
+    void report(error).then((event) => {
+      if (!gone) setSeen(event && `${at} and ${event.slice(0, 4)}`);
+    });
+    return () => {
+      gone = true;
+    };
   }, [error]);
   if (isTokenLost(error))
     return (

@@ -1,6 +1,7 @@
 import type { InputHTMLAttributes, Ref } from "react";
 import { SearchMd } from "@untitledui/icons";
 import { cx } from "./cx";
+import { useTypedAhead } from "./typed";
 
 export type PhoneFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
   value: string;
@@ -18,8 +19,10 @@ export function PhoneField({
   className,
   ...rest
 }: PhoneFieldProps) {
+  const around = useTypedAhead(value, onChange);
   return (
     <span
+      ref={around}
       className={cx(
         "flex h-12 w-full items-center gap-2.5 rounded-xl border px-3.5 has-[input:focus-visible]:border-primary has-[input:focus-visible]:shadow-[0_0_0_1px_var(--text-primary)]",
         value === ""

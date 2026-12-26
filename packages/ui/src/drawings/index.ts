@@ -1,3 +1,5 @@
+export { areaUnder, mono } from "./curve";
+export { heights } from "./math";
 export type { Project } from "./estate-geometry";
 export { FilesLand, type FilesLandProps, type LandName } from "./FilesLand";
 export { HillEdge, type HillEdgeProps } from "./HillEdge";

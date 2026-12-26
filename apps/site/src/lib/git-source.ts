@@ -10,9 +10,12 @@ import {
   type GitPull,
   type GitStatus,
   type GitTree,
+  type Params,
+  type PullBoard,
 } from "@commitscape/data";
-import { gitKeyOf, readText, toSearch, type GitSource } from "@commitscape/ui";
+import { gitKeyOf, readText, reviewsAskOf, toSearch, type GitSource } from "@commitscape/ui";
 import {
+  getBranches,
   getBranchInsight,
   getBranchLive,
   getCommit,
@@ -64,13 +67,13 @@ export function siteGit(
   conversation: GitSource["conversation"],
 ): GitSource {
   const root = base(owner, repo);
-  const v = `?v=${status.builtAt}`;
-  const json = async <T>(file: string) =>
-    (await (await read(`${root}/git/${file}${v}`)).json()) as T;
+  const fileAt = (file: string) => `${root}/git/${file}?v=${status.builtAt}`;
+  const json = async <T>(file: string) => (await (await read(fileAt(file))).json()) as T;
   return {
     id: gitId(owner, repo, status.builtAt),
     github: `https://github.com/${owner}/${repo}`,
     status,
+    fileAt,
     tree: () => json<GitTree>("tree.json"),
     coupling: () => json<GitCoupling>("coupling.json"),
     text: (sha) => blob(owner, repo, sha),
@@ -78,7 +81,7 @@ export function siteGit(
     story: (path) => getCodeStory({ data: { owner, repo, path } }),
     log: (path, page) => getCodeLog({ data: { owner, repo, path, page } }),
     commit: (sha) => getCommit({ data: { owner, repo, sha: sha.toLowerCase() } }),
-    patch: (sha) => getCommitPatch({ data: { owner, repo, sha } }),
+    patch: (sha, rest) => getCommitPatch({ data: { owner, repo, sha, rest } }),
     blame: (path) => getCodeBlame({ data: { owner, repo, path } }),
     branches: () => json<GitBranches>("branches.json"),
     branch: (index) => json<GitBranchDetail>(`branch-${index}.json`),
@@ -112,6 +115,37 @@ export function siteGit(
         if (value !== undefined) search.set(k, String(value));
       return `/gh/${owner}/${repo}?${search}`;
     },
+  };
+}
+
+/** Reads who reviewed whom for the People screens; awaited on the server, so the page is drawn with it. */
+export async function warmReviews(
+  queryClient: QueryClient,
+  owner: string,
+  repo: string,
+  status: GitStatus,
+  params: Params,
+): Promise<void> {
+  const ask = reviewsAskOf(params);
+  const reviews = queryClient.prefetchQuery({
+    queryKey: gitKeyOf(gitId(owner, repo, status.builtAt), "review-pairs", JSON.stringify(ask)),
+    queryFn: () => getReviewPairs({ data: { owner, repo, ...ask } }),
+    staleTime: 5 * 60_000,
+  });
+  if (typeof window === "undefined") await reviews;
+}
+
+/** `siteGit` as a page is drawn with it: on the server the branches are read in process, and the board once for all that is made of it. */
+export function drawnGit(owner: string, repo: string, status: GitStatus): GitSource {
+  const git = siteGit(owner, repo, status, () => null);
+  if (typeof window !== "undefined") return git;
+  let read: Promise<PullBoard> | undefined;
+  const pullBoard = () => (read ??= git.pullBoard());
+  return {
+    ...git,
+    pullBoard,
+    forkPulls: async () => (await pullBoard()).forks.pulls,
+    branches: () => getBranches({ data: { owner, repo } }),
   };
 }
 
@@ -151,6 +185,10 @@ export async function warmCode(
   });
 }
 
+/** Where the file tree of a repository's build is read. */
+export const treeUrl = (owner: string, repo: string, builtAt: number): string =>
+  `${base(owner, repo)}/git/tree.json?v=${builtAt}`;
+
 /** Warms the file tree, which the Code window needs first. */
 export async function prefetchTree(
   queryClient: QueryClient,
@@ -162,9 +200,7 @@ export async function prefetchTree(
   await queryClient.prefetchQuery({
     queryKey: gitKeyOf(id, "tree"),
     queryFn: async () =>
-      (await (
-        await read(`${base(owner, repo)}/git/tree.json?v=${status.builtAt}`)
-      ).json()) as GitTree,
+      (await (await read(treeUrl(owner, repo, status.builtAt))).json()) as GitTree,
     staleTime: Infinity,
   });
 }

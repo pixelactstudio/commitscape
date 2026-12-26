@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
   afterCommit,
   afterOf,
@@ -18,6 +18,7 @@ import type { Db } from "./db/client";
 import {
   indexCommitLines,
   indexCommits,
+  indexFilePaths,
   indexFiles,
   indexPeople,
   storedIndexes,
@@ -53,7 +54,13 @@ const escaped = (word: string) => word.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 type Who = { signature: number; person: number | null; ref: PersonRef };
 
-async function peopleOf(db: Db, si: number): Promise<Who[]> {
+async function peopleOf(
+  db: Db,
+  si: number,
+  signatures?: number[],
+  person?: number,
+): Promise<Who[]> {
+  if (signatures?.length === 0) return [];
   const rows = await db
     .select({
       signature: indexPeople.signature,
@@ -63,7 +70,17 @@ async function peopleOf(db: Db, si: number): Promise<Who[]> {
       login: indexPeople.login,
     })
     .from(indexPeople)
-    .where(eq(indexPeople.si, si));
+    .where(
+      and(
+        eq(indexPeople.si, si),
+        signatures ? inArray(indexPeople.signature, signatures) : undefined,
+        person === undefined
+          ? undefined
+          : person === UNKNOWN_PERSON
+            ? isNull(indexPeople.person)
+            : eq(indexPeople.person, person),
+      ),
+    );
   return rows.map((r) => ({
     signature: r.signature,
     person: r.person,
@@ -77,7 +94,11 @@ async function peopleOf(db: Db, si: number): Promise<Who[]> {
 const onMainline = (si: number): SQL =>
   sql`((${indexCommits.flags} & 8) = 8 or not exists (select 1 from ${indexCommits} m where m.si = ${si} and (m.flags & 8) = 8))`;
 
-function conditions(ask: Omit<IndexCommitAsk, "link">, who: Who[]): SQL[] {
+function conditions(
+  ask: Omit<IndexCommitAsk, "link">,
+  who: Who[],
+  offset: number | null | undefined,
+): SQL[] {
   const signaturesOf = (match: (w: Who) => boolean) => who.filter(match).map((w) => w.signature);
   const inSignatures = (list: number[]) =>
     list.length === 0
@@ -106,8 +127,9 @@ function conditions(ask: Omit<IndexCommitAsk, "link">, who: Who[]): SQL[] {
         : sql`${indexCommits.sha} = ANY (SELECT decode(x, 'hex') FROM unnest(${sql.param(ask.shas.filter((s) => /^[0-9a-f]+$/.test(s) && s.length % 2 === 0))}::text[]) AS x)`,
     );
   const local = sql`(${time} + ${indexCommits.offset} * 60)`;
-  if (ask.since !== undefined) where.push(sql`floor(${local} / 86400) >= ${ask.since}`);
-  if (ask.until !== undefined) where.push(sql`floor(${local} / 86400) <= ${ask.until}`);
+  const landed = sql`floor((${indexCommits.at} + ${offset ?? indexCommits.offset} * 60) / 86400)`;
+  if (ask.since !== undefined) where.push(sql`${landed} >= ${ask.since}`);
+  if (ask.until !== undefined) where.push(sql`${landed} <= ${ask.until}`);
   if (ask.weekday !== undefined)
     where.push(sql`mod(floor(${local} / 86400)::bigint + 3, 7) = ${ask.weekday}`);
   if (ask.hour !== undefined) where.push(sql`floor(mod(${local}, 86400) / 3600) = ${ask.hour}`);
@@ -125,12 +147,20 @@ function conditions(ask: Omit<IndexCommitAsk, "link">, who: Who[]): SQL[] {
 /** One page of a Stored Index's commits, newest first, each marked as on the default branch or not: every word in the subject or in the name or login of who made it, narrowed by person, kind, scope, time, the default branch and the commits named. */
 export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<CommitPage | null> {
   const [index] = await db
-    .select({ commits: storedIndexes.commits, lines: storedIndexes.lines })
+    .select({
+      commits: storedIndexes.commits,
+      lines: storedIndexes.lines,
+      snapshot: storedIndexes.snapshot,
+    })
     .from(storedIndexes)
     .where(eq(storedIndexes.id, ask.si));
   if (!index) return null;
-  const who = await peopleOf(db, ask.si);
-  const where = conditions(ask, who);
+  const byWords = wordsOf(ask.q).length > 0;
+  const byName = ask.person !== undefined || byWords;
+  const named = byName
+    ? await peopleOf(db, ask.si, undefined, byWords ? undefined : ask.person)
+    : [];
+  const where = conditions(ask, named, index.snapshot?.offset);
   const time = sql`(${indexCommits.at} + ${indexCommits.authorDelta})`;
   const filtered = where.length > 1;
   const after = afterOf(ask.cursor);
@@ -179,6 +209,9 @@ export async function indexCommitPage(db: Db, ask: IndexCommitAsk): Promise<Comm
             .then((r) => r[0]?.n ?? 0)
         : index.commits,
   ]);
+  const who = byName
+    ? named
+    : await peopleOf(db, ask.si, [...new Set(rows.map((r) => r.signature))]);
   const bySignature = new Map(who.map((w) => [w.signature, w]));
   const unknown: PersonRef = {
     id: UNKNOWN_PERSON,
@@ -251,7 +284,7 @@ export function shaRange(prefix: string): [string, string] {
   return [p.padEnd(Math.max(40, p.length + (p.length % 2)), "0"), p.padEnd(64, "f")];
 }
 
-/** One commit of a Stored Index by its sha or the start of one (7 to 64 hex characters): who made it, its files with their Role and how each changed (the first 300), its lines. "ambiguous" when the start names more than one, null when none. */
+/** One commit of a Stored Index by its sha or the start of one (7 to 64 hex characters): who made it, its files (the first 300) with their Role, how each changed and the other paths each lived at, its lines. "ambiguous" when the start names more than one, null when none. */
 export async function indexCommit(
   db: Db,
   si: number,
@@ -289,7 +322,7 @@ export async function indexCommit(
   const c = found[0];
   if (!c) return null;
   const ids = c.files.slice(0, COMMIT_FILES_SHOWN);
-  const [people, files] = await Promise.all([
+  const [people, files, lived] = await Promise.all([
     db
       .select({
         person: indexPeople.person,
@@ -305,6 +338,12 @@ export async function indexCommit(
           .select({ file: indexFiles.file, path: indexFiles.path, role: indexFiles.role })
           .from(indexFiles)
           .where(and(eq(indexFiles.si, si), inArray(indexFiles.file, ids))),
+    ids.length === 0
+      ? Promise.resolve([])
+      : db
+          .select({ file: indexFilePaths.file, path: indexFilePaths.path })
+          .from(indexFilePaths)
+          .where(and(eq(indexFilePaths.si, si), inArray(indexFilePaths.file, ids))),
   ]);
   const who = people[0];
   const byId = new Map(files.map((f) => [f.file, f]));
@@ -325,15 +364,16 @@ export async function indexCommit(
     removed: c.lines ? c.removed : null,
     files: ids.flatMap((id, i) => {
       const f = byId.get(id);
-      return f
-        ? [
-            {
-              path: f.path,
-              role: ROLE_NUMBERS[f.role] ?? "code",
-              change: CHANGES[c.changes[i] ?? 1] ?? "modified",
-            },
-          ]
-        : [];
+      if (!f) return [];
+      const was = lived.filter((l) => l.file === id && l.path !== f.path).map((l) => l.path);
+      return [
+        {
+          path: f.path,
+          role: ROLE_NUMBERS[f.role] ?? "code",
+          change: CHANGES[c.changes[i] ?? 1] ?? "modified",
+          ...(was.length ? { was } : {}),
+        },
+      ];
     }),
     filesTotal: c.files.length,
   };

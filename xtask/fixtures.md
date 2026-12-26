@@ -214,8 +214,9 @@ Expected, in committer-time order:
   -331,200 seconds.
 
 Its pulse over all of history, anchored at the newest commit (Monday 8
-January, 07:00 UTC). A commit counts on the day it landed on its author's
-calendar, and at the hour it was written:
+January, 07:00 UTC). A commit counts on the day it landed on the Report
+clock, and at the hour it was written. +05:30 and +00:00 carry two commits
+each, and the newest of the four is on +00:00, so the Report clock is UTC:
 
 - Commits landed on Monday 1, Tuesday 2, Saturday 6, Sunday 7 (two: commit
   4, rebased that morning, and commit 5) and Monday 8 January: 5 active

@@ -6,7 +6,7 @@ import { Rings } from "../../drawings/Rings";
 import { ringsSoftened } from "../../drawings/rings-geometry";
 import { Head, More } from "../parts";
 import { ready, word, type Loaded } from "../words";
-import { ringsFinding, ringYears, yearWords, type Year } from "./model";
+import { missingWords, ringsFinding, ringYears, yearWords, type Year } from "./model";
 
 const WIDTH = 240;
 const SLOT = WIDTH / 12;
@@ -57,11 +57,16 @@ export function Years({
   achievements,
   joined,
   contributions,
+  inPrivate = false,
+  missing,
 }: {
   years: readonly Year[];
   achievements: Loaded<Achievement[]>;
   joined: string;
   contributions: number;
+  /** Private work is counted in them. */
+  inPrivate?: boolean;
+  missing?: readonly number[];
 }) {
   const [active, setActive] = useState<number | null>(null);
   const [all, setAll] = useState(false);
@@ -192,8 +197,9 @@ export function Years({
           </tbody>
         </table>
         <p className="type-small-13 text-tertiary max-sm:hidden">
-          {`${num(contributions)} contributions in all.`}
+          {`${num(contributions)} contributions in all${inPrivate ? ", private ones too: others see fewer" : ""}.`}
           {span(years)}
+          {missingWords(missing)}
         </p>
       </div>
       <div className="-mx-4 flex flex-col gap-3 border-t border-line-default px-4 pt-4 sm:hidden">

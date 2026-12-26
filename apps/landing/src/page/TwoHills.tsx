@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { DAY, DAYS_BY_FOLDER, END, FOLDERS, RELEASES } from "@commitscape/ui/atlas";
-import { areaPath } from "@commitscape/ui/ds";
+import { areaUnder, mono, heights } from "@commitscape/ui/drawings";
 import { grouped } from "@commitscape/ui/format";
 import { spread } from "./atlas";
 
@@ -73,8 +73,7 @@ export function TwoHills({ small = false }: { small?: boolean }) {
         ["Sep", 265],
         ["Nov", 326],
       ];
-  const line = (v: number[]) =>
-    areaPath(v, 0, WIDE, height, unit).replace(/L[\d.]+ [\d.]+L0 [\d.]+Z$/, "");
+  const line = (v: number[]) => mono(heights(v, 0, WIDE, height, unit));
   const ramp = (name: string, stops: [number, string][]) => (
     <linearGradient
       id={`${id}${name}`}
@@ -126,7 +125,7 @@ export function TwoHills({ small = false }: { small?: boolean }) {
               vectorEffect="non-scaling-stroke"
             />
           ))}
-          <path d={areaPath(router, 0, WIDE, height, unit)} fill="var(--data-amount-2)" />
+          <path d={areaUnder(router, 0, WIDE, height, unit)} fill="var(--data-amount-2)" />
           <path
             d={line(router)}
             fill="none"
@@ -134,7 +133,7 @@ export function TwoHills({ small = false }: { small?: boolean }) {
             strokeWidth={1.5}
             vectorEffect="non-scaling-stroke"
           />
-          <path d={areaPath(render, 0, WIDE, height, unit)} fill={`url(#${id}fill)`} />
+          <path d={areaUnder(render, 0, WIDE, height, unit)} fill={`url(#${id}fill)`} />
           <path
             d={line(render)}
             fill="none"

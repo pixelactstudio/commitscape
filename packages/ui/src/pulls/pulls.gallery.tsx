@@ -34,6 +34,7 @@ import type { FrameNav } from "../ds/frame/model";
 import { GitContext, type GitSource } from "../git/source";
 import type { BoardFilter } from "./board";
 import { BoardView, type BoardViewProps } from "./BoardView";
+import { boardAbout } from "./briefs";
 import { ChangesView } from "./ChangesView";
 import { CycleSkeletonView, CycleView } from "./CycleView";
 import { EmptyPulls } from "./Empty";
@@ -150,6 +151,7 @@ const list = (board: PullBoard, over: Partial<BoardViewProps> = {}) =>
       {bar("open", board)}
       <BoardView
         board={board}
+        now={board.at}
         filter={{}}
         onFilter={noop}
         options={{ authors: [], reviewers: [], labels: [] }}
@@ -347,7 +349,10 @@ const time = (waits = ATLAS_WAITS) =>
       <CycleView
         waits={waits}
         window="1y"
-        board={ATLAS_BOARD}
+        board={boardAbout(
+          ATLAS_BOARD,
+          ATLAS_BOARD.rows.map((r) => r.number),
+        )}
         links={links}
         now={PULLS_NOW}
         allUnreviewed="#"
@@ -434,6 +439,19 @@ export default {
         mergedBefore: null,
         steps: [],
         sizes: [],
+        folders: [],
+        months: [],
+        late: { past: null, total: 0, folder: null, longest: [] },
+      }),
+    },
+    {
+      name: "How long, nobody reviewed",
+      width: 1440,
+      node: time({
+        ...ATLAS_WAITS,
+        steps: ATLAS_WAITS.steps.map((s) =>
+          s.stage === "coding" ? s : { ...s, n: 0, median: null, waits: [], before: null },
+        ),
         folders: [],
         months: [],
         late: { past: null, total: 0, folder: null, longest: [] },

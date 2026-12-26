@@ -152,9 +152,9 @@ export function joinedNote(years: readonly YearOfPeople[], anchorYear: number): 
   return now && now.left > 0 ? `${rule}.` : `${rule}, so nobody has left in ${anchorYear} yet.`;
 }
 
-/** When a commit was, against the moment the Report looks from: "12 minutes ago", "yesterday", else the day. */
-export function ago(time: number, anchor: number, day: (seconds: number) => string): string {
-  const s = Math.max(0, anchor - time);
+/** When a commit was, counted back from now: "12 minutes ago", "yesterday", else the day. */
+export function ago(time: number, now: number, day: (seconds: number) => string): string {
+  const s = Math.max(0, now - time);
   if (s < 86_400) return withinDayAgo(s);
   if (s < 2 * 86_400) return "yesterday";
   if (s < 7 * 86_400) return `${Math.floor(s / 86_400)} days ago`;

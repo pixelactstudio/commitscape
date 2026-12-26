@@ -43,19 +43,9 @@ export function useThemeStamp(): string {
 
 const never = () => () => undefined;
 
-let canDraw: boolean | null = null;
-const webgl = (): boolean => {
-  if (canDraw === null) {
-    try {
-      canDraw = !!document.createElement("canvas").getContext("webgl2");
-    } catch {
-      canDraw = false;
-    }
-  }
-  return canDraw;
-};
+const webgl = (): boolean => typeof WebGL2RenderingContext === "function";
 
-/** Whether this browser can draw the land in three dimensions; null on the server, which cannot tell. */
+/** Whether this browser knows how to draw the land in three dimensions; null on the server, which cannot tell. Whether it can is known once a press is opened. */
 export function useWebgl(): boolean | null {
   return useSyncExternalStore<boolean | null>(never, webgl, () => null);
 }

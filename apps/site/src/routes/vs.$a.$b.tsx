@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { Image01 } from "@untitledui/icons";
 import { PRODUCT, type Identity, type ProfileLookup, type VersusFull } from "@commitscape/data";
@@ -7,22 +7,16 @@ import { VersusView } from "@commitscape/ui/versus";
 import { Waiting } from "@commitscape/ui/person";
 import { Avatar, Button } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
-import { PersonPicker, PersonSearch } from "#/components/PersonPicker";
+import { PersonPicker } from "#/components/PersonPicker";
+import { PersonSearch } from "#/components/PersonSearch";
 import { ShareCopy } from "#/components/ShareCopy";
 import { YouSpace } from "#/components/YouSpace";
 import { YouWindow } from "#/components/YouWindow";
 import { useHydrated } from "#/lib/hydrated";
-import {
-  profileLookupQuery,
-  profileQuery,
-  togetherQuery,
-  versusFullQuery,
-  versusQuery,
-} from "#/lib/queries";
-import { isTokenLost } from "#/lib/token-lost";
+import { getVersus } from "#/functions/versus";
+import { profileLookupQuery, profileQuery, togetherQuery, versusQuery } from "#/lib/queries";
+import { LOOKED_FOR, SETTLE, soon, within } from "#/lib/soon";
 import { useYouSpan, youSearch, type YouSpan } from "#/lib/you-span";
-
-const DAY = 24 * 3600;
 
 export const Route = createFileRoute("/vs/$a/$b")({
   staticData: { frame: "you" },
@@ -40,29 +34,26 @@ export const Route = createFileRoute("/vs/$a/$b")({
         statusCode: 301,
       });
   },
-  loader: async ({ params, context }) => {
-    const [a, b] = await Promise.all([
-      context.queryClient.ensureQueryData(profileLookupQuery(params.a)),
-      context.queryClient.ensureQueryData(profileLookupQuery(params.b)),
-    ]);
-    const now = Math.floor(Date.now() / 1000);
-    const origin = context.origin ?? "";
-    if (
-      a.status === "ok" &&
-      b.status === "ok" &&
-      params.a.toLowerCase() !== params.b.toLowerCase()
-    ) {
-      const kept = [a, b].every(
-        (l) => l.status === "ok" && l.fetchedAt !== null && l.fetchedAt > now - DAY,
-      );
-      const versus = versusQuery(params.a, params.b);
-      if (kept) await context.queryClient.ensureQueryData(versus).catch(() => undefined);
-      else void context.queryClient.prefetchQuery(versus);
-      void context.queryClient.prefetchQuery(versusFullQuery(params.a, params.b));
-      void context.queryClient.prefetchQuery(togetherQuery(params.a, params.b));
-      return { a, b, origin, now, kept };
+  loader: async ({ params: { a, b }, context }) => {
+    const client = context.queryClient;
+    const drawn = { origin: context.origin ?? "", now: Math.floor(Date.now() / 1000) };
+    if (a.toLowerCase() === b.toLowerCase()) return drawn;
+    const looked = await soon(
+      Promise.all([
+        client.ensureQueryData(profileLookupQuery(a)),
+        client.ensureQueryData(profileLookupQuery(b)),
+      ]),
+      LOOKED_FOR,
+    );
+    if (looked?.every((l) => l.status === "ok")) {
+      const both = versusQuery(a, b);
+      const between = togetherQuery(a, b);
+      await within(client, SETTLE, [
+        { queryKey: both.queryKey, answer: client.prefetchQuery(both) },
+        { queryKey: between.queryKey, answer: client.prefetchQuery(between) },
+      ]);
     }
-    return { a, b, origin, now, kept: false };
+    return drawn;
   },
   head: ({ params, loaderData }) => ({
     meta: [
@@ -91,7 +82,55 @@ const refusal = (l: Exclude<ProfileLookup, { status: "ok" }>) =>
 
 function VersusPage() {
   const { a, b } = Route.useParams();
-  const { a: left, b: right, kept } = Route.useLoaderData();
+  if (a.toLowerCase() === b.toLowerCase())
+    return (
+      <Said
+        title="A Versus needs two people"
+        text={`Pick someone to put next to @${a}.`}
+        action={<Button href="/vs">Pick two people</Button>}
+      />
+    );
+  return (
+    <Section
+      resetKey={`${a}/${b}`}
+      fallback={
+        <YouSpace title="Versus">
+          <Coming a={{ login: a, name: null }} b={{ login: b, name: null }} reading />
+        </YouSpace>
+      }
+      error={(e, retry) => <Unread error={e} retry={retry} />}
+    >
+      <Pair />
+    </Section>
+  );
+}
+
+function Unread({ error, retry, bare }: { error: Error; retry: () => void; bare?: boolean }) {
+  return (
+    <Said
+      bare={bare}
+      title="This Versus could not be read"
+      text={
+        error.name === "TimeoutError" || !error.message
+          ? "GitHub stopped answering, so there is nothing fair to compare yet."
+          : error.message
+      }
+      action={
+        <div className="flex gap-2">
+          <Button onClick={retry}>Try again</Button>
+          <Button variant="tertiary" href="/vs">
+            Pick someone else
+          </Button>
+        </div>
+      }
+    />
+  );
+}
+
+function Pair() {
+  const { a, b } = Route.useParams();
+  const left = useSuspenseQuery(profileLookupQuery(a)).data;
+  const right = useSuspenseQuery(profileLookupQuery(b)).data;
   const { user } = Route.useRouteContext();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -101,14 +140,6 @@ function VersusPage() {
       params: side === "a" ? { a: login, b } : { a, b: login },
       search: (s: Record<string, unknown>) => ({ w: s.w as YouSpan | undefined }),
     });
-  if (a.toLowerCase() === b.toLowerCase())
-    return (
-      <Said
-        title="A Versus needs two people"
-        text={`Pick someone to put next to @${a}.`}
-        action={<Button href="/vs">Pick two people</Button>}
-      />
-    );
   if (left.status !== "ok" || right.status !== "ok") {
     const refused = left.status !== "ok" ? left : right;
     const other =
@@ -167,26 +198,14 @@ function VersusPage() {
           {left.identity.login} versus {right.identity.login}
         </h1>
         <Section
-          fallback={<Coming a={left.identity} b={right.identity} reading={!kept} />}
-          error={(e, retry) => (
-            <Said
-              bare
-              title="This Versus could not be read"
-              text={
-                e.name === "TimeoutError" || !e.message
-                  ? "GitHub stopped answering, so there is nothing fair to compare yet."
-                  : e.message
-              }
-              action={
-                <div className="flex gap-2">
-                  <Button onClick={retry}>Try again</Button>
-                  <Button variant="tertiary" href="/vs">
-                    Pick someone else
-                  </Button>
-                </div>
-              }
+          fallback={
+            <Coming
+              a={left.identity}
+              b={right.identity}
+              reading={left.fetchedAt === null || right.fetchedAt === null}
             />
-          )}
+          }
+          error={(e, retry) => <Unread bare error={e} retry={retry} />}
         >
           <Body picker={picker} />
         </Section>
@@ -221,7 +240,9 @@ function Said({
   return bare ? said : <YouSpace title="Versus">{said}</YouSpace>;
 }
 
-function Coming({ a, b, reading }: { a: Identity; b: Identity; reading: boolean }) {
+type Named = Pick<Identity, "login" | "name">;
+
+function Coming({ a, b, reading }: { a: Named; b: Named; reading: boolean }) {
   return (
     <div className="flex flex-col gap-6 px-6 pt-8 pb-6 max-sm:px-4 max-sm:pt-4">
       <div className="flex justify-center gap-12 max-sm:gap-6">
@@ -245,17 +266,30 @@ function Coming({ a, b, reading }: { a: Identity; b: Identity; reading: boolean 
   );
 }
 
-function useVersus(): { v: VersusFull; reading: boolean; failed: boolean; retry: () => void } {
+/** The Versus as far as it is read, asked for again on its own until both sides are; after a failure only when somebody asks. */
+function useVersus(): {
+  v: VersusFull;
+  reading: boolean;
+  failed: boolean;
+  error: Error | null;
+  retry: () => void;
+} {
   const { a, b } = Route.useParams();
-  const hydrated = useHydrated();
-  const light = useSuspenseQuery(versusQuery(a, b)).data;
-  const whole = light.people.a.read.complete && light.people.b.read.complete;
-  const full = useQuery({ ...versusFullQuery(a, b), enabled: hydrated && !whole });
+  const client = useQueryClient();
+  const query = versusQuery(a, b);
+  const { data: v, isError, error } = useSuspenseQuery(query);
+  const again = useMutation({
+    mutationFn: () => getVersus({ data: { a, b, again: true } }),
+    onSuccess: (read) => client.setQueryData(query.queryKey, read),
+  });
+  const sides = [v.people.a.read, v.people.b.read];
+  const failed = isError || sides.some((r) => r.failed);
   return {
-    v: (hydrated ? full.data : undefined) ?? light,
-    reading: !whole && (!hydrated || full.isPending),
-    failed: !whole && hydrated && full.isError && !isTokenLost(full.error),
-    retry: () => void full.refetch(),
+    v,
+    reading: again.isPending || (!failed && sides.some((r) => r.reading)),
+    failed: failed && !again.isPending,
+    error,
+    retry: () => again.mutate(),
   };
 }
 
@@ -263,7 +297,7 @@ function Body({ picker }: { picker: ReactNode }) {
   const { a, b } = Route.useParams();
   const { now } = Route.useLoaderData();
   const { user } = Route.useRouteContext();
-  const { v, reading, failed, retry } = useVersus();
+  const { v, reading, failed, error, retry } = useVersus();
   const span = useYouSpan();
   const hydrated = useHydrated();
   const together = useQuery({ ...togetherQuery(a, b), enabled: hydrated });
@@ -274,6 +308,12 @@ function Body({ picker }: { picker: ReactNode }) {
       : me === v.people.b.identity.login.toLowerCase()
         ? "b"
         : null;
+  if (v.people.a.read.waiting || v.people.b.read.waiting)
+    return failed && error ? (
+      <Unread bare error={error} retry={retry} />
+    ) : (
+      <Coming a={v.people.a.identity} b={v.people.b.identity} reading />
+    );
   return (
     <VersusView
       v={v}
@@ -287,7 +327,7 @@ function Body({ picker }: { picker: ReactNode }) {
       reading={reading}
       failed={failed}
       onRetry={() => {
-        retry();
+        if (failed) retry();
         if (together.isError) void together.refetch();
       }}
     />

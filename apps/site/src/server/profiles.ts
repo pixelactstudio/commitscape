@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { and, eq } from "drizzle-orm";
+import { setTimeout as sleep } from "node:timers/promises";
 import type {
   Identity,
   Partner,
@@ -10,21 +10,51 @@ import type {
   ProfileRepo,
   ProfileYear,
 } from "@commitscape/data";
-import { isLogin, repositoriesIn, withoutRepositories } from "@commitscape/data";
-import { closedAmong, noteSeenClosed, now, schema, type Db } from "@commitscape/server";
-import { graphql, type GraphQL } from "./graphql";
+import { isLogin, PERSON_DAYS, repositoriesIn, withoutRepositories } from "@commitscape/data";
+import {
+  aside,
+  closedAmong,
+  GITHUB_LIVE_FOR,
+  holdsUntil,
+  notAgain,
+  noteSeenClosed,
+  now,
+  type Db,
+} from "@commitscape/server";
+import { graphql, unanswered, type GraphQL } from "./graphql";
+import {
+  keepIdentity,
+  keepProfile,
+  keptIdentity,
+  keptProfile,
+  rawOf,
+  withOutcomes,
+  type KeptProfile,
+} from "./kept-profiles";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { SiteError } from "./http";
+import {
+  byDay,
+  COMMITS,
+  countsAll,
+  dayOf,
+  keepDays,
+  keptDays,
+  listContributions,
+  readYear,
+  REVIEWS,
+  yearTotals,
+  type ByDay,
+} from "./listed-days";
 import { choicesOf, type Choices } from "./people";
 import { withPrivateWork, type Sees } from "./private-work";
-
-const { profiles } = schema;
+import { REPO, searchPrs, type FoundPull, type FoundRepo } from "./pull-search";
 
 export const PROFILE_FOR = 24 * 3600;
-export const PRS_READ = 3000;
-const PAGES_A_RANGE = 10;
-const AT_ONCE = 10;
-const YEARS_A_REQUEST = 2;
+const REVIEWED_PAGES = [100, 30] as const;
+const FAILED_FOR = 5 * 60;
+const REFUSED_FOR = 10;
+const MISSING_FOR = 15 * 60;
 const DAY = 86_400;
 
 export type ProfileDeps = {
@@ -76,12 +106,7 @@ type Owner = {
   closed?: { totalCount: number };
 };
 
-type Repo = {
-  nameWithOwner: string;
-  isPrivate: boolean;
-  stargazerCount: number;
-  primaryLanguage: { name: string; color: string | null } | null;
-};
+type Repo = FoundRepo;
 type Who = { __typename?: string; login: string; avatarUrl: string } | null;
 type YearRaw = {
   totalCommitContributions: number;
@@ -116,20 +141,7 @@ type MonthRaw = {
   totalIssueContributions: number;
   restrictedContributionsCount: number;
 };
-type PrRaw = {
-  number: number;
-  title: string;
-  state: "OPEN" | "MERGED" | "CLOSED";
-  createdAt: string;
-  mergedAt: string | null;
-  additions: number;
-  deletions: number;
-  repository: Repo;
-  baseRefName?: string;
-  headRefName?: string;
-  headRepository?: { nameWithOwner: string } | null;
-  reviews?: { nodes: { author: Who }[] };
-};
+type PrRaw = FoundPull;
 
 const OWNER = `
   repositoryOwner(login: $login) {
@@ -145,10 +157,13 @@ const OWNER = `
     ... on Organization { databaseId name description location websiteUrl twitterUsername createdAt }
   }`;
 
-const REPO = "nameWithOwner isPrivate stargazerCount primaryLanguage { name color }";
+type YearPart = { year: number; from: string; to: string };
 
-function yearFields(year: number): string {
-  const range = `from: "${year}-01-01T00:00:00Z", to: "${year}-12-31T23:59:59Z"`;
+const yearsOf = (owner: Owner): number[] =>
+  [...(owner.contributionsCollection?.contributionYears ?? [])].sort((a, b) => b - a);
+
+function yearFields({ year, from, to }: YearPart): string {
+  const range = `from: "${year}-${from}T00:00:00Z", to: "${year}-${to}T23:59:59Z"`;
   return `y${year}: contributionsCollection(${range}) {
     totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions totalIssueContributions restrictedContributionsCount
     contributionCalendar { weeks { contributionDays { date contributionCount } } }
@@ -171,9 +186,8 @@ function yearFields(year: number): string {
 const KINDS =
   "totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions totalIssueContributions restrictedContributionsCount";
 
-function monthFields(year: number, until: number): string {
-  return Array.from({ length: 12 }, (_, m) => m)
-    .filter((m) => Date.UTC(year, m, 1) / 1000 <= until)
+function monthFields(year: number, months: readonly number[]): string {
+  return months
     .map((m) => {
       const from = new Date(Date.UTC(year, m, 1)).toISOString();
       const to = new Date(Date.UTC(year, m + 1, 1) - 1000).toISOString();
@@ -182,23 +196,9 @@ function monthFields(year: number, until: number): string {
     .join("\n");
 }
 
-const PRS = `query($q: String!, $after: String) {
-  search(query: $q, type: ISSUE, first: 100, after: $after) {
-    issueCount
-    pageInfo { hasNextPage endCursor }
-    nodes {
-      ... on PullRequest {
-        number title state createdAt mergedAt additions deletions baseRefName headRefName
-        headRepository { nameWithOwner }
-        repository { ${REPO} }
-      }
-    }
-  }
-}`;
-
-const REVIEWERS = `query($login: String!) {
+const reviewersQuery = (first: number) => `query($login: String!) {
   user(login: $login) {
-    pullRequests(first: 100, orderBy: { field: CREATED_AT, direction: DESC }) {
+    pullRequests(first: ${first}, orderBy: { field: CREATED_AT, direction: DESC }) {
       nodes { repository { isPrivate } reviews(first: 6) { nodes { author { __typename login avatarUrl } } } }
     }
   }
@@ -222,67 +222,17 @@ function identityOf(o: Owner): Identity {
 }
 
 const isBot = (w: Who) => !w || w.__typename === "Bot" || w.login.endsWith("[bot]");
-const dayOf = (iso: string) => Math.floor(Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) / 1000 / DAY);
+const isoDay = (d: number) => new Date(d * DAY * 1000).toISOString().slice(0, 10);
 
-function withOutcomes(
-  month: (key: string) => ProfileMonth,
-  prs: Pick<PrRaw, "state" | "createdAt">[],
-) {
-  for (const pr of prs) {
-    const m = month(pr.createdAt.slice(0, 7));
-    m.prs ??= { merged: 0, open: 0, closed: 0 };
-    m.prs[pr.state === "MERGED" ? "merged" : pr.state === "OPEN" ? "open" : "closed"]++;
-  }
-}
+/** A person's contributions by day where GitHub listed them by repository: the public ones and, apart, those a token can see in private repositories, which GitHub counts in the same totals. In the days of `spans` a calendar holds the public ones alone; `year` is the first day of the last 365, when they were listed. */
+export type ListedDays = {
+  spans: [from: number, to: number][];
+  year: number | null;
+  open: ByDay;
+  unshown: ByDay;
+  pulls?: { opened: number; merged: number };
+};
 
-/** A stored Profile brought up to what the Site now draws: without the commit clock older copies kept, and with the pull requests opened each month, by how they ended, worked out from its pull requests when it was saved before those were counted. */
-export function upgraded(stored: Profile): Profile {
-  const p: Profile = { ...stored, read: { ...stored.read } };
-  Reflect.deleteProperty(p, "clock");
-  Reflect.deleteProperty(p.read, "clockAt");
-  if (!p.read.complete || p.prs.length === 0 || p.months.some((m) => m.prs)) return p;
-  const months = new Map(p.months.map((m) => [m.month, { ...m }]));
-  const month = (key: string) => {
-    let m = months.get(key);
-    if (!m) {
-      m = { month: key, contributions: 0, prsMerged: 0 };
-      months.set(key, m);
-    }
-    return m;
-  };
-  withOutcomes(month, p.prs);
-  return { ...p, months: [...months.values()].sort((a, b) => (a.month < b.month ? -1 : 1)) };
-}
-
-const UNSHOWN_KINDS = ["commit", "pullRequest", "pullRequestReview", "issue"] as const;
-
-type Listed = { pageInfo: { hasNextPage: boolean }; nodes: ({ occurredAt: string } | null)[] };
-type UnshownRaw = {
-  repositoryContributions?: {
-    pageInfo: { hasNextPage: boolean };
-    nodes: ({ occurredAt: string; repository: { isPrivate: boolean } } | null)[];
-  };
-} & Partial<
-  Record<
-    `${(typeof UNSHOWN_KINDS)[number]}ContributionsByRepository`,
-    { repository: { isPrivate: boolean }; contributions: Listed }[]
-  >
->;
-
-const UNSHOWN = `query($login: String!, $from: DateTime!, $to: DateTime!) {
-  user(login: $login) { unshown: contributionsCollection(from: $from, to: $to) {
-    ${UNSHOWN_KINDS.map(
-      (kind) =>
-        `${kind}ContributionsByRepository(maxRepositories: 100) { repository { isPrivate } contributions(first: 100) { pageInfo { hasNextPage } nodes { occurredAt ${kind === "commit" ? "commitCount" : ""} } } }`,
-    ).join("\n    ")}
-    repositoryContributions(first: 100) { pageInfo { hasNextPage } nodes { occurredAt repository { isPrivate } } }
-  } }
-}`;
-
-/** What of a person's contributions a token can see in private repositories, by day: commits, pull requests, reviews, issues and repositories made. GitHub counts them in the same totals as public ones. */
-export type Unshown = Record<string, number[]>;
-
-/** Turns GitHub's answers about a person into their Profile: all of it for the person themselves, else public work only, without what `unshown` holds of private repositories. */
 /** The pull requests that only carry a branch already merged into another, such as dev into main: their lines are those of the pull requests before them, so counting them counts the lines twice. */
 export function promotionsAmong(prs: readonly PrRaw[]): Set<PrRaw> {
   const bases = new Set(
@@ -303,6 +253,34 @@ export function promotionsAmong(prs: readonly PrRaw[]): Set<PrRaw> {
   );
 }
 
+const totalOf = (counts: readonly number[] | undefined) =>
+  (counts ?? []).reduce((a, b) => a + b, 0);
+
+/** What a calendar adds up to: its days with a contribution, its longest run of them, the run it ends on, today not needed for it, and all its contributions. */
+export function calendarTotals(
+  days: readonly number[],
+): Pick<Profile["totals"], "activeDays" | "longestStreak" | "currentStreak" | "contributions"> {
+  let longest = 0;
+  let run = 0;
+  for (const n of days) {
+    run = n > 0 ? run + 1 : 0;
+    longest = Math.max(longest, run);
+  }
+  let current = 0;
+  for (let i = days.length - 1; i >= 0; i--) {
+    if ((days[i] ?? 0) > 0) current++;
+    else if (i === days.length - 1) continue;
+    else break;
+  }
+  return {
+    activeDays: days.filter((n) => n > 0).length,
+    longestStreak: longest,
+    currentStreak: current,
+    contributions: totalOf(days),
+  };
+}
+
+/** Turns GitHub's answers about a person into their Profile: all of it for the person themselves, else public work only, without what `listed` holds of private repositories, on the days it lists and in every total. */
 export function assemble(
   owner: Owner,
   years: Record<string, YearRaw>,
@@ -313,12 +291,14 @@ export function assemble(
   requests: number,
   since?: number,
   kinds?: Record<string, MonthRaw>,
-  unshown: Unshown = {},
+  listed?: ListedDays,
+  missing: number[] = [],
 ): Profile {
   const identity = identityOf(owner);
   const me = identity.login.toLowerCase();
   const shown = (r: Repo) => scope === "self" || !r.isPrivate;
-  const less = Object.entries(scope === "self" ? {} : unshown).map(
+  const open = scope === "self" ? undefined : listed;
+  const less = Object.entries(open?.unshown ?? {}).map(
     ([day, counts]) => [Number(day), counts] as const,
   );
   const lessIn = (start: string) => {
@@ -376,6 +356,7 @@ export function assemble(
   for (const [k, y] of Object.entries(years)) {
     const year = Number(k.slice(1));
     const languages = new Map<string, { name: string; colour: string | null; commits: number }>();
+    const top = new Map<string, { repo: string; commits: number; private: boolean }>();
     for (const c of y.commitContributionsByRepository) {
       if (!shown(c.repository)) continue;
       const lang = c.repository.primaryLanguage;
@@ -384,6 +365,10 @@ export function assemble(
         l.commits += c.contributions.totalCount;
         languages.set(lang.name, l);
       }
+      const name = c.repository.nameWithOwner;
+      const most = top.get(name) ?? { repo: name, commits: 0, private: c.repository.isPrivate };
+      most.commits += c.contributions.totalCount;
+      top.set(name, most);
       const r = repo(c.repository);
       r.commits += c.contributions.totalCount;
       touch(r, c.latest.nodes[0]?.occurredAt);
@@ -411,28 +396,17 @@ export function assemble(
       prs: Math.max(0, y.totalPullRequestContributions - not.pulls),
       reviews: Math.max(0, y.totalPullRequestReviewContributions - not.reviews),
       issues: Math.max(0, y.totalIssueContributions - not.issues),
-      hidden: y.restrictedContributionsCount,
+      hidden: scope === "self" ? y.restrictedContributionsCount : 0,
       languages: [...languages.values()].sort((a, b) => b.commits - a.commits).slice(0, 8),
-      top: y.commitContributionsByRepository
-        .filter((c) => shown(c.repository))
-        .map((c) => ({
-          repo: c.repository.nameWithOwner,
-          commits: c.contributions.totalCount,
-          private: c.repository.isPrivate,
-        }))
-        .sort((a, b) => b.commits - a.commits)
-        .slice(0, 5),
+      top: [...top.values()].sort((a, b) => b.commits - a.commits).slice(0, 5),
     });
   }
   yearList.sort((a, b) => a.year - b.year);
-  for (const [day, counts] of less) {
-    let left = counts.reduce((a, b) => a + b, 0);
-    for (const near of [day, day - 1, day + 1]) {
-      const off = Math.min(left, daily.get(near) ?? 0);
-      if (off > 0) daily.set(near, (daily.get(near) ?? 0) - off);
-      left -= off;
+  for (const [from, to] of open?.spans ?? [])
+    for (let day = from; day <= to; day++) {
+      const n = totalOf(open?.open[day]);
+      if (n > 0 || daily.has(day)) daily.set(day, n);
     }
-  }
 
   const keptPrs: ProfilePr[] = [];
   const merges: number[] = [];
@@ -487,18 +461,6 @@ export function assemble(
     { length: Math.max(0, today - firstDay + 1) },
     (_, i) => daily.get(firstDay + i) ?? 0,
   );
-  let longest = 0;
-  let run = 0;
-  for (const n of calendar) {
-    run = n > 0 ? run + 1 : 0;
-    longest = Math.max(longest, run);
-  }
-  let current = 0;
-  for (let i = calendar.length - 1; i >= 0; i--) {
-    if ((calendar[i] ?? 0) > 0) current++;
-    else if (i === calendar.length - 1) continue;
-    else break;
-  }
   const months = new Map<string, ProfileMonth>();
   const month = (key: string) => {
     let m = months.get(key);
@@ -522,21 +484,21 @@ export function assemble(
       prs: Math.max(0, c.totalPullRequestContributions - not.pulls),
       reviews: Math.max(0, c.totalPullRequestReviewContributions - not.reviews),
       issues: Math.max(0, c.totalIssueContributions - not.issues),
-      hidden: c.restrictedContributionsCount,
+      hidden: scope === "self" ? c.restrictedContributionsCount : 0,
     };
     if (Object.values(counts).some((n) => n > 0)) month(key).kinds = counts;
   }
 
   const sum = (f: (y: ProfileYear) => number) => yearList.reduce((n, y) => n + f(y), 0);
+  const first = open?.year ?? null;
+  const eachDay = (kind: number) =>
+    Array.from({ length: PERSON_DAYS }, (_, i) => open?.open[(first ?? 0) + i]?.[kind] ?? 0);
   return {
     identity,
     fetchedAt: at,
     scope,
     totals: {
-      prsOpened:
-        (owner.merged?.totalCount ?? 0) +
-        (owner.open?.totalCount ?? 0) +
-        (owner.closed?.totalCount ?? 0),
+      prsOpened: pullsOf(owner),
       prsMerged: owner.merged?.totalCount ?? 0,
       prsClosed: owner.closed?.totalCount ?? 0,
       prsOpen: owner.open?.totalCount ?? 0,
@@ -552,14 +514,21 @@ export function assemble(
               merges[Math.ceil((merges.length - 1) / 2)]!) /
             2
           : null,
-      activeDays: calendar.filter((n) => n > 0).length,
-      longestStreak: longest,
-      currentStreak: current,
-      contributions: calendar.reduce((a, b) => a + b, 0),
+      ...calendarTotals(calendar),
     },
     years: yearList,
     months: [...months.values()].sort((a, b) => (a.month < b.month ? -1 : 1)),
     calendar: { firstDay, days: calendar },
+    ...(first === null
+      ? {}
+      : {
+          year: {
+            firstDay: first,
+            commits: eachDay(COMMITS),
+            reviews: eachDay(REVIEWS),
+            ...(open?.pulls ? { pulls: open.pulls } : {}),
+          },
+        }),
     repositories: [...repos.values()].sort(
       (a, b) => b.prsMerged * 3 + b.commits + b.reviews - (a.prsMerged * 3 + a.commits + a.reviews),
     ),
@@ -569,18 +538,19 @@ export function assemble(
     prs: keptPrs,
     read: {
       prs: read.length,
-      prsTotal:
-        (owner.merged?.totalCount ?? 0) +
-        (owner.open?.totalCount ?? 0) +
-        (owner.closed?.totalCount ?? 0),
+      prsTotal: pullsOf(owner),
       requests,
       complete: prs !== null,
       reviewed: reviewers.length,
       ...(prs !== null && since !== undefined ? { since } : {}),
       ...(prs !== null ? { branches: true } : {}),
+      ...(missing.length > 0 ? { missing } : {}),
     },
   };
 }
+
+const pullsOf = (owner: Owner): number =>
+  (owner.merged?.totalCount ?? 0) + (owner.open?.totalCount ?? 0) + (owner.closed?.totalCount ?? 0);
 
 async function fetchOwner(gh: GraphQL, login: string): Promise<Owner | null> {
   const data = await graphql<{ repositoryOwner: Owner | null }>(
@@ -591,22 +561,43 @@ async function fetchOwner(gh: GraphQL, login: string): Promise<Owner | null> {
   return data.repositoryOwner;
 }
 
-const PUBLIC_PULLS = `query($merged: String!, $open: String!, $closed: String!) {
-  ${["merged", "open", "closed"].map((state) => `${state}: search(query: $${state}, type: ISSUE) { issueCount }`).join("\n  ")}
+type PullCounts = Record<"merged" | "open" | "closed", { issueCount: number }> &
+  Partial<Record<"openedLately" | "mergedLately", { issueCount: number }>>;
+
+const PUBLIC_PULLS = `query($merged: String!, $open: String!, $closed: String!, $openedLately: String!, $mergedLately: String!) {
+  ${["merged", "open", "closed", "openedLately", "mergedLately"].map((which) => `${which}: search(query: $${which}, type: ISSUE) { issueCount }`).join("\n  ")}
 }`;
 
-async function withPublicPulls(gh: GraphQL, owner: Owner): Promise<Owner> {
+async function countPublicPulls(
+  gh: GraphQL,
+  owner: Owner,
+  at: number,
+): Promise<{ owner: Owner; pulls?: ListedDays["pulls"] }> {
   const of = `author:${owner.login} is:pr is:public`;
-  const found = await graphql<Record<"merged" | "open" | "closed", { issueCount: number }>>(
-    gh,
-    PUBLIC_PULLS,
-    { merged: `${of} is:merged`, open: `${of} is:open`, closed: `${of} is:closed is:unmerged` },
-  );
+  const today = Math.floor(at / DAY);
+  const lately = `${isoDay(today - PERSON_DAYS + 1)}..${isoDay(today)}`;
+  const found = await graphql<PullCounts>(gh, PUBLIC_PULLS, {
+    merged: `${of} is:merged`,
+    open: `${of} is:open`,
+    closed: `${of} is:closed is:unmerged`,
+    openedLately: `${of} created:${lately}`,
+    mergedLately: `${of} is:merged merged:${lately}`,
+  });
   return {
-    ...owner,
-    merged: { totalCount: found.merged.issueCount },
-    open: { totalCount: found.open.issueCount },
-    closed: { totalCount: found.closed.issueCount },
+    owner: {
+      ...owner,
+      merged: { totalCount: found.merged.issueCount },
+      open: { totalCount: found.open.issueCount },
+      closed: { totalCount: found.closed.issueCount },
+    },
+    ...(found.openedLately && found.mergedLately
+      ? {
+          pulls: {
+            opened: found.openedLately.issueCount,
+            merged: found.mergedLately.issueCount,
+          },
+        }
+      : {}),
   };
 }
 
@@ -619,102 +610,183 @@ const holdsPrivate = (y: YearRaw): boolean =>
     ...(y.repositoryContributions?.nodes ?? []),
   ].some((c) => c?.repository.isPrivate);
 
-async function fetchUnshown(
+async function fetchListed(
+  db: Db,
   gh: GraphQL,
   login: string,
-  years: Record<string, YearRaw>,
-): Promise<Unshown> {
-  const out: Unshown = {};
-  const limit = gate(4);
-  const range = async (from: number, to: number): Promise<void> => {
-    const answer = await limit(() =>
-      graphql<{ user: { unshown: UnshownRaw } | null }>(gh, UNSHOWN, {
-        login,
-        from: `${isoDay(from)}T00:00:00Z`,
-        to: `${isoDay(to)}T23:59:59Z`,
-      }),
-    );
-    if (!answer.user) throw new SiteError(404, "GitHub has no person by that name.");
-    const { unshown } = answer.user;
-    const made = unshown.repositoryContributions;
-    const lists: Listed[][] = [
-      ...UNSHOWN_KINDS.map((kind) =>
-        (unshown[`${kind}ContributionsByRepository`] ?? [])
-          .filter((r) => r.repository.isPrivate)
-          .map((r) => r.contributions),
-      ),
-      made ? [{ ...made, nodes: made.nodes.filter((n) => n?.repository.isPrivate) }] : [],
-    ];
-    if (to > from && lists.flat().some((l) => l.pageInfo.hasNextPage)) {
-      const middle = Math.floor((from + to) / 2);
-      await Promise.all([range(from, middle), range(middle + 1, to)]);
-      return;
-    }
-    lists.forEach((list, kind) => {
-      for (const node of list.flatMap((l) => l.nodes)) {
-        if (!node) continue;
-        const day = (out[dayOf(node.occurredAt)] ??= [0, 0, 0, 0, 0]);
-        day[kind] = (day[kind] ?? 0) + ("commitCount" in node ? Number(node.commitCount) : 1);
-      }
-    });
+  read: Promise<Record<string, YearRaw>>,
+  at: number,
+): Promise<{ listed: ListedDays; missing: number[] }> {
+  const firstDay = Math.floor(at / DAY) - PERSON_DAYS + 1;
+  const newest = readYear(gh, login, firstDay, "public").then(
+    async (year) => {
+      await keepDays(db, login, "public", year.read, at);
+      return { year, error: null };
+    },
+    (error: unknown) => ({ year: null, error }),
+  );
+  newest.catch(() => undefined);
+  const mixed = Object.entries(await read).flatMap(([key, y]) =>
+    y.restrictedContributionsCount > 0 || holdsPrivate(y) ? [Number(key.slice(1))] : [],
+  );
+  const older = await Promise.all(
+    mixed.map(async (y) => {
+      const span: [number, number] = [
+        dayOf(`${y}-01-01`),
+        Math.min(dayOf(`${y}-12-31`), firstDay - 1),
+      ];
+      const found =
+        span[1] < span[0]
+          ? []
+          : await listContributions(gh, login, ...span).catch((e: unknown) => {
+              if (unanswered(e)) return null;
+              throw e;
+            });
+      return { y, span, found };
+    }),
+  );
+  const { year, error } = await newest;
+  if (!year && (!unanswered(error) || mixed.some((y) => dayOf(`${y}-12-31`) >= firstDay)))
+    throw error;
+  const all = [...(year?.listed ?? []), ...older.flatMap((o) => o.found ?? [])];
+  return {
+    listed: {
+      spans: [
+        ...older.flatMap((o) => (o.found && o.span[0] <= o.span[1] ? [o.span] : [])),
+        ...(year ? [[firstDay, firstDay + PERSON_DAYS - 1] as [number, number]] : []),
+      ],
+      year: year ? firstDay : null,
+      open: byDay(all.filter((c) => !c.private)),
+      unshown: byDay(all.filter((c) => c.private)),
+    },
+    missing: older.flatMap((o) => (o.found ? [] : [o.y])),
   };
-  await Promise.all(
-    Object.entries(years)
-      .filter(([, y]) => holdsPrivate(y))
-      .map(([key]) => range(dayOf(`${key.slice(1)}-01-01`), dayOf(`${key.slice(1)}-12-31`))),
-  );
-  return out;
-}
-
-/** Whether a stored public copy holds public work only: one read before private work was left out of its numbers does not, unless there was none to leave out. */
-export function publicOnly(row: { data: string | null; raw: string | null }): boolean {
-  return (
-    (!row.raw?.includes('"isPrivate":true') && !row.data?.includes('"private":true')) ||
-    (JSON.parse(row.raw ?? "{}") as Raw).unshown !== undefined
-  );
 }
 
 type Raw = {
   owner: Owner;
+  at?: number;
   years: Record<string, YearRaw>;
+  missing?: number[];
   reviewers?: Who[][];
   months?: Record<string, MonthRaw>;
-  unshown?: Unshown;
+  listed?: ListedDays;
 };
 
-async function fetchYears(gh: GraphQL, owner: Owner): Promise<Raw> {
-  const years = [...(owner.contributionsCollection?.contributionYears ?? [])].sort((a, b) => b - a);
-  const batches: number[][] = [];
-  for (let i = 0; i < years.length; i += YEARS_A_REQUEST)
-    batches.push(years.slice(i, i + YEARS_A_REQUEST));
+/** A year as GitHub gave it without the private repositories in it, which a public copy counts nothing of and keeps no name of. */
+function withoutPrivate(y: YearRaw): YearRaw {
+  const open = <T extends { repository: { isPrivate: boolean } }>(list: T[] | undefined): T[] =>
+    (list ?? []).filter((c) => !c.repository.isPrivate);
+  return {
+    ...y,
+    commitContributionsByRepository: open(y.commitContributionsByRepository),
+    pullRequestReviewContributionsByRepository: open(y.pullRequestReviewContributionsByRepository),
+    pullRequestContributionsByRepository: open(y.pullRequestContributionsByRepository),
+    issueContributionsByRepository: open(y.issueContributionsByRepository),
+    repositoryContributions: {
+      nodes: (y.repositoryContributions?.nodes ?? []).filter((n) => !n?.repository.isPrivate),
+    },
+  };
+}
+
+function joinedYear(a: YearRaw, b: YearRaw): YearRaw {
+  return {
+    totalCommitContributions: a.totalCommitContributions + b.totalCommitContributions,
+    totalPullRequestContributions:
+      a.totalPullRequestContributions + b.totalPullRequestContributions,
+    totalPullRequestReviewContributions:
+      a.totalPullRequestReviewContributions + b.totalPullRequestReviewContributions,
+    totalIssueContributions: a.totalIssueContributions + b.totalIssueContributions,
+    restrictedContributionsCount: a.restrictedContributionsCount + b.restrictedContributionsCount,
+    contributionCalendar: {
+      weeks: [...a.contributionCalendar.weeks, ...b.contributionCalendar.weeks],
+    },
+    commitContributionsByRepository: [
+      ...a.commitContributionsByRepository,
+      ...b.commitContributionsByRepository,
+    ],
+    pullRequestReviewContributionsByRepository: [
+      ...a.pullRequestReviewContributionsByRepository,
+      ...b.pullRequestReviewContributionsByRepository,
+    ],
+    pullRequestContributionsByRepository: [
+      ...(a.pullRequestContributionsByRepository ?? []),
+      ...(b.pullRequestContributionsByRepository ?? []),
+    ],
+    issueContributionsByRepository: [
+      ...(a.issueContributionsByRepository ?? []),
+      ...(b.issueContributionsByRepository ?? []),
+    ],
+    repositoryContributions: {
+      nodes: [
+        ...(a.repositoryContributions?.nodes ?? []),
+        ...(b.repositoryContributions?.nodes ?? []),
+      ],
+    },
+  };
+}
+
+async function fetchYears(
+  gh: GraphQL,
+  owner: Owner,
+): Promise<{ years: Record<string, YearRaw>; missing: number[] }> {
+  const wanted = yearsOf(owner);
+  const ask = (part: YearPart): Promise<YearRaw | null> =>
+    graphql<{ user: Partial<Record<string, YearRaw | null>> | null }>(
+      gh,
+      `query($login: String!) { user(login: $login) { ${yearFields(part)} } }`,
+      { login: owner.login },
+    ).then(
+      (a) => a.user?.[`y${part.year}`] ?? null,
+      (e: unknown) => {
+        if (unanswered(e)) return null;
+        throw e;
+      },
+    );
   const answers = await Promise.all(
-    batches.map((b) =>
-      graphql<{ user: Record<string, YearRaw> | null }>(
-        gh,
-        `query($login: String!) { user(login: $login) { ${b.map(yearFields).join("\n")} } }`,
-        { login: owner.login },
-      ),
-    ),
+    wanted.map(async (year) => {
+      const whole = await ask({ year, from: "01-01", to: "12-31" });
+      if (whole) return whole;
+      const [first, second] = await Promise.all([
+        ask({ year, from: "01-01", to: "06-30" }),
+        ask({ year, from: "07-01", to: "12-31" }),
+      ]);
+      return first && second ? joinedYear(first, second) : null;
+    }),
   );
-  const merged: Record<string, YearRaw> = {};
-  for (const a of answers) Object.assign(merged, a.user ?? {});
-  return { owner, years: merged };
+  if (wanted.length > 0 && !answers[0])
+    throw new SiteError(502, "GitHub did not answer for this year. Try again in a few minutes.");
+  return {
+    years: Object.fromEntries(
+      wanted.flatMap((year, i) => (answers[i] ? [[`y${year}`, answers[i]]] : [])),
+    ),
+    missing: wanted.filter((_, i) => !answers[i]),
+  };
 }
 
 async function fetchMonths(gh: GraphQL, owner: Owner): Promise<Record<string, MonthRaw>> {
-  const limit = gate(4);
   const until = now();
+  const ask = async (year: number, months: number[]): Promise<Record<string, MonthRaw>> => {
+    if (months.length === 0) return {};
+    const answer = await graphql<{ user: Record<string, MonthRaw> | null }>(
+      gh,
+      `query($login: String!) { user(login: $login) { ${monthFields(year, months)} } }`,
+      { login: owner.login },
+    ).catch((e: unknown) => (unanswered(e) && months.length > 3 ? null : { user: null }));
+    if (answer) return answer.user ?? {};
+    const middle = Math.ceil(months.length / 2);
+    const both = await Promise.all([
+      ask(year, months.slice(0, middle)),
+      ask(year, months.slice(middle)),
+    ]);
+    return { ...both[0], ...both[1] };
+  };
   const answers = await Promise.all(
-    (owner.contributionsCollection?.contributionYears ?? []).map((y) =>
-      limit(() =>
-        graphql<{ user: Record<string, MonthRaw> | null }>(
-          gh,
-          `query($login: String!) { user(login: $login) { ${monthFields(y, until)} } }`,
-          { login: owner.login },
-        ),
-      )
-        .then((a) => a.user ?? {})
-        .catch(() => ({})),
+    yearsOf(owner).map((year) =>
+      ask(
+        year,
+        Array.from({ length: 12 }, (_, m) => m).filter((m) => Date.UTC(year, m, 1) / 1000 <= until),
+      ),
     ),
   );
   return Object.assign({}, ...answers) as Record<string, MonthRaw>;
@@ -722,19 +794,20 @@ async function fetchMonths(gh: GraphQL, owner: Owner): Promise<Record<string, Mo
 
 async function fetchPrs(
   gh: GraphQL,
-  raw: Raw,
+  owner: Owner,
   scope: Profile["scope"],
   since?: number,
-): Promise<{ prs: PrRaw[]; reviewers: Who[][] }> {
-  const from = since === undefined ? null : new Date(since * 1000).getUTCFullYear();
-  const years = Object.keys(raw.years)
-    .map((k) => Number(k.slice(1)))
-    .filter((y) => from === null || y >= from);
-  const [prs, reviewers] = await Promise.all([
-    searchPrs(gh, raw.owner.login, years, since, scope === "public"),
-    raw.reviewers ?? fetchReviewers(gh, raw.owner.login, scope),
-  ]);
-  return { prs: prs.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)), reviewers };
+): Promise<PrRaw[]> {
+  const from = since === undefined ? 0 : new Date(since * 1000).getUTCFullYear();
+  const prs = await searchPrs(
+    gh,
+    owner.login,
+    yearsOf(owner).filter((year) => year >= from),
+    since,
+    scope === "public",
+    pullsOf(owner),
+  );
+  return prs.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
 
 async function fetchReviewers(
@@ -742,100 +815,26 @@ async function fetchReviewers(
   login: string,
   scope: Profile["scope"],
 ): Promise<Who[][]> {
-  const recent = await graphql<{
+  type Recent = {
     user: {
       pullRequests: {
         nodes: { repository: { isPrivate: boolean }; reviews: { nodes: { author: Who }[] } }[];
       };
     } | null;
-  }>(gh, REVIEWERS, { login });
-  return (recent.user?.pullRequests.nodes ?? [])
-    .filter((n) => scope === "self" || !n.repository.isPrivate)
-    .map((n) => n.reviews.nodes.map((r) => r.author));
-}
-
-type Search = {
-  search: {
-    issueCount: number;
-    pageInfo: { hasNextPage: boolean; endCursor: string | null };
-    nodes: (PrRaw | Record<string, never>)[];
   };
-};
-
-const transient = (e: unknown) =>
-  e instanceof SiteError ? e.status === 502 || e.status === 504 : e instanceof Error;
-
-const isoDay = (d: number) => new Date(d * DAY * 1000).toISOString().slice(0, 10);
-
-/** A person's pull requests by searching date ranges, newest year first, from `since` (seconds) when given: a range holding more than 100 is split in two and both halves asked at once, up to PRS_READ; only those in public repositories with `open`. A request GitHub fails with a 502 or a timeout is asked once more. */
-export async function searchPrs(
-  gh: GraphQL,
-  login: string,
-  years: number[],
-  since?: number,
-  open = false,
-): Promise<PrRaw[]> {
-  const found: PrRaw[] = [];
-  const limit = gate(AT_ONCE);
-  const ask = (from: number, to: number, after: string | null) => {
-    const once = () =>
-      limit(() =>
-        graphql<Search>(gh, PRS, {
-          q: `author:${login} is:pr ${open ? "is:public " : ""}created:${isoDay(from)}..${isoDay(to)}`,
-          after,
-        }),
-      );
-    return once().catch(async (e: unknown) => {
-      if (!transient(e)) throw e;
-      await new Promise((go) => setTimeout(go, 500));
-      return once();
-    });
-  };
-  const range = async (from: number, to: number): Promise<void> => {
-    if (found.length >= PRS_READ) return;
-    const first = await ask(from, to, null);
-    if (first.search.issueCount > 100 && to > from) {
-      const mid = Math.floor((from + to) / 2);
-      await Promise.all([range(mid + 1, to), range(from, mid)]);
-      return;
-    }
-    let page: Search = first;
-    for (let n = 0; n < PAGES_A_RANGE; n++) {
-      found.push(...page.search.nodes.filter((x): x is PrRaw => "number" in x));
-      if (!page.search.pageInfo.hasNextPage) break;
-      page = await ask(from, to, page.search.pageInfo.endCursor);
-    }
-  };
-  const days = (y: number) =>
-    [
-      Math.max(Date.UTC(y, 0, 1) / 1000 / DAY, Math.floor((since ?? 0) / DAY)),
-      Date.UTC(y, 11, 31) / 1000 / DAY,
-    ] as const;
-  await Promise.all([...years].sort((a, b) => b - a).map((y) => range(...days(y))));
-  return found;
-}
-
-function gate(size: number) {
-  let running = 0;
-  const waiting: (() => void)[] = [];
-  return async <T>(run: () => Promise<T>): Promise<T> => {
-    if (running >= size) await new Promise<void>((go) => waiting.push(go));
-    running++;
-    try {
-      return await run();
-    } finally {
-      running--;
-      waiting.shift()?.();
-    }
-  };
-}
-
-async function stored(db: Db, login: string, scope: Profile["scope"]) {
-  const [row] = await db
-    .select()
-    .from(profiles)
-    .where(and(eq(profiles.login, login.toLowerCase()), eq(profiles.scope, scope)));
-  return row;
+  for (const first of REVIEWED_PAGES) {
+    const recent = await graphql<Recent>(gh, reviewersQuery(first), { login }).catch(
+      (e: unknown) => {
+        if (unanswered(e)) return null;
+        throw e;
+      },
+    );
+    if (recent)
+      return (recent.user?.pullRequests.nodes ?? [])
+        .filter((n) => scope === "self" || !n.repository.isPrivate)
+        .map((n) => n.reviews.nodes.map((r) => r.author));
+  }
+  return [];
 }
 
 function nameOf(login: string): string {
@@ -856,7 +855,7 @@ function gh(deps: ProfileDeps, token: string | null, count: { requests: number }
 const shownTo = (identity: Identity, chosen: Choices, self: boolean): Identity =>
   self || chosen.showLocation ? identity : { ...identity, location: null };
 
-/** Who a GitHub login is, from the stored copy when it is a day old or less, else from GitHub for someone signed in, with their own token only; a hidden person is only "hidden", except to themselves. */
+/** Who a GitHub login is, at once from the stored copy, which is read again behind it when it is over a day old, else from GitHub for someone signed in, with their own token only; a hidden person is only "hidden", except to themselves. */
 export async function lookupProfile(
   deps: ProfileDeps,
   viewer: ProfileViewer,
@@ -866,75 +865,43 @@ export async function lookupProfile(
   const self = (await scopeOf(viewer, login)) === "self";
   const chosen = await choicesOf(deps, login);
   if (chosen.hidden && !self) return { status: "hidden", login, requests: 0 };
-  const kept = await stored(deps.db, login, "public");
-  if (kept && kept.identityAt > now() - PROFILE_FOR) {
-    const identity = shownTo(JSON.parse(kept.identity) as Identity, chosen, self);
-    if (identity.kind === "organization")
-      return { status: "organization", login: identity.login, identity, requests: 0 };
-    return {
-      status: "ok",
-      identity,
-      hidden: chosen.hidden,
-      self,
-      fetchedAt: kept.fetchedAt ?? null,
-      requests: 0,
-    };
-  }
-  if (!(await isMember(viewer))) {
-    if (!kept) throw new NotRead();
-    const identity = shownTo(JSON.parse(kept.identity) as Identity, chosen, self);
-    if (identity.kind === "organization")
-      return { status: "organization", login: identity.login, identity, requests: 0 };
-    return {
-      status: "ok",
-      identity,
-      hidden: chosen.hidden,
-      self,
-      fetchedAt: kept.fetchedAt ?? null,
-      requests: 0,
-    };
-  }
+  const kept = await keptIdentity(deps.db, login);
+  const said = (
+    identity: Identity,
+    fetchedAt: number | null,
+    requests: number,
+  ): ProfileLookup & { requests: number } =>
+    identity.kind === "organization"
+      ? { status: "organization", login: identity.login, identity, requests }
+      : {
+          status: "ok",
+          identity: shownTo(identity, chosen, self),
+          hidden: chosen.hidden,
+          self,
+          fetchedAt,
+          requests,
+        };
+  const member = await isMember(viewer);
   const count = { requests: 0 };
-  const token = await viewer.token().catch(() => null);
-  const owner = await (async () => fetchOwner(gh(deps, token, count), login))().catch(
-    (e: unknown) => {
-      if (kept) return "kept" as const;
-      throw e;
-    },
-  );
-  if (owner === "kept" && kept) {
-    const identity = shownTo(JSON.parse(kept.identity) as Identity, chosen, self);
-    return {
-      status: "ok",
-      identity,
-      hidden: chosen.hidden,
-      self,
-      fetchedAt: kept.fetchedAt ?? null,
-      requests: count.requests,
-    };
+  const ask = async (): Promise<Identity | null> => {
+    const token = await viewer.token().catch(() => null);
+    const owner = await fetchOwner(gh(deps, token, count), login);
+    if (!owner) return null;
+    stashOwner(login, self ? "self" : "public", owner);
+    const identity = identityOf(owner);
+    await keepIdentity(deps.db, identity, now());
+    return identity;
+  };
+  if (kept) {
+    if (member && kept.identityAt <= now() - PROFILE_FOR)
+      void once(`${login.toLowerCase()}:owner`, ask).catch(() => null);
+    return said(kept.identity, kept.fetchedAt, 0);
   }
-  if (!owner || owner === "kept") return { status: "not_found", login, requests: count.requests };
-  stashOwner(login, self ? "self" : "public", owner);
-  const identity = identityOf(owner);
-  const fields = {
-    githubId: identity.githubId,
-    identity: JSON.stringify(identity),
-    identityAt: now(),
-  };
-  await deps.db
-    .insert(profiles)
-    .values({ login: identity.login.toLowerCase(), scope: "public", ...fields })
-    .onConflictDoUpdate({ target: [profiles.login, profiles.scope], set: fields });
-  if (identity.kind === "organization")
-    return { status: "organization", login: identity.login, identity, requests: count.requests };
-  return {
-    status: "ok",
-    identity: shownTo(identity, chosen, self),
-    hidden: chosen.hidden,
-    self,
-    fetchedAt: kept?.fetchedAt ?? null,
-    requests: count.requests,
-  };
+  if (!member) throw new NotRead();
+  const identity = await ask();
+  return identity
+    ? said(identity, null, count.requests)
+    : { status: "not_found", login, requests: count.requests };
 }
 
 const owners = new Map<string, { at: number; owner: Owner }>();
@@ -953,6 +920,7 @@ function takeOwner(login: string, scope: Profile["scope"]): Owner | undefined {
 }
 
 const inflight = new Map<string, Promise<unknown>>();
+const asking = new Map<string, Promise<Owner>>();
 
 function once<T>(key: string, run: () => Promise<T>): Promise<T> {
   const running = inflight.get(key) as Promise<T> | undefined;
@@ -967,28 +935,79 @@ async function save(db: Db, scope: Profile["scope"], profile: Profile, raw: Raw)
     db,
     profile.repositories.filter((r) => r.private).map((r) => ({ name: `${r.owner}/${r.name}` })),
   );
-  const fields = {
-    githubId: profile.identity.githubId,
-    identity: JSON.stringify(profile.identity),
-    identityAt: now(),
-    data: JSON.stringify(profile),
-    raw: JSON.stringify(raw),
-    fetchedAt: profile.fetchedAt,
-  };
-  await db
-    .insert(profiles)
-    .values({ login: profile.identity.login.toLowerCase(), scope, ...fields })
-    .onConflictDoUpdate({ target: [profiles.login, profiles.scope], set: fields });
+  await keepProfile(db, scope, profile, raw, now());
 }
+
+const named = new WeakMap<Profile, string[]>();
 
 /** A Profile as it was stored, without the repositories the Site knows closed since: they are in none of its lists, and its totals, which name nothing, stay. */
 export async function stillOpen(db: Db, p: Profile): Promise<Profile> {
   const { identity, ...said } = p;
-  const names = repositoriesIn(said).map((name) => ({ name, githubId: null }));
-  const closed = await closedAmong(db, names, p.fetchedAt);
+  const names = named.get(p) ?? repositoriesIn(said);
+  named.set(p, names);
+  const closed = await closedAmong(
+    db,
+    names.map((name) => ({ name, githubId: null })),
+    p.fetchedAt,
+  );
   if (closed.size === 0) return p;
   const open = withoutRepositories(said, closed);
   return { ...(open ?? { ...said, years: [], repositories: [], prs: [] }), identity };
+}
+
+/** A public Profile as it is shown now: without the repositories closed since, its last 365 days those of the newest read of the person's days, so that every page counts the same, and a calendar that ended yesterday carried on to today. */
+export async function asShown(db: Db, stored: Profile, at: number = now()): Promise<Profile> {
+  const p = await stillOpen(db, stored);
+  const row = await keptDays(db, p.identity.login, "public");
+  const newer = row && row.fetchedAt > p.fetchedAt && countsAll(row.data) ? row.data : null;
+  let last = p.calendar.firstDay + p.calendar.days.length - 1;
+  const today = Math.floor(at / DAY);
+  if (!newer && (today <= last || today - last > 2)) return p;
+  const daily = new Map(p.calendar.days.map((n, i) => [p.calendar.firstDay + i, n]));
+  const year = newer && yearTotals(newer.repositories);
+  if (newer && year) {
+    year.all.forEach((n, i) => {
+      if (n > 0 || daily.has(newer.firstDay + i)) daily.set(newer.firstDay + i, n);
+    });
+    last = Math.max(last, newer.firstDay + PERSON_DAYS - 1);
+  }
+  const carried = daily.size > 0 && today - last > 0 && today - last <= 2;
+  if (carried) last = today;
+  if (!carried && !newer) return p;
+  const firstDay = Math.min(last, ...daily.keys());
+  const days = Array.from({ length: last - firstDay + 1 }, (_, i) => daily.get(firstDay + i) ?? 0);
+  return {
+    ...p,
+    totals: { ...p.totals, ...calendarTotals(days) },
+    calendar: { firstDay, days },
+    ...(newer && year
+      ? {
+          year: {
+            firstDay: newer.firstDay,
+            commits: year.commits,
+            reviews: year.reviews,
+            ...(p.year?.pulls && p.year.firstDay === newer.firstDay ? { pulls: p.year.pulls } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
+const NOBODY = "GitHub has no person by that name.";
+const HIDDEN = "This person has chosen to stay out of comparisons, so their Profile is hidden.";
+
+async function toViewer(
+  deps: ProfileDeps,
+  viewer: ProfileViewer,
+  login: string,
+  read: Profile,
+): Promise<Profile> {
+  if (read.scope === "self") return read;
+  const chosen = await choicesOf(deps, login);
+  if (chosen.hidden) throw new SiteError(404, HIDDEN);
+  const p = await asShown(deps.db, read);
+  const open = { ...p, identity: shownTo(p.identity, chosen, false) };
+  return viewer.plain ? open : withPrivateWork(deps.db, open, viewer.sees);
 }
 
 /** A person's Profile, their own private work only when they are the viewer and what private work they chose to show otherwise, from a copy at most a day old, else read from GitHub with the viewer's own token; `full` waits for their pull requests too, only those opened from `since` (seconds) when given. Nobody signed in gets only the stored copy, and a `plain` viewer nothing of the private work. The numbers for anyone but the person count public work only, whoever's token read them. */
@@ -999,13 +1018,145 @@ export async function readProfile(
   wanted = false,
   since?: number,
 ): Promise<Profile> {
-  const read = await readOne(deps, viewer, login, wanted, since);
-  if (read.scope === "self") return read;
-  const p = await stillOpen(deps.db, read);
-  const chosen = await choicesOf(deps, login);
-  const open = { ...p, identity: shownTo(p.identity, chosen, false) };
-  return viewer.plain ? open : withPrivateWork(deps.db, open, viewer.sees);
+  return toViewer(deps, viewer, login, await readOne(deps, viewer, login, wanted, since));
 }
+
+type Failure = { at: number; error: unknown; token: string | null };
+
+const failures = new Map<string, Failure>();
+const behind = new Map<string, Promise<void>>();
+
+function failureOf(key: string, token: string | null): Failure | null {
+  const found = failures.get(key);
+  if (!found) return null;
+  const theirs = found.error instanceof SiteError && [401, 503].includes(found.error.status);
+  return theirs && found.token !== token ? null : found;
+}
+
+async function identityNow(
+  deps: ProfileDeps,
+  viewer: ProfileViewer,
+  login: string,
+): Promise<Identity> {
+  const found = await lookupProfile(deps, viewer, login);
+  if (found.status === "hidden") throw new SiteError(404, HIDDEN);
+  if (found.status !== "ok") throw new SiteError(404, NOBODY);
+  return found.identity;
+}
+
+/** A Profile of which only the person is known: everything else of it is being read. */
+function comingOf(identity: Identity, scope: Profile["scope"]): Profile {
+  return {
+    identity,
+    fetchedAt: 0,
+    scope,
+    totals: {
+      prsOpened: 0,
+      prsMerged: 0,
+      prsClosed: 0,
+      prsOpen: 0,
+      reviews: 0,
+      commits: 0,
+      issues: 0,
+      hidden: 0,
+      linesAdded: null,
+      linesRemoved: null,
+      hoursToMerge: null,
+      ...calendarTotals([]),
+    },
+    years: [],
+    months: [],
+    calendar: { firstDay: Math.floor(now() / DAY), days: [] },
+    repositories: [],
+    partners: [],
+    prs: [],
+    read: { prs: 0, prsTotal: 0, requests: 0, complete: false, reading: true, waiting: true },
+  };
+}
+
+/** A person's Profile at once when any of it is stored, whatever its age, while what is missing or old is read behind it: `read.reading` says so, and `read.failed` that GitHub did not answer in the last minutes, when it is not asked until then unless `again`. With nothing stored it waits for GitHub, and so does a `full` one for the pull requests when none are stored; with `wait` false it waits for neither, or `soon` milliseconds for a read that ends by then, and one of which nothing is stored yet has only the person and `read.waiting`. */
+export async function profileNow(
+  deps: ProfileDeps,
+  viewer: ProfileViewer,
+  login: string,
+  {
+    full = false,
+    since,
+    wait = true,
+    again = false,
+    soon = 0,
+  }: { full?: boolean; since?: number; wait?: boolean; again?: boolean; soon?: number } = {},
+): Promise<Profile> {
+  nameOf(login);
+  const read = () => readProfile(deps, viewer, login, full, since);
+  if (!(await isMember(viewer))) return read();
+  const scope = await scopeOf(viewer, login);
+  const token = await viewer.token().catch(() => null);
+  const key = `${login.toLowerCase()}:${scope}`;
+  if (again) failures.delete(key);
+  const have = await keptOf(deps.db, login, scope);
+  const { profile } = have;
+  if (profile && enough(have, full, since)) return toViewer(deps, viewer, login, profile);
+  if (wait && (!profile || (full && !keeps(profile, since)))) return read();
+  const failure = failureOf(key, token);
+  const failed = !!failure && failure.at > now() - (profile ? FAILED_FOR : REFUSED_FOR);
+  if (!profile && failed) throw failure.error;
+  const shown = profile
+    ? await toViewer(deps, viewer, login, profile)
+    : comingOf(await identityNow(deps, viewer, login), scope);
+  const job = `${key}:${full}:${since ?? ""}`;
+  if (failed) holdsUntil(Date.now() + GITHUB_LIVE_FOR);
+  else {
+    const reading =
+      behind.get(job) ??
+      aside(() => readOne(deps, viewer, login, full, since, true))
+        .then(
+          async () =>
+            enough(await keptOf(deps.db, login, scope), full, since)
+              ? null
+              : new SiteError(502, "GitHub did not answer for all of it."),
+          (e: unknown) => e ?? new Error("GitHub could not be read."),
+        )
+        .catch((e: unknown) => e)
+        .then((error) => {
+          behind.delete(job);
+          if (error === null) failures.delete(key);
+          else failures.set(key, { at: now(), error, token });
+          if (failures.size > 1000) failures.delete(failures.keys().next().value as string);
+        });
+    behind.set(job, reading);
+    if (soon > 0 && (await Promise.race([reading.then(() => true), sleep(soon, false)])))
+      return profileNow(deps, viewer, login, { full, since, wait });
+    notAgain();
+  }
+  return {
+    ...shown,
+    read: { ...shown.read, ...(failed ? { failed: true } : { reading: true }) },
+  };
+}
+
+type Kept = { profile: Profile | null; months: boolean; fresh: boolean };
+
+async function keptOf(db: Db, login: string, scope: Profile["scope"]): Promise<Kept> {
+  const kept: KeptProfile | null = await keptProfile(db, login, scope);
+  const profile = kept?.profile ?? null;
+  const age = now() - (kept?.fetchedAt ?? 0);
+  return {
+    profile,
+    months: kept?.months ?? false,
+    fresh:
+      !!profile &&
+      age < (profile.read.missing ? MISSING_FOR : PROFILE_FOR) &&
+      (scope === "self" || kept?.listed === true) &&
+      (!profile.read.complete || profile.read.branches === true),
+  };
+}
+
+const enough = (have: Kept, full: boolean, since?: number): boolean =>
+  have.fresh &&
+  !!have.profile &&
+  (have.months || (!full && !have.profile.read.complete)) &&
+  (!full || holds(have.profile, since));
 
 /** Whether a Profile holds the pull requests a read asks for, counted as they are now: all of them, or those from `since` on. */
 export function holds(p: Profile, since?: number): boolean {
@@ -1017,129 +1168,124 @@ export function keeps(p: Profile, since?: number): boolean {
   return p.read.complete && (p.read.since === undefined || (since ?? 0) >= p.read.since);
 }
 
+function readFrom(read: Profile["read"] | undefined, full: boolean, since?: number) {
+  if (!read?.complete) return since;
+  if (!full) return read.since;
+  return read.since === undefined || since === undefined ? undefined : Math.min(read.since, since);
+}
+
 async function readOne(
   deps: ProfileDeps,
   viewer: ProfileViewer,
   login: string,
   wanted: boolean,
   since?: number,
+  patient = false,
 ): Promise<Profile> {
   nameOf(login);
   const member = await isMember(viewer);
   const scope = await scopeOf(viewer, login);
   const chosen = await choicesOf(deps, login);
-  if (chosen.hidden && scope !== "self")
-    throw new SiteError(
-      404,
-      "This person has chosen to stay out of comparisons, so their Profile is hidden.",
-    );
-  const kept = await stored(deps.db, login, scope);
-  const keptRaw = kept?.raw ? (JSON.parse(kept.raw) as Raw) : null;
-  const keptProfile =
-    kept?.data && (scope === "self" || publicOnly(kept))
-      ? upgraded(JSON.parse(kept.data) as Profile)
-      : null;
-  const fresh =
-    !!keptProfile &&
-    (kept?.fetchedAt ?? 0) > now() - PROFILE_FOR &&
-    keptRaw?.months !== undefined &&
-    (!keptProfile.read.complete || keptProfile.read.branches === true);
-  if (!member && keptProfile) return { ...keptProfile, read: { ...keptProfile.read, requests: 0 } };
+  if (chosen.hidden && scope !== "self") throw new SiteError(404, HIDDEN);
+  const have = await keptOf(deps.db, login, scope);
+  const kept = have.profile;
+  if (kept && (!member || enough(have, wanted, since))) return kept;
   if (!member) throw new NotRead();
-  const full = wanted && member;
+  const whole = wanted || !!kept?.read.complete;
+  const from = readFrom(kept?.read, wanted, since);
   const key = `${login.toLowerCase()}:${scope}`;
   const count = { requests: 0 };
-  const client = async () => gh(deps, await viewer.token().catch(() => null), count);
-  if (fresh && keptProfile && (!full || holds(keptProfile, since)))
-    return { ...keptProfile, read: { ...keptProfile.read, requests: 0 } };
-  try {
-    const raw =
-      fresh && keptRaw
-        ? keptRaw
-        : await once(`${key}:years`, async () => {
-            const c = await client();
-            const found = takeOwner(login, scope) ?? (await fetchOwner(c, login));
-            if (!found || found.__typename !== "User")
-              throw new SiteError(404, "GitHub has no person by that name.");
-            const [owner, r, reviewers, months] = await Promise.all([
-              scope === "public" ? withPublicPulls(c, found) : found,
-              fetchYears(c, found),
-              fetchReviewers(c, found.login, scope).catch(() => undefined),
-              fetchMonths(c, found),
-            ]);
-            const unshown =
-              scope === "public" ? await fetchUnshown(c, owner.login, r.years) : undefined;
-            const read: Raw = { ...r, owner, reviewers, months, unshown };
-            await save(
-              deps.db,
-              scope,
-              assemble(
-                owner,
-                r.years,
-                null,
-                reviewers ?? [],
-                scope,
-                now(),
-                count.requests,
-                undefined,
-                months,
-                unshown,
-              ),
-              read,
-            );
-            return read;
-          });
-    if (!full)
-      return assemble(
-        raw.owner,
-        raw.years,
-        null,
-        raw.reviewers ?? [],
-        scope,
-        now(),
-        count.requests,
-        undefined,
-        raw.months,
-        raw.unshown,
-      );
-    return await once(`${key}:prs:${since ?? "all"}`, async () => {
-      const read = await fetchPrs(await client(), raw, scope, since).catch((e: unknown) => {
+  const client = async (later = false): Promise<GraphQL> => ({
+    ...gh(deps, await viewer.token().catch(() => null), count),
+    later,
+    patient,
+  });
+  const made = (raw: Raw, prs: PrRaw[] | null) =>
+    assemble(
+      raw.owner,
+      raw.years,
+      prs,
+      raw.reviewers ?? [],
+      scope,
+      raw.at ?? now(),
+      count.requests,
+      prs ? from : undefined,
+      raw.months,
+      raw.listed,
+      raw.missing,
+    );
+  const whoIs = async (): Promise<Owner> => {
+    const found = takeOwner(login, scope) ?? (await fetchOwner(await client(), login));
+    if (!found || found.__typename !== "User") throw new SiteError(404, NOBODY);
+    return found;
+  };
+  const readFirst = async (who: Promise<Owner>): Promise<Raw> => {
+    const [c, found] = await Promise.all([client(), who]);
+    const at = now();
+    const years = fetchYears(c, found);
+    const [counted, read, reviewers, open] = await Promise.all([
+      scope === "public" ? countPublicPulls(c, found, at) : { owner: found, pulls: undefined },
+      years,
+      fetchReviewers(c, found.login, scope).catch(() => undefined),
+      scope === "public"
+        ? fetchListed(
+            deps.db,
+            c,
+            found.login,
+            years.then((y) => y.years),
+            at,
+          )
+        : null,
+    ]);
+    const missing = [...read.missing, ...(open?.missing ?? [])];
+    const raw: Raw = {
+      owner: counted.owner,
+      at,
+      years: Object.fromEntries(
+        Object.entries(read.years)
+          .filter(([k]) => !missing.includes(Number(k.slice(1))))
+          .map(([k, y]) => [k, scope === "public" ? withoutPrivate(y) : y]),
+      ),
+      missing,
+      reviewers,
+      listed: open ? { ...open.listed, pulls: counted.pulls } : undefined,
+    };
+    if (!kept?.read.complete) await save(deps.db, scope, made(raw, null), raw);
+    return raw;
+  };
+  const readRest = async (early: Promise<Raw>): Promise<Profile> => {
+    const later = await client(true);
+    const who = await (asking.get(key) ?? early.then((raw) => raw.owner));
+    const [raw, months, prs] = await Promise.all([
+      early,
+      early.then((r) => r.months ?? fetchMonths(later, who)),
+      fetchPrs(later, who, scope, from).catch((e: unknown) => {
         if (e instanceof SiteError && e.status < 500) throw e;
         return null;
-      });
-      if (!read) {
-        if (keptProfile && holds(keptProfile, since)) return keptProfile;
-        return assemble(
-          raw.owner,
-          raw.years,
-          null,
-          raw.reviewers ?? [],
-          scope,
-          now(),
-          count.requests,
-          undefined,
-          raw.months,
-          raw.unshown,
-        );
-      }
-      const { prs, reviewers } = read;
-      const profile = assemble(
-        raw.owner,
-        raw.years,
-        prs,
-        reviewers,
-        scope,
-        now(),
-        count.requests,
-        since,
-        raw.months,
-        raw.unshown,
-      );
-      await save(deps.db, scope, profile, { ...raw, reviewers });
-      return profile;
-    });
+      }),
+    ]);
+    if (!prs && kept?.read.complete && (!wanted || keeps(kept, since))) return kept;
+    const reviewers =
+      raw.reviewers ?? (prs ? await fetchReviewers(later, who.login, scope) : undefined);
+    const all: Raw = { ...raw, months, reviewers };
+    const profile = made(all, prs);
+    if (prs || !kept?.read.complete) await save(deps.db, scope, profile, all);
+    return profile;
+  };
+  try {
+    const stored = have.fresh ? await rawOf<Raw>(deps.db, login, scope) : null;
+    const early = stored
+      ? Promise.resolve(stored)
+      : once(`${key}:years`, () => {
+          const who = whoIs();
+          asking.set(key, who);
+          return readFirst(who).finally(() => asking.delete(key));
+        });
+    if (!whole) return made(await early, null);
+    early.catch(() => undefined);
+    return await once(`${key}:prs:${from ?? "all"}`, () => readRest(early));
   } catch (e) {
-    if (keptProfile && (!full || keeps(keptProfile, since))) return keptProfile;
+    if (kept && (!wanted || keeps(kept, since))) return kept;
     throw e;
   }
 }

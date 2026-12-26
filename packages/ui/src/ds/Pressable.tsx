@@ -1,5 +1,5 @@
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, Ref } from "react";
-import { useLinkComponent } from "@astryxdesign/core/Link";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, Ref } from "react";
+import { safeHref } from "./link";
 
 export type PressableProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   href?: string;
@@ -9,15 +9,12 @@ export type PressableProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   ref?: Ref<HTMLElement>;
 };
 
-/** An anchor that uses the page's router for the Site's own addresses. */
+/** An anchor that leads nowhere when following its address would run what it holds. */
 export function A({
   href,
   ...rest
 }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; ref?: Ref<HTMLAnchorElement> }) {
-  const Component = useLinkComponent() as ComponentType<
-    AnchorHTMLAttributes<HTMLAnchorElement> & { ref?: Ref<HTMLAnchorElement> }
-  >;
-  return <Component href={href} {...rest} />;
+  return <a href={safeHref(href)} {...rest} />;
 }
 
 /** A link when it has an address, a button when it does not. */

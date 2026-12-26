@@ -47,8 +47,13 @@ test("what waits says why it is yours and names nobody it does not know", () => 
   expect(waitTitle(0)).toBe("Nothing waits for you");
   expect(waitTitle(1)).toBe("One thing waits for you");
   expect(waitTitle(6)).toBe("Six things wait for you");
-  expect(waitNote(1, "2m ago")).toBe("From 1 repository with a Report, checked 2m ago.");
-  expect(waitNote(3, null)).toBe("From 3 repositories with a Report.");
+  expect(waitNote(1, "2m ago")).toBe(
+    "Pull requests from all of GitHub, the rest from 1 repository with a Report, checked 2m ago.",
+  );
+  expect(waitNote(3, null)).toBe(
+    "Pull requests from all of GitHub, the rest from 3 repositories with a Report.",
+  );
+  expect(waitNote(0, null)).toBe("Pull requests from all of GitHub.");
 });
 
 test("a fix says how large the upgrade is when the version in use is known", () => {
@@ -65,6 +70,8 @@ test("a fix says how large the upgrade is when the version in use is known", () 
   expect(needWords({ ...vulnerable, version: "^1.2.0" } as NeedItem).reason).toBe(
     "High severity. 1.4.1 fixes it.",
   );
+  expect(needWords(vulnerable).action).toBe("See the fix");
+  expect(needWords({ ...vulnerable, fixed: null } as NeedItem).action).toBe("See it");
 });
 
 test("a release says how many commits it holds and opens by its tag, whatever its name", () => {
@@ -90,9 +97,12 @@ test("a week in a repository", () => {
   const repo = {
     state: "ready",
     yours: [0, 0, 0, 0, 0, 1, 1],
-    week: { commits: 2, people: 1, merged: 0, newcomers: 0 },
+    week: { commits: 2, bots: 0, people: 1, merged: 0, newcomers: 0 },
   } as unknown as MyRepository;
   expect(weekWords(repo)).toBe("2 commits, all yours");
+  expect(weekWords({ ...repo, week: { ...repo.week!, commits: 9, people: 3, bots: 4 } })).toBe(
+    "9 commits by 3 people, 4 by bots",
+  );
   expect(weekWords({ ...repo, week: null })).toBe("Not read");
 });
 

@@ -40,6 +40,8 @@ export interface GitSource {
   readonly id: string;
   readonly github: string;
   readonly status: GitStatus;
+  /** Where a browser reads one of its files as JSON, when it has an address of its own. */
+  fileAt?(file: string): string;
   tree(): Promise<GitTree>;
   coupling(): Promise<GitCoupling>;
   text(sha: string): Promise<string>;
@@ -47,7 +49,7 @@ export interface GitSource {
   story(path: string): Promise<CodeStory>;
   log(path: string, page: number): Promise<CodeLog>;
   commit(sha: string): Promise<CommitDetail>;
-  patch?(sha: string): Promise<CommitPatch>;
+  patch?(sha: string, rest?: boolean): Promise<CommitPatch>;
   blame(path: string): Promise<CodeBlame>;
   branches(): Promise<GitBranches>;
   branch(index: number): Promise<GitBranchDetail>;

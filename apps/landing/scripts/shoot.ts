@@ -29,6 +29,11 @@ async function open(width: number, height: number, theme: "light" | "dark"): Pro
     return route.fulfill({ path: join(dist, pathname === "/" ? "index.html" : pathname) });
   });
   await page.goto(`${ORIGIN}/`);
+  await page.locator(".pages").scrollIntoViewIfNeeded();
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll("[data-later]")].every((place) => place.childElementCount > 0),
+  );
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.evaluate(async () => {
     await document.fonts.ready;
     for (const image of document.images) image.loading = "eager";

@@ -20,7 +20,7 @@ import { Button } from "@commitscape/ui/ds";
 import { getReportHead, startBuild } from "#/functions/repos";
 import { PullConversation } from "#/components/PullConversation";
 import { YouSpace } from "#/components/YouSpace";
-import { siteGit } from "#/lib/git-source";
+import { siteGit, warmReviews } from "#/lib/git-source";
 import {
   gitStatusQuery,
   lookupQuery,
@@ -49,7 +49,7 @@ export const Route = createFileRoute("/u/$login_/$owner/$repo")({
     }
     if (repo?.report) {
       const at = repo.report.at;
-      const [head] = await Promise.all([
+      const [head, status] = await Promise.all([
         context.queryClient
           .ensureQueryData(reportHeadQuery(params.owner, params.repo, at))
           .catch(() => null),
@@ -58,14 +58,18 @@ export const Route = createFileRoute("/u/$login_/$owner/$repo")({
           .catch(() => null),
       ]);
       const id = head && personIn(head.logins, params.login);
-      if (head && id !== undefined && id !== null)
+      if (head && id !== undefined && id !== null) {
+        const asked = paramsOf(toRoute(deps), head.meta);
         void context.queryClient.prefetchQuery(
           dataQuery(
             siteSource(params.owner, params.repo, head.at, head.meta, head.ranges),
             "/api/person/parts",
-            { ...paramsOf(toRoute(deps), head.meta), id },
+            { ...asked, id },
           ),
         );
+        if (status)
+          await warmReviews(context.queryClient, params.owner, params.repo, status, asked);
+      }
     }
     return { lookup, origin: context.origin ?? "" };
   },
@@ -92,6 +96,7 @@ export const Route = createFileRoute("/u/$login_/$owner/$repo")({
     };
   },
   component: PersonInRepository,
+  pendingMs: Infinity,
 });
 
 const personIn = (logins: [number, string][], login: string): number | undefined =>
@@ -221,7 +226,7 @@ function InRepository({
     return (
       <Instead
         title={`${name} has nothing here that ${PRODUCT} has read`}
-        note={`Read ${date(at)}. Commits are tied to @${login} through the email GitHub knows for them; ones made under another email show under that name in the repository’s people.`}
+        note={`Read ${date(at, head.meta.offset ?? 0)}. Commits are tied to @${login} through the email GitHub knows for them; ones made under another email show under that name in the repository’s people.`}
         action={{ label: "Its people", href: `/gh/${owner}/${repo}?screen=people` }}
       />
     );
@@ -306,7 +311,7 @@ function Workspace({
     name: lookup.name,
     viewer: user?.login ?? null,
     head: status?.head ?? null,
-    build: { state: "built", title: `Read ${date(at)}` },
+    build: { state: "built", title: `Read ${date(at, head.meta.offset ?? 0)}` },
     actions: share,
     link: (r) => `/gh/${lookup.owner}/${lookup.name}${queryOf(r)}`,
   };

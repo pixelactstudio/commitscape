@@ -27,6 +27,7 @@ export const env = createEnv({
     TOKEN_SECRET: z.string().min(32).optional(),
     CLIENT_IP_HEADER: z.string().default("x-forwarded-for"),
     COUNTRY_HEADER: z.string().default("cf-ipcountry"),
+    SITE_PROCESSES: z.coerce.number().int().min(1).max(64).default(1),
     MCP_TOKEN: z.string().min(32).optional(),
     PUBLIC_SENTRY_DSN: z.string().optional(),
     PUBLIC_POSTHOG_KEY: z.string().optional(),

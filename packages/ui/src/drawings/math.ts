@@ -5,6 +5,10 @@ export const paint = (token: string): string => `var(--${token})`;
 
 export const f1 = (x: number): number => Math.round(x * 10) / 10;
 
+/** A line at each of these places, from one height to another, as one path. */
+export const uprights = (places: readonly number[], from: number, to: number): string =>
+  places.map((x) => `M${f1(x)} ${from}V${to}`).join("");
+
 export const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0);
 
 export const peak = (values: readonly number[], floor = 0): number =>
@@ -55,31 +59,10 @@ export const heights = (
   scale: number,
 ): Point[] => values.map((v, i) => [spot(i, values.length, x0, x1), base - v * scale]);
 
-/** The points' curve closed down to the line at `base`. */
-export function land(points: readonly Point[], base: number): string {
-  if (points.length === 0) return "";
-  return `${mono(points)}L${f1(points.at(-1)![0])} ${f1(base)}L${f1(points[0]![0])} ${f1(base)}Z`;
-}
-
 /** A band between two curves over the same x positions. */
 export function band(upper: readonly Point[], lower: readonly Point[]): string {
   if (upper.length === 0) return "";
   return `${mono(upper)}L${mono([...lower].reverse()).slice(1)}Z`;
-}
-
-/** The line of a hill, only where there is a hill. */
-export function crest(values: readonly number[], points: readonly Point[], min = 0.02): string {
-  let d = "";
-  let from = -1;
-  for (let i = 0; i <= values.length; i++) {
-    const on = i < values.length && values[i]! > min;
-    if (on && from < 0) from = i;
-    if (!on && from >= 0) {
-      if (i - from > 2) d += mono(points.slice(from, i));
-      from = -1;
-    }
-  }
-  return d;
 }
 
 /** The dotted line between two hills: along the base from where one stops to where the next starts, nothing before the first or after the last. */
@@ -136,12 +119,13 @@ export function hill(days: readonly number[], at: readonly number[], sigma: numb
   const weight: number[] = [];
   for (let k = 0; k <= reach; k++) weight[k] = Math.exp((-k * k) / 2 / sigma / sigma);
   return at.map((t) => {
+    const last = Math.min(days.length - 1, t + reach);
     let v = 0;
     let m = 0;
-    for (let k = -reach; k <= reach; k++) {
-      const day = days[t + k];
+    for (let i = Math.max(0, t - reach); i <= last; i++) {
+      const day = days[i];
       if (day === undefined) continue;
-      const w = weight[Math.abs(k)]!;
+      const w = weight[i < t ? t - i : i - t]!;
       v += day * w;
       m += w;
     }

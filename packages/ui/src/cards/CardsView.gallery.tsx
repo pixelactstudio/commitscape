@@ -55,13 +55,14 @@ const choosers = {
   versus: field("@jordanellis", "Somebody you work with often"),
 };
 
-const form = (kind: DrawnKind, shape: "card" | "strip" | "preview" = "card") => ({
-  kind,
-  shape,
-  base: "",
-  narrow: CARDS[kind].narrow,
-  ...sizeOf(kind),
-});
+const forms = (kind: DrawnKind) =>
+  (["card", "strip", "preview"] as const).map((shape) => ({
+    kind,
+    shape,
+    base: kind,
+    narrow: shape === "card" && CARDS[kind].narrow,
+    ...sizeOf(kind, false, shape),
+  }));
 
 const entries: CardEntry[] = GROUPS.flatMap(([group, kinds]) =>
   kinds.map((kind) => {
@@ -82,9 +83,7 @@ const entries: CardEntry[] = GROUPS.flatMap(([group, kinds]) =>
       alt: draft.alt,
       href: draft.path,
       photo: person || kind === "place" || kind === "versus",
-      forms: person
-        ? [form(kind), form("strip", "strip"), form("preview", "preview")]
-        : [form(kind)],
+      forms: forms(kind),
     };
   }),
 );
@@ -108,7 +107,9 @@ function Page() {
       choosers={choosers}
       pageOf={(what, name) => `/${what}/${name}`}
       mode={document.documentElement.dataset.theme === "dark" ? "dark" : "light"}
-      picture={(f, theme, narrow) => source(`${narrow ? "narrow-" : ""}${f.kind}-${theme}`)}
+      picture={(f, theme, narrow) =>
+        source(`${narrow ? "narrow-" : ""}${f.shape === "card" ? f.kind : f.shape}-${theme}`)
+      }
       snippet={
         '<a href="https://commitscape.com/u/mayachen">\n  <picture>\n    <img alt="Maya Chen, every year" src="https://commitscape.com/api/cards/u/mayachen/years.svg">\n  </picture>\n</a>'
       }

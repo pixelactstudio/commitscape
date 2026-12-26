@@ -8,6 +8,7 @@ import {
   GROUPS,
   otherRequests,
   paramsOf,
+  primaryRequest,
   SCREENS,
   screensOf,
   TITLES,
@@ -102,10 +103,16 @@ test("a chart's selection becomes whole days in the address, in either order", (
 test("the lands of Risk and of a person are asked for with the page", () => {
   const params = { window: "1y" };
   const paths = (search: Record<string, unknown>) =>
-    otherRequests(toRoute(search), params).map(([path]) => path);
+    otherRequests(toRoute(search), params).map(([a]) =>
+      typeof a === "string" ? a : `${a.path} ${a.name}`,
+    );
   expect(paths({ screen: "risk" })).toEqual(["/api/falls", "/api/land", "/api/risk"]);
-  expect(paths({ screen: "people", id: 3 })).toEqual(["/api/land", "/api/falls"]);
-  expect(paths({ screen: "people" })).toEqual([]);
+  expect(paths({ screen: "people", id: 3 })).toEqual([
+    "/api/crowd names",
+    "/api/land",
+    "/api/falls",
+  ]);
+  expect(paths({ screen: "people" })).toEqual(["/api/outline"]);
 });
 
 test("the Files screen asks for the facts of every folder its address opens, outermost first", () => {
@@ -113,13 +120,26 @@ test("the Files screen asks for the facts of every folder its address opens, out
   const asked = (search: Record<string, unknown>, reader: number | null) =>
     folderRequests(toRoute(search), params, reader);
   expect(asked({ screen: "code", code: "packages/ui/" }, 7)).toEqual([
+    ["/api/folder", { window: "1y", path: "", id: 7 }],
     ["/api/folder", { window: "1y", path: "packages/", id: 7 }],
     ["/api/folder", { window: "1y", path: "packages/ui/", id: 7 }],
   ]);
   expect(asked({ screen: "code", code: "src/" }, null)).toEqual([
+    ["/api/folder", { window: "1y", path: "" }],
     ["/api/folder", { window: "1y", path: "src/" }],
   ]);
-  expect(asked({ screen: "code", code: "/" }, null)).toEqual([]);
+  expect(asked({ screen: "code", code: "/" }, null)).toEqual([
+    ["/api/folder", { window: "1y", path: "" }],
+  ]);
   expect(asked({ screen: "code", code: "src/app.ts" }, null)).toEqual([]);
   expect(asked({ screen: "people" }, null)).toEqual([]);
+});
+
+test("Dependencies and Vitals ask for every answer they are drawn from together", () => {
+  expect(primaryRequest({ screen: "deps" }, {})).toEqual(["/api/deps", {}]);
+  const vitals = [
+    primaryRequest({ screen: "vitals" }, {})?.[0],
+    ...otherRequests({ screen: "vitals" }, {}).map(([path]) => path),
+  ];
+  expect(vitals).toEqual(["/api/vitals", "/api/signs", "/api/signals", "/api/responses"]);
 });

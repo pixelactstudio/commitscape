@@ -1,9 +1,10 @@
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, clippy::indexing_slicing)]
 
 use commitscape_forge::manifests::{compare_versions, version_core};
 use commitscape_forge::registry::{
-    crates_from, github_of, go_deprecated, go_deprecation, go_from, go_versions, instant,
-    is_prerelease, maven_from, newest_stable, npm_downloads, npm_from, nuget_from, packagist_from,
+    ask_each, crate_from, crate_licence, crates_from, github_of, go_deprecated, go_deprecation,
+    go_from, go_versions, index_from, index_path, instant, is_prerelease, maven_from,
+    newest_stable, npm_downloads, npm_downloads_of, npm_from, nuget_from, packagist_from,
     pypi_from, rubygems_from, Published, RegistryError, Throttle,
 };
 use commitscape_forge::{Host, Remote};
@@ -108,6 +109,100 @@ fn crates_io_gives_the_max_stable_version_and_when_it_was_published() {
 }
 
 #[test]
+fn the_list_and_the_index_say_what_a_crates_own_page_says() {
+    let whole = crates_from(&fixture("crates-itoa-whole.json")).expect("its page");
+    let list: serde_json::Value =
+        serde_json::from_slice(&fixture("crates-itoa-ids.json")).expect("a list");
+    let index = index_from(&fixture("crates-itoa-index.txt")).expect("its index");
+    assert_eq!(index.len(), 38);
+    let licence = whole.licence.clone();
+    assert_eq!(licence.as_deref(), Some("MIT OR Apache-2.0"));
+    assert_eq!(crate_from(&list["crates"][0], &index, licence), whole);
+}
+
+#[test]
+fn a_yanked_version_is_not_listed_but_still_dates_the_latest() {
+    let index = index_from(
+        b"{\"vers\":\"1.0.0\",\"yanked\":false,\"pubtime\":\"2024-01-01T00:00:00Z\"}\n{\"vers\":\"1.1.0\",\"yanked\":true,\"pubtime\":\"2024-02-01T00:00:00Z\"}\n",
+    )
+    .expect("an index");
+    let krate = serde_json::json!({ "max_stable_version": null, "max_version": "1.1.0" });
+    let p = crate_from(&krate, &index, None);
+    assert_eq!(p.latest_at, instant("2024-02-01T00:00:00Z"));
+    let listed: Vec<&str> = p.versions.iter().map(|v| v.version.as_str()).collect();
+    assert_eq!(listed, ["1.0.0"]);
+}
+
+#[test]
+fn a_crates_file_in_the_index_is_found_by_the_length_of_its_name() {
+    for (name, path) in [
+        ("a", "1/a"),
+        ("cc", "2/cc"),
+        ("syn", "3/s/syn"),
+        ("rand", "ra/nd/rand"),
+        ("Inflector", "in/fl/inflector"),
+    ] {
+        assert_eq!(index_path(name), path);
+    }
+}
+
+fn crate_file(files: &[(&str, &str)]) -> Vec<u8> {
+    use std::io::Write;
+    let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    for (name, body) in files {
+        let mut header = [0u8; 512];
+        header[..name.len()].copy_from_slice(name.as_bytes());
+        header[124..135].copy_from_slice(format!("{:011o}", body.len()).as_bytes());
+        out.write_all(&header).expect("a header");
+        let mut body = body.as_bytes().to_vec();
+        body.resize(body.len().next_multiple_of(512), 0);
+        out.write_all(&body).expect("a file");
+    }
+    out.finish().expect("an archive")
+}
+
+#[test]
+fn a_crates_licence_is_read_from_the_start_of_its_file() {
+    let lock = "x".repeat(700);
+    let of = |manifest: &str| {
+        crate_licence(&crate_file(&[
+            ("a-1.0.0/Cargo.lock", &lock),
+            ("a-1.0.0/Cargo.toml", manifest),
+        ]))
+        .expect("a licence")
+    };
+    assert_eq!(
+        of("[package]\nname = 'a'\nlicense = 'MIT/Apache-2.0'\n").as_deref(),
+        Some("MIT/Apache-2.0")
+    );
+    assert_eq!(
+        of("[package]\nname = 'a'\nlicense-file = 'LICENCE'\n").as_deref(),
+        Some("non-standard")
+    );
+    assert_eq!(of("[package]\nname = 'a'\n"), None);
+    let whole = crate_file(&[
+        ("a-1.0.0/Cargo.lock", &lock),
+        ("a-1.0.0/Cargo.toml", "[package]\nlicense = 'MIT'\n"),
+    ]);
+    assert!(crate_licence(&whole[..whole.len() / 2]).is_err());
+    assert!(crate_licence(&crate_file(&[("a-1.0.0/src/lib.rs", "")])).is_err());
+}
+
+#[test]
+fn npm_downloads_are_read_for_many_packages_or_one() {
+    let many = br#"{"react":{"downloads":3,"package":"react"},"gone":null,"left-pad":{"downloads":1,"package":"left-pad"}}"#;
+    let mut found: Vec<(String, u64)> = npm_downloads_of(many).into_iter().collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [("left-pad".to_string(), 1), ("react".to_string(), 3)]
+    );
+    let one = br#"{"downloads":7,"start":"2026-12-17","end":"2026-12-23","package":"@babel/core"}"#;
+    assert_eq!(npm_downloads_of(one).get("@babel/core"), Some(&7));
+    assert!(npm_downloads_of(br#"{"error":"package x not found"}"#).is_empty());
+}
+
+#[test]
 fn the_go_proxy_gives_the_version_time_origin_and_deprecation() {
     let mod_file = fixture("go-protobuf.mod");
     let p = go_from(
@@ -178,6 +273,32 @@ fn unreadable_answers_are_typed_errors() {
         npm_from(b"nope"),
         Err(RegistryError::Unreadable(_))
     ));
+}
+
+#[test]
+fn a_bad_moment_is_asked_about_again_and_loses_nothing() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+    let waits = [Duration::ZERO; 2];
+    let asked = AtomicUsize::new(0);
+    let answers = ask_each(30, &waits, |i| {
+        if asked.fetch_add(1, Ordering::Relaxed) < 30 && i % 3 != 0 {
+            return Err(RegistryError::Status(429));
+        }
+        match i {
+            6 => Err(RegistryError::NotFound("six".into())),
+            _ => Ok(i),
+        }
+    });
+    assert_eq!(asked.load(Ordering::Relaxed), 50);
+    for (i, answer) in answers.iter().enumerate() {
+        assert_eq!(answer.as_ref().ok().copied(), (i != 6).then_some(i));
+    }
+    let down = ask_each(3, &waits, |_| -> Result<(), _> {
+        Err(RegistryError::Failed("no route".into()))
+    });
+    assert!(down.iter().all(Result::is_err));
+    assert!(!RegistryError::Status(403).passing());
 }
 
 #[test]

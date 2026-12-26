@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { and, eq } from "drizzle-orm";
 import { isLogin } from "@commitscape/data";
-import { cachedGet, schema } from "@commitscape/server";
+import { cachedGet, notAgain, schema } from "@commitscape/server";
 import { apiOf, type GitHubDeps } from "./github";
 
 const { account, user } = schema;
@@ -79,7 +79,10 @@ export async function loginOf(
   const [row] = await deps.db.select({ login: user.login }).from(user).where(eq(user.id, userId));
   if (!row) return null;
   if (row.login) return row.login;
-  if ((failed.get(userId) ?? 0) > Date.now()) return null;
+  if ((failed.get(userId) ?? 0) > Date.now()) {
+    notAgain();
+    return null;
+  }
   const running = looking.get(userId);
   if (running) return running;
   const started = (async () => {

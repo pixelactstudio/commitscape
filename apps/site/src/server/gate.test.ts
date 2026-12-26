@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
-import { isLinkPage, isOpenPage, returnTo, signInFor } from "#/lib/access";
+import { readFileSync } from "node:fs";
+import { isLinkPage, isOpenPage, isRouted, returnTo, signInFor } from "#/lib/access";
 import { accessOf, gate, SIGN_IN_WORDS, unkept, type GateOptions } from "./gate";
 
 const FN = "/_serverFn/";
@@ -73,14 +74,9 @@ const PAGES = [
   "/gh/acme/ownership?screen=people",
   "/gh/vercel/next.js",
   "/you",
-  "/design",
-  "/leaderboards",
-  "/races",
   "/org/acme",
   "/compare?repos=acme%2Fownership,acme%2Ffuel",
-  "/gh/acme/ownership/copy",
   "/gh/acme/ownership/copy/short",
-  "/gh/acme/ownership/copy/AbCdEfGhIjKlMnOpQrStUv/more",
   "/gh/acme/ownership/copy/AbCdEfGhIjKlMnOpQrStUv0",
   "/u/alice/copy/AbCdEfGhIjKlMnOpQrSt%2F",
 ];
@@ -132,6 +128,25 @@ describe("the gate", () => {
       kind: "refuse",
       as: "json",
     });
+  });
+
+  test("an address no route has is open, to answer that there is no page", async () => {
+    for (const path of [
+      "/design",
+      "/leaderboards",
+      "/gh/acme",
+      "/gh/acme/ownership/copy",
+      "/gh/acme/ownership/copy/AbCdEfGhIjKlMnOpQrStUv/more",
+    ])
+      expect(await accessOf(at(path), "GET", options(false).o), path).toEqual({ kind: "open" });
+    for (const path of ["/%64ashboard", "/API/reports/a/b", "/%61pi/reports/a/b", "/_SERVERFN/x"])
+      expect(isRouted(path), path).toBe(true);
+    const tree = readFileSync(new URL("../routeTree.gen.ts", import.meta.url), "utf8");
+    const routes = [...tree.matchAll(/fullPath: '([^']+)'/g)]
+      .map((m) => m[1] ?? "")
+      .filter((p) => !/^\/(api|ingest|mcp|\$)/.test(p));
+    expect(routes.length).toBeGreaterThan(20);
+    for (const path of routes) expect(isRouted(path.replace(/\$\w+/g, "x")), path).toBe(true);
   });
 
   test("the API answers 401 and server functions 401 in plain text to someone signed out", async () => {

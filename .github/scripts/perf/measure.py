@@ -2,6 +2,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import subprocess
 import tempfile
 import threading
@@ -96,7 +97,13 @@ def once(command, env=None, out=None):
     }
 
 
+def skipped(op):
+    return bool(os.environ.get("PERF_SKIP")) and re.search(os.environ["PERF_SKIP"], op) is not None
+
+
 def repeat(rows, area, op, command, runs=1, before=None, env=None, out=None, **extra):
+    if skipped(op):
+        return {"wall_ms": [0], "rss_mb": 0, "private_mb": 0, "user_s": 0, "sys_s": 0, "code": 0}
     got = []
     for _ in range(runs):
         if before:

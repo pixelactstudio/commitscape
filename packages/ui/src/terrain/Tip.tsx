@@ -17,6 +17,7 @@ export function pointedLines(
   column: ColumnFacts | null,
   owner: string | null,
   span: string,
+  asOf: number,
   touch = false,
 ): { title: string; lines: string[]; does: string } | null {
   const q = laid.level.islands[p.island];
@@ -35,7 +36,7 @@ export function pointedLines(
     lines.push(
       n === 1 ? some(long, "line") : `About ${some(long, "line")} each`,
       `${some(commits, "commit")} ${span}`,
-      `Last changed ${agoWords(scene.touched[p.rank] as number, scene.to)}`,
+      `Last changed ${agoWords(scene.touched[p.rank] as number, asOf)}`,
     );
     if (owner) lines.push(owner);
     if (single)

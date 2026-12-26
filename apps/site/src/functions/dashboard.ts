@@ -84,7 +84,7 @@ export const getDashboard = createServerFn({ method: "GET" }).handler(async () =
   };
 });
 
-/** The signed-in person's GitHub allowance, read from GitHub each time; asking costs nothing. Null when GitHub no longer accepts their sign-in. */
+/** The signed-in person's GitHub allowance, as GitHub said it in the last minute; asking costs nothing. Null when GitHub no longer accepts their sign-in. */
 export const getAllowance = createServerFn({ method: "GET" }).handler(async () => {
   const request = getRequest();
   const s = await auth.api.getSession({ headers: request.headers });
@@ -204,16 +204,16 @@ export const chooseMyRepositories = createServerFn({ method: "POST" })
     return { chosen: asked.length };
   });
 
-/** The Monday mail as a page: what waits on the signed-in person as last read, and the last whole week in the repositories they pinned. */
+/** The Monday mail as a page: what waits on the signed-in person, as Home lists it, and the last whole week in the repositories they pinned. */
 export const getMonday = createServerFn({ method: "GET" }).handler(async () => {
   const who = await signedIn();
-  if (!who.login) return null;
+  const { login, userId, token } = who;
+  if (!login) return null;
   const { listed } = await installedOf(who);
-  return mondayOf(
-    db(),
-    { userId: who.userId, login: who.login },
-    await repositoriesOf(db(), listed, who.userId),
-  );
+  const repos = await repositoriesOf(db(), listed, userId);
+  const person = { userId, login, token };
+  const needs = await personNeeds(deps(), viewerOf(getRequest()), person, repos);
+  return mondayOf(db(), person, repos, needs.items);
 });
 
 /** The address of the signed-in person's own feed of their Mondays; its key opens nothing else, and revoking their "RSS feeds" token stops it. */

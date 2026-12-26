@@ -13,7 +13,18 @@ const named = createMiddleware({ type: "function" }).server(
   },
 );
 
+const kept = createMiddleware({ type: "function" }).server(
+  async ({ next, method, data, serverFnMeta }) => {
+    if (method !== "GET") return next();
+    const [{ keptResult }, { getRequest }] = await Promise.all([
+      import("./server/kept"),
+      import("@tanstack/react-start/server"),
+    ]);
+    return keptResult(getRequest(), serverFnMeta.id, data, () => next());
+  },
+);
+
 export const startInstance = createStart(() => ({
   requestMiddleware: [csrf, sentryGlobalRequestMiddleware],
-  functionMiddleware: [sentryGlobalFunctionMiddleware, named],
+  functionMiddleware: [sentryGlobalFunctionMiddleware, named, kept],
 }));

@@ -3,6 +3,16 @@
 @import "./design/tokens.css";
 @import "./design/fonts.css";
 
+@layer astryx-base {
+  .site-theme {
+    display: contents;
+    color: var(--color-text-primary);
+    font-family: var(--font-family-body);
+    font-size: var(--text-body-size);
+    line-height: var(--text-body-leading);
+  }
+}
+
 [data-frame] {
   --frame-inset: max(var(--gutter), calc((100% - var(--frame)) / 2 + var(--gutter)));
   --chrome-top: 3.3125rem;

@@ -1,16 +1,19 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vite-plus/test";
 import { noteClosed, now, schema } from "@commitscape/server";
 import { TOKEN_LOST } from "#/lib/token-lost";
 import { testDb } from "#/test/deps";
+import { keepDays } from "./listed-days";
+import { upgraded } from "./kept-profiles";
 import {
+  asShown,
   assemble,
-  upgraded,
   lookupProfile,
   NotRead,
   PROFILE_FOR,
+  profileNow,
   promotionsAmong,
   readProfile,
-  searchPrs,
   STORED_ONLY,
   type ProfileViewer,
 } from "./profiles";
@@ -166,36 +169,49 @@ const prs = [
   pr(5, "CLOSED", "acme/rocket", "2026-06-01T00:00:00Z", null, 9, 9),
 ];
 
-const unshownRaw = {
-  commitContributionsByRepository: [
-    {
-      repository: { isPrivate: true },
-      contributions: {
-        pageInfo: { hasNextPage: false },
-        nodes: [
-          { occurredAt: "2026-10-01T07:00:00Z", commitCount: 1 },
-          { occurredAt: "2026-10-04T07:00:00Z", commitCount: 2 },
-        ],
-      },
-    },
-    {
-      repository: { isPrivate: false },
-      contributions: {
-        pageInfo: { hasNextPage: false },
-        nodes: [{ occurredAt: "2026-10-04T07:00:00Z", commitCount: 7 }],
-      },
-    },
+const COMMITTED: [name: string, isPrivate: boolean, days: [string, number][]][] = [
+  [
+    "acme/secret",
+    true,
+    [
+      ["2026-10-01", 1],
+      ["2026-10-04", 2],
+    ],
   ],
-  pullRequestReviewContributionsByRepository: [
-    {
-      repository: { isPrivate: true },
+  [
+    "acme/rocket",
+    false,
+    [
+      ["2026-10-01", 1],
+      ["2026-10-04", 2],
+    ],
+  ],
+  [
+    "alice/dots",
+    false,
+    [
+      ["2025-12-30", 1],
+      ["2025-12-31", 1],
+    ],
+  ],
+];
+
+function listedBetween(from: string, to: string) {
+  const of = (list: typeof COMMITTED) =>
+    list.map(([nameWithOwner, isPrivate, on]) => ({
+      repository: { nameWithOwner, isPrivate },
       contributions: {
         pageInfo: { hasNextPage: false },
-        nodes: [{ occurredAt: "2026-10-03T01:00:00Z" }],
+        nodes: on
+          .map(([day, commitCount]) => ({ occurredAt: `${day}T07:00:00Z`, commitCount }))
+          .filter((n) => n.occurredAt >= from && n.occurredAt <= to),
       },
-    },
-  ],
-};
+    }));
+  return {
+    commitContributionsByRepository: of(COMMITTED),
+    pullRequestReviewContributionsByRepository: of([["acme/secret", true, [["2026-10-03", 1]]]]),
+  };
+}
 
 function fakeGitHub(answers: { owner?: unknown; searchFails?: number } = {}) {
   let searchFails = answers.searchFails ?? 0;
@@ -205,7 +221,7 @@ function fakeGitHub(answers: { owner?: unknown; searchFails?: number } = {}) {
     if (url.includes("/search/commits")) asked.push("clock");
     const body = JSON.parse(String(init.body)) as {
       query: string;
-      variables: { after?: string | null; q?: string; from?: string; merged?: string };
+      variables: { after?: string | null; q?: string; from: string; to: string; merged?: string };
     };
     tokens.push(new Headers(init.headers).get("authorization"));
     if (body.query.includes("repositoryOwner")) {
@@ -224,9 +240,11 @@ function fakeGitHub(answers: { owner?: unknown; searchFails?: number } = {}) {
         data: { merged: count("MERGED"), open: count("OPEN"), closed: count("CLOSED") },
       });
     }
-    if (body.query.includes("unshown: contributionsCollection(")) {
-      asked.push(`unshown:${body.variables.from?.slice(0, 4)}`);
-      return Response.json({ data: { user: { unshown: unshownRaw } } });
+    if (body.query.includes("days: contributionsCollection(")) {
+      asked.push("days");
+      const { from, to } = body.variables;
+      const before = body.query.includes("totalCommitContributions");
+      return Response.json({ data: { user: { days: before ? null : listedBetween(from, to) } } });
     }
     if (body.query.includes("pullRequests(first: 100")) {
       asked.push("reviewers");
@@ -246,18 +264,19 @@ function fakeGitHub(answers: { owner?: unknown; searchFails?: number } = {}) {
       return new Response("Bad gateway", { status: 502 });
     }
     if (body.query.includes("search(query")) {
-      const [, start = "", year = ""] =
-        /created:((\d{4})-\d{2}-\d{2})\.\./.exec(body.variables.q ?? "") ?? [];
+      const [, from = "", to = ""] = /created:(\S+)\.\.(\S+)/.exec(body.variables.q ?? "") ?? [];
       const open = body.variables.q?.includes("is:public");
       expect(body.variables.q).toBe(
-        `author:Alice is:pr ${open ? "is:public " : ""}created:${start}..${year}-12-31`,
+        `author:Alice is:pr ${open ? "is:public " : ""}created:${from}..${to}`,
       );
       const all = prs.filter(
         (p) =>
-          p.createdAt.startsWith(year) && p.createdAt >= start && !(open && p.repository.isPrivate),
+          p.createdAt.slice(0, 10) >= from &&
+          p.createdAt.slice(0, 10) <= to &&
+          !(open && p.repository.isPrivate),
       );
       const page = body.variables.after ? all.slice(2) : all.slice(0, 2);
-      asked.push(`prs:${year}:${body.variables.after ?? "first"}`);
+      asked.push(`prs:${from}..${to}:${body.variables.after ?? "first"}`);
       return Response.json({
         data: {
           search: {
@@ -320,26 +339,25 @@ describe("a Profile from GitHub", () => {
       prsOpened: 4,
       prsMerged: 0,
     });
-    expect([...gh.asked].sort()).toEqual([
-      "months:2025",
-      "months:2026",
+    expect([...new Set(gh.asked)].sort()).toEqual([
+      "days",
       "owner",
       "pulls",
       "reviewers",
-      "unshown:2026",
-      "years:y2026,y2025",
+      "years:y2025",
+      "years:y2026",
     ]);
-    expect(quick.months.find((m) => m.month === "2026-03")?.kinds).toEqual({
+    expect(quick.partners.find((x) => x.login === "bob")?.reviewedYours).toBe(2);
+    expect(quick.read.reviewed).toBe(4);
+    const p = await readProfile(deps, member, "alice", true);
+    expect(p.read.complete).toBe(true);
+    expect(p.months.find((m) => m.month === "2026-03")?.kinds).toEqual({
       commits: 3,
       prs: 2,
       reviews: 1,
       issues: 0,
       hidden: 0,
     });
-    expect(quick.partners.find((x) => x.login === "bob")?.reviewedYours).toBe(2);
-    expect(quick.read.reviewed).toBe(4);
-    const p = await readProfile(deps, member, "alice", true);
-    expect(p.read.complete).toBe(true);
     expect(p.scope).toBe("public");
     expect(p.totals).toMatchObject({
       prsOpened: 4,
@@ -349,7 +367,7 @@ describe("a Profile from GitHub", () => {
       reviews: 3,
       commits: 9,
       issues: 1,
-      hidden: 5,
+      hidden: 0,
       linesAdded: 120,
       linesRemoved: 30,
       activeDays: 4,
@@ -383,19 +401,20 @@ describe("a Profile from GitHub", () => {
       prsMerged: 1,
       prs: { merged: 1, open: 0, closed: 0 },
     });
-    expect([...gh.asked].sort()).toEqual([
+    const on = (day: string) => p.calendar.days[Date.parse(day) / 86_400_000 - p.calendar.firstDay];
+    expect(["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04"].map(on)).toEqual([1, 0, 0, 2]);
+    expect(gh.asked.filter((a) => a !== "days").sort()).toEqual([
       "months:2025",
       "months:2026",
       "owner",
-      "prs:2025:first",
-      "prs:2026:c1",
-      "prs:2026:first",
+      "prs:2025-01-01..2026-12-31:c1",
+      "prs:2025-01-01..2026-12-31:first",
       "pulls",
       "reviewers",
-      "unshown:2026",
-      "years:y2026,y2025",
+      "years:y2025",
+      "years:y2026",
     ]);
-    expect(p.read).toMatchObject({ prs: 4, prsTotal: 4, requests: 3, complete: true });
+    expect(p.read).toMatchObject({ prs: 4, prsTotal: 4, requests: 4, complete: true });
     expect(gh.tokens.every((t) => t === "Bearer ghu_member")).toBe(true);
   });
 
@@ -425,8 +444,9 @@ describe("a Profile from GitHub", () => {
     const deps = { db, github: { api: "http://github.test", token: "site", fetcher: gh.fetcher } };
     await readProfile(deps, member, "alice", true);
     const [row] = await db.select().from(schema.profiles);
-    const { unshown: _, ...raw } = JSON.parse(row?.raw ?? "{}") as Record<string, unknown>;
+    const { listed: _, ...raw } = JSON.parse(row?.raw ?? "{}") as Record<string, unknown>;
     const old = JSON.parse(row?.data ?? "{}") as { totals: { commits: number } };
+    Reflect.deleteProperty(old, "marks");
     old.totals.commits = 12;
     await db.update(schema.profiles).set({ raw: JSON.stringify(raw), data: JSON.stringify(old) });
     await expect(readProfile(deps, visitor, "alice")).rejects.toThrow(NotRead);
@@ -449,7 +469,7 @@ describe("a Profile from GitHub", () => {
       .set({ fetchedAt: now() - PROFILE_FOR - 1, identityAt: now() - PROFILE_FOR - 1 });
     await db.update(schema.githubCache).set({ until: now() - 1 });
     await readProfile(deps, member, "alice", true);
-    expect(gh.asked.length).toBe(before + 10);
+    expect(gh.asked.slice(before).filter((a) => a !== "days")).toHaveLength(9);
   });
 
   test("a stored copy names no repository that closed since it was read, except to the person themselves", async () => {
@@ -633,7 +653,9 @@ test("a read from a date asks only for the pull requests opened from it and keep
   const capped = await readProfile(deps, member, "alice", true, since);
   expect(capped.prs.map((x) => x.number)).toEqual([4, 3]);
   expect(capped.read).toMatchObject({ complete: true, since });
-  expect(gh.asked.filter((a) => a.startsWith("prs:2025"))).toEqual([]);
+  expect(gh.asked.filter((a) => a.startsWith("prs:"))).toEqual([
+    "prs:2026-08-15..2026-12-31:first",
+  ]);
   expect((await readProfile(deps, member, "alice", true, since)).read.requests).toBe(0);
   const all = await readProfile(deps, member, "alice", true);
   expect(all.prs).toHaveLength(4);
@@ -672,44 +694,127 @@ test("a streak still running counts today, or up to yesterday when today has not
   expect(on("2026-10-06T12:00:00Z").currentStreak).toBe(0);
 });
 
-test("a range holding more than 100 pull requests is split in two and both halves asked, until each fits", async () => {
-  const created = Array.from({ length: 250 }, (_, i) =>
-    new Date(Date.UTC(2025, 0, 1) + i * 86_400_000).toISOString(),
-  );
-  const asked: string[] = [];
-  const fetcher = (async (_url: string, init: RequestInit) => {
-    const { variables } = JSON.parse(String(init.body)) as {
-      variables: { q: string; after: string | null };
-    };
-    const [, from = "", to = ""] = /created:(\S+)\.\.(\S+)/.exec(variables.q) ?? [];
-    asked.push(`${from}..${to}`);
-    const inside = created.filter((c) => c.slice(0, 10) >= from && c.slice(0, 10) <= to);
-    return Response.json({
-      data: {
-        search: {
-          issueCount: inside.length,
-          pageInfo: { hasNextPage: false, endCursor: null },
-          nodes: inside.slice(0, 100).map((c, n) => ({ ...prs[1], number: n, createdAt: c })),
-        },
-      },
-    });
-  }) as unknown as typeof fetch;
-  const found = await searchPrs(
-    { api: "http://github.test", token: "t", fetcher },
-    "alice",
-    [2025, 2024],
-  );
-  expect(found).toHaveLength(250);
-  expect(new Set(found.map((p) => p.createdAt)).size).toBe(250);
-  expect([...asked].sort()).toEqual([
-    "2024-01-01..2024-12-31",
-    "2025-01-01..2025-04-02",
-    "2025-01-01..2025-07-02",
-    "2025-01-01..2025-12-31",
-    "2025-04-03..2025-07-02",
-    "2025-07-03..2025-12-31",
+test("somebody new is told of at once by who they are, is read once behind it whoever looks, and is whole when it is read", async () => {
+  const gh = fakeGitHub();
+  const db = await testDb();
+  const deps = { db, github: { api: "http://github.test", fetcher: gh.fetcher } };
+  const look = (viewer: ProfileViewer) =>
+    profileNow(deps, viewer, "alice", { full: true, wait: false });
+  const [first, second] = await Promise.all([look(member), look(as("bob", "ghu_bob"))]);
+  for (const p of [first, second]) {
+    expect(p.identity.name).toBe("Alice Example");
+    expect(p.read).toMatchObject({ waiting: true, reading: true, complete: false });
+    expect([p.repositories, p.years, p.calendar.days, p.prs]).toEqual([[], [], [], []]);
+  }
+  await expect
+    .poll(async () => (await look(member)).read, { timeout: 15_000 })
+    .toMatchObject({ complete: true });
+  const whole = await look(member);
+  expect([whole.read.reading, whole.read.waiting]).toEqual([undefined, undefined]);
+  expect(gh.asked.filter((a) => a !== "owner" && a !== "days").sort()).toEqual([
+    "months:2025",
+    "months:2026",
+    "prs:2025-01-01..2026-12-31:c1",
+    "prs:2025-01-01..2026-12-31:first",
+    "pulls",
+    "reviewers",
+    "years:y2025",
+    "years:y2026",
   ]);
-});
+  const waited = { db: await testDb(), github: deps.github };
+  const { fetchedAt: _, read: __, ...one } = await readProfile(waited, member, "alice", true);
+  expect(whole).toMatchObject(one);
+}, 20_000);
+
+test("a page that waits briefly has somebody new whole when GitHub answers quickly, and is sent without them when it does not", async () => {
+  const gh = fakeGitHub();
+  const quick = { db: await testDb(), github: { api: "http://github.test", fetcher: gh.fetcher } };
+  const whole = { full: true, wait: false };
+  const first = await profileNow(quick, member, "alice", { ...whole, soon: 10_000 });
+  expect(first.read).toMatchObject({ complete: true });
+  expect([first.read.reading, first.read.waiting]).toEqual([undefined, undefined]);
+  expect(first.totals.commits).toBeGreaterThan(0);
+
+  let answer = () => undefined as void;
+  const held = new Promise<void>((go) => (answer = go));
+  const slow = {
+    db: await testDb(),
+    github: {
+      api: "http://github.test",
+      fetcher: (async (url: string, init: RequestInit) => {
+        if (!String(init.body).includes("repositoryOwner")) await held;
+        return gh.fetcher(url, init);
+      }) as unknown as typeof fetch,
+    },
+  };
+  const look = (soon?: number) => profileNow(slow, member, "alice", { ...whole, soon });
+  expect((await look(20)).read).toMatchObject({ waiting: true, reading: true });
+  answer();
+  await expect
+    .poll(async () => (await look()).read, { timeout: 15_000 })
+    .toMatchObject({ complete: true });
+}, 40_000);
+
+test("what is not read yet, or was read with the person's own token, tells nobody else of their private work", async () => {
+  const gh = fakeGitHub();
+  const db = await testDb();
+  const deps = { db, github: { api: "http://github.test", fetcher: gh.fetcher } };
+  const look = (viewer: ProfileViewer) =>
+    profileNow(deps, viewer, "alice", { full: true, wait: false });
+  const alice = as("alice", "ghu_alice");
+  expect((await look(alice)).scope).toBe("self");
+  await expect
+    .poll(async () => (await look(alice)).read, { timeout: 15_000 })
+    .toMatchObject({ complete: true });
+  expect(JSON.stringify(await look(alice))).toContain("secret");
+  const bob = as("bob", "ghu_bob");
+  const seen: string[] = [];
+  await expect
+    .poll(
+      async () => {
+        const p = await look(bob);
+        seen.push(JSON.stringify(p));
+        return p.read;
+      },
+      { timeout: 15_000 },
+    )
+    .toMatchObject({ complete: true });
+  expect(seen.length).toBeGreaterThan(1);
+  for (const said of seen) expect(said).not.toContain("secret");
+  const [kept] = await db.select().from(schema.profiles).where(eq(schema.profiles.scope, "public"));
+  expect(`${kept?.data}${kept?.raw}`).not.toContain("secret");
+}, 40_000);
+
+test("somebody new whom GitHub does not answer for is said to be unread, and asked for again when someone asks once more", async () => {
+  const db = await testDb();
+  const gh = fakeGitHub();
+  let down = true;
+  const fetcher = (async (url: string, init: RequestInit) =>
+    down && !String(init.body).includes("repositoryOwner")
+      ? new Response("", { status: 502 })
+      : gh.fetcher(url, init)) as unknown as typeof fetch;
+  const deps = { db, github: { api: "http://github.test", fetcher } };
+  const look = (again = false) =>
+    profileNow(deps, member, "alice", { full: true, wait: false, again });
+  expect((await look()).read.waiting).toBe(true);
+  await expect
+    .poll(
+      () =>
+        look().then(
+          () => "waiting",
+          (e: { status: number }) => e.status,
+        ),
+      {
+        timeout: 20_000,
+      },
+    )
+    .toBe(502);
+  down = false;
+  expect((await look(true)).read.waiting).toBe(true);
+  await expect
+    .poll(async () => (await look()).read, { timeout: 20_000 })
+    .toMatchObject({ complete: true });
+}, 60_000);
 
 test("a pull request that only carries a branch already merged into another leaves the lines it holds out of the totals", () => {
   const at = Date.parse("2026-10-04T12:00:00Z") / 1000;
@@ -754,4 +859,66 @@ test("a pull request that only carries a branch already merged into another leav
   expect(promotionsAmong(forks as never).size).toBe(0);
   expect(promotionsAmong([pull(6, "main", "dev", 10, "b/rocket")] as never).size).toBe(0);
   expect(promotionsAmong(prs as never).size).toBe(0);
+});
+
+test("a year GitHub does not answer for is left out and named, and the rest of the Profile stands", async () => {
+  const gh = fakeGitHub();
+  const fetcher = (async (url: string, init: RequestInit) =>
+    String(init.body).includes("y2025: contributionsCollection")
+      ? new Response("", { status: 502 })
+      : gh.fetcher(url, init)) as unknown as typeof fetch;
+  const deps = { db: await testDb(), github: { api: "http://github.test", fetcher } };
+  const p = await readProfile(deps, member, "alice");
+  expect(p.read.missing).toEqual([2025]);
+  expect(p.years.map((y) => y.year)).toEqual([2026]);
+  expect(p.totals.commits).toBe(7);
+}, 15_000);
+
+test("what is stored is given at once while the rest is read behind it, a failure is said, and asking again reads it", async () => {
+  const gh = fakeGitHub();
+  const db = await testDb();
+  const deps = { db, github: { api: "http://github.test", fetcher: gh.fetcher } };
+  await readProfile(deps, member, "alice");
+  const silent = fakeGitHub({ searchFails: 1000 });
+  const down = { db, github: { api: "http://github.test", fetcher: silent.fetcher } };
+  const whole = { full: true, wait: false };
+  const first = await profileNow(down, member, "alice", whole);
+  expect(first.totals.commits).toBe(9);
+  expect(first.read).toMatchObject({ complete: false, reading: true });
+  await expect
+    .poll(async () => (await profileNow(down, member, "alice", whole)).read, { timeout: 15_000 })
+    .toMatchObject({ complete: false, failed: true });
+  const asked = () => profileNow(deps, member, "alice", { ...whole, again: true });
+  expect((await asked()).read).toMatchObject({ complete: false, reading: true });
+  await expect
+    .poll(async () => (await asked()).read, { timeout: 15_000 })
+    .toMatchObject({ complete: true });
+  const done = await profileNow(deps, member, "alice", whole);
+  expect([done.read.reading, done.read.failed]).toEqual([undefined, undefined]);
+}, 40_000);
+
+test("a public Profile counts the days of the newest read of them, so every page tells one number", async () => {
+  const gh = fakeGitHub();
+  const db = await testDb();
+  const deps = { db, github: { api: "http://github.test", fetcher: gh.fetcher } };
+  const p = await readProfile(deps, member, "alice", true);
+  const days = Array.from({ length: 365 }, (_, i) => (i === 364 ? 4 : 0));
+  const none = days.map(() => 0);
+  await keepDays(
+    db,
+    "alice",
+    "public",
+    {
+      firstDay: Math.floor(now() / 86_400) - 364,
+      before: null,
+      repositories: [
+        { owner: "a", name: "b", private: false, made: days, reviewed: none, commits: days },
+      ],
+    },
+    p.fetchedAt + 60,
+  );
+  const shown = await asShown(db, p);
+  expect(shown.calendar.days.slice(-365).reduce((a, b) => a + b, 0)).toBe(4);
+  expect(shown.year?.commits.at(-1)).toBe(4);
+  expect(shown.totals.currentStreak).toBe(1);
 });

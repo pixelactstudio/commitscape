@@ -59,6 +59,14 @@ async function stored(unread = false) {
   await deps.db.insert(pullReviews).values([
     {
       repoId: "acme/rocket",
+      number: 1,
+      reviewer: "copilot-pull-request-reviewer[bot]",
+      reviews: 1,
+      firstAt: AT - 40 * DAY + 60,
+      state: "approved",
+    },
+    {
+      repoId: "acme/rocket",
       number: 2,
       reviewer: "bob",
       reviews: 2,

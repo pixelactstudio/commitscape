@@ -47,6 +47,23 @@ test("a file of the Files page is found by its name", async ({ page }) => {
   await expect(page).toHaveURL(/find=g\.txt/);
 });
 
+test("a name typed before the page's code has come is looked for once it has", async ({ page }) => {
+  let come = () => {};
+  const typed = new Promise<void>((resolve) => {
+    come = resolve;
+  });
+  await page.route(/\.js(\?|$)/, async (route) => {
+    await typed;
+    await route.continue();
+  });
+  await page.goto(`${REPO}?screen=code`, { waitUntil: "commit" });
+  await page.getByRole("searchbox", { name: "Find a file by name or path" }).fill("g.txt");
+  come();
+  await expect(rows(page).filter({ hasText: "g.txt" })).toBeVisible();
+  await expect(rows(page).filter({ hasText: "f.txt" })).toHaveCount(0);
+  await expect(page).toHaveURL(/find=g\.txt/);
+});
+
 test("one file shows its text, a chosen line lives in the address, and its history is a view", async ({
   page,
 }) => {

@@ -6,9 +6,17 @@ import { num } from "../../drawings/format";
 import { Rings } from "../../drawings/Rings";
 import { ringsSoftened } from "../../drawings/rings-geometry";
 import { capital, monthAndYear, ready, site, siteHref, times, word, type Loaded } from "../words";
-import { article, firstMet, ringYears, WORKS_LIKE, type Twelve, type Year } from "./model";
+import {
+  article,
+  firstMet,
+  missingWords,
+  ringYears,
+  WORKS_LIKE,
+  type Twelve,
+  type Year,
+} from "./model";
 
-export function loginLine(identity: Identity): string {
+export function loginLine(identity: Pick<Identity, "login" | "location">): string {
   return [`@${identity.login}`, identity.location].filter(Boolean).join(", ");
 }
 
@@ -76,11 +84,14 @@ export function RingsSummary({
   years,
   contributions,
   joined,
+  missing,
   phone = false,
 }: {
   years: readonly Year[];
   contributions: number;
   joined: string;
+  /** Years GitHub did not answer for. */
+  missing?: readonly number[];
   phone?: boolean;
 }) {
   if (years.length <= 1)
@@ -110,10 +121,10 @@ export function RingsSummary({
           <span className="sm:hidden">{`, ${num(contributions)} contributions`}</span>
         </p>
         <p className="type-small-13 text-secondary max-sm:hidden">
-          {`${times(contributions, "contribution")} since ${since}. A ring is a year, wide where it was busy.${softened ? " Widths are softened, so one huge month cannot hide the rest." : ""}`}
+          {`${times(contributions, "contribution")} since ${since}. A ring is a year, wide where it was busy.${softened ? " Widths are softened, so one huge month cannot hide the rest." : ""}${missingWords(missing)}`}
         </p>
         <p className="type-body-14 text-secondary sm:hidden">
-          A ring is a year, wide where it was busy, the newest outside.
+          {`A ring is a year, wide where it was busy, the newest outside.${missingWords(missing)}`}
         </p>
       </div>
     </div>
@@ -154,10 +165,13 @@ export function PhoneRowFact({
 export function TwelveFacts({
   twelve,
   checks,
+  inPrivate = 0,
   phone = false,
 }: {
   twelve: Twelve;
   checks: Loaded<ArchetypeCheck[]>;
+  /** Contributions in private they chose to have counted, in none of the other numbers. */
+  inPrivate?: number;
   phone?: boolean;
 }) {
   const works = worksLike(checks);
@@ -165,6 +179,7 @@ export function TwelveFacts({
     {
       name: phone ? "Contributions" : "12 months",
       value: phone ? num(twelve.contributions) : times(twelve.contributions, "contribution"),
+      detail: inPrivate > 0 ? `and ${num(inPrivate)} more in private` : undefined,
     },
   ];
   if (twelve.commits !== null) facts.push({ name: "Commits", value: num(twelve.commits) });

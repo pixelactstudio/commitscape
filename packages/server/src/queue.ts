@@ -9,6 +9,19 @@ export const ATLAS_QUEUE = "atlases";
 export const GATHER_QUEUE = "gather-by-repo";
 export const REPO_DIGEST_QUEUE = "repo-digests";
 
+const QUEUES = [
+  BUILD_QUEUE,
+  BUILD_LARGE_QUEUE,
+  SURVIVAL_QUEUE,
+  PULLS_QUEUE,
+  ATLAS_QUEUE,
+  GATHER_QUEUE,
+  REPO_DIGEST_QUEUE,
+  DIGEST_QUEUE,
+] as const;
+
+export const WOKEN = { notifyPollingIntervalSeconds: 2 } as const;
+
 export type BuildTrace = { sentryTrace: string; baggage: string };
 
 export type BuildJob = {
@@ -52,7 +65,7 @@ export const buildKey = (job: BuildJob) => job.repoId ?? job.buildId;
 export const survivalKey = (job: SurvivalJob) =>
   `${job.repoId}:${job.reportKey}:${job.everyone ? "*" : job.personIds.join(",")}`;
 
-/** Starts pg-boss and creates the queues: a repository's Builds run one at a time, and a read of pull requests, a gather of a repository's Gathered Sections or a count of Surviving Lines waits at most once behind the same one running. A worker also runs maintenance and sets how long a Build may run. */
+/** Starts pg-boss and creates the queues: a repository's Builds run one at a time, and a read of pull requests, a gather of a repository's Gathered Sections or a count of Surviving Lines waits at most once behind the same one running. A job sent wakes the workers of its queue through Postgres at once, and a queue older Builders made is switched over to that. A worker also runs maintenance and sets how long a Build may run. */
 export async function startQueue(
   url: string,
   options: { worker: boolean; expireInSeconds?: number },
@@ -62,6 +75,7 @@ export async function startQueue(
     max: options.worker ? 4 : 2,
     supervise: options.worker,
     schedule: options.worker,
+    useListenNotify: options.worker,
   });
   boss.on("error", (e) => console.error("queue:", e));
   await boss.start();
@@ -109,6 +123,8 @@ export async function startQueue(
     expireInSeconds: 1800,
     retentionSeconds: 7 * 24 * 3600,
   });
+  for (const queue of await boss.getQueues([...QUEUES]))
+    if (!queue.notify) await boss.updateQueue(queue.name, { notify: true });
   if (options.worker && options.expireInSeconds) {
     for (const name of [BUILD_QUEUE, BUILD_LARGE_QUEUE])
       await boss.updateQueue(name, { expireInSeconds: options.expireInSeconds });

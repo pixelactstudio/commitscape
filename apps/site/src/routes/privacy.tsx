@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PRODUCT } from "@commitscape/data";
-import { AnalyticsChoice } from "#/components/Consent";
+import { AnalyticsChoice } from "#/components/AnalyticsChoice";
 import {
   FEATURES,
   featuresAt,

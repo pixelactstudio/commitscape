@@ -174,6 +174,7 @@ const repository = (r: (typeof MY_YEAR)[number], i: number): MyRepository => ({
   lastCommit: now - DAY,
   week: {
     commits: [60, 2, 2, 8, 29, 79][i] ?? 0,
+    bots: i === 5 ? 12 : 0,
     people: [8, 1, 2, 4, 14, 41][i] ?? 0,
     newcomers: i === 3 ? 1 : 0,
     opened: 0,

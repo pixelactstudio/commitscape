@@ -15,6 +15,8 @@ export interface DataSource {
   readonly ranges?: boolean;
   readonly atlas?: string;
   readonly folders?: boolean;
+  /** Where a browser reads one answer as JSON, when it can be read by an address of its own. */
+  href?(path: string, params?: Params): string;
   get<T>(path: string, params?: Params): Promise<T>;
   commits(query: CommitQuery, cursor?: string): Promise<CommitPage>;
 }
@@ -55,7 +57,7 @@ export function reportSource(
       if (!pager) {
         const list = report.data[COMMIT_LIST_KEY] as CommitList | undefined;
         if (!list) throw new Error(NOT_IN_REPORT);
-        pager = listPager(list, finder?.(list));
+        pager = listPager(list, finder?.(list), report.meta.offset);
       }
       return pager(query, cursor);
     },

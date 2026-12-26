@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { DataSource, File, FileFacts } from "@commitscape/data";
 import { dataQuery } from "../data";
 import { cx } from "../ds/cx";
+import { useNow } from "../ds/now";
 import { Shortcut } from "../ds/Shortcut";
 import { date, grouped } from "../format";
 import { whenWords } from "../places/words";
@@ -16,10 +17,8 @@ const SPANS: Record<string, string> = {
   all: "",
 };
 
-const lastWords = (at: number) => {
-  const now = Date.now() / 1000;
-  return now - at < 60 * 86_400 ? whenWords(at, now) : date(at);
-};
+const lastWords = (at: number, now: number) =>
+  now - at < 60 * 86_400 ? whenWords(at, now) : date(at);
 
 /** A file found, beside the answers: its weeks, who holds it, when it last changed, its lines and what usually changes with it. */
 export function FilePreview({
@@ -37,6 +36,7 @@ export function FilePreview({
   onMap?: () => void;
   onCopy: () => void;
 }) {
+  const now = useNow();
   const facts = useQuery(dataQuery<FileFacts>(source, "/api/file/facts", { path, window, id: me }))
     .data?.data;
   const file = useQuery(dataQuery<File>(source, "/api/file", { path, window })).data?.data;
@@ -48,7 +48,7 @@ export function FilePreview({
     [
       "Last change",
       facts?.last
-        ? `${lastWords(facts.last.time)}${
+        ? `${lastWords(facts.last.time, now)}${
             facts.last.person
               ? `, by ${facts.last.person.id === me ? "you" : facts.last.person.name}`
               : ""

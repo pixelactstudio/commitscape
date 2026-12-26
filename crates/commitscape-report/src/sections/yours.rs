@@ -4,11 +4,11 @@ use commitscape_core::AuthorId;
 use commitscape_metrics::Analysis;
 use serde::Serialize;
 
-use super::ground::{add, ratio, Axis, Nested, TopFolders};
+use super::ground::{ratio, Axis, Nested, TopFolders};
 use super::places::Places;
 use super::risk::Periods;
 use super::waiting::Shipping;
-use super::Input;
+use super::{Held, Input};
 use crate::api::PersonRef;
 use crate::presence::{Lasts, Presence};
 
@@ -56,7 +56,13 @@ pub struct YoursRelease {
 
 impl Yours {
     /// One person's part of what a Window's stored answers draw, along the same periods and under the same folder paths: their commits, those in each place the hills draw, in each Top folder and in the folders right inside it, those in the folders drawn together, and those each release brought. None for an id that is no person or a Bot.
-    pub fn of(input: &Input<'_>, a: &Analysis<'_>, label: &str, id: AuthorId) -> Option<Yours> {
+    pub fn of(
+        input: &Input<'_>,
+        held: &impl Held,
+        a: &Analysis<'_>,
+        label: &str,
+        id: AuthorId,
+    ) -> Option<Yours> {
         let index = a.index();
         if index.authors.get(id)?.traits.is_bot() {
             return None;
@@ -64,27 +70,24 @@ impl Yours {
         let cx = input.context(label);
         let axis = Axis::of(a);
         let tops = TopFolders::of(a, &HashSet::new());
-        let places = Places::of(a, &HashSet::new());
+        let places = Places::of(a);
         let nested = Nested::of(a, &HashSet::new(), &tops, usize::MAX);
-        let theirs = nested.groups.tally(a, &axis, Some(id));
+        let theirs = nested.groups.tallies_of(a, &axis, id);
         let mut folders: Vec<YoursFolder> = nested
             .groups
             .list
             .iter()
-            .zip(theirs.groups)
-            .filter(|(_, t)| t.commits > 0)
-            .map(|(g, t)| YoursFolder {
+            .zip(theirs)
+            .enumerate()
+            .filter(|(_, (_, t))| t.commits > 0)
+            .map(|(n, (g, t))| YoursFolder {
                 path: g.name(),
                 commits: t.commits,
                 counts: t.counts,
-                days: if tops.groups.list.iter().any(|top| top.path == g.path) {
-                    t.days
-                } else {
-                    Vec::new()
-                },
+                days: if n < nested.tops { t.days } else { Vec::new() },
             })
             .collect();
-        let mut drawn = places.groups.tally(a, &axis, Some(id)).groups;
+        let mut drawn = places.groups.tallies_of(a, &axis, id);
         let last = (places.rest > 0).then(|| drawn.pop()).flatten();
         for (place, t) in drawn.into_iter().enumerate() {
             let Some(path) = places.name(place).filter(|_| t.commits > 0) else {
@@ -106,17 +109,11 @@ impl Yours {
             counts: t.counts,
             days: t.days,
         });
-        let mut counts = vec![0; axis.len()];
-        let (mut made, mut whole) = (0u32, 0u32);
-        for c in a.window_commits().filter(|c| !c.is_merge()) {
-            let person = a.person_of(c);
-            whole += u32::from(person.is_some());
-            if person == Some(id) {
-                made += 1;
-                add(&mut counts, axis.period(c));
-            }
-        }
-        let lasts = Lasts::of(index, a.mainline().bits(), a.window().to);
+        let theirs = a.by_author().within(id.idx(), a.span());
+        let made = theirs.len() as u32;
+        let lasts = Lasts::at_end(a);
+        let shipping = Shipping::held(input, held);
+        let releases = shipping.iter().flat_map(|s| s.releases(input, a, Some(id)));
         Some(Yours {
             window: label.to_string(),
             person: cx.person(index, id),
@@ -124,14 +121,11 @@ impl Yours {
             first_day: axis.first_day,
             periods: axis.told(),
             commits: made,
-            share: ratio(u64::from(made), u64::from(whole)),
-            counts,
+            share: ratio(u64::from(made), u64::from(a.activity().0)),
+            counts: axis.count(theirs),
             folders,
             more,
-            releases: Shipping::of(input)
-                .map(|s| s.releases(a, Some(id)))
-                .unwrap_or_default()
-                .into_iter()
+            releases: releases
                 .map(|r| YoursRelease {
                     tag: r.tag,
                     commits: r.commits,
@@ -150,6 +144,7 @@ mod tests {
     use super::*;
     use crate::sections::landscape::Landscape;
     use crate::sections::scripted::{self, Script, ANCHOR, ANN, BOB};
+    use crate::sections::Fresh;
 
     #[test]
     fn a_persons_part_lies_along_the_same_periods_and_paths() {
@@ -163,7 +158,7 @@ mod tests {
         let a = Analysis::new(&index, Window::last(60, ANCHOR), Options::default());
         let input = scripted::input(&index, &[]);
         let id = scripted::id_of(&index, ANN);
-        let y = Yours::of(&input, &a, "range", id).unwrap();
+        let y = Yours::of(&input, &Fresh, &a, "range", id).unwrap();
         let l = Landscape::of(&input, &a, "range");
         assert_eq!(y.periods, l.periods);
         assert_eq!((y.commits, y.share), (5, 0.556));
@@ -180,7 +175,7 @@ mod tests {
         };
         assert_eq!((days("src/"), days("docs/"), days("src/a/")), (5, 4, 4));
         assert_eq!(y.more, None);
-        assert_eq!(Yours::of(&input, &a, "range", AuthorId(99)), None);
+        assert_eq!(Yours::of(&input, &Fresh, &a, "range", AuthorId(99)), None);
     }
 
     #[test]
@@ -193,7 +188,8 @@ mod tests {
         let index = script.commit(3, ANN, &["f10/a.rs", "f11/a.rs"]).index();
         let a = Analysis::new(&index, Window::last(30, ANCHOR), Options::default());
         let input = scripted::input(&index, &[]);
-        let y = Yours::of(&input, &a, "range", scripted::id_of(&index, ANN)).unwrap();
+        let ann = scripted::id_of(&index, ANN);
+        let y = Yours::of(&input, &Fresh, &a, "range", ann).unwrap();
         assert_eq!(y.more.map(|m| m.commits), Some(1));
     }
 }

@@ -1,7 +1,13 @@
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
+use brotli::enc::backward_references::UnionHasher;
+use brotli::enc::{
+    compress_multi, BrotliEncoderMaxCompressedSizeMulti, BrotliEncoderParams, Owned, SendAlloc,
+    StandardAlloc,
+};
+use brotli::SliceWrapper;
 use clap::Args;
 use commitscape_report::pack::{open_unpacked, read_pack, unpack, PackError};
 use commitscape_report::universe::{atlas, write_rows};
@@ -26,18 +32,37 @@ pub struct AtlasArgs {
     raw: bool,
 }
 
-fn packed(bytes: &[u8], quality: u32, to: &Path) -> anyhow::Result<()> {
-    let params = brotli::enc::BrotliEncoderParams {
+const EACH_THREAD: usize = 1 << 18;
+
+const MOST_PIECES: usize = 4;
+
+struct Raw(Vec<u8>);
+
+impl SliceWrapper<u8> for Raw {
+    fn slice(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+/// One brotli stream of `bytes`, cut into a piece for every thread there is work for, each of which still refers back to the bytes before it.
+fn packed(bytes: Vec<u8>, quality: u32) -> anyhow::Result<Vec<u8>> {
+    let params = BrotliEncoderParams {
         quality: quality as i32,
         lgwin: 24,
         size_hint: bytes.len(),
         ..Default::default()
     };
-    let mut out =
-        brotli::CompressorWriter::with_params(BufWriter::new(File::create(to)?), 1 << 16, &params);
-    out.write_all(bytes)?;
-    out.flush()?;
-    Ok(())
+    let threads = (bytes.len() / EACH_THREAD + 1)
+        .min(rayon::current_num_threads())
+        .min(MOST_PIECES);
+    let mut out = vec![0u8; BrotliEncoderMaxCompressedSizeMulti(bytes.len(), threads)];
+    let mut each: Vec<_> = (0..threads)
+        .map(|_| SendAlloc::new(StandardAlloc::default(), UnionHasher::Uninit))
+        .collect();
+    let len = compress_multi(&params, &mut Owned::new(Raw(bytes)), &mut out, &mut each)
+        .map_err(|e| anyhow::anyhow!("brotli could not pack the Atlas: {e:?}"))?;
+    out.truncate(len);
+    Ok(out)
 }
 
 /// Makes the Universe's Atlas of a pack, reading the pack's columns in place, and writes its map and names packed with brotli as the Site sends them.
@@ -61,7 +86,38 @@ pub fn run(args: AtlasArgs) -> anyhow::Result<()> {
         write_rows(&pack, &mut rows)?;
         rows.flush()?;
     }
-    packed(&made.map, args.quality, &args.out.join("map.bin.br"))?;
-    packed(&made.names, args.quality, &args.out.join("names.bin.br"))?;
-    Ok(())
+    let write = |name: &str, bytes| -> anyhow::Result<()> {
+        std::fs::write(args.out.join(name), packed(bytes, args.quality)?)?;
+        Ok(())
+    };
+    let (map, names) = rayon::join(
+        || write("map.bin.br", made.map),
+        || write("names.bin.br", made.names),
+    );
+    map.and(names)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+
+    use super::*;
+    use std::io::Read;
+
+    #[test]
+    fn what_is_packed_in_pieces_reads_back_as_one_stream() {
+        for len in [0usize, 1, 70_000, EACH_THREAD, 5 * EACH_THREAD + 3] {
+            let bytes: Vec<u8> = (0..len)
+                .map(|i| ((i % 251) ^ (i / 977 % 7)) as u8)
+                .collect();
+            for quality in [1, 5] {
+                let small = packed(bytes.clone(), quality).expect("packed");
+                let mut read = Vec::new();
+                brotli::Decompressor::new(small.as_slice(), 4096)
+                    .read_to_end(&mut read)
+                    .expect("one whole stream");
+                assert!(read == bytes, "{len} bytes at quality {quality}");
+            }
+        }
+    }
 }

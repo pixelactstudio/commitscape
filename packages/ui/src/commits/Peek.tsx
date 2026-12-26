@@ -17,6 +17,8 @@ export type PeekProps = {
   when: string;
   message: string[] | null;
   files: ChangedFile[] | null;
+  /** How many files the commit changed, which may be more than `files` holds. */
+  total: number;
   lines: number | null;
   facts: CommitFact[];
   onPrevious?: () => void;
@@ -81,6 +83,7 @@ export function Peek({
   when,
   message,
   files,
+  total,
   lines,
   facts,
   onPrevious,
@@ -132,13 +135,13 @@ export function Peek({
           )}
         </div>
       </div>
-      {files && files.length > 0 && (
+      {files && total > 0 && (
         <section
           aria-label="Files"
           className="flex flex-col gap-1.5 border-t border-line-default px-6 py-6"
         >
           <h4 className="pb-2 type-heading-16 text-primary">
-            {many(files.length, "file", "files")}
+            {many(total, "file", "files")}
             {lines !== null && `, ${many(lines, "line", "lines")}`}
           </h4>
           <ul className="@container flex flex-col">
@@ -167,9 +170,9 @@ export function Peek({
               </li>
             ))}
           </ul>
-          {files.length > FILES_SHOWN && (
+          {total > Math.min(files.length, FILES_SHOWN) && (
             <a href={href} className="type-small-13 text-primary hover:underline">
-              {many(files.length - FILES_SHOWN, "more file", "more files")}
+              {many(total - Math.min(files.length, FILES_SHOWN), "more file", "more files")}
             </a>
           )}
         </section>

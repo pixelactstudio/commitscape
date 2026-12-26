@@ -4,7 +4,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Plus } from "@untitledui/icons";
 import { PRODUCT } from "@commitscape/data";
 import { HomeView } from "@commitscape/ui";
-import { Button, useSiteParts } from "@commitscape/ui/ds";
+import { Button, useNow, useSiteParts } from "@commitscape/ui/ds";
 import { YouSpace } from "#/components/YouSpace";
 import { setNeedDone } from "#/functions/dashboard";
 import { useHydrated } from "#/lib/hydrated";
@@ -15,6 +15,7 @@ import {
   needsQuery,
   personDaysQuery,
 } from "#/lib/queries";
+import { soon } from "#/lib/soon";
 import { youSearch } from "#/lib/you-span";
 
 type Part = "needs" | "lately" | "repositories" | "days";
@@ -29,7 +30,6 @@ export const Route = createFileRoute("/dashboard")({
   },
   loader: async ({ context }) => {
     const client = context.queryClient;
-    const now = Math.floor(Date.now() / 1000);
     const login = context.user?.login;
     void client.prefetchQuery(dashboardQuery());
     const listed = client.prefetchQuery(myRepositoriesQuery());
@@ -54,8 +54,8 @@ export const Route = createFileRoute("/dashboard")({
       }),
     );
     if (typeof window === "undefined") await listed;
-    await Promise.race([Promise.all(settled), new Promise<void>((go) => setTimeout(go, SETTLE))]);
-    return { now, drawn: [...done] };
+    await soon(Promise.all(settled), SETTLE);
+    return { drawn: [...done] };
   },
   head: () => ({ meta: [{ title: `Home · ${PRODUCT}` }] }),
   component: Home,
@@ -79,7 +79,8 @@ const useOnline = () =>
 
 function Home() {
   const { user } = Route.useRouteContext();
-  const { now, drawn } = Route.useLoaderData();
+  const { drawn } = Route.useLoaderData();
+  const now = useNow();
   const login = user?.login ?? null;
   const hydrated = useHydrated();
   const online = useOnline();
@@ -101,7 +102,7 @@ function Home() {
         <>
           {hydrated && (
             <span className="type-small-13 text-tertiary max-sm:hidden">
-              {new Date().toLocaleDateString("en-GB", {
+              {new Date(now * 1000).toLocaleDateString("en-GB", {
                 weekday: "long",
                 day: "numeric",
                 month: "long",
@@ -118,7 +119,7 @@ function Home() {
     >
       <HomeView
         login={login}
-        now={now}
+        now={hydrated ? now : null}
         needs={seen("needs") ? (needs.data ?? null) : null}
         needsFailed={needs.isError}
         lately={seen("lately") ? (lately.data ?? null) : null}

@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { HOME, isLinkPage, isOpenPage, returnTo, SIGN_IN, signInFor } from "#/lib/access";
+import { HOME, isLinkPage, isOpenPage, isRouted, returnTo, SIGN_IN, signInFor } from "#/lib/access";
 
 const OPEN_API = [
   /^\/api\/cards\//,
@@ -40,7 +40,7 @@ export type Access =
 
 const OPEN: Access = { kind: "open" };
 
-/** What a request may do: Cards, Shared Reports, reading Copies, signing in, health, webhooks, digest feeds (which check the personal API token in their address), the command's usage counts, files and the counting PostHog does through the Site are open; Report answers also open to a personal API token; anything else needs a session, so a page sends someone signed out to sign in and back, and the API and server functions answer 401. */
+/** What a request may do: Cards, Shared Reports, reading Copies, signing in, health, webhooks, digest feeds (which check the personal API token in their address), the command's usage counts, files and the counting PostHog does through the Site are open; Report answers also open to a personal API token; an address nothing of the Site has is open to read, to say so; anything else needs a session, so a page sends someone signed out to sign in and back, and the API and server functions answer 401. */
 export async function accessOf(url: URL, method: string, options: GateOptions): Promise<Access> {
   const path = url.pathname;
   const reading = method === "GET" || method === "HEAD";
@@ -62,7 +62,7 @@ export async function accessOf(url: URL, method: string, options: GateOptions): 
     };
   if (path === SIGN_IN && reading && (await options.signedIn()))
     return { kind: "redirect", to: returnTo(url.searchParams.get("next")) };
-  if (isOpenPage(path) || (await options.signedIn())) return OPEN;
+  if (isOpenPage(path) || (reading && !isRouted(path)) || (await options.signedIn())) return OPEN;
   return reading
     ? { kind: "redirect", to: signInFor(`${path}${url.search}`) }
     : { kind: "refuse", as: "json" };

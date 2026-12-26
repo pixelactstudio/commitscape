@@ -1,8 +1,8 @@
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { PRODUCT } from "@commitscape/data";
 import { Logo } from "@commitscape/ui";
+import { useNow } from "@commitscape/ui/ds";
 
-const YEAR = new Date().getUTCFullYear();
 const SOURCE = "https://github.com/pixelactstudio/commitscape";
 
 type Column = { title: string; links: [string, string][] };
@@ -10,6 +10,7 @@ type Column = { title: string; links: [string, string][] };
 /** The footer of a plain page: what commitscape is, who makes it, and where to go next. */
 export function Footer() {
   const { user } = useRouteContext({ from: "__root__" });
+  const year = new Date(useNow() * 1000).getUTCFullYear();
   const me = user?.login ? `/u/${user.login}` : null;
   const columns: Column[] = [
     ...(user
@@ -121,7 +122,7 @@ export function Footer() {
         </nav>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 px-(--frame-inset) pb-6 type-label-12 text-secondary">
-        <span>© {YEAR} Dev Talan</span>
+        <span>© {year} Dev Talan</span>
         <span>Numbers from GitHub and git history, never guessed.</span>
       </div>
       <div aria-hidden className="wordmark -mb-[0.12em] text-center whitespace-nowrap">

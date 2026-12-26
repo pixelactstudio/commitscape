@@ -4,6 +4,7 @@
   "private": true,
   "description": "The generated API types, the Report format and the Data Sources every screen reads through (ADR-0013).",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./universe": "./src/universe/index.ts",

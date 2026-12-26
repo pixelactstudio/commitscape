@@ -4,13 +4,13 @@ import { describe, expect, test } from "vite-plus/test";
 import { askOf, key, limited, OVERVIEW_TOP, type People, type Params } from "@commitscape/data";
 import { now, schema, seedIndex, sha256, storeReport, type SeedIndex } from "@commitscape/server";
 import { fakeEngine, packed, testDeps, viewer, type Asked } from "#/test/deps";
-import { forgetPack, packOf, wholeDays } from "./answers";
+import { forgetPack, keptText, packOf, wholeDays } from "./answers";
 import { NoPack } from "./engine-service";
 import { SiteError } from "./http";
 import { RANGE_LIMIT } from "./limits";
 import { bodyOf, encodingOf } from "./packed";
 import { reportAnswer, reportEntry } from "./repos";
-import { firstAnswers, warmLoaded } from "./warm";
+import { firstAnswers, warmGit, warmLoaded } from "./warm";
 
 const { rateLimits, repositories, storedIndexes } = schema;
 
@@ -108,6 +108,13 @@ const failure = (p: Promise<unknown>) =>
     () => null,
     (e: SiteError) => [e.status, e.message],
   );
+
+test("a text is handed out before its compression ends, and packed all the same", async () => {
+  const text = JSON.stringify("x".repeat(40_000));
+  const got = await keptText("early", async () => text);
+  expect(got?.text).toBe(text);
+  expect(brotliDecompressSync((await got?.br) ?? new Uint8Array()).toString()).toBe(text);
+});
 
 describe("a Report's answers as plain JSON", () => {
   test("say a repository is archived when GitHub does, whatever its history says", async () => {
@@ -449,15 +456,47 @@ describe("a packed body", () => {
 describe("warming", () => {
   test("a Stored Index a Build loaded or published has the engine read its pack and first answers when its repository was viewed lately, and not otherwise", async () => {
     const { deps, si, pack, engine } = await stored();
-    const w = { db: deps.db, storage: deps.storage, engine };
+    const made: string[] = [];
+    const files: string[] = [];
+    const ahead = {
+      site: () => undefined,
+      repository: (owner: string, name: string) => made.push(`${owner}/${name}`),
+      files: (repoId: string) => files.push(repoId),
+    };
+    const w = { db: deps.db, storage: deps.storage, engine, ahead };
     expect(firstAnswers("1y")).toContain(key("/api/overview", { window: "1y", top: OVERVIEW_TOP }));
     expect(await warmLoaded(w, si + 100)).toBe(false);
     expect(await warmLoaded(w, si)).toBe(false);
     expect(engine.asked).toEqual([]);
+    expect(made).toEqual(["acme/rocket"]);
+    expect(files).toEqual(["acme/rocket"]);
+    made.length = 0;
+    await deps.db
+      .update(storedIndexes)
+      .set({ pack: pack.replace(/\.pack$/, "-quick.pack") })
+      .where(eq(storedIndexes.id, si));
+    await warmLoaded(w, si);
+    expect(made).toEqual([]);
+    await deps.db.update(storedIndexes).set({ pack }).where(eq(storedIndexes.id, si));
+    await deps.db.update(repositories).set({ isPrivate: true }).where(eq(repositories.indexId, si));
+    made.length = 0;
+    files.length = 0;
+    await warmLoaded(w, si);
+    await warmGit(w, "acme/rocket");
+    expect(made).toEqual([]);
+    expect(files).toEqual([]);
+    await deps.db
+      .update(repositories)
+      .set({ isPrivate: false })
+      .where(eq(repositories.indexId, si));
+    await warmGit(w, "acme/rocket");
+    expect(files).toEqual([]);
     await deps.db
       .update(repositories)
       .set({ viewedAt: now() })
       .where(eq(repositories.id, "acme/rocket"));
+    await warmGit(w, "acme/rocket");
+    expect(files).toEqual(["acme/rocket"]);
     expect(await warmLoaded(w, si)).toBe(true);
     expect(engine.asked).toEqual([
       { endpoint: "/v1/warm", body: { pack, keys: firstAnswers("all") } },

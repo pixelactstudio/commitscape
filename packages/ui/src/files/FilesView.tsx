@@ -7,23 +7,26 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { ChevronDown, ChevronRight, File02, Folder } from "@untitledui/icons";
-import { Menu, MenuContent, MenuItem as Item, MenuTrigger } from "@ui-sdk/react/menu";
 import type { PersonRef, RowMain } from "@commitscape/data";
 import { FolderStrip, SmallHill, smallScale, type StripFolder } from "../drawings";
 import { count, num } from "../drawings/format";
 import { useShortcuts } from "../keys";
+import { Button } from "../ds/Button";
 import { Choice } from "../ds/Choice";
 import { cx, ringInside } from "../ds/cx";
 import { Filter } from "../ds/Filter";
-import { MenuItem } from "../ds/MenuItem";
+import { useGrowing } from "../ds/growing";
 import { Person } from "../ds/Person";
+import { useReportClock } from "../ds/now";
 import { PhoneChoice } from "../ds/PhoneChoice";
+import { PickMenu } from "../ds/PickMenu";
 import { Presence } from "../ds/Presence";
 import { Pressable } from "../ds/Pressable";
 import { SearchField } from "../ds/SearchField";
 import { Refreshing, WaitingPane, WaitMark } from "../ds/waiting";
-import { parentRow, shownLines, type Found, type Row } from "./model";
+import { OUTSIDE, parentRow, shownLines, type Found, type Row } from "./model";
 import { BIG_COMMITS, lastWords, onlyBigCommits } from "./words";
 
 export type FilesMode = "folders" | "hotspots";
@@ -42,6 +45,8 @@ export type FilesViewProps = {
   title: string;
   note: string;
   strip: StripFolder[] | null;
+  /** The folder the strip's folders are inside, "" for the root. */
+  place: string;
   selected: string | null;
   mode: FilesMode;
   onMode: (mode: FilesMode) => void;
@@ -51,8 +56,13 @@ export type FilesViewProps = {
   filters: Record<FilterName, FilterChoice>;
   onFilter: (name: FilterName, value: string | null) => void;
   rows: Row[] | null;
-  /** The flat list in place of the tree: what a search, a filter or Hotspots leave. */
-  found: { rows: (Found & { counts: number[] | null })[]; total: number; words: string } | null;
+  /** The flat list in place of the tree: what a search, a filter or Hotspots leave, and how to read on. */
+  found: {
+    rows: (Found & { counts: number[] | null })[];
+    total: number;
+    words: string;
+    more?: (() => void) | null;
+  } | null;
   /** What stands in place of the list: still coming, could not be read, or not kept. */
   instead: ReactNode;
   columns: string;
@@ -71,6 +81,8 @@ export type FilesViewProps = {
 };
 
 const RAMP = [2, 3, 4, 5, 6];
+
+const BEYOND = 8;
 
 const modified = (e: MouseEvent) =>
   e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
@@ -136,7 +148,10 @@ function Who({
         className="relative z-10 min-w-0 flex-1"
       />
       {main.state !== "active" && <Presence state={main.state} word={false} />}
-      <span className="w-10 text-right type-small-13 text-secondary">
+      <span
+        title="Share of its commits by people"
+        className="w-10 text-right type-small-13 text-secondary"
+      >
         {Math.round(main.share * 100)}%
       </span>
     </span>
@@ -257,6 +272,7 @@ function FindRow({
   fileHref: FilesViewProps["fileHref"];
   personHref: FilesViewProps["personHref"];
 }) {
+  const { offset } = useReportClock();
   const main: RowMain | null = row.owner
     ? {
         person: row.owner.person,
@@ -333,7 +349,7 @@ function FindRow({
         role="gridcell"
         className="w-32 type-small-13 whitespace-nowrap text-secondary @max-5xl:hidden"
       >
-        {lastWords(row.last, p.now)}
+        {lastWords(row.last, p.now, offset)}
       </span>
       <Who main={main} isYou={p.isYou} href={p.personHref} />
     </div>
@@ -342,14 +358,17 @@ function FindRow({
 
 /** The files of a repository: the whole of it as one strip that is the way in, then its folders, each opened on demand. */
 export function FilesView(p: FilesViewProps) {
+  const { offset } = useReportClock();
   const [at, setAt] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
   const tree = p.found ? null : p.rows;
   const size = p.found ? p.found.rows.length : (p.rows?.length ?? 0);
   const cursor = Math.min(at, Math.max(0, size - 1));
+  const chosen = p.selected ? rowOf(tree, p.selected) : -1;
+  const { count: drawn, rest, room } = useGrowing(size, Math.max(cursor, chosen) + BEYOND);
   const focusRow = (i: number) => {
     const next = Math.max(0, Math.min(size - 1, i));
-    setAt(next);
+    flushSync(() => setAt(next));
     grid.current?.querySelector<HTMLElement>(`[data-row="${next}"]`)?.focus();
   };
   const seen = useRef<string | null>(null);
@@ -400,7 +419,19 @@ export function FilesView(p: FilesViewProps) {
     ),
     p.per,
   );
-  const top = Math.max(1, ...(tree ?? []).map((r) => (r.kind === "folder" ? r.lines : 0)));
+  const top = Math.max(1, ...(tree ?? []).map((r) => (r.kind === "folder" ? (r.lines ?? 0) : 0)));
+  const leftOut = p.found
+    ? p.found.rows.some((r) => onlyBigCommits(r.commits, r.last, p.since))
+    : (tree ?? []).some(
+        (r) =>
+          (r.kind === "folder" || r.kind === "file") && onlyBigCommits(r.commits, r.last, p.since),
+      );
+  const press = (id: string) => {
+    if (id !== OUTSIDE) return p.onOpenFolder(id.replace(/\*$/, ""), true);
+    if (p.found) return p.onMode("folders");
+    const i = tree?.findIndex((r) => !p.strip?.some((f) => f.id.startsWith(r.id))) ?? -1;
+    if (i >= 0) focusRow(i);
+  };
   const modes = [
     { value: "folders" as const, label: "Folders" },
     {
@@ -446,12 +477,13 @@ export function FilesView(p: FilesViewProps) {
           </div>
         </div>
         {p.strip && (
-          <div className="@max-2xl:hidden">
+          <div className="flex flex-col gap-1.5 @max-2xl:hidden">
+            {p.place && <p className="type-small-13 text-tertiary">Inside {p.place}</p>}
             <FolderStrip
               folders={p.strip}
               selected={p.strip.find((f) => f.id && p.selected?.startsWith(f.id))?.id}
               label={`${p.title}. A wider part has more lines, a stronger colour has more commits a file.`}
-              onSelect={(id) => p.onOpenFolder(id.replace(/\*$/, ""), true)}
+              onSelect={press}
               still
             />
           </div>
@@ -484,30 +516,33 @@ export function FilesView(p: FilesViewProps) {
           ref={grid}
           role="treegrid"
           aria-label={p.found ? p.found.words : "Folders and files"}
+          aria-rowcount={rest > 0 ? size + 1 : undefined}
           onKeyDown={onKey}
         >
           <Columns columns={p.columns} flat={p.mode === "folders" && !!p.found} />
           <PhoneColumns columns={p.columns} />
           {p.instead ??
             (p.found
-              ? p.found.rows.map((row, i) => (
-                  <FindRow
-                    key={row.path}
-                    row={row}
-                    i={i}
-                    cursor={i === cursor}
-                    onFocus={setAt}
-                    isYou={p.isYou}
-                    now={p.now}
-                    since={p.since}
-                    per={p.per}
-                    max={max}
-                    onFile={p.onFile}
-                    fileHref={p.fileHref}
-                    personHref={p.personHref}
-                  />
-                ))
-              : (tree ?? []).map((row, i) => {
+              ? p.found.rows
+                  .slice(0, drawn)
+                  .map((row, i) => (
+                    <FindRow
+                      key={row.path}
+                      row={row}
+                      i={i}
+                      cursor={i === cursor}
+                      onFocus={setAt}
+                      isYou={p.isYou}
+                      now={p.now}
+                      since={p.since}
+                      per={p.per}
+                      max={max}
+                      onFile={p.onFile}
+                      fileHref={p.fileHref}
+                      personHref={p.personHref}
+                    />
+                  ))
+              : (tree ?? []).slice(0, drawn).map((row, i) => {
                   if (row.kind === "more")
                     return (
                       <div
@@ -638,9 +673,11 @@ export function FilesView(p: FilesViewProps) {
                               Hotspot
                             </span>
                           )}
-                          <span className="shrink-0 type-body-14 whitespace-nowrap text-tertiary @2xl:hidden">
-                            {shownLines(row.lines)} lines
-                          </span>
+                          {row.lines !== null && (
+                            <span className="shrink-0 type-body-14 whitespace-nowrap text-tertiary @2xl:hidden">
+                              {shownLines(row.lines)} lines
+                            </span>
+                          )}
                         </span>
                         <span
                           style={{ "--depth": row.depth } as CSSProperties}
@@ -648,7 +685,7 @@ export function FilesView(p: FilesViewProps) {
                         >
                           <PhoneWho
                             main={row.main}
-                            lines={row.lines}
+                            lines={row.commits === null ? 0 : (row.lines ?? 0)}
                             you={you}
                             hot={!folder && row.hot}
                             big={onlyBigCommits(row.commits, row.last, p.since)}
@@ -660,9 +697,9 @@ export function FilesView(p: FilesViewProps) {
                         className="flex w-19 items-center gap-2.5 @5xl:w-49 @max-4xl:w-14 @max-2xl:hidden"
                       >
                         <span className="w-11 text-right type-body-14 text-primary">
-                          {shownLines(row.lines)}
+                          {row.lines === null ? "–" : shownLines(row.lines)}
                         </span>
-                        {folder && (
+                        {folder && !!row.lines && (
                           <span
                             aria-hidden
                             className="h-1.5 rounded-[1.5px] bg-data-amount-4 @max-5xl:hidden"
@@ -688,20 +725,33 @@ export function FilesView(p: FilesViewProps) {
                         role="gridcell"
                         className="w-32 type-small-13 whitespace-nowrap text-secondary @max-5xl:hidden"
                       >
-                        {lastWords(row.last, p.now)}
+                        {lastWords(row.last, p.now, offset)}
                       </span>
                       <Who main={row.main} isYou={p.isYou} href={p.personHref} />
                     </div>
                   );
                 }))}
+          {!p.instead && rest > 0 && (
+            <div
+              ref={room}
+              role="none"
+              style={{ "--rest": rest } as CSSProperties}
+              className="h-[calc(var(--rest)*2.875rem)] @max-2xl:h-[calc(var(--rest)*4rem)]"
+            />
+          )}
         </div>
       </Refreshing>
       {p.found && !p.instead && (
-        <p
-          role="status"
-          className="px-6 py-3 type-small-13 text-secondary @max-2xl:px-4 sm:@max-2xl:type-body-14"
-        >
-          {p.found.words}
+        <div className="flex flex-wrap items-center gap-4 px-6 py-3 @max-2xl:px-4">
+          <p role="status" className="type-small-13 text-secondary sm:@max-2xl:type-body-14">
+            {p.found.words}
+          </p>
+          {p.found.more && <Button onClick={p.found.more}>Show more</Button>}
+        </div>
+      )}
+      {leftOut && !p.instead && (
+        <p className="px-6 py-3 type-small-13 text-tertiary @max-2xl:px-4">
+          Commit counts leave out {BIG_COMMITS}.
         </p>
       )}
     </div>
@@ -718,35 +768,20 @@ const countsOf = (row: Row): number[] =>
 
 function Narrow({ choice, onPick }: { choice: FilterChoice; onPick: (v: string | null) => void }) {
   return (
-    <Menu modal>
-      <MenuTrigger
-        render={
-          <Filter
-            name={choice.name}
-            value={choice.options.find((o) => o.value === choice.value)?.label ?? choice.value}
-            onClear={() => onPick(null)}
-          />
-        }
-      />
-      <MenuContent
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        className="z-60 flex max-h-80 w-56 flex-col overflow-y-auto rounded-lg border border-line-strong bg-surface-raised p-1.5 shadow-pop outline-none data-closed:hidden"
-      >
-        {choice.options.length === 0 && (
-          <span className="px-2.5 py-2 type-small-13 text-secondary">Nothing to choose yet</span>
-        )}
-        {choice.options.map((o) => (
-          <Item
-            key={o.value}
-            value={o.value}
-            onSelect={() => onPick(o.value)}
-            render={<MenuItem label={o.label} />}
-          />
-        ))}
-      </MenuContent>
-    </Menu>
+    <PickMenu
+      align="start"
+      className="z-60 flex max-h-80 w-56 flex-col overflow-y-auto rounded-lg border border-line-strong bg-surface-raised p-1.5 shadow-pop outline-none data-closed:hidden"
+      options={choice.options}
+      none="Nothing to choose yet"
+      onPick={onPick}
+      face={
+        <Filter
+          name={choice.name}
+          value={choice.options.find((o) => o.value === choice.value)?.label ?? choice.value}
+          onClear={() => onPick(null)}
+        />
+      }
+    />
   );
 }
 

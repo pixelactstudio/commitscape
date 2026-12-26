@@ -11,7 +11,8 @@ import {
   repoStrip,
 } from "./compose-repo";
 import type { DrawContext, Draft } from "./draft";
-import { CARDS, type DrawnKind } from "./kinds";
+import { CARDS, shapeOf, type DrawnKind } from "./kinds";
+import { shaped } from "./shaped";
 
 type Composers = {
   [K in DrawnKind]: (data: CardData[K], ctx: DrawContext, narrow: boolean) => Draft;
@@ -31,12 +32,14 @@ const COMPOSERS: Composers = {
   organisation,
 };
 
-/** A Card of one kind from its data, before it is set in type. */
+/** A Card of one kind from its data, in the shape asked for, before it is set in type. */
 export function composeCard<K extends DrawnKind>(
   kind: K,
   data: CardData[K],
   ctx: DrawContext,
 ): Draft {
   const compose = COMPOSERS[kind] as (d: CardData[K], c: DrawContext, n: boolean) => Draft;
-  return compose(data, ctx, ctx.options.narrow && CARDS[kind].narrow);
+  const shape = shapeOf(kind) === "card" ? ctx.options.shape : "card";
+  const card = compose(data, ctx, shape === "card" && ctx.options.narrow && CARDS[kind].narrow);
+  return shape === "card" ? card : shaped(card, shape, ctx);
 }

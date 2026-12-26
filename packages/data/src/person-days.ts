@@ -8,6 +8,8 @@ export type PersonRepositoryDays = {
   private: boolean;
   made: number[];
   reviewed: number[];
+  /** Commits, each day, already counted in `made`, which holds issues opened and repositories created too. */
+  commits?: number[];
   /** Pull requests opened, each day, already counted in `made`; missing where the days were kept before they were counted apart. */
   opened?: number[];
   total: number;
@@ -24,8 +26,12 @@ export type PersonDays = {
   repositories: PersonRepositoryDays[];
   others: { repositories: number; made: number; reviewed: number };
   unnamed: { repositories: number; made: number; reviewed: number };
+  /** How many contributions of the 12 months were in private, named by GitHub or not; only for the person themselves. */
+  inPrivate?: number;
   source: "github" | "stored";
   readAt: number;
+  /** A newer copy is being read behind this one; with nothing read before, every list here is empty until then. */
+  reading?: boolean;
 };
 
 export type PersonDaysRead = {
@@ -33,7 +39,7 @@ export type PersonDaysRead = {
   before: PersonDays["before"];
   repositories: Pick<
     PersonRepositoryDays,
-    "owner" | "name" | "private" | "made" | "reviewed" | "opened"
+    "owner" | "name" | "private" | "made" | "reviewed" | "commits" | "opened"
   >[];
 };
 

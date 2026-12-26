@@ -5,7 +5,7 @@ import { matrixOf, OTHERS, strength } from "./matrix";
 import { inWindow, reviewTitle } from "./words";
 
 /** The reviews of the Window: null where the Report has none to ask for. */
-export type Reviewing = ReviewPairs | "failed" | null;
+export type Reviewing = ReviewPairs | "failed" | "reading" | null;
 
 export type Reviewers = {
   nameOf: (login: string) => string;
@@ -30,6 +30,8 @@ export function ReviewsPane({
   isYou,
   href,
 }: Reviewers & { reviews: Exclude<Reviewing, null>; window: string }) {
+  if (reviews === "reading")
+    return <Waiting title="Who reviews whom" note="Reading the reviews." />;
   if (reviews === "failed")
     return <Waiting title="Who reviews whom" note="The reviews could not be read just now." />;
   if (!reviews.read)
@@ -52,10 +54,13 @@ export function ReviewsPane({
         note={`${grouped(m.all)} ${m.all === 1 ? "review" : "reviews"} ${inWindow(window)}. The row read it, the column wrote it. A stronger square has more.`}
       />
       <div className="overflow-x-auto">
-        <table className="-m-0.75 border-separate border-spacing-0.75">
+        <table
+          className="-m-0.75 w-[calc(100%+6px)] table-fixed border-separate border-spacing-0.75"
+          style={{ minWidth: 148 + m.who.length * 48 }}
+        >
           <thead>
             <tr className="h-6">
-              <th className="w-23 min-w-23">
+              <th className="w-23">
                 <span className="sr-only">Reviewer</span>
               </th>
               {m.who.map((login) => (
@@ -64,14 +69,14 @@ export function ReviewsPane({
                   scope="col"
                   title={name(login)}
                   className={cx(
-                    "w-18 max-w-18 min-w-18 truncate text-center type-label-12-medium",
+                    "truncate text-center type-label-12-medium",
                     tone(login, "text-secondary"),
                   )}
                 >
                   {name(login)}
                 </th>
               ))}
-              <th scope="col" className="w-14 min-w-14 text-right type-label-12 text-tertiary">
+              <th scope="col" className="w-14 text-right type-label-12 text-tertiary">
                 Reviews
               </th>
             </tr>

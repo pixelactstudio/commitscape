@@ -21,15 +21,15 @@ const MONTHS = [
 const count = (n: number, one: string, more = `${one}s`): string =>
   `${grouped(n)} ${n === 1 ? one : more}`;
 
-/** A day as "2 April 2019". */
-export function fullDate(seconds: number): string {
-  const d = new Date(seconds * 1000);
+/** A day as "2 April 2019", on the Report's clock. */
+export function fullDate(seconds: number, offset = 0): string {
+  const d = new Date((seconds + offset * 60) * 1000);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-/** A month as "Mar 2021". */
-export function shortMonth(seconds: number): string {
-  const d = new Date(seconds * 1000);
+/** A month as "Mar 2021", on the Report's clock. */
+export function shortMonth(seconds: number, offset = 0): string {
+  const d = new Date((seconds + offset * 60) * 1000);
   return `${MONTHS[d.getUTCMonth()]!.slice(0, 3)} ${d.getUTCFullYear()}`;
 }
 
@@ -111,4 +111,18 @@ export function findingOf(laid: Laid, scene: Scene, you: number, span: string): 
 export function splitPath(path: string): [folder: string, name: string] {
   const i = path.lastIndexOf("/");
   return i < 0 ? ["", path] : [path.slice(0, i + 1), path.slice(i + 1)];
+}
+
+/** Where one step back after the other leads from a view of the Terrain: out of the chosen file, then folder by folder up. */
+export function waysBack(
+  trail: readonly { path: string }[],
+  folder: string,
+  path: string | null,
+): { path?: null; folder: string | null }[] {
+  const here = trail.findIndex((s) => s.path === folder);
+  const up = trail
+    .slice(0, here < 0 ? -1 : here)
+    .reverse()
+    .map((s) => ({ folder: s.path || null }));
+  return path ? [{ path: null, folder: folder || null }, ...up] : up;
 }

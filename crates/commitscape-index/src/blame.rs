@@ -124,11 +124,16 @@ pub fn blame_lines<S: BlameSource>(
 }
 
 fn chosen(lines: Option<&[Vec<Seg>]>, file: usize, n: u32) -> Vec<Seg> {
-    let Some(runs) = lines else {
-        return vec![(0, n)];
-    };
+    match lines {
+        Some(runs) => within(runs.get(file).map_or(&[], Vec::as_slice), n),
+        None => vec![(0, n)],
+    }
+}
+
+/// The runs of lines that a file of `n` lines has, in order, none twice.
+pub(crate) fn within(runs: &[Seg], n: u32) -> Vec<Seg> {
     let mut out: Vec<Seg> = Vec::new();
-    let mut runs: Vec<Seg> = runs.get(file).cloned().unwrap_or_default();
+    let mut runs = runs.to_vec();
     runs.sort_unstable();
     for (start, len) in runs {
         let end = start.saturating_add(len).min(n);

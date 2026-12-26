@@ -14,6 +14,7 @@ import { signIn } from "#/lib/auth-client";
 import { useHydrated } from "#/lib/hydrated";
 import { isTokenLost } from "#/lib/token-lost";
 import { projectsQuery, projectUseQuery } from "#/lib/queries";
+import { SETTLE, within } from "#/lib/soon";
 import { youSearch } from "#/lib/you-span";
 
 const POLL = 10_000;
@@ -25,8 +26,10 @@ const here = () =>
 export const Route = createFileRoute("/org/$owner")({
   staticData: { frame: "you" },
   validateSearch: youSearch,
-  loader: ({ params, context }) => {
-    void context.queryClient.prefetchQuery(projectsQuery(params.owner));
+  loader: ({ params, context: { queryClient } }) => {
+    const projects = projectsQuery(params.owner);
+    const answer = queryClient.prefetchQuery(projects);
+    return within(queryClient, SETTLE, [{ queryKey: projects.queryKey, answer }]);
   },
   head: ({ params }) => ({
     meta: [
@@ -184,13 +187,7 @@ function Body({ owner, onCopy }: { owner: string; onCopy: (text: string) => void
       />
     );
   if (!data || data.state === "reading")
-    return (
-      <OrgLoading
-        owner={owner}
-        done={data?.state === "reading" ? data.done : null}
-        of={data?.state === "reading" ? data.of : null}
-      />
-    );
+    return <OrgLoading owner={owner} done={data?.of ? data.done : null} of={data?.of || null} />;
   if (data.state === "sign_in")
     return (
       <Stated

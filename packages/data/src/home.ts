@@ -109,6 +109,8 @@ export type LatelyFeed = {
 
 export type RepositoryWeek = {
   commits: number;
+  /** How many of the commits Bots made. */
+  bots: number;
   people: number;
   newcomers: number;
   opened: number;
@@ -116,6 +118,13 @@ export type RepositoryWeek = {
   reviews: number;
   releases: number;
 };
+
+/** Who made some commits, in words: the people, and what Bots made of them. */
+export function madeBy(people: number, bots: number): string {
+  if (people === 0 && bots > 0) return "by bots";
+  const by = `by ${people.toLocaleString("en-US")} ${people === 1 ? "person" : "people"}`;
+  return bots > 0 ? `${by}, ${bots.toLocaleString("en-US")} by bots` : by;
+}
 
 export type MyRepository = {
   id: string;

@@ -13,40 +13,46 @@ async function headSections(dir: string): Promise<Record<string, unknown>> {
   return text ? (JSON.parse(text.toString("utf8")) as Record<string, unknown>) : {};
 }
 
-/** Works out the standard screens of a Build's pack with `commitscape screens`, adds the Head Sections `commitscape build` wrote beside it as `sections.json`, and stores them beside the pack under `key`, as one gzipped JSON object the engine service fetches with the pack and answers from without working them out. When the screens fail, it stores the Head Sections alone and throws. Returns how many answers it stored. */
-export async function storeScreens(
+export type Screens = { answers: Record<string, unknown>; failure: Error | null };
+
+/** Works out the standard screens of a Build's pack with `commitscape screens` and adds the Head Sections `commitscape build` wrote beside it as `sections.json`. When the screens fail, the answer is the Head Sections alone and why. */
+export async function makeScreens(
   run: Runner,
-  storage: Storage,
   made: {
     bin: string;
     pack: string;
     dir: string;
-    key: string;
     env: NodeJS.ProcessEnv;
     timeoutMs: number;
     nice?: number;
     commits?: number;
   },
-): Promise<number> {
+): Promise<Screens> {
   const out = join(made.dir, "screens.json");
   const sections = await headSections(made.dir);
-  const store = (answers: Record<string, unknown>) =>
-    storage.put(made.key, gzipSync(JSON.stringify(answers)), { type: "application/gzip" });
   const memoryMb = peakMb("screens", { commits: made.commits ?? 0, sizeKb: 0 });
   const ran = await run(made.bin, ["screens", made.pack, "--out", out], made.env, made.timeoutMs, {
     ...(made.nice === undefined ? {} : { nice: made.nice }),
     memoryMb,
   });
-  if (ran.code !== 0) {
-    if (Object.keys(sections).length > 0) await store(sections);
-    throw new Error(
-      ran.timedOut
-        ? "working out the screens took too long"
-        : `working out the screens failed: ${ran.stderr.trim().split("\n").at(-1) ?? ""}`,
-    );
-  }
+  if (ran.code !== 0)
+    return {
+      answers: sections,
+      failure: new Error(
+        ran.timedOut
+          ? "working out the screens took too long"
+          : `working out the screens failed: ${ran.stderr.trim().split("\n").at(-1) ?? ""}`,
+      ),
+    };
   const screens = JSON.parse((await readFile(out)).toString("utf8")) as Record<string, unknown>;
-  const answers = { ...screens, ...sections };
-  await store(answers);
-  return Object.keys(answers).length;
+  return { answers: { ...screens, ...sections }, failure: null };
+}
+
+/** Stores what `makeScreens` made beside the pack under `key`, as one gzipped JSON object the engine service fetches with the pack and answers from without working them out. Returns how many answers it stored, and throws when the screens failed, once the Head Sections are stored. */
+export async function storeScreens(storage: Storage, key: string, made: Screens): Promise<number> {
+  const count = Object.keys(made.answers).length;
+  if (count > 0 || !made.failure)
+    await storage.put(key, gzipSync(JSON.stringify(made.answers)), { type: "application/gzip" });
+  if (made.failure) throw made.failure;
+  return count;
 }

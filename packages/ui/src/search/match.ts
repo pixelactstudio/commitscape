@@ -74,13 +74,72 @@ export function distance(title: string, q: string): number {
   return /[\s/_.#-]/.test(name.charAt(at - 1)) ? 2 : 3;
 }
 
-/** What was found in groups, the group holding the closest name first; a thing found twice is listed once, the first time. */
+const LEADING: readonly SearchKindId[] = ["page", "repository", "person", "github"];
+
+/** Whether a repository, a page or a person is called what was typed: 0 exactly, 1 by the start of its name, 9 not, or not one of them. */
+export function named(hit: SearchHit, q: string): number {
+  const thing = hit.kind === "github" ? /^(repo|person):/.test(hit.id) : LEADING.includes(hit.kind);
+  if (!q || !thing) return 9;
+  const names = [
+    hit.title,
+    hit.title.split("/").at(-1) ?? "",
+    hit.id.startsWith("person:") ? hit.id.slice("person:".length) : "",
+  ];
+  const far = Math.min(...names.map((n) => distance(n, q)));
+  return far <= 1 ? far : 9;
+}
+
+/** The list with what was on screen down to the chosen line left as it was, and what has come late under it. */
+export function holdAbove(
+  before: readonly SearchGroup[],
+  after: readonly SearchGroup[],
+  chosen: string,
+): readonly SearchGroup[] {
+  const fresh = new Map(after.flatMap((g) => g.hits).map((h) => [h.id, h]));
+  const at = before.findIndex((g) => g.hits.some((h) => h.id === chosen));
+  const held = before[at];
+  if (!held || !fresh.has(chosen)) return after;
+  const row = held.hits.findIndex((h) => h.id === chosen);
+  const kept = [...before.slice(0, at), { ...held, hits: held.hits.slice(0, row + 1) }].map(
+    (g) => ({
+      ...g,
+      hits: g.hits.flatMap((h) => fresh.get(h.id) ?? []),
+    }),
+  );
+  const shown = new Set(kept.flatMap((g) => g.hits.map((h) => h.id)));
+  const rest = after.map((g) => ({ ...g, hits: g.hits.filter((h) => !shown.has(h.id)) }));
+  const same = rest.find((g) => g.id === held.id);
+  const above = new Set(kept.map((g) => g.id));
+  return [
+    ...kept.map((g, i) =>
+      i === at ? { ...g, hits: [...g.hits, ...(same?.hits ?? [])], note: same?.note } : g,
+    ),
+    ...rest.flatMap((g) =>
+      g === same || g.hits.length === 0 ? [] : [above.has(g.id) ? { ...g, id: `${g.id}:late` } : g],
+    ),
+  ].filter((g) => g.hits.length > 0);
+}
+
+/** What was found in groups, repositories, pages and people called what was typed first, then the group holding the closest name; a thing found twice is listed once, the first time. */
 export function grouped(
   hits: readonly SearchHit[],
   q: string,
   kind: SearchKindId | null,
 ): SearchGroup[] {
   const seen = new Set<string>();
+  const top: SearchHit[] = [];
+  const leading = kind
+    ? []
+    : hits
+        .filter((h) => named(h, q) < 9)
+        .sort(
+          (a, b) => named(a, q) - named(b, q) || LEADING.indexOf(a.kind) - LEADING.indexOf(b.kind),
+        );
+  for (const hit of leading)
+    if (!seen.has(hit.id) && top.length < PER_GROUP) {
+      seen.add(hit.id);
+      top.push(hit);
+    }
   const groups = new Map<
     string,
     { label: string; kind: SearchKindId; hits: { hit: SearchHit; far: number }[] }
@@ -95,7 +154,8 @@ export function grouped(
     groups.set(label, group);
   }
   const limit = kind ? PER_KIND : PER_GROUP;
-  return [...groups.values()]
+  const best = top.length > 0 ? [{ id: "best", label: "Best match", hits: top }] : [];
+  const rest: SearchGroup[] = [...groups.values()]
     .map((g) => ({
       ...g,
       hits: g.hits.sort((a, b) => a.far - b.far),
@@ -103,25 +163,27 @@ export function grouped(
     }))
     .sort((a, b) => a.best - b.best || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))
     .map((g) => {
-      const named = g.hits.filter((h) => h.far < FURTHER);
+      const matching = g.hits.filter((h) => h.far < FURTHER);
       return {
         id: g.label,
         label: g.label,
-        hits: [...named.slice(0, limit), ...g.hits.slice(named.length)].map((h) => h.hit),
+        hits: [...matching.slice(0, limit), ...g.hits.slice(matching.length)].map((h) => h.hit),
         note:
-          named.length > limit
+          matching.length > limit
             ? kind === "pull" && /^\d+$/.test(q)
               ? `and more of #${q}. Type the next number`
-              : `and ${inFull(named.length - limit)} more. Type on to narrow them`
+              : `and ${inFull(matching.length - limit)} more. Type on to narrow them`
             : undefined,
       };
     });
+  return [...best, ...rest];
 }
 
 /** The same hits in the two groups of a phone: the repository on screen, and the rest. */
 export function nearAndFar(groups: readonly SearchGroup[], here: string): SearchGroup[] {
-  const all = groups.flatMap((g) => g.hits);
+  const all = groups.filter((g) => g.id !== "best").flatMap((g) => g.hits);
   return [
+    ...groups.filter((g) => g.id === "best"),
     { id: "near", label: `In ${here}`, hits: all.filter((h) => h.near) },
     { id: "far", label: "Elsewhere", hits: all.filter((h) => !h.near) },
   ].filter((g) => g.hits.length > 0);

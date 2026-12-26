@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tansta
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { PRODUCT, type MyRepository } from "@commitscape/data";
 import { reasonOf } from "@commitscape/ui/arriving";
-import { Button, Notice, PageFailed, useNotify } from "@commitscape/ui/ds";
+import { Button, Notice, PageFailed, useNotify, useNow } from "@commitscape/ui/ds";
 import {
   RepositoriesActions,
   RepositoriesSkeleton,
@@ -18,6 +18,7 @@ import { startBuild } from "#/functions/repos";
 import { useHydrated } from "#/lib/hydrated";
 import { usePin } from "#/lib/pins";
 import { dashboardQuery, myRepositoriesQuery, needsQuery } from "#/lib/queries";
+import { soon } from "#/lib/soon";
 
 const SETTLE = 400;
 
@@ -41,9 +42,8 @@ export const Route = createFileRoute("/repositories")({
     void client.prefetchQuery(dashboardQuery());
     const asked = client.prefetchQuery(needsQuery());
     await client.ensureQueryData(myRepositoriesQuery());
-    await Promise.race([asked, new Promise<void>((go) => setTimeout(go, SETTLE))]);
+    await soon(asked, SETTLE);
     return {
-      now: Math.floor(Date.now() / 1000),
       needsDrawn: client.getQueryData(needsQuery().queryKey) !== undefined,
     };
   },
@@ -65,7 +65,8 @@ export const Route = createFileRoute("/repositories")({
 });
 
 function Repositories() {
-  const { now, needsDrawn } = Route.useLoaderData();
+  const { needsDrawn } = Route.useLoaderData();
+  const now = useNow();
   const hydrated = useHydrated();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });

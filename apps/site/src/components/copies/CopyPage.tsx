@@ -9,8 +9,8 @@ import {
   orgOfProjects,
   OrgView,
   queryOf,
-  SCREEN_SKELETONS,
   ScreenColumn,
+  ScreenSkeleton,
   screensOf,
   sidesOf,
   SourceContext,
@@ -31,7 +31,13 @@ import {
   VersusCopy,
 } from "@commitscape/ui/copies";
 import { ProofDoc } from "@commitscape/ui/person";
-import { Button, useNotify, useSiteParts, type FrameNav } from "@commitscape/ui/ds";
+import {
+  Button,
+  DrawnAsOfContext,
+  useNotify,
+  useSiteParts,
+  type FrameNav,
+} from "@commitscape/ui/ds";
 import { copyGit, copySource } from "#/lib/copies";
 import { useHydrated } from "#/lib/hydrated";
 
@@ -103,7 +109,9 @@ function SharedCopy({ copy }: { copy: Copy }) {
       narrow={person}
       foot={person ? undefined : copyFoot(copy)}
     >
-      <Body copy={copy} onCopyLink={copyLink} />
+      <DrawnAsOfContext value={copy.at}>
+        <Body copy={copy} onCopyLink={copyLink} />
+      </DrawnAsOfContext>
     </CopyShell>
   );
 }
@@ -217,20 +225,21 @@ function CopiedReportPage({ copy, report }: { copy: Copy; report: CopiedReport }
     ),
     link: (r) => `${path}${queryOf(r)}`,
   };
-  const Opening = SCREEN_SKELETONS[asked.screen];
   if (!hydrated)
     return (
       <Workspace slots={slots} route={asked} screens={screensOf(!!git)}>
         <div aria-busy="true" aria-label="Opening the Report">
           <ScreenColumn wide={asked.screen === "universe"}>
-            <Opening />
+            <ScreenSkeleton route={asked} />
           </ScreenColumn>
         </div>
       </Workspace>
     );
   return (
     <SourceContext value={source}>
-      <App route={asked} go={go} slots={slots} logins={logins} {...(git ? { git } : {})} />
+      <DrawnAsOfContext value={copy.at}>
+        <App route={asked} go={go} slots={slots} logins={logins} {...(git ? { git } : {})} />
+      </DrawnAsOfContext>
     </SourceContext>
   );
 }

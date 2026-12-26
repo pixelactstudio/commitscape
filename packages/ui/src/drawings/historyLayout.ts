@@ -1,4 +1,5 @@
-import { clamp, heights, land, mono, peak, sum } from "./math";
+import { land, mono } from "./curve";
+import { clamp, heights, peak, sum } from "./math";
 
 /** Weeks to a point. */
 export const BUCKET = 4;

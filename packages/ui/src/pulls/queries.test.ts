@@ -6,7 +6,7 @@ import { changesQuery, listPagesQuery, listQuery, pairsQuery } from "./queries";
 const git = { id: "gh:acme/rocket@git1" } as unknown as GitSource;
 
 test("the reviewers a pull request reads are kept under an address of their own, not the People page's", () => {
-  expect(pairsQuery(git, { window: "1y" }).queryKey).not.toEqual(
+  expect(pairsQuery(git, { window: "1y" }, "ada").queryKey).not.toEqual(
     gitKey(git, "review-pairs", JSON.stringify({ window: "1y" })),
   );
 });

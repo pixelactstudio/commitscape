@@ -1,4 +1,5 @@
-import { f1, land, mono, peak, spot, type Point } from "./math";
+import { land, mono } from "./curve";
+import { f1, peak, spot, type Point } from "./math";
 
 export function layoutSign(
   values: readonly (number | null)[],

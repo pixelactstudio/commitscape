@@ -10,14 +10,15 @@ import {
   type ReactNode,
 } from "react";
 import { useRouteContext } from "@tanstack/react-router";
-import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { DIALOG, SignInPrompt, VEIL } from "@commitscape/ui/arriving";
+import { later } from "@commitscape/ui";
+import { Opening } from "@commitscape/ui/ds";
 import { isOpenPage } from "#/lib/access";
-import { here, keepIntent, takeIntent } from "#/lib/account";
-import { signIn } from "#/lib/auth-client";
-import { track } from "#/lib/analytics";
+import { here, takeIntent } from "#/lib/account";
+import type { SignInDialogProps, Wanted } from "#/components/SignInDialog";
 
-type Wanted = { next: string; intent?: { action: string; data: unknown } };
+const SignInDialog = later<SignInDialogProps>(() =>
+  import("#/components/SignInDialog").then((m) => m.SignInDialog),
+);
 
 type Account = {
   signedIn: boolean;
@@ -83,41 +84,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       <div className="contents" onClickCapture={caught}>
         {children}
       </div>
-      <SignInDialog wanted={wanted} onClose={() => setWanted(null)} />
+      <Opening open={wanted !== null}>
+        {(open) => <SignInDialog open={open} wanted={wanted} onClose={() => setWanted(null)} />}
+      </Opening>
     </AccountContext>
-  );
-}
-
-/** The pop-up that asks to sign in, and then does what was wanted. */
-function SignInDialog({ wanted, onClose }: { wanted: Wanted | null; onClose: () => void }) {
-  const [state, setState] = useState<"ready" | "starting" | "failed">("ready");
-  const start = async () => {
-    if (!wanted) return;
-    setState("starting");
-    track("sign in started", { next: "pop-up" });
-    if (wanted.intent) keepIntent(wanted.intent.action, wanted.intent.data);
-    if (await signIn(wanted.next)) setState("failed");
-  };
-  const close = () => {
-    setState("ready");
-    onClose();
-  };
-  return (
-    <Dialog open={wanted !== null} onOpenChange={(open: boolean) => !open && close()}>
-      <DialogBackdrop className={VEIL} />
-      <DialogContent className={`${DIALOG} sm:w-[min(440px,calc(100vw-2rem))]`}>
-        <SignInPrompt
-          title={
-            <DialogTitle className="m-0 type-heading-20 text-primary">
-              Sign in with GitHub to go on
-            </DialogTitle>
-          }
-          starting={state === "starting"}
-          failed={state === "failed"}
-          onSignIn={() => void start()}
-          onClose={close}
-        />
-      </DialogContent>
-    </Dialog>
   );
 }

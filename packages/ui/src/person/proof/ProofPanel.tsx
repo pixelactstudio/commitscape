@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { Calendar, X } from "@untitledui/icons";
 import { Checkbox, Choice, cx, IconButton, Option, PhoneChoice, ring } from "../../ds";
 import { num } from "../../drawings/format";
+import { day, dayAt } from "../../format";
 import type { RepositoryRow } from "./owners";
 import { ProofOwners } from "./ProofOwners";
 
@@ -22,6 +23,8 @@ export type ProofPanelProps = {
   to: string;
   onPeriod: (period: Period) => void;
   onDates: (from: string, to: string) => void;
+  /** Why the dates cannot be read, said beside them. */
+  fault?: string | null;
   /** The organisation or repository the address narrows it to. */
   filter: string | null;
   onFilter: (filter: string | null) => void;
@@ -87,13 +90,7 @@ export function ProofPanel(props: ProofPanelProps) {
       />
     </label>
   );
-  const long = (iso: string) =>
-    new Intl.DateTimeFormat("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      timeZone: "UTC",
-    }).format(new Date(`${iso}T00:00:00Z`));
+  const long = (iso: string) => day(dayAt(Date.parse(`${iso}T00:00:00Z`) / 1000));
   return (
     <div className="flex flex-col">
       <Part title="Period">
@@ -111,6 +108,11 @@ export function ProofPanel(props: ProofPanelProps) {
           onChange={props.onPeriod}
           className="sm:hidden"
         />
+        {props.fault && (
+          <p role="alert" className="type-small-13 text-act">
+            {props.fault}
+          </p>
+        )}
         {props.period === "dates" ? (
           <div className="flex gap-2">
             {date("From", props.from, (v) => props.onDates(v, v > props.to ? v : props.to))}

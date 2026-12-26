@@ -48,7 +48,7 @@ fn analysis(idx: &commitscape_core::Index) -> Analysis<'_> {
 }
 
 #[test]
-fn the_pulse_counts_each_day_and_hour_on_the_authors_own_clock() {
+fn the_pulse_counts_days_on_the_report_clock_and_hours_on_the_authors_own() {
     let idx = week();
     let pulse = analysis(&idx).pulse(None);
     assert_eq!(pulse.commits, 7, "the merge is left out");
@@ -132,6 +132,30 @@ fn a_rebased_commit_counts_on_the_day_it_landed_and_the_hour_it_was_written() {
     assert_eq!(at(4, 10), 1);
 }
 
+#[test]
+fn a_report_has_one_clock_the_one_most_people_commit_on() {
+    let idx = index(
+        &[
+            c(0, "alice@x.org", &["a.rs"]).local(12, 0, 0),
+            c(1, "renovate[bot] <bot@x.org>", &["a.rs"]).local(12, 0, 0),
+            c(3, "alice@x.org", &["a.rs"]).local(0, 1, 330),
+        ],
+        &[h("a.rs", 10, 5)],
+    );
+    let a = Analysis::new(&idx, Window::all(EPOCH + 4 * DAY), options());
+    assert_eq!(a.offset(), Some(330), "a tie goes to the newest");
+    assert_eq!(a.day(EPOCH + 2 * DAY + 18 * 3600 + 31 * 60), MONDAY + 3);
+    assert_eq!(
+        a.day_start(MONDAY + 3),
+        EPOCH + 2 * DAY + 18 * 3600 + 30 * 60
+    );
+    assert_eq!(a.pulse(None).first_day, MONDAY);
+    assert_eq!(a.pulse(None).days, vec![1, 1, 0, 1, 0]);
+    let none = index(&[], &[]);
+    let a = Analysis::new(&none, Window::all(EPOCH), options());
+    assert_eq!((a.offset(), a.clock(5)), (None, 5));
+}
+
 fn person(idx: &commitscape_core::Index, email: &str) -> commitscape_core::AuthorId {
     idx.authors
         .iter()
@@ -176,17 +200,17 @@ fn contributors_rank_by_commits_with_their_days() {
                 4,
                 2,
                 minutes(2, 10, 0),
-                minutes(5, 2, 5)
+                minutes(5, 9, 5)
             ),
             (
                 "alice@x.org".to_string(),
                 3,
                 3,
-                minutes(0, 9, 15),
+                minutes(0, 3, 45),
                 minutes(6, 12, 0)
             ),
         ],
-        "first and last on each author's own clock"
+        "first and last are moments, whatever the author's clock"
     );
 }
 

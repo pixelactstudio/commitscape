@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "@untitledui/icons";
-import { DIGEST_PATH, WEEK, type Digest } from "@commitscape/data";
+import { DIGEST_PATH, madeBy, WEEK, type Digest } from "@commitscape/data";
 import { useSection } from "../data";
 import { Fact, IconButton, Notice, Pane, PaneHeader, PaneRow, SkeletonRow } from "../ds";
 import { date, grouped, many } from "../format";
@@ -22,8 +22,8 @@ function Head({ d, go }: { d: Digest; go: ScreenProps["go"] }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h2 className="type-title-28 text-balance text-primary">
           {d.commits === 0
-            ? "No commits this week"
-            : `${many(d.commits, "commit", "commits")} by ${many(d.people, "person", "people")} in a week`}
+            ? "No commits that week"
+            : `${many(d.commits, "commit", "commits")} ${madeBy(d.people, d.bots)} in a week`}
         </h2>
         <p className="type-body-14 text-secondary">
           The week of {date(d.from)}, Monday to Sunday in UTC, up to {date(d.to)}. Commits on the
@@ -77,7 +77,7 @@ function Newcomers({ d }: { d: Digest }) {
     <Pane>
       <PaneHeader
         title={n === 0 ? "No first commits" : `${many(n, "person", "people")} made a first commit`}
-        note="People whose first commit came this week."
+        note="People whose first commit came that week."
       />
       {n > 0 && (
         <ul className={ROWS}>
@@ -111,7 +111,7 @@ function VitalsChange({ d }: { d: Digest }) {
         note="Read once a week, compared with the week before."
       />
       {!v.now ? (
-        <Quiet>The Vitals were not read for this week.</Quiet>
+        <Quiet>The Vitals were not read for that week.</Quiet>
       ) : !v.before ? (
         <Quiet>No reading of the week before to compare with: the first one is kept now.</Quiet>
       ) : changed.length === 0 ? (
@@ -135,7 +135,7 @@ function Shipped({ d }: { d: Digest }) {
     <Pane className="border-b border-line-default">
       <PaneHeader title="Merged and released" />
       {d.releases.length === 0 && list.length === 0 ? (
-        <Quiet>Nothing merged or released this week.</Quiet>
+        <Quiet>Nothing merged or released that week.</Quiet>
       ) : (
         <ul className={ROWS}>
           {d.releases.map((r) => (

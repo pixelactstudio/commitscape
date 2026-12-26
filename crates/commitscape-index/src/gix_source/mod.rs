@@ -1,12 +1,14 @@
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
 use commitscape_core::{Oid, RepoIdentity};
 use gix::objs::TreeRefIter;
 
+use crate::hunks::{Compared, Pair, Tag};
 use crate::mailmap::Mailmap;
 use crate::source::{
-    BlameCommit, BlameSource, BlameThreads, BlobSink, CommitSink, HeadChange, HeadEntry, InParent,
-    Indexed, LineSink, LineWork, Moves, Parents, RepoSource, WalkStats,
+    BlameCommit, BlameSource, BlameThreads, BlobSink, CommitSink, Comparing, Files, HeadChange,
+    HeadEntry, InParent, Indexed, Moves, Opener, Parents, RepoSource, TextSink, WalkStats,
 };
 
 macro_rules! git_ctx {
@@ -20,11 +22,21 @@ macro_rules! git_ctx {
 
 mod blame;
 mod blobs;
-mod lines;
+mod commits;
+mod entries;
+mod folders;
+#[cfg(test)]
+pub(crate) mod made;
+mod objects;
+mod on_demand;
 mod review;
+mod state;
 mod tree_diff;
+mod versions;
 mod walk;
 
+pub use entries::{Held, Lookup};
+use objects::{Kind, Packs, Stored};
 pub use review::TreeChange;
 
 const OBJECT_CACHE_BYTES: usize = 4 * 1024 * 1024;
@@ -65,6 +77,9 @@ pub struct GixRepo {
     repo: gix::Repository,
     sync: gix::ThreadSafeRepository,
     path: PathBuf,
+    packs: Arc<OnceLock<Packs>>,
+    outside: Arc<OnceLock<Vec<Oid>>>,
+    is_local: bool,
 }
 
 impl GixRepo {
@@ -80,7 +95,22 @@ impl GixRepo {
             repo,
             sync,
             path: path.to_path_buf(),
+            packs: Arc::default(),
+            outside: Arc::default(),
+            is_local: false,
         })
+    }
+
+    fn packs(&self) -> &Packs {
+        self.packs.get_or_init(|| Packs::open(&self.sync.objects))
+    }
+
+    fn outside(&self) -> Result<&[Oid], GixError> {
+        if let Some(outside) = self.outside.get() {
+            return Ok(outside);
+        }
+        let outside = versions::outside(&self.repo, self.packs())?;
+        Ok(self.outside.get_or_init(|| outside))
     }
 
     fn to_oid(id: &gix::hash::oid) -> Result<Oid, GixError> {
@@ -194,18 +224,22 @@ impl GixRepo {
             if !HISTORY_REFS.iter().any(|p| name.starts_with(p)) {
                 continue;
             }
-            let Ok(id) = reference.peel_to_id() else {
-                continue;
+            let target = reference.target().try_id().map(ToOwned::to_owned);
+            let id = match target.filter(|id| self.is_packed_commit(id)) {
+                Some(id) => id,
+                None => {
+                    let Ok(id) = reference.peel_to_id() else {
+                        continue;
+                    };
+                    let id = id.detach();
+                    let header = self.repo.find_header(id);
+                    if !header.is_ok_and(|h| h.kind().is_commit()) {
+                        continue;
+                    }
+                    id
+                }
             };
-            let id = id.detach();
-            let is_commit = self
-                .repo
-                .find_header(id)
-                .map(|h| h.kind().is_commit())
-                .unwrap_or(false);
-            if is_commit {
-                tips.push((String::from_utf8_lossy(&name).into_owned(), id));
-            }
+            tips.push((String::from_utf8_lossy(&name).into_owned(), id));
         }
         if tips.is_empty() {
             return Err(GixError::NoCommits {
@@ -213,6 +247,39 @@ impl GixRepo {
             });
         }
         Ok(tips)
+    }
+
+    fn is_packed_commit(&self, id: &gix::hash::oid) -> bool {
+        let packs = self.packs();
+        let at = Self::to_oid(id).ok().and_then(|id| packs.find(&id));
+        at.and_then(|at| packs.entry(at))
+            .is_some_and(|entry| entry.stored == Stored::Whole(Kind::Commit))
+    }
+
+    fn files_through_gix(&self, tree: gix::ObjectId) -> Result<Vec<HeadEntry>, GixError> {
+        let tree = git_ctx!(self.repo.find_tree(tree), "reading the HEAD tree")?;
+        let mut recorder = gix::traverse::tree::Recorder::default();
+        git_ctx!(
+            gix::traverse::tree::breadthfirst(
+                TreeRefIter::from_bytes(&tree.data, self.repo.object_hash()),
+                gix::traverse::tree::breadthfirst::State::default(),
+                &self.repo.objects,
+                &mut recorder,
+            ),
+            "walking the HEAD tree"
+        )?;
+        let mut files = Vec::with_capacity(recorder.records.len());
+        for entry in recorder.records {
+            if !entry.mode.is_blob_or_symlink() {
+                continue;
+            }
+            files.push(HeadEntry {
+                path: entry.filepath.into(),
+                blob: Self::to_oid(entry.oid.as_ref())?,
+                symlink: entry.mode.is_link(),
+            });
+        }
+        Ok(files)
     }
 
     fn worktree_mailmap(&self) -> Result<Option<Vec<u8>>, GixError> {
@@ -407,29 +474,11 @@ impl RepoSource for GixRepo {
 
     fn head_files(&self) -> Result<Vec<HeadEntry>, Self::Error> {
         let head = git_ctx!(self.repo.head_commit(), "resolving HEAD")?;
-        let tree = git_ctx!(head.tree(), "reading the HEAD tree")?;
-        let mut recorder = gix::traverse::tree::Recorder::default();
-        git_ctx!(
-            gix::traverse::tree::breadthfirst(
-                TreeRefIter::from_bytes(&tree.data, self.repo.object_hash()),
-                gix::traverse::tree::breadthfirst::State::default(),
-                &self.repo.objects,
-                &mut recorder,
-            ),
-            "walking the HEAD tree"
-        )?;
-        let mut files = Vec::with_capacity(recorder.records.len());
-        for entry in recorder.records {
-            if !entry.mode.is_blob_or_symlink() {
-                continue;
-            }
-            files.push(HeadEntry {
-                path: entry.filepath.into(),
-                blob: Self::to_oid(entry.oid.as_ref())?,
-                symlink: entry.mode.is_link(),
-            });
+        let tree = git_ctx!(head.tree_id(), "reading the HEAD tree")?.detach();
+        match folders::files_of(self.packs(), Self::to_oid(tree.as_ref())?) {
+            Some(files) => Ok(files),
+            None => self.files_through_gix(tree),
         }
-        Ok(files)
     }
 
     fn head_changes(&self, since: Oid) -> Result<Option<Vec<HeadChange>>, Self::Error> {
@@ -442,6 +491,11 @@ impl RepoSource for GixRepo {
         let old_tree = git_ctx!(old.tree_id(), "reading an earlier HEAD tree")?.detach();
         let head = git_ctx!(self.repo.head_commit(), "resolving HEAD")?;
         let tree = git_ctx!(head.tree_id(), "reading the HEAD tree")?.detach();
+        let from = Self::to_oid(old_tree.as_ref())?;
+        let to = Self::to_oid(tree.as_ref())?;
+        if let Some(changes) = folders::changes_between(self.packs(), from, to) {
+            return Ok(Some(changes));
+        }
 
         let mut differ = tree_diff::TreeDiffer::new(self.repo.object_hash());
         let mut changed = Vec::new();
@@ -471,13 +525,72 @@ impl RepoSource for GixRepo {
         blobs::read(self, blobs, sink)
     }
 
-    fn count_lines(
+    fn reading_order(&self, blobs: &[Oid]) -> Vec<usize> {
+        blobs::in_pack_order(self, blobs)
+            .into_iter()
+            .map(|(_, place)| place)
+            .collect()
+    }
+
+    fn opener(&self) -> Option<Opener<Self>> {
+        let threads = self.threads();
+        Some(Box::new(move || threads.local()))
+    }
+
+    fn compare_versions(
         &self,
-        work: &[LineWork<'_>],
+        runs: &[&[Pair]],
         until: Option<std::time::Instant>,
-        sink: LineSink<'_>,
+    ) -> Result<Vec<Option<Compared>>, Self::Error> {
+        versions::compare(self, runs, until)
+    }
+
+    fn compare_at(
+        &self,
+        before: Option<(Oid, &[u8])>,
+        after: Option<(Oid, &[u8])>,
+    ) -> Result<Compared, Self::Error> {
+        versions::compare_at(self, before, after)
+    }
+
+    fn with_versions(
+        &self,
+        parts: usize,
+        work: Comparing<'_, Self::Error>,
     ) -> Result<(), Self::Error> {
-        lines::count(self, work, until, sink)
+        on_demand::with_versions(self, parts, work)
+    }
+
+    fn read_versions(&self, versions: &[Tag], sink: TextSink<'_>) -> Result<(), Self::Error> {
+        versions::read(self, versions, sink)
+    }
+
+    fn sizes_of(&self, versions: &[Tag]) -> Result<Vec<Option<u64>>, Self::Error> {
+        versions::sizes(self, versions)
+    }
+
+    fn blob_at(&self, commit: Oid, path: &[u8]) -> Result<Option<Oid>, Self::Error> {
+        versions::blob_at(&self.repo, commit, path)
+    }
+
+    fn files_lost(&self, commit: Oid, parent: Oid) -> Result<Files, Self::Error> {
+        Ok(blame::moves(self, commit, parent)?.deleted)
+    }
+
+    fn text_of(&self, blob: Oid) -> Result<Option<Vec<u8>>, Self::Error> {
+        versions::text_of(&self.repo, blob)
+    }
+
+    fn blobs_at(&self, wanted: &[(Oid, &[u8])]) -> Result<Vec<Option<Oid>>, Self::Error> {
+        versions::blobs_at(self, wanted)
+    }
+
+    fn read_texts(&self, blobs: &[Oid], sink: TextSink<'_>) -> Result<(), Self::Error> {
+        versions::read_texts(self, blobs, sink)
+    }
+
+    fn blob_sizes(&self, blobs: &[Oid]) -> Result<Vec<Option<u64>>, Self::Error> {
+        versions::blob_sizes(self, blobs)
     }
 
     fn head_history(
@@ -598,6 +711,8 @@ impl RepoSource for GixRepo {
 pub struct GixThreads {
     sync: gix::ThreadSafeRepository,
     path: PathBuf,
+    packs: Arc<OnceLock<Packs>>,
+    outside: Arc<OnceLock<Vec<Oid>>>,
 }
 
 impl GixRepo {
@@ -605,6 +720,8 @@ impl GixRepo {
         GixThreads {
             sync: self.sync.clone(),
             path: self.path.clone(),
+            packs: self.packs.clone(),
+            outside: self.outside.clone(),
         }
     }
 }
@@ -620,6 +737,9 @@ impl BlameThreads for GixThreads {
             repo,
             sync: self.sync.clone(),
             path: self.path.clone(),
+            packs: self.packs.clone(),
+            outside: self.outside.clone(),
+            is_local: true,
         }
     }
 }

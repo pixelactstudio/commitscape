@@ -29,6 +29,16 @@ describe("circles", () => {
     }
   });
 
+  test("many circles of mixed sizes are placed without touching", () => {
+    const many = Array.from({ length: 120 }, (_, i) => Math.round(900 / (i + 1)) + (i % 3));
+    const unit = circleUnit(many, BOX);
+    const circles = packCircles(many, { ...BOX, unit });
+    expect(circles).toHaveLength(many.length);
+    for (const [at, a] of circles.entries())
+      for (const b of circles.slice(at + 1))
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r + 1.1);
+  });
+
   test("a very large side shrinks the scale for both", () => {
     const large = Array.from({ length: 120 }, (_, i) => 5_000 - i * 30);
     expect(circleUnit(large, BOX)).toBeLessThan(circleUnit(commits, BOX));
@@ -62,5 +72,5 @@ test("what waits falls at each release", () => {
     max: 4,
   });
   expect(pile.releases).toEqual([expect.objectContaining({ name: "v1", day: 2, x: 20, y: 6 })]);
-  expect(pile.line).toBe("M0 81L10 56L20 6L20 106L20 106L30 31");
+  expect(pile.line).toBe("M0 81l10-25 10-50v100l10-75");
 });

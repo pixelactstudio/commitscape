@@ -10,7 +10,7 @@ export type CardSubject = "person" | "place" | "versus" | "repository" | "organi
 export type CardShape = "card" | "strip" | "preview";
 
 /** Raised when Cards are drawn differently, so stored pictures are drawn again. */
-export const CARD_DESIGN = 11;
+export const CARD_DESIGN = 12;
 
 export const CARD_SIZE = { width: 480, height: 240 };
 export const NARROW_SIZE = { width: 344, height: 232 };
@@ -64,9 +64,19 @@ export const CARDS: Record<DrawnKind, Spec> = {
   organisation: spec("organisation", "An island is a project, as large as its code."),
 };
 
-export function sizeOf(kind: DrawnKind, narrow = false): { width: number; height: number } {
-  if (kind === "strip" || kind === "repo-strip") return STRIP_SIZE;
-  if (kind === "preview") return PREVIEW_SIZE;
+/** The shape a Card has by itself: the strips and the link preview that show no other Card. */
+export const shapeOf = (kind: DrawnKind): CardShape =>
+  kind === "preview" ? "preview" : kind === "strip" || kind === "repo-strip" ? "strip" : "card";
+
+export function sizeOf(
+  kind: DrawnKind,
+  narrow = false,
+  asked: CardShape = "card",
+): { width: number; height: number } {
+  const own = shapeOf(kind);
+  const shape = own === "card" ? asked : own;
+  if (shape === "strip") return STRIP_SIZE;
+  if (shape === "preview") return PREVIEW_SIZE;
   return narrow && CARDS[kind].narrow ? NARROW_SIZE : CARD_SIZE;
 }
 

@@ -1,7 +1,7 @@
 import { memo, useMemo } from "react";
 import { dateMarks, dayName, dayOf, fit, MONTHS, num } from "./format";
 import { useArrival, usePointer, useTween, useWidth } from "./hooks";
-import { clamp, f1, paint, periodOf, sum } from "./math";
+import { clamp, f1, paint, periodOf, sum, uprights } from "./math";
 import { bands, layoutRiver, type RiverPerson } from "./riverLayout";
 import { DataTable, Label, Surface, Words, type TipSpec } from "./surface";
 
@@ -175,9 +175,16 @@ export function River({
         />
       }
     >
-      {dateMarks(start, Math.round(tFrom), Math.round(tFrom) + layout.span, plot, 12).map((m) => (
-        <path key={m.at} d={`M${f1(x(m.at))} 0V${height + 4}`} stroke={paint("line-subtle")} />
-      ))}
+      <path
+        d={uprights(
+          dateMarks(start, Math.round(tFrom), Math.round(tFrom) + layout.span, plot, 12).map((m) =>
+            x(m.at),
+          ),
+          0,
+          height + 4,
+        )}
+        stroke={paint("line-subtle")}
+      />
       <g data-rise={height / 2}>
         {layout.bands.map((b, i) => (
           <Band

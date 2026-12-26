@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import type { Profile } from "@commitscape/data";
-import { calendarSlice, youWindowOf } from "./you-window";
+import { testDb } from "#/test/deps";
+import { calendarSlice, youWindowNow, youWindowOf } from "./you-window";
 
 const DAY = 86_400;
 const days = Array.from({ length: 800 }, (_, i) => (i % 2 === 0 ? 1 : 0));
@@ -44,6 +45,7 @@ test("all time reads the Profile's totals; a shorter span asks GitHub for exactl
             totalIssueContributions: 1,
           },
         },
+        opened: { issueCount: 5 },
         merged: { issueCount: 2 },
       },
     });
@@ -57,6 +59,7 @@ test("all time reads the Profile's totals; a shorter span asks GitHub for exactl
     commits: 12,
     reviews: 4,
     issues: 1,
+    prsOpened: 5,
     prsMerged: 2,
     days: 30,
     read: "github",
@@ -70,6 +73,37 @@ test("all time reads the Profile's totals; a shorter span asks GitHub for exactl
     prsMerged: null,
     contributions: 15,
     failed: "token_lost",
+  });
+});
+
+test("a public Profile that holds a year by day answers for it alone, and GitHub is not asked", async () => {
+  const at = (day: number) => new Date(day * DAY * 1000).toISOString();
+  const ones = Array.from({ length: 365 }, () => 1);
+  const open = {
+    ...profile,
+    scope: "public",
+    year: { firstDay: 20_000 - 364, commits: ones, reviews: ones.map((n) => n * 2) },
+    prs: [
+      { createdAt: at(19_990), mergedAt: at(19_999) },
+      { createdAt: at(19_900), mergedAt: at(19_995) },
+      { createdAt: at(19_998), mergedAt: null },
+    ],
+    read: { complete: true },
+  } as unknown as Profile;
+  const gh = {
+    api: "http://github.test",
+    token: "t",
+    fetcher: (() => {
+      throw new Error("GitHub was asked");
+    }) as unknown as typeof fetch,
+  };
+  expect(await youWindowOf(open, "30d", gh)).toMatchObject({
+    commits: 30,
+    reviews: 60,
+    prsOpened: 2,
+    prsMerged: 2,
+    read: "profile",
+    failed: null,
   });
 });
 
@@ -90,4 +124,47 @@ test("a refused token and a failing GitHub each say so, never as zero", async ()
     failed: "github",
   });
   expect((await youWindowOf(profile, "all", null)).failed).toBeNull();
+});
+
+test("a window GitHub was asked about once is not asked about again until the Profile is read anew, and a private one is kept apart", async () => {
+  const db = await testDb();
+  let asked = 0;
+  const gh = {
+    api: "http://github.test",
+    token: "t",
+    fetcher: (async () => {
+      asked++;
+      return Response.json({
+        data: {
+          user: { w: { totalCommitContributions: 12, totalPullRequestReviewContributions: 4 } },
+          opened: { issueCount: 5 },
+          merged: { issueCount: 2 },
+        },
+      });
+    }) as unknown as typeof fetch,
+  };
+  const open = {
+    ...profile,
+    scope: "public",
+    prs: [],
+    read: { complete: false },
+  } as unknown as Profile;
+  const first = await youWindowNow(db, open, "1y", gh);
+  expect(first).toMatchObject({ commits: 12, prsMerged: 2, read: "github" });
+  expect(await youWindowNow(db, { ...open }, "1y", gh)).toEqual(first);
+  expect(asked).toBe(1);
+  const own = await youWindowNow(db, { ...profile, read: open.read }, "1y", gh);
+  expect(own.commits).toBe(12);
+  expect(asked).toBe(2);
+  await youWindowNow(db, { ...profile, read: open.read }, "1y", gh);
+  expect(asked).toBe(2);
+  await youWindowNow(db, { ...open, fetchedAt: open.fetchedAt + 1 }, "1y", gh);
+  expect(asked).toBe(3);
+  const reading = { ...open, fetchedAt: 1, read: { ...open.read, reading: true } };
+  expect(await youWindowNow(db, reading, "1y", gh)).toMatchObject({
+    commits: null,
+    failed: null,
+    reading: true,
+  });
+  expect(asked).toBe(3);
 });

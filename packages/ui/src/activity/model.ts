@@ -21,6 +21,7 @@ export type Series = {
   releases: Days["releases"];
   marks: Days["marks"];
   largest: Days["largest"];
+  bulk: number;
   kinds: string[];
   periods: { start: number; commits: number; kinds: number[] }[];
 };
@@ -36,6 +37,7 @@ export function seriesOf(days: Days | null, activity: Activity | null): Series |
       releases: days.releases,
       marks: days.marks,
       largest: days.largest,
+      bulk: days.uncounted_commits,
       kinds: days.kinds,
       periods: days.months,
     };
@@ -49,6 +51,7 @@ export function seriesOf(days: Days | null, activity: Activity | null): Series |
     releases: activity.releases,
     marks: [],
     largest: null,
+    bulk: 0,
     kinds: activity.over_time.kinds,
     periods: activity.over_time.periods,
   };
@@ -125,10 +128,12 @@ export function leadOf(series: Series, show: Show, inWindow: string): Lead {
     const largest = series.largest;
     const largestLines = (largest?.added ?? 0) + (largest?.removed ?? 0);
     const month = `${MONTHS[dateOf(series.first + cutDay).getUTCMonth()]}${long ? ` ${dateOf(series.first + cutDay).getUTCFullYear()}` : ""}`;
+    const leftOut =
+      series.bulk > 0 ? ` ${many(series.bulk, "big commit", "big commits")} not counted.` : "";
     const note = (narrow: boolean) => {
       const step = barStep(span, narrow);
       const cut = cutBar(binned(added, 0, span, step), binned(removed, 0, span, step)) !== null;
-      return `${short(sum(added))} lines were added ${inWindow} and ${short(sum(removed))} removed. A bar is a ${unit(narrow)}${
+      return `${short(sum(added))} lines were added ${inWindow} and ${short(sum(removed))} removed.${leftOut} A bar is a ${unit(narrow)}${
         cut ? `${narrow ? "," : ";"} the longest one is cut.` : "."
       }`;
     };
@@ -141,7 +146,7 @@ export function leadOf(series: Series, show: Show, inWindow: string): Lead {
         (outlier
           ? `One day in ${month} removed ${short(fell)} lines`
           : largest && largestLines > 0
-            ? `The largest day, ${dayMonth(largest.day, long)}, changed ${short(largestLines)} lines`
+            ? `The largest day, ${dayMonth(largest.day, long)}, changed ${short(largestLines)} lines${leftOut && ", big commits aside"}`
             : `${many(total, "commit", "commits")} ${inWindow}`),
       note: note(false),
       narrowNote: note(true),

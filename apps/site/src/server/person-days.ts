@@ -7,179 +7,34 @@ import {
   type PersonDaysRead,
   type PersonRepositoryDays,
 } from "@commitscape/data";
-import { closedAmong, now, schema, type Db } from "@commitscape/server";
-import { graphql, type GraphQL } from "./graphql";
+import { aside, holdsUntil, notAgain, now, schema, type Db } from "@commitscape/server";
 import { SiteError } from "./http";
+import { keptProfile } from "./kept-profiles";
+import {
+  countsAll,
+  keepDays,
+  keptDays,
+  movedTo,
+  readingYear,
+  readYear,
+  stillPublic,
+} from "./listed-days";
 import { choicesOf } from "./people";
 import { shownBy } from "./private-work";
 import { isMember, type ProfileDeps, type ProfileViewer } from "./profiles";
 import { rowsOf } from "./pulls";
 import { madeIn, repositoryDays } from "./repository-days";
 
-const { indexPeople, personDays, pullRequests, pullReviews, repoPeople, repositories } = schema;
+const { indexPeople, pullRequests, pullReviews, repoPeople, repositories } = schema;
 
 const DAY = 86_400;
 export const DAYS_FOR = DAY;
 const DRAWN = 30;
 const PLACED = 60;
-const RANGES = 4;
+const FAILED_FOR = 5 * 60_000;
 
-type Contributions<N> = {
-  repository: { nameWithOwner: string; isPrivate: boolean };
-  contributions: { pageInfo: { hasNextPage: boolean }; nodes: (N | null)[] };
-};
-type Once = { occurredAt: string };
-type Collection = {
-  commitContributionsByRepository?: Contributions<Once & { commitCount: number }>[];
-  pullRequestContributionsByRepository?: Contributions<Once>[];
-  pullRequestReviewContributionsByRepository?: Contributions<Once>[];
-};
-type Answer = { user: { days: Collection } | null };
-
-const LISTED = (extra: string) =>
-  `(maxRepositories: 100) { repository { nameWithOwner isPrivate } contributions(first: 100) { pageInfo { hasNextPage } nodes { occurredAt ${extra} } } }`;
-
-export const DAYS_QUERY = `query($login: String!, $from: DateTime!, $to: DateTime!) {
-  user(login: $login) { days: contributionsCollection(from: $from, to: $to) {
-    commitContributionsByRepository${LISTED("commitCount")}
-    pullRequestContributionsByRepository${LISTED("")}
-    pullRequestReviewContributionsByRepository${LISTED("")}
-  } }
-}`;
-
-export const COUNTED =
-  "(maxRepositories: 100) { repository { isPrivate } contributions { totalCount } }";
-
-const BEFORE_QUERY = `query($login: String!, $from: DateTime!, $to: DateTime!) {
-  user(login: $login) { days: contributionsCollection(from: $from, to: $to) {
-    totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions
-    commitContributionsByRepository${COUNTED}
-    pullRequestContributionsByRepository${COUNTED}
-    pullRequestReviewContributionsByRepository${COUNTED}
-  } }
-}`;
-
-export type Counted = {
-  repository: { isPrivate: boolean };
-  contributions: { totalCount: number };
-}[];
-
-/** How many of some contributions were in public repositories: GitHub's total less those it lists in private ones. */
-export const inPublic = (total: number, by: Counted | undefined): number =>
-  (by ?? []).reduce((n, c) => (c.repository.isPrivate ? n - c.contributions.totalCount : n), total);
-
-type Before = {
-  user: {
-    days: {
-      commitContributionsByRepository?: Counted;
-      pullRequestContributionsByRepository?: Counted;
-      pullRequestReviewContributionsByRepository?: Counted;
-      totalCommitContributions: number;
-      totalPullRequestContributions: number;
-      totalPullRequestReviewContributions: number;
-    };
-  } | null;
-};
-
-const iso = (day: number, end = false) =>
-  new Date(day * DAY * 1000 + (end ? DAY * 1000 - 1000 : 0)).toISOString();
-const dayOf = (at: string) => Math.floor(Date.parse(`${at.slice(0, 10)}T00:00:00Z`) / 1000 / DAY);
 const zeros = () => new Array<number>(PERSON_DAYS).fill(0);
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
-
-type Mutable = PersonDaysRead["repositories"][number];
-
-/** Reads a year of a person's days from GitHub, repository by repository: commits and pull requests opened, and reviews; a range GitHub cannot list in one go is halved and both halves asked. */
-export async function readDays(
-  gh: GraphQL,
-  login: string,
-  firstDay: number,
-  scope: PersonDays["scope"],
-): Promise<PersonDaysRead> {
-  const repos = new Map<string, Mutable>();
-  const at = (r: Contributions<Once>["repository"]): Mutable => {
-    const id = r.nameWithOwner.toLowerCase();
-    const [owner = "", name = ""] = r.nameWithOwner.split("/");
-    const seen = repos.get(id) ?? {
-      owner,
-      name,
-      private: r.isPrivate,
-      made: zeros(),
-      reviewed: zeros(),
-      opened: zeros(),
-    };
-    repos.set(id, seen);
-    return seen;
-  };
-  const add = (list: number[], when: string, n: number) => {
-    const i = dayOf(when) - firstDay;
-    if (i >= 0 && i < PERSON_DAYS) list[i] = (list[i] ?? 0) + n;
-  };
-  const range = async (from: number, to: number): Promise<void> => {
-    const answer = await graphql<Answer>(gh, DAYS_QUERY, {
-      login,
-      from: iso(from),
-      to: iso(to, true),
-    });
-    if (!answer.user) throw new SiteError(404, "GitHub has no person by that name.");
-    const { days } = answer.user;
-    const commits = days.commitContributionsByRepository ?? [];
-    const pulls = days.pullRequestContributionsByRepository ?? [];
-    const reviews = days.pullRequestReviewContributionsByRepository ?? [];
-    const cut = [...commits, ...pulls, ...reviews].some(
-      (c) => c.contributions.pageInfo.hasNextPage,
-    );
-    if (cut && to > from) {
-      const middle = Math.floor((from + to) / 2);
-      await Promise.all([range(from, middle), range(middle + 1, to)]);
-      return;
-    }
-    const shown = <N>(list: Contributions<N>[]) =>
-      list.filter((c) => scope === "self" || !c.repository.isPrivate);
-    for (const c of shown(commits))
-      for (const n of c.contributions.nodes)
-        if (n) add(at(c.repository).made, n.occurredAt, n.commitCount);
-    for (const c of shown(pulls))
-      for (const n of c.contributions.nodes)
-        if (n) {
-          const repo = at(c.repository);
-          add(repo.made, n.occurredAt, 1);
-          add(repo.opened!, n.occurredAt, 1);
-        }
-    for (const c of shown(reviews))
-      for (const n of c.contributions.nodes) if (n) add(at(c.repository).reviewed, n.occurredAt, 1);
-  };
-  const last = firstDay + PERSON_DAYS - 1;
-  const step = Math.ceil(PERSON_DAYS / RANGES);
-  const [before] = await Promise.all([
-    graphql<Before>(gh, BEFORE_QUERY, {
-      login,
-      from: iso(firstDay - PERSON_DAYS),
-      to: iso(firstDay - 1, true),
-    }).catch(() => null),
-    ...Array.from({ length: RANGES }, (_, i) =>
-      range(firstDay + i * step, Math.min(last, firstDay + (i + 1) * step - 1)),
-    ),
-  ]);
-  const b = before?.user?.days;
-  const open = (total: number, by: Counted | undefined) =>
-    scope === "self" ? total : inPublic(total, by);
-  return {
-    firstDay,
-    before: b
-      ? {
-          made:
-            open(b.totalCommitContributions, b.commitContributionsByRepository) +
-            open(b.totalPullRequestContributions, b.pullRequestContributionsByRepository),
-          reviewed: open(
-            b.totalPullRequestReviewContributions,
-            b.pullRequestReviewContributionsByRepository,
-          ),
-        }
-      : null,
-    repositories: [...repos.values()],
-  };
-}
 
 /** A year of a person's days in repositories the Site has read: commits on the default branch, pull requests opened, and reviews begun. */
 export async function storedDays(
@@ -213,6 +68,7 @@ export async function storedDays(
         private: r.private,
         made: [...(commits.get(r.id)?.yours ?? zeros())],
         reviewed: zeros(),
+        commits: [...(commits.get(r.id)?.yours ?? zeros())],
         opened: zeros(),
       },
     ]),
@@ -254,14 +110,6 @@ export async function placesIn(
   return new Map(rows.map((r) => [r.id, { place: r.place, of: r.of }]));
 }
 
-async function keptDays(db: Db, login: string, scope: PersonDays["scope"]) {
-  const [row] = await db
-    .select()
-    .from(personDays)
-    .where(and(eq(personDays.login, login.toLowerCase()), eq(personDays.scope, scope)));
-  return row ?? null;
-}
-
 async function workedIn(db: Db, login: string, isPrivate: boolean) {
   return db
     .selectDistinct({
@@ -281,50 +129,73 @@ async function workedIn(db: Db, login: string, isPrivate: boolean) {
     );
 }
 
-async function stillPublic(
-  db: Db,
-  repos: PersonDaysRead["repositories"],
-  since: number,
-): Promise<PersonDaysRead["repositories"]> {
-  const id = (r: { owner: string; name: string }) => `${r.owner}/${r.name}`.toLowerCase();
-  const closed = await closedAmong(
-    db,
-    repos.map((r) => ({ name: id(r), githubId: null })),
-    since,
-  );
-  return repos.filter((r) => !closed.has(id(r)));
+const worked = (repositories: PersonDaysRead["repositories"]): number =>
+  repositories.reduce((n, r) => n + sum(r.made) + sum(r.reviewed), 0);
+
+/** How many contributions of a stored year GitHub counts for a person without saying where: their own calendar's total less every one it listed for them, and never more than it says it held back in those years. */
+async function unsaid(db: Db, login: string, read: PersonDaysRead): Promise<number> {
+  if (!countsAll(read)) return 0;
+  const own = (await keptProfile(db, login, "self"))?.profile;
+  if (!own) return 0;
+  const { calendar, years } = own;
+  const at = Math.max(0, read.firstDay - calendar.firstDay);
+  const from = new Date(read.firstDay * DAY * 1000).getUTCFullYear();
+  const held = sum(years.filter((y) => y.year >= from).map((y) => y.hidden));
+  return Math.max(0, Math.min(held, sum(calendar.days.slice(at)) - worked(read.repositories)));
 }
 
-const inflight = new Map<string, Promise<PersonDaysRead>>();
+const failed = new Map<string, number>();
+const behind = new Set<string>();
 
-/** Moves a year read some days ago to end today, its first days dropped and the new ones empty. */
-export function movedTo(read: PersonDaysRead, firstDay: number): PersonDaysRead {
-  const by = firstDay - read.firstDay;
-  if (by <= 0) return read;
-  const move = (list: number[]) => [
-    ...list.slice(by),
-    ...new Array<number>(Math.min(by, list.length)).fill(0),
-  ];
-  return {
-    ...read,
-    firstDay,
-    repositories: read.repositories
-      .map((r) => ({
-        ...r,
-        made: move(r.made),
-        reviewed: move(r.reviewed),
-        ...(r.opened ? { opened: move(r.opened) } : {}),
-      }))
-      .filter((r) => sum(r.made) + sum(r.reviewed) > 0),
-  };
+/** Reads a year of a person's days behind a page, once whoever looks, and not again for some minutes after GitHub did not answer; says whether it is being read. */
+function readBehind(key: string, reading: boolean, read: () => Promise<unknown>): boolean {
+  const refused = failed.get(key) ?? 0;
+  if (!reading && !behind.has(key) && refused > Date.now() - FAILED_FOR) {
+    holdsUntil(refused + FAILED_FOR);
+    return false;
+  }
+  notAgain();
+  if (reading || behind.has(key)) return true;
+  behind.add(key);
+  void aside(read)
+    .then(
+      () => void failed.delete(key),
+      () => {
+        failed.set(key, Date.now());
+        if (failed.size > 1000) failed.delete(failed.keys().next().value as string);
+      },
+    )
+    .finally(() => behind.delete(key));
+  return true;
 }
 
-/** A year of a person's days in each repository, made and reviewed, the busiest repository first, with their place among everyone there: from GitHub with the viewer's own token when the stored copy is a day old, else from what is stored. Their private work is in it only for themselves; for everyone else it is counted or named the way they chose, and named only to those who could open it. */
+const comingDays = (
+  login: string,
+  scope: PersonDays["scope"],
+  firstDay: number,
+  readAt: number,
+): PersonDays => ({
+  login: login.toLowerCase(),
+  scope,
+  firstDay,
+  made: [],
+  reviewed: [],
+  before: null,
+  repositories: [],
+  others: { repositories: 0, made: 0, reviewed: 0 },
+  unnamed: { repositories: 0, made: 0, reviewed: 0 },
+  source: "stored",
+  readAt,
+  reading: true,
+});
+
+/** A year of a person's days in each repository, made and reviewed, the busiest repository first, with their place among everyone there: from GitHub with the viewer's own token when the stored copy is a day old, else from what is stored. Their private work is in it only for themselves; for everyone else it is counted or named the way they chose, and named only to those who could open it. With `wait` false what is stored comes at once, whatever its age, and `reading` says that a newer copy, or the first, is being read behind it. */
 export async function personDaysOf(
   deps: ProfileDeps,
   viewer: ProfileViewer,
   login: string,
   at: number = now(),
+  wait = true,
 ): Promise<PersonDays> {
   if (!isLogin(login)) throw new SiteError(404, "That is not a GitHub username.");
   const { db } = deps;
@@ -338,33 +209,36 @@ export async function personDaysOf(
   let read = kept ? movedTo(kept.data, firstDay) : null;
   let readAt = kept?.fetchedAt ?? at;
   let source: PersonDays["source"] = "github";
-  if ((!kept || kept.fetchedAt < at - DAYS_FOR) && (await isMember(viewer))) {
+  const isOld = (k: typeof kept) => !k || k.fetchedAt < at - DAYS_FOR || !countsAll(k.data);
+  let reading = false;
+  if (isOld(kept) && (await isMember(viewer))) {
     const token = await viewer.token().catch(() => null);
-    const key = `${scope}:${login.toLowerCase()}`;
-    const asking =
-      inflight.get(key) ??
-      readDays(
-        { api: deps.github.api, token, fetcher: deps.github.fetcher },
-        login,
-        firstDay,
-        scope,
-      ).finally(() => inflight.delete(key));
-    inflight.set(key, asking);
-    const fresh = await asking.catch((e: unknown) => {
-      if (e instanceof SiteError && e.status === 404) throw e;
-      return null;
-    });
-    if (fresh) {
-      await db
-        .insert(personDays)
-        .values({ login: login.toLowerCase(), scope, data: fresh, fetchedAt: at })
-        .onConflictDoUpdate({
-          target: [personDays.login, personDays.scope],
-          set: { data: fresh, fetchedAt: at },
-        });
-      read = fresh;
-      readAt = at;
-    }
+    const ask = async () => {
+      const newer = await keptDays(db, login, scope);
+      if (newer && !isOld(newer)) return movedTo(newer.data, firstDay);
+      const { api, fetcher } = deps.github;
+      const gh = { api, token, fetcher, patient: !wait };
+      const fresh = await readYear(gh, login, firstDay, scope);
+      await keepDays(db, login, scope, fresh.read, at);
+      return fresh.read;
+    };
+    if (wait) {
+      const fresh = await ask().catch((e: unknown) => {
+        if (e instanceof SiteError && e.status === 404) throw e;
+        notAgain();
+        return null;
+      });
+      if (fresh) {
+        read = fresh;
+        readAt = at;
+      }
+    } else
+      reading = readBehind(
+        `${scope}:${login.toLowerCase()}:${token}`,
+        readingYear(login, scope),
+        ask,
+      );
+    if (reading && !read) return comingDays(login, scope, firstDay, at);
   }
   if (!read) {
     const repositories = await storedDays(db, login, await workedIn(db, login, false), firstDay);
@@ -375,25 +249,28 @@ export async function personDaysOf(
   const sees = async (r: { owner: string; name: string }) =>
     (await viewer.sees?.(r.owner, r.name).catch(() => false)) ?? false;
   const unnamed = { repositories: 0, made: 0, reviewed: 0 };
+  let inPrivate: number | undefined;
   let listed =
     scope === "self" ? read.repositories : await stillPublic(db, read.repositories, readAt);
   if (scope === "self") {
     const known = new Set(listed.map((r) => `${r.owner}/${r.name}`.toLowerCase()));
     const others = (await workedIn(db, login, true)).filter((r) => !known.has(r.id));
     const open = await Promise.all(others.map(sees));
-    listed = [
-      ...listed,
-      ...(await storedDays(
-        db,
-        login,
-        others.filter((_, i) => open[i]),
-        firstDay,
-      )),
-    ];
+    const stored = await storedDays(
+      db,
+      login,
+      others.filter((_, i) => open[i]),
+      firstDay,
+    );
+    const rest = source === "github" ? await unsaid(db, login, read) : 0;
+    inPrivate = worked(listed.filter((r) => r.private)) + Math.max(rest, worked(stored));
+    listed = [...listed, ...stored];
   } else {
-    const showOf = await shownBy(db, login);
     const own = await keptDays(db, login, "self");
-    const work = (own ? movedTo(own.data, firstDay).repositories : []).filter(
+    const theirs = own ? movedTo(own.data, firstDay) : null;
+    const showOf = theirs ? await shownBy(db, login) : () => "hidden" as const;
+    if (theirs && chosen.privateShow !== "hidden") unnamed.made += await unsaid(db, login, theirs);
+    const work = (theirs?.repositories ?? []).filter(
       (r) => r.private && showOf(`${r.owner}/${r.name}`) !== "hidden",
     );
     const open = await Promise.all(
@@ -437,7 +314,9 @@ export async function personDaysOf(
       reviewed: rest.reduce((n, r) => n + sum(r.reviewed), 0),
     },
     unnamed,
+    ...(inPrivate === undefined ? {} : { inPrivate }),
     source,
     readAt,
+    ...(reading ? { reading: true } : {}),
   };
 }

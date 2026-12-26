@@ -98,7 +98,7 @@ How the Risk map names a stretch of code that shares a verdict (owners left, own
 _Avoid_: module, component.
 
 **Top folder**:
-One of the folders a repository's code falls into first: the folders right under the root that hold a file people wrote at HEAD, or, while one folder holds at least 80% of the code lines and has two folders or more inside it, the folders right inside that one instead. Files outside them count as elsewhere. What falls and the Files screen use these, those with the most code lines first; the hills and the age of the lines use Places.
+One of the folders a repository's code falls into first: the folders right under the root that hold a file people wrote at HEAD, or, while one folder holds at least 80% of the code lines and has two folders or more inside it, the folders right inside that one instead. Files outside them count as elsewhere. What falls and the Files screen's strip use these, those with the most code lines first; the hills and the age of the lines use Places.
 _Avoid_: package, module, area (an Area shares a verdict).
 
 **Place**:
@@ -126,7 +126,7 @@ Of a file, an Area or a folder: the Active person, its owner aside, with the mos
 _Avoid_: successor, backup, reviewer.
 
 **Main owner**:
-Of a file: the person with the most non-merge, non-bulk commits on the Mainline that changed it over the whole history. The Risk summary sorts code lines by their file's main owner's state (Active, Quiet, Gone, or nobody when no person ever changed it), so nested folders never count a line twice. Of a Hotspot: the person with the most of its commits in the Window.
+Of a file: the person with the most non-merge, non-bulk commits on the Mainline that changed it over the whole history; of a file only Bulk Commits changed, the person with the most of those. The Risk summary sorts code lines by their file's main owner's state (Active, Quiet, Gone, or nobody when no person ever changed it), so nested folders never count a line twice. Of a Hotspot: the person with the most of its commits in the Window.
 _Avoid_: author, blame owner.
 
 **File table**:
@@ -179,6 +179,10 @@ _Avoid_: my view, personalised report.
 The complete set of facts extracted from a repository by walking its history once and reading its HEAD tree once. Everything the tool displays is derived from the Index alone.
 _Avoid_: database, cache, model, store.
 
+**Facts**:
+What answers read of an Index, worked out from it once and kept beside it for as long as it is held: who made each commit and on which day, which commits touched each file, folder and person, and what each path says. They hold nothing the Index does not say, each part is made the first time an answer needs it, or by the engine service ahead of that while it is asked nothing, and none is ever written to a file.
+_Avoid_: cache, derived index, precomputed answers.
+
 **Stored Index**:
 A repository's Index as the Site keeps it, in Postgres: every commit with its Changeset and its Mainline, its files and folders, its people, and its HEAD. A Build appends the commits it has not seen and fills in the Lines Changed counted since; a rebuilt engine cache starts a new one. The Site looks rows up in it (the Commit List, a person's commits on a day, branches, pull requests); every screen's answer comes from its Pack.
 _Avoid_: index tables, commit store.
@@ -186,6 +190,10 @@ _Avoid_: index tables, commit store.
 **Pack**:
 A repository's Index at one head as the engine service reads it, with its people already resolved to their GitHub logins and colours, its Mainline, and no email address. Each publish of a Build writes a new one, which never changes; the Stored Index names the current one. Compressed in R2; the engine service unpacks it once onto its disk and reads its columns in place.
 _Avoid_: snapshot, bundle, cache, export.
+
+**Kept Report**:
+Everything a Report is made from, laid out in the engine cache by the last command or Build that worked it out, so the next one opens it instead of working it out again. It is used only while nothing it depends on has changed (HEAD, the refs, the mailmap, the commits blame passes through, the accounts, the program's version), says nothing of when a Window ends, holds the email addresses in a file of their own, and never leaves the machine. Not to be confused with a Pack, which the engine service answers from and which holds no address.
+_Avoid_: cached report, snapshot, local pack.
 
 **Kept Pack**:
 A Pack a Copy answers from, with its stored screens and Atlas. A later Build replaces it as the repository's current one but does not delete it; it goes once no Copy needs it.
@@ -231,9 +239,29 @@ _Avoid_: backlog, queue, unshipped.
 The set of files a single commit touched, along with how each was touched. The Index stores Changesets rather than aggregates, which is what makes the Window changeable without re-reading the repository. A Merge Commit's Changeset holds only the files it changed relative to every parent, such as a conflict resolution, never the branch it merged.
 _Avoid_: diff, commit contents, file list.
 
+**Trail**:
+Which version of each file every commit of the Index made and which it replaced, and what each Merge Commit took from which parent. The history walk writes it down as it goes, since it reads the trees that say so; the line pass and the Ownership of lines read it in place of the history. Kept beside the Index in the Repo State.
+_Avoid_: history file, blob index, change log.
+
+**Kept hunks**:
+Where two versions of a file differ, in lines: how many are the same, how many gone and how many new, one place after another. The line pass finds them to count Lines Changed and keeps them, so that whose a line is follows from them and not from the files. What it never compared (a Merge Commit's versions, a Bulk Commit's) has none and is compared when it is asked for.
+_Avoid_: patches, diffs.
+
 **Lines Changed**:
 The lines a change added and removed, counted as `git diff --numstat` counts them by a pass that runs after the first screen: the Mainline first, newest first, then the commits only other branches and tags reach. The pass never counts Bulk Commits, lockfiles or Generated Files, nor a change to a binary file or to a file over a megabyte: each is not counted, which is shown as such and never as zero. A pass given a time budget stops when it runs out; the commits it did not reach are its lines left, not counted until a later pass counts them. The Site shows a repository's Lines Changed once the Mainline's are all counted. A person's Lines Changed also leave out Merge Commits and commits named in `.git-blame-ignore-revs`. One of several views of what a person did; never combined with the others into a score.
 _Avoid_: LOC, churn, impact, productivity.
+
+**Report clock**:
+The one clock every date of a Report is told on: the offset from UTC that most of the Mainline's commits by people carry. Days, hours and the order of commits, releases and Windows all follow it, whoever wrote them. Words like "3 hours ago" count back from now, never from when the Report was read; in a Copy they count back from when the Copy was made. Only the hours a person works are told on each author's own clock.
+_Avoid_: anchor (the moment a Report was read), local time.
+
+**First review**:
+The first review of a pull request by a person other than its author. Bots never count, as nowhere: a security scanner that comments in four minutes reviewed nothing. How long it takes is the median over the pull requests opened in a Window that got one, the same number on every page that names the same Window; another Window is named beside its number. It is called usual, and a pull request late against it, from five of them on.
+_Avoid_: pickup time, first response (which counts comments too).
+
+**Commit count**:
+The non-Merge Commits on the Mainline in a Window, Bulk Commits and Bots' included, the same number wherever commits of a repository are counted. Where a person's own commits stand beside it, what Bots made is said. A person's count leaves out nothing but Merge Commits.
+_Avoid_: activity, contributions.
 
 **Merge Commit**:
 A commit with more than one parent. Its Changeset is usually empty. Excluded from Churn, Change Coupling and Ownership.
@@ -276,7 +304,7 @@ When a commit's author made it, on the author's own clock and calendar: the time
 _Avoid_: timestamp, commit date, time of day.
 
 **Landing Day**:
-The day a commit entered history, on its author's calendar. It is what places a commit in a Window, so calendars, active days and streaks count Landing Days. It differs from the day of its Local Time only for a commit rebased or amended after it was written.
+The day a commit entered history, on the Report clock. It is what places a commit in a Window, so calendars, weeks, months, active days and streaks count Landing Days, and two people's commits of one moment are on the same day. It differs from the day of its Local Time for a commit rebased or amended after it was written, and for one made where the clock reads another day.
 _Avoid_: commit date, merge date.
 
 **Commit Kind**:
@@ -306,7 +334,7 @@ The code at HEAD drawn as nested rectangles, each as large as its lines of code,
 _Avoid_: treemap, tree view, file browser.
 
 **Card**:
-One of a set of images made for sharing, about a person, a person in a repository, a Versus or a repository: one React component, shown on the Site, embedded in a README as animated SVG, and used as a PNG link preview (ADR-0021). The tool's growth mechanism, treated as a product feature. Its words never touch its drawing: the drawing keeps to a box of its own, the words to the room left. The share of lines that still run is shown only by the rule of Surviving Lines' share, never above 100%.
+One of a set of images made for sharing, about a person, a person in a repository, a Versus or a repository: one React component, shown on the Site, embedded in a README as animated SVG, and used as a PNG link preview (ADR-0021). Each comes in three shapes, the Card, a strip and a link preview, all of the same drawing. The tool's growth mechanism, treated as a product feature. Its words never touch its drawing: the drawing keeps to a box of its own, the words to the room left. The share of lines that still run is shown only by the rule of Surviving Lines' share, never above 100%.
 _Avoid_: summary image, badge, widget (and report, which is the Report).
 
 **Embed**:
@@ -346,7 +374,7 @@ Six numbers of a repository told for 49 moments over four years, a twelfth of a 
 _Avoid_: health score, KPIs.
 
 **Digest**:
-One week of a repository, Monday 00:00 to Sunday 23:59:59 in UTC, made on the Site: its commits and people on the Mainline (Merge Commits aside), the people whose first commit came that week, the pull requests merged and the releases (tags of the week and GitHub releases published in it), and how its Vitals' status, Maintainers and Bus Factor changed from the week before. The Vitals are read once a week, when the last whole week is first asked, so a week before the first reading has nothing to compare. Issues are not counted week by week. A person can read it on its screen, in an RSS feed whose address carries one of their API tokens, or have it posted each Monday to a Slack or Discord incoming webhook of theirs.
+One week of a repository, Monday 00:00 to Sunday 23:59:59 in UTC (not on the Report clock, so the same week everywhere it is sent), made on the Site: its commits on the Mainline as **Commit count** counts them, the people who made those no Bot made, the people whose first commit came that week, the pull requests merged and the releases (tags of the week and GitHub releases published in it), and how its Vitals' status, Maintainers and Bus Factor changed from the week before. The Vitals are read once a week, when the last whole week is first asked, so a week before the first reading has nothing to compare. Issues are not counted week by week. A person can read it on its screen, in an RSS feed whose address carries one of their API tokens, or have it posted each Monday to a Slack or Discord incoming webhook of theirs.
 _Avoid_: newsletter, report (a Report is the whole), pulse.
 
 **Signals**:
@@ -370,7 +398,7 @@ One event in the project's life, on the Overview's story line: the first commit,
 _Avoid_: event, milestone.
 
 **Files** and **One file**:
-The two pages a repository's files are read on, at the Build's head. Files shows the whole repository as one strip that is also the way in (a folder as wide as its lines, its folders coloured by commits a file) and the tree of folders, each opened on demand, with who commits most, Hotspots marked, a search by name and the list of Hotspots. One file shows its text with the lines coloured by the year each was written or by who wrote it, blame beside them, a map of the whole file to jump in, its main owner, what changes with it and its History. The address says which folder is open, which file, which lines and how they are coloured (`code`, `line`, `end`, `by`, `view`).
+The two pages a repository's files are read on, at the Build's head. Files shows the whole repository as one strip that is also the way in (a folder as wide as its lines, its folders coloured by commits a file, saying which folder they are inside when the Top folders are not at the root) and the tree of folders and files from the repository's root, every one of them, counted or not, each folder opened on demand, with who commits most, Hotspots marked, a search by name and the list of Hotspots. One file shows its text with the lines coloured by the year each was written or by who wrote it, blame beside them, a map of the whole file to jump in, its main owner, what changes with it and its History. The address says which folder is open, which file, which lines and how they are coloured (`code`, `line`, `end`, `by`, `view`).
 _Avoid_: code window, code tab, file viewer, explorer.
 
 **Universe**:
@@ -383,7 +411,7 @@ The compact binary history the Universe is made from: the files, folders and peo
 _Avoid_: payload, snapshot, graph.
 
 **Branch state**:
-What a branch other than the default one is doing at the Build: In flight (an open pull request, or a commit within 30 days), Waiting (no open pull request, a commit 30 to 90 days old), Abandoned (older still), or Merged (the default branch already holds its work, by merge, squash or rebase, so it is safe to delete). A Bot's branches are left out of the open ones.
+What a branch other than the default one is doing now: In flight (a commit within 30 days, or an open pull request while something moved within 90), Waiting (no open pull request, a commit 30 to 90 days old), Abandoned (nothing moved for 90 days, a pull request open or not), or Merged (the default branch already holds its work, by merge, squash or rebase). A merged branch is offered for deletion only when nobody needs it kept: never the default branch, one an open pull request starts from or goes into, one pull requests were merged into, a long-lived name (main, develop, dev, staging, release/*, gh-pages and the like) or a Bot's working branch (release-please, Renovate, Dependabot, changesets), and none until every pull request is read. A Bot's branches are left out of the open ones. Commits that several branches hold are counted once.
 _Avoid_: stale branch, active branch, dead branch.
 
 **Version line**:
@@ -403,7 +431,7 @@ A pull request that says it closes an issue of the same repository, by a closing
 _Avoid_: fix, linked pull request.
 
 **Cycle stage**:
-A part of a merged pull request's life, from what the Site stores: first commit to open (the first commit's author date), open to first review (by someone other than the author), first review to first approval, and approval to merge. Each stage counts only the pull requests with both of its ends; one without them is unknown, never zero.
+A part of a merged pull request's life, from what the Site stores: first commit to open (the first commit's author date), open to First review (over those opened in the Window, as everywhere), First review to first approval, and approval to merge. Each stage counts only the pull requests with both of its ends; one without them is unknown, never zero.
 _Avoid_: lead time, DORA.
 
 ### Where it runs
@@ -417,7 +445,7 @@ The public page that says what commitscape is and leads to signing in: a static 
 _Avoid_: home page, marketing site.
 
 **Repo State**:
-What the Builder keeps of a repository between its Builds so the next one reads only what is new: the engine cache, which holds its Index, the Lines Changed already counted and its HEAD's files. It lives on the Builder's disk for days and, sealed with a key only the Builder has, in R2 for months; a Build whose disk lost it brings it back from R2, and only one without either reads the whole history again.
+What the Builder keeps of a repository between its Builds so the next one reads only what is new: the engine cache, which holds its Index, its Trail, the Lines Changed already counted with their kept hunks, the Ownership of lines and its HEAD's files. It lives on the Builder's disk for days and, sealed with a key only the Builder has, in R2 for months; a Build whose disk lost it brings it back from R2, and only one without either reads the whole history again.
 _Avoid_: cache (the folder it lives in), snapshot, checkpoint.
 
 **Builder**:
@@ -425,7 +453,7 @@ What reads a repository's history for the Site: it clones the repository, runs t
 _Avoid_: worker, backend, crawler.
 
 **Build**:
-One run of the Builder for one repository, from clone to published Pack, in two phases at once: a clone without old file contents gives a Report without Lines Changed, shown at once, while a full clone counts them, the Mainline first, and replaces it. Quiet Builds that follow count the lines left. Once every line and its Surviving Lines are counted, a repository's Builds read a clone without file contents and fetch only the file versions they read. A repository's Report is rebuilt when someone asks for it and it is more than a day old, or after a push where commitscape's GitHub App is installed. A Build whose Report is whole (every line counted, built within a week) ends at once when the default branch's head has not moved since, and the Report counts as current from then. A seed repository is built again when its head moved and someone viewed it since its last Build, and at least weekly.
+One run of the Builder for one repository, from clone to published Pack, in two phases at once: a clone without old file contents gives a Report without Lines Changed, shown at once, while the file versions of the default branch and the tags are fetched into it to count them, and that Report replaces it. Quiet Builds that follow count the lines left, such as those of commits only other branches hold. Once every line and its Surviving Lines are counted, a repository's Builds read a clone without file contents and fetch only the file versions they read. A repository's Report is rebuilt when someone asks for it and it is more than a day old, or after a push where commitscape's GitHub App is installed. A Build whose Report is whole (every line counted, built within a week) ends at once when the default branch's head has not moved since, and the Report counts as current from then. A seed repository is built again when its head moved and someone viewed it since its last Build, and at least weekly.
 _Avoid_: job, scan, analysis, refresh.
 
 **Engine service**:
@@ -439,7 +467,7 @@ _Avoid_: linked repo, imported repo, private repo.
 ### People
 
 **Profile**:
-Everything commitscape shows about one GitHub login: their totals, their Archetype and Achievements, and the per-project breakdown. GitHub's facts show at once; the engine's numbers stream in when their Builds finish. What others see counts public work only, next to how many private contributions GitHub itself shows everyone; its own person sees their private work too.
+Everything commitscape shows about one GitHub login: their totals, their Archetype and Achievements, and the per-project breakdown. GitHub's facts show at once; the engine's numbers stream in when their Builds finish. Every number others see counts public work only, whoever's token read it. Private work is a number of its own, never added in and always said to be private, and others see it only when its person chose to count it. Its own person sees how much of their work is in private too. The last 12 months are 365 days, ending today. A year GitHub did not answer for is left out and named, never counted as zero.
 _Avoid_: account, user page, dashboard.
 
 **Hidden**:
@@ -451,15 +479,19 @@ The lines at a repository's head that blame attributes to a person, passing thro
 _Avoid_: lines owned, code alive, impact.
 
 **Ownership of lines**:
-Which commit each line of a head's Source files came from, as blame says, kept per head in the Repo State as runs of lines. A new head that went forward along the first-parent line keeps it for every file whose path no first-parent commit since changed, and works out the rest, stopping wherever a walk reaches the earlier head. Surviving Lines are summed from it. Not to be confused with Ownership, which counts commits.
+Which commit each line of a head's Source files came from, as blame says, kept per head in the Repo State as runs of lines. It is worked out from the Trail, which says what each version of a file was made from, and the kept hunks, which say where the two differ. A new head keeps it for every file whose version is still the one the earlier head had, and follows the rest back only as far as such versions. Surviving Lines are summed from it. Not to be confused with Ownership, which counts commits.
 _Avoid_: blame cache, attribution.
+
+**Standing**:
+What counting everyone's Surviving Lines at one head came to, with when the lines of each folder were written. Kept beside the Ownership of lines it was summed from, so that asking again at the same head, with the same people and settings, counts nothing. Not part of the Repo State: a Builder sums it again.
+_Avoid_: result cache, totals.
 
 **Survival**:
 A person's Surviving Lines as a share of the lines they added in that repository (their Lines Changed). Shown only when both are known and it is at most 100%: an import left out of Lines Changed as a Bulk Commit can keep more lines than were counted as added.
 _Avoid_: retention, survival rate, code quality.
 
 **Standing**:
-Where a person stands among a repository's people in one view, counted from the top; people who tie share the higher place. **Standings** are every person's Standing side by side, view by view, never combined into a score. A private repository's Standings are shown only to people who can see it.
+Where a person stands among a repository's people in one view, counted from the top; people who tie share the higher place. **Standings** are every person's Standing side by side, view by view, never combined into a score. A Bot has no Standing and is not counted among how many there are. A private repository's Standings are shown only to people who can see it.
 _Avoid_: score, rating, leaderboard position.
 
 **Proof of Work**:
@@ -467,11 +499,11 @@ What a person shipped in a chosen period, grouped by repository and month, with 
 _Avoid_: report (that is the Report), timesheet, invoice.
 
 **Versus**:
-Two Profiles side by side, with a winner for each view and no overall winner.
+Two Profiles side by side, with a winner for each view and no overall winner. Who leads a view is told only once both people are read; until then it says which one is still being read.
 _Avoid_: battle, duel, comparison score.
 
 **Archetype**:
-A label for how a person works, from a written rule over their numbers, shown with its rule. Nobody under 50 contributions has one. The rules are tried in this order, and the first that fits is theirs (the others show as "also"):
+A label for how a person works, from a written rule over their public work, shown with its rule and the same for everyone who looks, themselves too. Nobody under 50 contributions has one. The rules are tried in this order, and the first that fits is theirs (the others show as "also"):
 - **Reviewer**: gave more reviews than they opened pull requests, and at least 20 reviews.
 - **Janitor**: removed more lines than they added in their merged pull requests, and at least 1,000 lines.
 - **Firefighter**: at least half of their merged pull requests, and 10 or more, are fixes: titled fix, hotfix or bugfix, or a conventional fix:.

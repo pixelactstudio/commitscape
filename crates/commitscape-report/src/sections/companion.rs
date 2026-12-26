@@ -1,10 +1,12 @@
 use std::collections::HashSet;
 
 use commitscape_core::FileId;
-use commitscape_metrics::{role_of, Analysis, Role, Window};
+use commitscape_metrics::facts::Shape;
+use commitscape_metrics::quick::{Few, QuickMap};
+use commitscape_metrics::{role_of, Analysis, HeldAlone, Role};
 use serde::Serialize;
 
-use super::risk::{self, summary, Hotspot};
+use super::risk::{self, Code, Hotspot, MainOwners, ISLAND_COMMITS};
 use crate::api::{Context, PersonRef};
 use crate::presence::{Lasts, Presence};
 
@@ -19,6 +21,9 @@ pub const TESTS_USUAL: f64 = 0.5;
 pub const TESTS_MIN_COMMITS: u32 = 5;
 
 pub const LISTED: usize = 10;
+
+/// Some paths, by their bytes.
+pub type Paths<'p> = Few<'p, ()>;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -98,13 +103,13 @@ fn named(person: &PersonRef) -> String {
 /// The files that usually change with the changed ones but are left out, by each changed file's own commits in the Window: a partner in at least 5 of them and 70% of them, still there after the change (`alive`), most likely first, at most five.
 pub fn missing(
     a: &Analysis<'_>,
-    changed: &HashSet<&[u8]>,
+    changed: &Paths<'_>,
     alive: &dyn Fn(&[u8]) -> bool,
 ) -> Vec<Missing> {
     let index = a.index();
     let mut out = Vec::new();
     for h in &index.head {
-        let Some(one) = index.paths.path(h.file).filter(|p| changed.contains(p)) else {
+        let Some(one) = index.paths.path(h.file).filter(|p| changed.has(p)) else {
             continue;
         };
         let found = a.changes_with(h.file);
@@ -116,7 +121,7 @@ pub fn missing(
             let Some(other) = index.paths.path(p.file) else {
                 continue;
             };
-            if changed.contains(other) || !alive(other) {
+            if changed.has(other) || !alive(other) {
                 continue;
             }
             out.push(Missing {
@@ -140,38 +145,26 @@ pub fn missing(
 }
 
 fn tests_of(a: &Analysis<'_>, changed: &[FileId], changed_tests: bool) -> TestHabit {
-    let index = a.index();
-    let options = a.options();
     let code: HashSet<FileId> = changed
         .iter()
         .copied()
-        .filter(|&f| {
-            index
-                .paths
-                .path(f)
-                .is_some_and(|p| role_of(p) == Role::Code)
-        })
+        .filter(|&f| a.files().role_of(f) == Role::Code)
         .collect();
-    let (mut commits, mut with_tests) = (0u32, 0u32);
-    if !code.is_empty() {
-        for c in a.window_commits() {
-            if c.is_merge() || options.is_bulk(c) {
-                continue;
-            }
-            let changes = index.changes_of(c);
-            if !changes.iter().any(|ch| code.contains(&ch.file)) {
-                continue;
-            }
-            commits += 1;
-            let tested = changes.iter().any(|ch| {
-                index
-                    .paths
-                    .path(ch.file)
-                    .is_some_and(|p| role_of(p) == Role::Test)
-            });
-            with_tests += u32::from(tested);
-        }
-    }
+    let mut touched: Vec<u32> = code
+        .iter()
+        .flat_map(|f| a.by_file().within(f.idx(), a.span()))
+        .copied()
+        .filter(|&p| a.track().is_counted(p as usize))
+        .collect();
+    touched.sort_unstable();
+    touched.dedup();
+    let marks = &a.shape().marks;
+    let tested = |&&p: &&u32| {
+        let marks = marks.get(p as usize).copied().unwrap_or(0);
+        marks & Shape::mark(Role::Test) != 0
+    };
+    let commits = touched.len() as u32;
+    let with_tests = touched.iter().filter(tested).count() as u32;
     let share = rounded(ratio(with_tests, commits));
     TestHabit {
         code_files: code.len() as u32,
@@ -183,6 +176,37 @@ fn tests_of(a: &Analysis<'_>, changed: &[FileId], changed_tests: bool) -> TestHa
     }
 }
 
+fn islands_in(
+    a: &Analysis<'_>,
+    cx: &Context<'_>,
+    changed: &[String],
+    lasts: &Lasts,
+) -> Vec<IslandTouched> {
+    let (index, code) = (a.index(), Code::of(a));
+    let lines = |h: &HeldAlone| code.source.get(h.node as usize).copied().unwrap_or(0);
+    let mut found: Vec<(u64, IslandTouched)> = a
+        .held_alone_in(a.span())
+        .iter()
+        .filter(|h| h.commits >= ISLAND_COMMITS && lasts.is_active(h.person))
+        .filter_map(|h| {
+            let folder = risk::folder_name(a.tree().path(index, h.node));
+            let inside = changed.iter().filter(|p| p.starts_with(folder.as_str()));
+            let files = inside.count() as u32;
+            (files > 0).then(|| {
+                let island = IslandTouched {
+                    folder,
+                    holder: cx.person(index, h.person),
+                    commits: h.commits,
+                    files,
+                };
+                (lines(h), island)
+            })
+        })
+        .collect();
+    found.sort_by(|(x, a), (y, b)| y.cmp(x).then_with(|| a.folder.cmp(&b.folder)));
+    found.into_iter().map(|(_, island)| island).collect()
+}
+
 impl Companion {
     /// What a change to `changed` (paths) should know from the history up to the Window's end, as `commitscape review` and the hosted pull request insight both say it: the Hotspots in code it touches, the files that usually change with its files but are left out (`alive` says whether a path is still there after the change), the Knowledge Islands it touches (a folder only one Active person works in), the changed files whose main owner is no longer Active, and whether tests usually change with its code files but did not this time.
     pub fn of(
@@ -192,53 +216,32 @@ impl Companion {
         alive: &dyn Fn(&[u8]) -> bool,
     ) -> Companion {
         let index = a.index();
-        let bytes: HashSet<&[u8]> = changed.iter().map(|p| p.as_bytes()).collect();
+        let mut bytes = Paths::default();
+        for path in changed {
+            bytes.entry(path.as_bytes());
+        }
+        let live: QuickMap<&[u8], FileId> = index
+            .paths
+            .path_names()
+            .filter(|(_, name)| bytes.has(name))
+            .filter_map(|(id, name)| Some((name, index.paths.live_file(id)?)))
+            .collect();
         let ids: Vec<FileId> = changed
             .iter()
-            .filter_map(|p| index.paths.get(p.as_bytes()))
+            .filter_map(|p| live.get(p.as_bytes()).copied())
             .collect();
-        let lasts = Lasts::of(index, a.mainline().bits(), a.window().to);
-        let hotspots: Vec<Hotspot> = risk::hotspots(a, cx)
-            .into_iter()
-            .filter(|h| h.role == Role::Code.word())
-            .filter(|h| bytes.contains(h.path.as_bytes()))
-            .collect();
-        let ownership = a.ownership();
-        let held_alone = ownership.held_alone();
-        let islands: Vec<IslandTouched> =
-            risk::islands(index, cx, &held_alone, &lasts, &risk::source_lines(index))
-                .into_iter()
-                .filter_map(|i| {
-                    let files = changed
-                        .iter()
-                        .filter(|p| p.starts_with(i.folder.as_str()))
-                        .count() as u32;
-                    (files > 0).then_some(IslandTouched {
-                        folder: i.folder,
-                        holder: i.owner.person,
-                        commits: i.commits,
-                        files,
-                    })
-                })
-                .collect();
-        let whole = Analysis::on(
-            index,
-            a.mainline().bits(),
-            Window {
-                from: None,
-                to: a.window().to,
-            },
-            a.options(),
-        );
-        let owners = summary::main_owners(&whole);
+        let lasts = Lasts::at_end(a);
+        let hotspots = risk::hotspots(a, cx, |h| {
+            bytes.has(h.path(index).as_bytes()) && a.files().role_of(h.file) == Role::Code
+        });
+        let owners = MainOwners::of(a);
         let mut gone: Vec<GoneTouched> = ids
             .iter()
-            .filter_map(|f| {
-                let owner = *owners.get(f)?;
+            .filter_map(|&f| {
+                let owner = owners.who(f)?;
                 let state = lasts.presence(owner);
                 (state != Presence::Active).then(|| GoneTouched {
-                    path: String::from_utf8_lossy(index.paths.path(*f).unwrap_or_default())
-                        .into_owned(),
+                    path: index.paths.path_lossy(f),
                     owner: cx.person(index, owner),
                     state,
                     last_commit: lasts.last(owner),
@@ -259,7 +262,7 @@ impl Companion {
             window: cx.window.to_string(),
             hotspots,
             missing,
-            islands,
+            islands: islands_in(a, cx, changed, &lasts),
             gone,
             gone_files,
             tests,

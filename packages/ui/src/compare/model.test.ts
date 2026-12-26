@@ -50,6 +50,7 @@ const side = (name: string, n: Partial<ComparisonNumbers>): Side => ({
   led: null,
   yours: null,
   numbers: numbers(n),
+  releaseGap: null,
   why: {},
   series: null,
   people: [],
@@ -96,7 +97,7 @@ const kestrel = side("kestrel", {
 
 describe("what a comparison says", () => {
   test("two sizes read as times, with whether more is looked after", () => {
-    expect(leadOf([atlas, fenwick], 2023)).toBe(
+    expect(leadOf([atlas, fenwick])).toBe(
       "fenwick has two to eight times the code, commits and people of atlas",
     );
     expect(subOf([atlas, fenwick])).toBe(
@@ -104,11 +105,33 @@ describe("what a comparison says", () => {
     );
   });
 
-  test("three name the smallest and the fastest, and how far the furthest stands", () => {
-    expect(leadOf([atlas, fenwick, kestrel], 2023)).toBe(
-      "atlas is the smallest and reviews the fastest",
+  test("what follows the heading is about the repository the heading is about", () => {
+    const big = side("big", { lines: 287_000, commits: 69, stars: 5, withoutActiveOwner: 0.1 });
+    const small = side("small", { lines: 4172, commits: 6, stars: 26_055 });
+    const lost = { ...small, numbers: { ...small.numbers, withoutActiveOwner: 0.4 } };
+    const kept = { ...small, numbers: { ...small.numbers, withoutActiveOwner: 0 } };
+    expect(leadOf([big, lost])).toBe("small has 5,211 times the stars of big");
+    expect(subOf([big, lost])).toMatch(/^Less of its code is looked after, though\. /);
+    expect(subOf([big, kept])).toMatch(/^More of its code is looked after, too\. /);
+    const plain = { ...lost, numbers: { ...lost.numbers, stars: null } };
+    expect(leadOf([big, plain])).toBe("big has 69 times the code of small");
+    expect(subOf([big, plain])).toMatch(/^More of its code/);
+    expect(numberRows([big, plain], 2023).find((r) => r.key === "lines")?.times).toBe(
+      "69 times smaller",
     );
-    expect(apartFinding([atlas, fenwick, kestrel], 2023)).toBe(
+  });
+
+  test("how often one releases is the median between its releases", () => {
+    const often = { ...side("often", { releases: 7 }), releaseGap: 6 };
+    const weekly = { ...side("weekly", { releases: 5 }), releaseGap: 7 };
+    expect(releaseFinding([often, weekly]).title).toBe(
+      "often releases every six days, weekly every week",
+    );
+  });
+
+  test("three name the smallest and the fastest, and how far the furthest stands", () => {
+    expect(leadOf([atlas, fenwick, kestrel])).toBe("atlas is the smallest and reviews the fastest");
+    expect(apartFinding([atlas, fenwick, kestrel])).toBe(
       "kestrel has 179 times the people of atlas and five times the wait",
     );
   });
@@ -131,7 +154,7 @@ test("every number stands furthest apart first, with how many times", () => {
     "stars",
     "busFactor",
   ]);
-  expect(rows.find((r) => r.key === "withoutActiveOwner")?.times).toBe("under half");
+  expect(rows.find((r) => r.key === "withoutActiveOwner")?.times).toBe("2.7 times smaller");
   expect(rows.find((r) => r.key === "stars")?.values.map((v) => v.text)).toEqual([
     "4,212",
     "21.5k",
@@ -175,6 +198,7 @@ test("a repository without a Report says where it stands", () => {
     words: { status: null, lastCommit: null, language: null, licence: null, description: null },
     yours: null,
     numbers: numbers(),
+    releaseGap: null,
     weeks: null,
     people: [],
     peopleTotal: 0,

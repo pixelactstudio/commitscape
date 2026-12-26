@@ -99,10 +99,10 @@ function Absent({ side, shape, words }: { side: Side; shape: NotReadShape; words
   );
 }
 
-function Lead({ sides, oldBefore }: { sides: Side[]; oldBefore: number }) {
+function Lead({ sides }: { sides: Side[] }) {
   return (
     <div className="flex flex-col gap-1 border-b border-line-default px-6 pt-7 pb-6 max-sm:border-b-0 max-sm:px-4 max-sm:pt-2 max-sm:pb-4">
-      <h2 className="type-title-28 text-balance text-primary">{leadOf(sides, oldBefore)}</h2>
+      <h2 className="type-title-28 text-balance text-primary">{leadOf(sides)}</h2>
       <p className="type-body-14 text-secondary max-sm:hidden">{subOf(sides)}</p>
       <p className="type-body-14 text-secondary sm:hidden">{subOf(sides, true)}</p>
     </div>
@@ -295,7 +295,7 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
                 key={s.id}
                 side={s}
                 value={shown(s, "commits", oldBefore)}
-                unit="commits in 12 months"
+                unit={`${s.numbers.commits === 1 ? "commit" : "commits"} in 12 months`}
                 short="in 12 months"
               >
                 <ByRoom wide={draw(120, 412)} phone={draw(84, 358)} />
@@ -317,7 +317,7 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
                   height={height}
                   trim={trim}
                   width={width}
-                  label={`${s.name}: ${s.peopleTotal} people, a circle each as large as their commits`}
+                  label={`${s.name}: ${s.peopleTotal} ${s.peopleTotal === 1 ? "person" : "people"}, a circle each as large as their commits`}
                 />
               ) : (
                 <Absent
@@ -335,8 +335,8 @@ function Bands({ sides, at, oldBefore }: { sides: Side[]; at: number; oldBefore:
                 key={s.id}
                 side={s}
                 value={shown(s, "people", oldBefore)}
-                unit={`people in 12 months${faint}`}
-                short="people"
+                unit={`${s.numbers.people === 1 ? "person" : "people"} in 12 months${faint}`}
+                short={s.numbers.people === 1 ? "person" : "people"}
               >
                 <ByRoom
                   wide={draw(168, 412, false)}
@@ -866,7 +866,7 @@ function Several(props: CompareViewProps) {
             <PaneHeader
               lead
               id="compare-apart"
-              title={data.rows.length ? apartFinding(sides, oldBefore) : "Nothing to measure yet"}
+              title={data.rows.length ? apartFinding(sides) : "Nothing to measure yet"}
               note={`${base.name} is the line. Left of it is less, right is more, and every row uses the same scale of times. The furthest rows come first.`}
             />
           </div>
@@ -933,7 +933,7 @@ export function CompareView(props: CompareViewProps) {
   const { sides, at, oldBefore, onRemove, footer } = props;
   return (
     <div className="flex w-full min-w-0 flex-col">
-      <Lead sides={sides} oldBefore={oldBefore} />
+      <Lead sides={sides} />
       {sides.length === 2 ? (
         <>
           <PairHeads sides={sides} onRemove={onRemove} />

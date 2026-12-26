@@ -59,6 +59,7 @@ export type CopiedWindow = {
   activeDays: number;
   days: number;
   commits: number | null;
+  prsOpened?: number | null;
   prsMerged: number | null;
   reviews: number | null;
   issues: number | null;

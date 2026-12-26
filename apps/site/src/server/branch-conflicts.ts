@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type { GitConflictsAcross } from "@commitscape/data";
-import { schema } from "@commitscape/server";
+import { schema, scoped } from "@commitscape/server";
 import { gitOf } from "./git";
 import { rowsOf } from "./pulls";
 import type { Deps, Viewer } from "./repos";
@@ -32,6 +32,7 @@ export async function branchConflicts(
   const si = repo?.si ?? null;
   const empty: GitConflictsAcross = { branches: [], files: [], filesTotal: 0 };
   if (si === null) return empty;
+  const own = scoped(deps.db, [row.id], [si]);
   const branches = await deps.db
     .select({
       position: repoBranches.position,
@@ -64,7 +65,7 @@ export async function branchConflicts(
       filesTotal: 0,
     });
   const named = rowsOf<{ file: number; path: string }>(
-    await deps.db.execute(sql`
+    await own.execute(sql`
       SELECT file, path FROM index_files WHERE si = ${si} AND path = ANY (${sql.param(paths)}::text[])
       UNION
       SELECT file, path FROM index_file_paths WHERE si = ${si} AND path = ANY (${sql.param(paths)}::text[])`),
@@ -84,14 +85,14 @@ export async function branchConflicts(
   const [hits, owners] = await Promise.all([
     pairs.length === 0
       ? Promise.resolve(null)
-      : deps.db.execute(sql`
+      : own.execute(sql`
           WITH b(position, base_at, file) AS (SELECT * FROM unnest(${sql.param(pairs.map((p) => p.position))}::int[], ${sql.param(pairs.map((p) => p.baseAt))}::bigint[], ${sql.param(pairs.map((p) => p.file))}::int[]))
           SELECT b.position, b.file, count(*)::int AS commits
           FROM index_commits c CROSS JOIN LATERAL unnest(c.files) AS u(file)
           JOIN b ON b.file = u.file AND c.arrival > b.base_at
           WHERE c.si = ${si} AND (c.flags & 9) = 8 AND c.arrival > ${earliest}
           GROUP BY b.position, b.file`),
-    deps.db.execute(sql`
+    own.execute(sql`
       WITH per AS (
         SELECT u.file, p.person, count(*)::int AS n
         FROM index_commits c CROSS JOIN LATERAL unnest(c.files) AS u(file)

@@ -41,6 +41,15 @@ const changed = (i: WorkItem) => (i.additions ?? 0) + (i.deletions ?? 0);
 const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 
+/** Loads the fonts and the code that write a PDF, so the first one asked for does not pay for it. */
+export function warmPdf(): void {
+  const doc = new PDFDocument();
+  doc.registerFont("text", font(INTER[400]));
+  doc.registerFont("semi", font(INTER[600]));
+  doc.font("text").text("ready").font("semi").text("ready");
+  doc.end();
+}
+
 /** A Proof of Work as a PDF laid out as its page: the finding, a mark for each piece of work on its day, its kinds, then every piece by repository. */
 export function workPdf(work: Work, site: string): Promise<Uint8Array> {
   const name = work.name ?? work.login;

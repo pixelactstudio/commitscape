@@ -1,6 +1,6 @@
 #![allow(clippy::indexing_slicing)]
 
-use commitscape_core::{AuthorId, Index, Oid};
+use commitscape_core::{AuthorId, Index, LineDelta, Oid};
 use commitscape_index::source::RawChangeKind::{Added, Modified};
 use commitscape_index::{index_from_scratch, ScriptedRepo};
 use commitscape_metrics::{Analysis, Options, Window, ON_MAINLINE};
@@ -161,6 +161,15 @@ fn the_activity_reads_weeks_clocks_landing_and_what_it_leaves_out() {
     let first = weeks.iter().find(|w| w.year_before == 1).unwrap();
     assert!(first.commits >= 1);
 
+    let mut index = index;
+    index.aside = Default::default();
+    for change in &mut index.changes {
+        change.set_lines(Some(LineDelta {
+            added: 1,
+            removed: 0,
+        }));
+    }
+    let a = Analysis::new(&index, Window::last(365, ANCHOR), Options::default());
     let counted = super::Input {
         lines_counted: true,
         ..scripted::input(&index, &[])
@@ -172,7 +181,7 @@ fn the_activity_reads_weeks_clocks_landing_and_what_it_leaves_out() {
         sizes.buckets.iter().map(|b| b.commits).sum::<u32>(),
         sizes.commits
     );
-    assert_eq!(sizes.commits, 4);
+    assert_eq!(sizes.commits, 3);
     assert!(activity.weeks.iter().all(|w| w.added.is_some()));
 }
 
@@ -287,8 +296,11 @@ fn each_suspected_pair_says_why_and_how_many_commits_each_made() {
         .iter()
         .find(|s| s.reason == "same_name")
         .unwrap();
-    assert_eq!(
-        crate::story::suspect_reason(&index, &group.people, &logins),
-        "same_account"
-    );
+    let ids = group
+        .people
+        .iter()
+        .map(|p| commitscape_core::AuthorId(p.id))
+        .collect();
+    let suspected = crate::story::Suspected::of(&index, ids, group.commits.clone());
+    assert_eq!(suspected.reason(&logins), "same_account");
 }

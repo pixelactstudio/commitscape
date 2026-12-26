@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { eachTime } from "@commitscape/server";
 import { db, siteAnalytics } from "#/server/context";
 import { sawRepository } from "#/server/dashboard";
 import { buildProgress } from "#/server/build-progress";
@@ -21,15 +22,17 @@ export const getLookup = createServerFn({ method: "GET" })
       const s = await viewer.session();
       if (s && found.report && found.status === "ok")
         await sawRepository(db(), s.userId, found.id).catch(() => undefined);
-      siteAnalytics().capture(
-        "repository page served",
-        { userId: s?.userId ?? null, headers: request.headers },
-        {
-          report: !!found.report,
-          lines: found.report?.lines ?? false,
-          private: found.access !== "public",
-        },
-        found.id,
+      eachTime(request, ({ headers }) =>
+        siteAnalytics().capture(
+          "repository page served",
+          { userId: s?.userId ?? null, headers },
+          {
+            report: !!found.report,
+            lines: found.report?.lines ?? false,
+            private: found.access !== "public",
+          },
+          found.id,
+        ),
       );
     }
     return found;

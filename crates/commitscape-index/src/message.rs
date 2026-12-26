@@ -1,20 +1,29 @@
 use commitscape_core::{CommitKind, SUBJECT_CAP};
+use gix::bstr::ByteSlice;
 
-pub fn subject_of(message: &[u8]) -> String {
-    let first = message.split(|&b| b == b'\n').next().unwrap_or_default();
-    let text = String::from_utf8_lossy(first);
+fn first_line(message: &[u8]) -> &[u8] {
+    let end = message.find_byte(b'\n').unwrap_or(message.len());
+    message.get(..end).unwrap_or_default()
+}
+
+/// Hands over a commit message's subject: its first line, trimmed, and cut at a whole character when it is longer than what is kept of one.
+pub fn on_subject<T>(message: &[u8], then: impl FnOnce(&str) -> T) -> T {
+    let text = String::from_utf8_lossy(first_line(message));
     let text = text.trim();
     let mut end = text.len().min(SUBJECT_CAP);
     while !text.is_char_boundary(end) {
         end -= 1;
     }
-    text.get(..end).unwrap_or_default().to_string()
+    then(text.get(..end).unwrap_or_default())
+}
+
+pub fn subject_of(message: &[u8]) -> String {
+    on_subject(message, str::to_string)
 }
 
 /// The Commit Kind a commit message's subject says, or Other when it says none (the files may still say one).
 pub fn kind_of(message: &[u8]) -> CommitKind {
-    let text = String::from_utf8_lossy(message);
-    commitscape_core::read_subject(text.lines().next().unwrap_or_default())
+    commitscape_core::read_subject(&String::from_utf8_lossy(first_line(message)))
         .kind
         .unwrap_or(CommitKind::Other)
 }
@@ -23,7 +32,10 @@ pub fn kind_of(message: &[u8]) -> CommitKind {
 pub fn co_authors_of(message: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
     const KEY: &[u8] = b"co-authored-by:";
     let mut out: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
-    for line in message.split(|&b| b == b'\n') {
+    let mut left = message;
+    while !left.is_empty() {
+        let line = first_line(left);
+        left = left.get(line.len() + 1..).unwrap_or_default();
         let line = line.trim_ascii();
         let Some(head) = line.get(..KEY.len()) else {
             continue;
@@ -71,7 +83,16 @@ mod co_author_tests {
 
 #[cfg(test)]
 mod subject_tests {
-    use super::subject_of;
+    use super::{kind_of, subject_of};
+    use commitscape_core::CommitKind;
+
+    #[test]
+    fn a_kind_is_read_from_the_first_line_alone() {
+        assert_eq!(kind_of(b"fix: the walk\r\n\nfeat: no"), CommitKind::Fix);
+        assert_eq!(kind_of(b"\nfix: the walk"), CommitKind::Other);
+        assert_eq!(kind_of(b"fix: cut off \xe2\x82\nbody"), CommitKind::Fix);
+        assert_eq!(kind_of(b""), CommitKind::Other);
+    }
 
     #[test]
     fn a_subject_is_the_first_line_trimmed_and_capped_at_a_character() {

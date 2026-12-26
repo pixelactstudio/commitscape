@@ -11,8 +11,8 @@ import {
 import {
   App,
   queryOf,
-  SCREEN_SKELETONS,
   ScreenColumn,
+  ScreenSkeleton,
   screensOf,
   searcher,
   SourceContext,
@@ -145,7 +145,6 @@ function SharedReport() {
       });
   };
 
-  const Opening = SCREEN_SKELETONS[where.screen];
   const link = (r: Where) =>
     `/s/${encodeURIComponent(id)}${queryOf(r)}${typeof window === "undefined" ? "" : window.location.hash}`;
   if (state.kind === "open") {
@@ -201,7 +200,7 @@ function SharedReport() {
       <Workspace slots={slots} route={where} screens={screensOf(false)} weeks={null}>
         <div aria-busy="true" aria-label="Unlocking">
           <ScreenColumn wide={where.screen === "universe"}>
-            <Opening />
+            <ScreenSkeleton route={where} />
           </ScreenColumn>
         </div>
       </Workspace>

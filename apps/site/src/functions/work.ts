@@ -2,8 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { gone, readCopy } from "#/server/copies";
-import { deps, profileDeps, profileViewer } from "#/server/viewer";
-import { WorkGateError, workOf } from "#/server/work";
+import { deps, patience, profileDeps, profileViewer } from "#/server/viewer";
+import { WorkGateError, workOf, workSoFar } from "#/server/work";
 import { workMoreOf } from "#/server/work-more";
 
 const ask = z.object({
@@ -13,12 +13,15 @@ const ask = z.object({
   filter: z.string().max(140).nullable().optional(),
 });
 
-/** A person's Proof of Work for a period, or the sign-in again it needs when it is too big for the Site's shared GitHub allowance. */
+/** A person's Proof of Work for a period, what is read so far of one still being read, or the sign-in again it needs when it is too big for the Site's shared GitHub allowance. */
 export const getWork = createServerFn({ method: "GET" })
-  .validator(ask)
+  .validator(ask.extend({ again: z.boolean().optional() }))
   .handler(async ({ data }) => {
     try {
-      return await workOf(profileDeps(), profileViewer(getRequest()), data.login, data);
+      return await workSoFar(profileDeps(), profileViewer(getRequest()), data.login, data, {
+        again: data.again,
+        soon: patience(getRequest()),
+      });
     } catch (e) {
       if (e instanceof WorkGateError) return e.gate;
       throw e;

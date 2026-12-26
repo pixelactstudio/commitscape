@@ -1,12 +1,21 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { eq, inArray } from "drizzle-orm";
-import { afterAll, describe, expect, test } from "vite-plus/test";
+import { afterAll, describe, expect, test, vi } from "vite-plus/test";
 import { busy, queueBuild, waitingBuilds } from "./builds";
 import { cleanup } from "./cleanup";
 import { createDb, holdBuilderLock, runMigrations } from "./db/client";
 import { builds, repoNames, repositories, shares } from "./db/schema";
-import { BUILD_QUEUE, bossQueue, PRIORITY, startQueue, type BuildJob } from "./queue";
+import {
+  BUILD_QUEUE,
+  bossQueue,
+  GATHER_QUEUE,
+  PRIORITY,
+  startQueue,
+  WOKEN,
+  type BuildJob,
+  type GatherJob,
+} from "./queue";
 import { readEntry, readIndex, reportPrefix, storeReport } from "./reports";
 import { settleRepository } from "./repos";
 import { s3Storage } from "./storage";
@@ -67,6 +76,30 @@ describe.skipIf(!url || !s3)("against Postgres and S3", async () => {
     expect(busy(row)).toBe(true);
     await site.stop();
     await boss.stop();
+  });
+
+  test("a job sent starts at once, on a queue made before queues woke their workers too", async () => {
+    const boss = await startQueue(url, { worker: true });
+    await boss.deleteAllJobs(GATHER_QUEUE);
+    await boss.updateQueue(GATHER_QUEUE, { notify: false });
+    await boss.stop();
+    const again = await startQueue(url, { worker: true });
+    const started: number[] = [];
+    await again.work<GatherJob>(GATHER_QUEUE, { batchSize: 1, ...WOKEN }, async () => {
+      started.push(performance.now());
+    });
+    const site = await startQueue(url, { worker: false });
+    const waits: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r, 150));
+      const sent = performance.now();
+      await bossQueue(site).gather?.({ repoId: `t/woken-${i}` });
+      await vi.waitFor(() => expect(started).toHaveLength(i + 1), { timeout: 5000, interval: 5 });
+      waits.push((started[i] ?? Infinity) - sent);
+    }
+    expect(waits.sort((a, b) => a - b)[2]).toBeLessThan(250);
+    await site.stop();
+    await again.stop();
   });
 
   test("a renamed repository's rows become one in a transaction, its old name kept as a way to it", async () => {

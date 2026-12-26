@@ -27,6 +27,8 @@ const log = process.env.PERF_LOG ?? join(out, "stack.log");
 const RUNS = Number(process.env.PERF_RUNS ?? 12);
 const BEHIND = Number(process.env.PERF_BEHIND ?? 100);
 const repos = Object.keys(REMOTES);
+const ONLY = process.env.PERF_ONLY ? process.env.PERF_ONLY.split(",") : null;
+const wanted = (name: string) => !ONLY || ONLY.includes(name);
 const agent = new Agent({ keepAlive: true });
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const at = (values: number[], q: number) => {
@@ -195,7 +197,10 @@ async function measure(
 const store = join(root, "node_modules/.pnpm");
 const seroval = createRequire(
   join(store, readdirSync(store).find((d) => /^seroval@\d/.test(d)) ?? "", "node_modules/x.js"),
-)("seroval") as { toJSONAsync: (value: unknown) => Promise<unknown> };
+)("seroval") as {
+  toJSONAsync: (value: unknown) => Promise<unknown>;
+  fromCrossJSON: (value: unknown, how: { refs: Map<number, unknown> }) => unknown;
+};
 
 const FUNCTIONS = new Map<string, string>();
 function readFunctions(dir: string): void {
@@ -246,17 +251,12 @@ const QUEUES = [
 async function settled(id: string, since: number, minutes: number): Promise<Json> {
   const until = Date.now() + minutes * 60_000;
   for (;;) {
-    const [last] = await rows(
-      "SELECT * FROM builds WHERE repo_id = $1 ORDER BY requested_at DESC LIMIT 1",
-      [id],
+    const [asked] = await rows(
+      "SELECT * FROM builds WHERE repo_id = $1 AND requested_at >= $2 ORDER BY requested_at LIMIT 1",
+      [id, since],
     );
-    if (
-      last &&
-      Number(last.requested_at) >= since &&
-      ["done", "failed"].includes(String(last.state))
-    )
-      return last;
-    if (Date.now() > until) return { state: "not finished", ...last };
+    if (asked && ["done", "failed"].includes(String(asked.state))) return asked;
+    if (Date.now() > until) return { state: "not finished", ...asked };
     await sleep(200);
   }
 }
@@ -1222,6 +1222,8 @@ function bundles(): void {
   }
 }
 
+const GITHUB_REST = 70_000;
+
 async function github(token: string): Promise<void> {
   await rows("UPDATE account SET access_token = $1 WHERE user_id = 'u-alice'", [
     await symmetricEncrypt({ key: "e2e-secret-e2e-secret-e2e-secret-e2e", data: token }),
@@ -1230,9 +1232,42 @@ async function github(token: string): Promise<void> {
   const asked = async (op: string, how: () => Promise<Got>, about: Json = {}) => {
     await measure("github", op, how, 4, about);
   };
+  const isReading = (said: unknown): boolean => {
+    if (typeof said !== "object" || said === null) return false;
+    const { state, reading, waiting, ...rest } = said as Json;
+    return (
+      state === "reading" ||
+      reading === true ||
+      waiting === true ||
+      Object.values(rest).some((v) => !Array.isArray(v) && isReading(v))
+    );
+  };
+  const readable = (got: Got): unknown => {
+    const text = got.body.toString("utf8");
+    try {
+      return seroval.fromCrossJSON(JSON.parse(text), { refs: new Map() });
+    } catch {
+      throw new Error(text.replace(/[^\x20-\x7e]/g, "").slice(0, 200));
+    }
+  };
+  const page = async (name: string, path: string, of: string, data: Json) => {
+    await new Promise((go) => setTimeout(go, GITHUB_REST));
+    let since: number | null = performance.now();
+    await asked(name, () => ask(path, html));
+    await asked(`all of it, from when it was first asked for: ${name}`, async () => {
+      const from = since ?? performance.now();
+      since = null;
+      for (;;) {
+        const got = await call(of, "GET", data);
+        const ms = performance.now() - from;
+        if (ms > 180_000 || !isReading(readable(got))) return { ...got, ms };
+        await new Promise((go) => setTimeout(go, 100));
+      }
+    });
+  };
   const month = "from=2026-12-01&to=2026-12-24";
   for (const login of ["gaearon", "sophiebits", "sindresorhus"]) {
-    await asked(`profile page, ${login}`, () => ask(`/u/${login}`, html));
+    await page(`profile page, ${login}`, `/u/${login}`, "getFullProfile", { login });
     await asked(`getProfile, ${login}`, () => call("getProfile", "GET", { login }));
     await asked(`getFullProfile, ${login}`, () => call("getFullProfile", "GET", { login }));
     await asked(`getPersonDays, ${login}`, () => call("getPersonDays", "GET", { login }));
@@ -1247,13 +1282,16 @@ async function github(token: string): Promise<void> {
     await asked(`cards page, ${login}`, () => ask(`/u/${login}/cards`, html));
   }
   await asked("versus page, two read before", () => ask("/vs/gaearon/sophiebits", html));
-  await asked("versus page, two never read", () => ask("/vs/tj/yyx990803", html));
+  await page("versus page, two never read", "/vs/tj/yyx990803", "getVersus", {
+    a: "tj",
+    b: "yyx990803",
+  });
   await asked("getVersusFull", () =>
     call("getVersusFull", "GET", { a: "gaearon", b: "sophiebits" }),
   );
   await asked("getTogether", () => call("getTogether", "GET", { a: "gaearon", b: "sophiebits" }));
   for (const owner of ["sharkdp", "facebook"]) {
-    await asked(`organisation page, ${owner}`, () => ask(`/org/${owner}`, html));
+    await page(`organisation page, ${owner}`, `/org/${owner}`, "getProjects", { owner });
     await asked(`getProjects, ${owner}`, () => call("getProjects", "GET", { owner }));
   }
   await asked("search", () => call("search", "GET", { q: "react" }));
@@ -1448,6 +1486,10 @@ for (const id of repos) {
   add("builder", "first lookup", { repo: id, ms: round(looked.ms), status: looked.status });
   git("update-ref", ref, git("rev-parse", `HEAD~${BEHIND}`));
   await buildOnce(id, "cold Build", 60);
+  if (ONLY && !wanted("builds")) {
+    git("update-ref", ref, tip);
+    continue;
+  }
   await aged(id);
   await buildOnce(id, "nothing new", 30);
   git("update-ref", ref, tip);
@@ -1461,23 +1503,28 @@ const token = /csp_[A-Za-z0-9_-]{40}/.exec(made)?.[0] ?? "";
 const known: Known[] = [];
 for (const id of repos) known.push(await knownOf(id));
 console.log(known);
-await phase("pages", async () => {
-  for (const k of known) await pages(k);
-  await pages(null);
-});
-await phase("report API", async () => {
-  for (const k of known) await reports(k);
-  await others(token);
-});
-await phase("MCP", async () => {
-  for (const k of known) await mcp(k, token);
-});
-await phase("server functions", async () => {
-  for (const [i, k] of known.entries()) await functions(k, i === known.length - 1);
-});
+if (wanted("pages"))
+  await phase("pages", async () => {
+    for (const k of known) await pages(k);
+    await pages(null);
+  });
+if (wanted("api"))
+  await phase("report API", async () => {
+    for (const k of known) await reports(k);
+    await others(token);
+  });
+if (wanted("mcp"))
+  await phase("MCP", async () => {
+    for (const k of known) await mcp(k, token);
+  });
+if (wanted("functions"))
+  await phase("server functions", async () => {
+    for (const [i, k] of known.entries()) await functions(k, i === known.length - 1);
+  });
 const largest = known.at(-1);
-if (largest) await loads(largest);
+if (largest && wanted("load")) await loads(largest);
 await phase("browser", async () => {
+  if (!wanted("browser")) return;
   for (const k of known) await browse(k);
   await browse(null);
   for (const [name, port_, list] of [

@@ -12,7 +12,8 @@ import {
   CROWD_TINY,
 } from "../../../gallery/atlas/crowd";
 import { END } from "../../../gallery/atlas/random";
-import { PeopleEmpty, PeopleSkeleton } from "../People";
+import { PeopleSkeleton } from "../People";
+import { PeopleEmpty } from "./Everyone";
 import { rowOfLife, type RowContext } from "./lines";
 import { PeopleView, type ReadLives } from "./PeopleView";
 import type { Reviewing } from "./ReviewsPane";
@@ -111,7 +112,8 @@ const solo = (
     window="1y"
     days={Array.from({ length: 364 }, (_, i) => (i % 7 < 5 && i % 3 ? (i % 11) + 1 : 0))}
     folders={6}
-    files={212}
+    unowned={{ lines: 0, share: 0 }}
+    bots={34}
     reviews={null}
     href="#"
   />

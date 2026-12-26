@@ -11,7 +11,7 @@ import {
   type WaitingDays,
 } from "@commitscape/data";
 import { capital, inWords } from "../branches/model";
-import { date, grouped, many } from "../format";
+import { date, dayAt, grouped, many } from "../format";
 
 const DAY = 86_400;
 const YEAR = 365 * DAY;
@@ -62,9 +62,9 @@ export function isPre(row: Pick<HostedReleaseRow, "channel">): boolean {
   return row.channel === "pre-release";
 }
 
-function newestFirst(a: HostedReleaseRow, b: HostedReleaseRow): number {
+function newestFirst(a: HostedReleaseRow, b: HostedReleaseRow, offset: number): number {
   return (
-    Math.floor(b.time / DAY) - Math.floor(a.time / DAY) ||
+    dayAt(b.time, offset) - dayAt(a.time, offset) ||
     (b.major ?? 0) - (a.major ?? 0) ||
     (b.minor ?? 0) - (a.minor ?? 0) ||
     (b.patch ?? 0) - (a.patch ?? 0) ||
@@ -75,7 +75,7 @@ function newestFirst(a: HostedReleaseRow, b: HostedReleaseRow): number {
 /** The version tags, newest first, with or without the pre-releases, and of one major version when asked. */
 export function linesOf(
   tags: readonly HostedReleaseRow[],
-  { pre, major }: { pre: boolean; major?: number | null },
+  { pre, major, offset = 0 }: { pre: boolean; major?: number | null; offset?: number },
 ): ReleaseLine[] {
   return tags
     .filter(
@@ -84,7 +84,7 @@ export function linesOf(
         (pre || !isPre(t)) &&
         (major === undefined || major === null || t.major === major),
     )
-    .sort(newestFirst)
+    .sort((a, b) => newestFirst(a, b, offset))
     .map((t) => ({
       tag: t.name,
       version: versionOf(t.name),
@@ -101,20 +101,25 @@ export function inYear(lines: readonly ReleaseLine[], anchor: number): number {
   return lines.filter((l) => l.time > anchor - YEAR && l.time <= anchor).length;
 }
 
-function ago(time: number, anchor: number): string {
-  const days = Math.max(0, Math.floor(anchor / DAY) - Math.floor(time / DAY));
+function ago(time: number, now: number, offset: number): string {
+  const days = Math.max(0, dayAt(now, offset) - dayAt(time, offset));
   if (days === 0) return "today";
   if (days === 1) return "yesterday";
-  return days < 60 ? `${days} days ago` : `on ${date(time)}`;
+  return days < 60 ? `${days} days ago` : `on ${date(time, offset)}`;
 }
 
-export function headline(latest: ReleaseLine | undefined, waiting: number, anchor: number): string {
+export function headline(
+  latest: ReleaseLine | undefined,
+  waiting: number,
+  now: number,
+  offset = 0,
+): string {
   const wait =
     waiting === 0
       ? "nothing waits"
       : `${grouped(waiting)} ${waiting === 1 ? "commit waits" : "commits wait"}`;
   if (!latest) return waiting === 0 ? "No releases yet" : `No releases yet, ${wait}`;
-  return `${latest.tag} came out ${ago(latest.time, anchor)}, ${wait}`;
+  return `${latest.tag} came out ${ago(latest.time, now, offset)}, ${wait}`;
 }
 
 export function note(summary: ReleaseSummary | null, repo: string, drawn: boolean): string {
@@ -261,12 +266,17 @@ export function kindTotals(kinds: readonly KindCount[]): number[] {
 }
 
 /** A release's days from its base to its tag, a row for each of the five kinds; days with nothing count as none. */
-export function buildUp(days: readonly BuildDay[], from: number | null, to: number): number[][] {
+export function buildUp(
+  days: readonly BuildDay[],
+  from: number | null,
+  to: number,
+  offset = 0,
+): number[][] {
   const dayOf = (time: number) => Math.floor(time / DAY);
   if (days.length === 0) return BUILD_KINDS.map(() => []);
   const first = dayOf(days[0]!.day);
-  const start = Math.min(from === null ? first : dayOf(from) + 1, first);
-  const end = Math.max(dayOf(to), dayOf(days.at(-1)!.day));
+  const start = Math.min(from === null ? first : dayAt(from, offset) + 1, first);
+  const end = Math.max(dayAt(to, offset), dayOf(days.at(-1)!.day));
   const rows = BUILD_KINDS.map(() => new Array<number>(end - start + 1).fill(0));
   for (const d of days) {
     kindTotals(d.kinds).forEach((commits, k) => {

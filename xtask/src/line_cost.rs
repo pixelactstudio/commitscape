@@ -1,9 +1,11 @@
+use std::collections::HashSet;
 use std::path::Path;
-use std::sync::Mutex;
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use commitscape_index::{load, CacheOptions, GixRepo, LineWork, RepoSource};
+use commitscape_core::Oid;
+use commitscape_index::hunks::Answer;
+use commitscape_index::{line_pass, load, CacheOptions, GixRepo, LinePlan, RepoSource};
 
 pub fn run(path: &Path, newest: Option<usize>, verify: bool) -> Result<()> {
     let source = GixRepo::open(path)?;
@@ -11,15 +13,12 @@ pub fn run(path: &Path, newest: Option<usize>, verify: bool) -> Result<()> {
         .join("target")
         .join("bench-cache")
         .join("line-cost");
-    let loaded = load(
-        &source,
-        &CacheOptions {
-            root: Some(cache),
-            key: None,
-        },
-        &mut |_| {},
-    )
-    .context("loading the index")?;
+    let options = CacheOptions {
+        root: Some(cache),
+        key: None,
+    };
+    let mut loaded = load(&source, &options, &mut |_| {}).context("loading the index")?;
+    let trail = loaded.trail(&source, &options)?;
     let index = loaded.index;
     let mut commits: Vec<_> = index
         .commits
@@ -41,29 +40,34 @@ pub fn run(path: &Path, newest: Option<usize>, verify: bool) -> Result<()> {
         ("commits of 50 files or fewer", small),
         ("Bulk Commits", big),
     ] {
-        let ids: Vec<_> = set.iter().map(|(id, _)| *id).collect();
-        let totals = Mutex::new((0u64, 0u64, 0u64, 0u64));
+        let ids: HashSet<Oid> = set.iter().map(|(id, _)| *id).collect();
+        let plan = LinePlan {
+            skip_commits: index.commits.iter().map(|c| !ids.contains(&c.id)).collect(),
+            trail: Some(trail.clone()),
+            ..LinePlan::default()
+        };
         let started = Instant::now();
-        source.count_lines(&work(&ids), None, &mut |_, raws, deltas| {
-            if let Ok(mut t) = totals.lock() {
-                for (raw, d) in raws.iter().zip(deltas) {
-                    t.0 += 1;
-                    match d {
-                        Some(d) => t.1 += u64::from(d.added) + u64::from(d.removed),
-                        None => t.2 += 1,
-                    }
-                    let name = raw.path.rsplit(|&b| b == b'/').next().unwrap_or(raw.path);
-                    if name.ends_with(b".lock")
-                        || name.ends_with(b"-lock.json")
-                        || name == b"pnpm-lock.yaml"
-                    {
-                        t.3 += 1;
-                    }
+        let pass = line_pass(&source, &index, &plan, None, &mut |_, _| {})?;
+        let took = started.elapsed();
+        let (mut changes, mut lines, mut uncounted, mut locks) = (0u64, 0u64, 0u64, 0u64);
+        for c in index.commits.iter().filter(|c| ids.contains(&c.id)) {
+            let counted = pass.lines.get(c.changes()).unwrap_or_default();
+            for (change, delta) in index.changes_of(c).iter().zip(counted) {
+                changes += 1;
+                match delta {
+                    Some(d) => lines += u64::from(d.added) + u64::from(d.removed),
+                    None => uncounted += 1,
+                }
+                let path = index.paths.path(change.file).unwrap_or_default();
+                let name = path.rsplit(|&b| b == b'/').next().unwrap_or(path);
+                if name.ends_with(b".lock")
+                    || name.ends_with(b"-lock.json")
+                    || name == b"pnpm-lock.yaml"
+                {
+                    locks += 1;
                 }
             }
-        })?;
-        let took = started.elapsed();
-        let (changes, lines, uncounted, locks) = totals.into_inner().unwrap_or_default();
+        }
         println!(
             "{label}: {} commits, {changes} changes ({locks} to lockfiles), {lines} lines, {uncounted} not counted, {:.1}s, {:.0} commits/s",
             ids.len(),
@@ -75,36 +79,32 @@ pub fn run(path: &Path, newest: Option<usize>, verify: bool) -> Result<()> {
     Ok(())
 }
 
-fn work(ids: &[commitscape_core::Oid]) -> Vec<LineWork<'static>> {
-    ids.iter()
-        .map(|&id| LineWork {
-            id,
-            time: 0,
-            mainline: true,
-            skip: &[],
-        })
-        .collect()
-}
-
 fn compare_with_git(
     path: &Path,
     source: &GixRepo,
     commits: &[(commitscape_core::Oid, u32)],
 ) -> Result<()> {
     let ids: Vec<_> = commits.iter().map(|(id, _)| *id).collect();
-    let ours = Mutex::new(Vec::new());
-    source.count_lines(&work(&ids), None, &mut |id, raws, deltas| {
-        if let Ok(mut o) = ours.lock() {
-            for (raw, d) in raws.iter().zip(deltas) {
-                o.push((id, String::from_utf8_lossy(raw.path).into_owned(), *d));
+    let ours = |id: Oid, parent: Option<Oid>, path: &[u8]| -> Result<Option<(u32, u32)>> {
+        let (then, now) = (parent.map(|p| (p, path)), Some((id, path)));
+        for (before, after) in [(then, now), (None, now), (then, None)] {
+            match source.compare_at(before, after)?.get(0) {
+                Answer::Missing => {}
+                Answer::Hunks(hunks) => {
+                    let d = hunks.delta();
+                    return Ok(Some((d.added, d.removed)));
+                }
+                _ => return Ok(None),
             }
         }
-    })?;
-    let ours = ours.into_inner().unwrap_or_default();
+        Ok(None)
+    };
     let (mut same, mut differ, mut uncounted) = (0, 0, 0);
     let (mut git_total, mut our_total) = (0u64, 0u64);
     let mut shown = 0;
     for id in &ids {
+        let parents = source.parents_of(&[*id])?.pop().flatten();
+        let parent = parents.and_then(|p| p.first().map(|p| p.0));
         let out = std::process::Command::new("git")
             .arg("-C")
             .arg(path)
@@ -122,14 +122,14 @@ fn compare_with_git(
             let (Some(a), Some(r), Some(p)) = (parts.next(), parts.next(), parts.next()) else {
                 continue;
             };
-            let mine = ours.iter().find(|(i, q, _)| i == id && q == p).map(|x| x.2);
-            if let (Ok(a), Ok(r), Some(Some(d))) = (a.parse::<u64>(), r.parse::<u64>(), mine) {
+            let mine = ours(*id, parent, p.as_bytes())?;
+            if let (Ok(a), Ok(r), Some(d)) = (a.parse::<u64>(), r.parse::<u64>(), mine) {
                 git_total += a + r;
-                our_total += u64::from(d.added) + u64::from(d.removed);
+                our_total += u64::from(d.0) + u64::from(d.1);
             }
             match (a.parse::<u32>(), r.parse::<u32>(), mine) {
-                (Ok(a), Ok(r), Some(Some(d))) if d.added == a && d.removed == r => same += 1,
-                (_, _, Some(None)) => uncounted += 1,
+                (Ok(a), Ok(r), Some(d)) if d == (a, r) => same += 1,
+                (_, _, None) => uncounted += 1,
                 (a, r, mine) => {
                     differ += 1;
                     if shown < 15 {

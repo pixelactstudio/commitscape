@@ -1,15 +1,18 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight } from "@untitledui/icons";
-import { openBranchesOf, TOP_MAX, type GitBranches, type People } from "@commitscape/data";
-import { useLazyData } from "../data";
+import { openBranchesOf, TOP_MAX, type GitBranches } from "@commitscape/data";
+import { lastSeen } from "../briefs";
+import { useLazyBrief } from "../data";
 import { Button } from "../ds/Button";
 import { PageFailed } from "../ds/frame/Frame";
+import { useReportClock } from "../ds/now";
 import { SearchField } from "../ds/SearchField";
 import { SkeletonRow } from "../ds/SkeletonRow";
 import { WaitingPane } from "../ds/waiting";
 import { grouped } from "../format";
-import { gitKey, useGit, type GitSource } from "../git/source";
+import { branchesQuery, forkPullsQuery } from "../branches/queries";
+import { gitKey, useGit } from "../git/source";
 import { useReader } from "../reader";
 import { useRepo } from "../repo";
 import {
@@ -33,13 +36,6 @@ import type { NamedProps, ScreenBar, ScreenProps } from "./props";
 const FILTERS: readonly string[] = ["flight", "waiting", "abandoned"] satisfies BranchFilter[];
 const OPENED: readonly string[] = ["all", "merged", "silent"];
 
-const asked = (git: GitSource) => ({
-  queryKey: gitKey(git, "branches"),
-  queryFn: () => git.branches(),
-  staleTime: Infinity,
-  retry: 1,
-});
-
 function ChangedLast({ branch }: { branch: SilentBranch }) {
   const git = useGit();
   const { data } = useQuery({
@@ -57,15 +53,10 @@ export function BranchesScreen({ route, go }: ScreenProps) {
   const git = useGit();
   const repo = useRepo();
   const reader = useReader();
-  const loaded = useQuery(asked(git));
-  const people = useLazyData<People>("/api/people", { window: "all", top: TOP_MAX });
-  const forks = useQuery({
-    queryKey: gitKey(git, "fork-pulls"),
-    queryFn: () => git.forkPulls?.() ?? Promise.resolve(0),
-    enabled: !!git.forkPulls,
-    staleTime: 60_000,
-    retry: false,
-  });
+  const { now } = useReportClock();
+  const loaded = useQuery(branchesQuery(git));
+  const people = useLazyBrief(lastSeen, { window: "all", top: TOP_MAX });
+  const forks = useQuery(forkPullsQuery(git));
   if (loaded.isError)
     return (
       <PageFailed words="The branches could not be read." onRetry={() => void loaded.refetch()} />
@@ -73,14 +64,14 @@ export function BranchesScreen({ route, go }: ScreenProps) {
   if (!loaded.data) return <BranchesSkeleton />;
   if (route.branch !== undefined)
     return <OneBranch data={loaded.data} name={route.branch} go={go} />;
-  const data = branchesOf(loaded.data, reader.login);
+  const data = branchesOf(loaded.data, reader.login, now);
   const name = repo?.name ?? git.github.split("/").at(-1) ?? "this repository";
   return (
     <BranchesView
       data={data}
       github={git.github}
       repo={name}
-      silent={people.data ? silentBranches(data, people.data.people) : null}
+      silent={people.data ? silentBranches(data, people.data) : null}
       changedBy={(b) => <ChangedLast branch={b} />}
       forks={
         forks.data
@@ -119,7 +110,8 @@ function OneBranch({ data, name, go }: { data: GitBranches; name: string; go: Sc
   const git = useGit();
   const repo = useRepo();
   const reader = useReader();
-  const facts = factsOf(data, name, reader.login);
+  const { now } = useReportClock();
+  const facts = factsOf(data, name, reader.login, now);
   const position = facts?.position ?? -1;
   const open = !!facts && facts.state !== "merged";
   const nothingKept = !!git.branchLive && data.branches[position]?.ticks === undefined;
@@ -187,7 +179,7 @@ function BranchActions({ branch }: { branch: string }) {
 /** What the Branches page bar holds: the field that finds a branch and the way to GitHub. */
 function BranchesActions({ route, go }: ScreenProps) {
   const git = useGit();
-  const { data } = useQuery(asked(git));
+  const { data } = useQuery(branchesQuery(git));
   const [find, setFind] = useState(route.q ?? route.branch ?? "");
   const [asking, setAsking] = useState(route.q);
   if (route.q !== asking) {

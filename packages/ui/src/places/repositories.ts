@@ -65,7 +65,7 @@ export type Arranged = {
   left: MyRepository[];
 };
 
-/** The repositories as the page lists them: those that wait for you, then the pinned and those opened in the last 30 days, then the rest; with a chip or a name chosen, everything that matches. */
+/** The repositories as the page lists them: those that wait for you, then the pinned and those opened in the last 30 days, then the rest; with a chip or a name chosen, everything that matches. In an order other than the usual one everything is `shown` in that order, and `waiting` only says which of them wait. */
 export function arrange(
   repos: readonly MyRepository[],
   o: {
@@ -89,6 +89,7 @@ export function arrange(
   const waiting = kept
     .filter((r) => waitingCount(r, o.needs) > 0)
     .sort((a, b) => waitingCount(b, o.needs) - waitingCount(a, o.needs));
+  if (o.sort !== "visit") return { waiting, shown: kept, rest: [], left };
   const others = kept.filter((r) => !waiting.includes(r));
   if (words || o.whose !== "all") return { waiting, shown: others, rest: [], left };
   const near = (r: MyRepository) =>

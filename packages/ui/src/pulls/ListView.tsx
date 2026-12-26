@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { GitMerge, GitPullRequest, XCircle } from "@untitledui/icons";
 import type { PullList, PullRow as Row } from "@commitscape/data";
 import { Button, NoMatch, PhonePullRow, PullRow, Refreshing, Spinner } from "../ds";
+import { useGrowing } from "../ds/growing";
 import { grouped, within } from "../format";
 import { useShortcuts } from "../keys";
 import { checksOf, isFiltered, type BoardFilter } from "./board";
@@ -9,6 +10,8 @@ import { ColumnHeads, COLUMNS_END, reviewersOf } from "./BoardView";
 import { FilterBar, PhoneFilters, SortMenu, type FilterOptions } from "./FilterBar";
 import { choosesRow, type PullLinks } from "./links";
 import { waited } from "./time";
+
+const BEYOND = 8;
 
 export type ListState = "open" | "merged" | "closed" | "all";
 
@@ -111,8 +114,10 @@ export function ListView({
     watch.observe(el);
     return () => watch.disconnect();
   }, [has, loading, load, rows.length]);
+  const at = rows.findIndex((r) => r.number === selected);
+  const { count, rest, room } = useGrowing(rows.length, at + BEYOND);
+  const drawn = rows.slice(0, count);
   const step = (by: number) => {
-    const at = rows.findIndex((r) => r.number === selected);
     const next = rows[Math.min(rows.length - 1, Math.max(0, at + by))];
     if (!next) return;
     onSelect(next.number);
@@ -215,9 +220,9 @@ export function ListView({
           ) : (
             <Refreshing busy={busy}>
               <ColumnHeads end={end} />
-              <div className="max-sm:hidden">{rows.map(row)}</div>
+              <div className="max-sm:hidden">{drawn.map(row)}</div>
               <div className="divide-y divide-line-subtle border-t border-line-default sm:hidden">
-                {rows.map((r) => (
+                {drawn.map((r) => (
                   <PhonePullRow
                     key={r.number}
                     number={r.number}
@@ -231,6 +236,13 @@ export function ListView({
                   />
                 ))}
               </div>
+              {rest > 0 && (
+                <div
+                  ref={room}
+                  style={{ "--rest": rest } as CSSProperties}
+                  className="h-[calc(var(--rest)*2.875rem)] max-sm:h-[calc(var(--rest)*5rem)]"
+                />
+              )}
               <div
                 ref={foot}
                 className="flex min-h-13 flex-wrap items-center gap-3 px-6 py-2 max-sm:px-4"

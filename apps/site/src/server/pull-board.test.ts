@@ -62,7 +62,7 @@ async function stored(over: Partial<typeof repositories.$inferInsert> = {}) {
     }),
     pull(5),
     pull(6, { reviewDecision: "approved" }),
-    pull(7, { updatedAt: AT - 100 * DAY }),
+    pull(7, { createdAt: AT - 120 * DAY, updatedAt: AT - 100 * DAY }),
     pull(8, { author: "bo", fromFork: true, headOwner: "cy" }),
     pull(9),
     pull(10, { state: "MERGED", mergedAt: AT - DAY }),
@@ -74,6 +74,8 @@ async function stored(over: Partial<typeof repositories.$inferInsert> = {}) {
       review(6, "bo", "approved", AT - 3 * DAY),
       review(8, "ada", "changes_requested", AT - 7200),
       review(9, "bo", "commented", AT - 4 * DAY),
+      review(2, "copilot-pull-request-reviewer[bot]", "commented", AT - 49 * DAY),
+      review(9, "lint[bot]", "approved", AT - DAY),
     ]);
   return deps;
 }
@@ -91,7 +93,7 @@ describe("the board of open pull requests", () => {
       [5, "author", 2 * DAY],
       [4, "author", DAY],
       [6, "merge", 3 * DAY],
-      [7, "idle", 100 * DAY],
+      [7, "idle", 120 * DAY],
     ]);
     expect(board.groups).toEqual({
       you: 2,
@@ -109,6 +111,7 @@ describe("the board of open pull requests", () => {
       running: 1,
       total: 15,
     });
+    expect(board.rows.find((r) => r.number === 2)?.reviewers).toEqual([]);
     expect(board.rows.find((r) => r.number === 1)).toMatchObject({
       folders: ["src/engine"],
       size: "s",

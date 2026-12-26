@@ -1,12 +1,17 @@
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::sync::Arc;
 
 use commitscape_core::{AuthorId, FileId, Index};
+use commitscape_metrics::facts::{Postings, Tally, Track};
+use commitscape_metrics::quick::QuickMap;
 use commitscape_metrics::{Analysis, DirectoryOwnership, Window};
 use serde::Serialize;
 
-use super::ground::{add, next_of, ratio, written, Axis, Knower, LandFile, TopFolders, DAY};
-use super::risk::{self, summary, Periods, DEPARTED_SHARE};
+use super::dirs::Dirs;
+use super::ground::{first_few, next_of, ratio, Axis, Knower, LandFile, TopFolders, DAY};
+use super::risk::{self, Code, MainOwners, Periods, DEPARTED_SHARE};
 use super::{Held, Input};
 use crate::api::{Context, PersonRef, Shared};
 use crate::presence::Presence;
@@ -132,95 +137,106 @@ pub struct PartLand {
     pub land_total: u32,
 }
 
-/// Who holds a repository's code files: each file's main owner over the whole history, and the lines each person holds that way in every folder.
+/// Who holds a repository's code files: each file's main owner over the whole history, and which of `code.files` each person holds that way.
 pub struct Holding<'i> {
     whole: Analysis<'i>,
     shared: Arc<Shared>,
-    code: Vec<(FileId, u32)>,
-    main: HashMap<FileId, AuthorId>,
-    lines: HashMap<Vec<u8>, u64>,
-    held: HashMap<(&'i [u8], AuthorId), (u64, u32)>,
+    code: Arc<Code>,
+    main: Arc<MainOwners>,
+    held: Arc<HeldBy>,
 }
 
-fn folders_above(path: &[u8]) -> impl Iterator<Item = &[u8]> {
-    path.iter()
-        .enumerate()
-        .filter(|(_, &b)| b == b'/')
-        .filter_map(|(i, _)| path.get(..=i))
+struct HeldBy(Postings);
+
+type InFolders = QuickMap<u32, (u64, u32)>;
+
+fn longest_first(index: &Index, x: &(u32, FileId), y: &(u32, FileId)) -> Ordering {
+    let path = |f: FileId| index.paths.path(f);
+    y.0.cmp(&x.0).then_with(|| path(x.1).cmp(&path(y.1)))
 }
 
 impl<'i> Holding<'i> {
     pub fn of(input: &Input<'i>, held_by: &impl Held) -> Holding<'i> {
-        let index: &'i Index = input.index;
         let whole = Analysis::on(
-            index,
+            input.index,
             input.mainline,
             Window::all(input.anchor),
             input.options,
         );
-        let code = summary::code_files(index);
-        let main = summary::main_owners(&whole);
-        let mut lines: HashMap<Vec<u8>, u64> = HashMap::new();
-        let mut held: HashMap<(&'i [u8], AuthorId), (u64, u32)> = HashMap::new();
-        for &(file, loc) in &code {
-            let Some(path) = index.paths.path(file) else {
-                continue;
-            };
-            let who = main.get(&file).copied();
-            for dir in folders_above(path) {
-                match lines.get_mut(dir) {
-                    Some(n) => *n += u64::from(loc),
-                    None => {
-                        lines.insert(dir.to_vec(), u64::from(loc));
-                    }
-                }
-                if let Some(who) = who {
-                    let e = held.entry((dir, who)).or_default();
-                    e.0 += u64::from(loc);
-                    e.1 += 1;
-                }
-            }
-        }
+        let code = Code::of(&whole);
+        let main = MainOwners::of(&whole);
+        let held = whole.facts().for_span(whole.span(), || {
+            let owners = code.files.iter();
+            let owners = owners.map(|&(file, _)| main.who(file).map(|p| p.0));
+            HeldBy(Postings::by_key(input.index.authors.len(), owners))
+        });
         Holding {
             shared: held_by.shared(&whole),
             whole,
             code,
             main,
-            lines,
             held,
         }
     }
 
-    fn active(&self, file: FileId) -> bool {
-        self.main
-            .get(&file)
-            .is_some_and(|&p| self.shared.lasts.presence(p) == Presence::Active)
+    fn is_active(&self, owner: Option<AuthorId>) -> bool {
+        owner.is_some_and(|p| self.shared.lasts.presence(p) == Presence::Active)
+    }
+
+    fn files_of(&self, id: AuthorId) -> impl Iterator<Item = (u32, FileId)> + '_ {
+        let theirs = self.held.0.of(id.idx()).iter();
+        theirs
+            .filter_map(move |&at| self.code.files.get(at as usize))
+            .map(|&(file, loc)| (loc, file))
+    }
+
+    fn lines_of(&self, id: AuthorId) -> u64 {
+        self.files_of(id).map(|(loc, _)| u64::from(loc)).sum()
+    }
+
+    fn in_folders(&self, id: AuthorId) -> InFolders {
+        let tree = self.whole.tree();
+        let mut out = InFolders::default();
+        for (loc, file) in self.files_of(id) {
+            for node in tree.folder_of(file).into_iter().flat_map(|f| tree.up(f)) {
+                let held = out.entry(node).or_default();
+                held.0 += u64::from(loc);
+                held.1 += 1;
+            }
+        }
+        out
+    }
+
+    fn under(&self, d: &DirectoryOwnership) -> u64 {
+        self.code.under.get(d.node as usize).copied().unwrap_or(0)
     }
 
     /// A person's parts: the areas in which they are the main owner of more than half of the code lines, those that weigh most first.
-    fn parts(&self, id: AuthorId) -> Vec<(&DirectoryOwnership, f64)> {
+    fn parts(&self, theirs: &InFolders) -> Vec<&DirectoryOwnership> {
         let listed = self
             .shared
-            .ownership
+            .ownership(&self.whole)
             .directories
             .iter()
             .filter_map(|d| {
-                let lines = self.lines.get(&d.dir).copied()?;
-                let (theirs, _) = self.held.get(&(d.dir.as_slice(), id)).copied()?;
-                let share = theirs as f64 / lines.max(1) as f64;
+                let (held, _) = theirs.get(&d.node)?;
+                let share = *held as f64 / self.under(d).max(1) as f64;
                 (share > DEPARTED_SHARE).then_some((d, share))
             })
             .collect();
-        risk::areas(listed, &self.lines)
+        let areas = risk::areas(self.whole.tree(), listed, &self.code.under);
+        areas.into_iter().map(|(d, _)| d).collect()
     }
 
-    fn part(&self, cx: &Context<'_>, d: &DirectoryOwnership, id: AuthorId) -> Part {
+    fn part(
+        &self,
+        cx: &Context<'_>,
+        d: &DirectoryOwnership,
+        id: AuthorId,
+        in_folders: &InFolders,
+    ) -> Part {
         let index = self.whole.index();
-        let (held, files) = self
-            .held
-            .get(&(d.dir.as_slice(), id))
-            .copied()
-            .unwrap_or_default();
+        let (held, files) = in_folders.get(&d.node).copied().unwrap_or_default();
         let theirs = d
             .owners
             .iter()
@@ -228,7 +244,7 @@ impl<'i> Holding<'i> {
             .map_or(0, |o| o.commits);
         Part {
             folder: risk::folder_name(&d.dir),
-            lines: self.lines.get(&d.dir).copied().unwrap_or(0),
+            lines: self.under(d),
             held,
             files,
             commits: d.commits,
@@ -280,7 +296,7 @@ impl Falls {
         let cx = input.context("all");
         let h = Holding::of(input, held);
         let tops = TopFolders::of(&h.whole, &HashSet::new());
-        let folder_of = |file: FileId| tops.groups.of(file).next().filter(|&g| g < FOLDERS);
+        let folder_of = |file: FileId| tops.top_of(file).filter(|&g| g < FOLDERS);
         let mut folders: Vec<FallFolder> = tops
             .groups
             .list
@@ -292,12 +308,12 @@ impl Falls {
                 nobody: 0,
             })
             .collect();
-        let (mut lines, mut nobody) = (0u64, 0u64);
-        let mut files: HashMap<AuthorId, Vec<(u32, FileId)>> = HashMap::new();
-        for &(file, loc) in &h.code {
+        let mut nobody = 0u64;
+        let mut holds = vec![false; index.authors.len()];
+        for &(file, loc) in &h.code.files {
             let n = u64::from(loc);
-            let active = h.active(file);
-            lines += n;
+            let owner = h.main.who(file);
+            let active = h.is_active(owner);
             if !active {
                 nobody += n;
             }
@@ -307,74 +323,67 @@ impl Falls {
                     f.nobody += n;
                 }
             }
-            if let Some(&who) = h.main.get(&file) {
-                if only.map_or(active, |id| id == who) {
-                    files.entry(who).or_default().push((loc, file));
-                }
+            if let Some(slot) = owner.and_then(|p| holds.get_mut(p.idx())) {
+                *slot = active;
             }
         }
-        if let Some(id) = only {
-            files.entry(id).or_default();
-        }
-        let sum = |f: &[(u32, FileId)]| f.iter().map(|&(n, _)| u64::from(n)).sum::<u64>();
-        let mut people: Vec<(AuthorId, Vec<(u32, FileId)>)> = files.into_iter().collect();
-        people.sort_by(|x, y| sum(&y.1).cmp(&sum(&x.1)).then(x.0.cmp(&y.0)));
+        let lines = h.code.lines;
+        let mut people: Vec<(AuthorId, u64)> = match only {
+            Some(id) => vec![(id, h.lines_of(id))],
+            None => (0u32..)
+                .zip(&holds)
+                .filter(|(_, &holds)| holds)
+                .map(|(id, _)| (AuthorId(id), h.lines_of(AuthorId(id))))
+                .collect(),
+        };
+        people.sort_unstable_by_key(|&(id, lines)| (std::cmp::Reverse(lines), id));
         let people_total = people.len() as u32;
         people.truncate(PEOPLE);
-        for (_, f) in &mut people {
-            f.sort_by(|x, y| {
-                y.0.cmp(&x.0)
-                    .then_with(|| index.paths.path(x.1).cmp(&index.paths.path(y.1)))
-            });
-        }
-        let longest: HashSet<FileId> = people
-            .iter()
-            .flat_map(|(_, f)| f.iter().take(LOST).map(|&(_, file)| file))
-            .collect();
-        let changed_by = risk::people_by_file(&h.whole, Some(&longest));
+        let mut changed_by = Tally::new(index.authors.len());
         let people = people
             .into_iter()
-            .map(|(id, f)| {
-                let theirs = sum(&f);
+            .map(|(id, theirs)| {
+                let mut files: Vec<(u32, FileId)> = h.files_of(id).collect();
                 let mut by_folder = vec![0u64; folders.len()];
-                for &(n, file) in &f {
+                for &(n, file) in &files {
                     if let Some(slot) = folder_of(file).and_then(|g| by_folder.get_mut(g)) {
                         *slot += u64::from(n);
                     }
                 }
-                let falls = h.shared.lasts.presence(id) == Presence::Active;
+                let falls = h.is_active(Some(id));
+                let in_folders = h.in_folders(id);
                 let parts: Vec<Part> = h
-                    .parts(id)
+                    .parts(&in_folders)
                     .into_iter()
-                    .map(|(d, _)| h.part(&cx, d, id))
+                    .map(|d| h.part(&cx, d, id, &in_folders))
                     .collect();
+                let count = files.len() as u32;
+                first_few(&mut files, LOST, |x, y| longest_first(index, x, y));
                 Fall {
                     person: cx.person(index, id),
                     lines: theirs,
-                    files: f.len() as u32,
+                    files: count,
                     share: ratio(theirs, lines),
                     nobody_after: ratio(nobody + if falls { theirs } else { 0 }, lines),
                     by_folder,
                     parts_total: parts.len() as u32,
                     next: next_most(parts.iter()),
                     parts: parts.into_iter().take(PARTS).collect(),
-                    lost: f
+                    lost: files
                         .iter()
-                        .take(LOST)
-                        .map(|&(lines, file)| LostFile {
-                            path: index.paths.path_lossy(file),
-                            lines,
-                            next: next_of(
-                                changed_by
-                                    .get(&file)
-                                    .into_iter()
-                                    .flatten()
-                                    .map(|o| (o.author, o.commits)),
-                                index,
-                                &cx,
-                                &h.shared.lasts,
-                                id,
-                            ),
+                        .map(|&(lines, file)| {
+                            risk::people_on(&h.whole, file, &mut changed_by);
+                            LostFile {
+                                path: index.paths.path_lossy(file),
+                                lines,
+                                next: next_of(
+                                    changed_by.iter().map(|o| (o.author, o.commits)),
+                                    index,
+                                    &cx,
+                                    &h.shared.lasts,
+                                    id,
+                                ),
+                            }
                         })
                         .collect(),
                 }
@@ -391,21 +400,19 @@ impl Falls {
 }
 
 fn land_of(h: &Holding<'_>, a: &Analysis<'_>, dir: &[u8]) -> (Vec<LandFile>, u32) {
-    let index = a.index();
-    let mut files: Vec<(u32, FileId)> = written(index)
-        .filter(|f| index.paths.path(f.file).is_some_and(|p| p.starts_with(dir)))
+    let (index, dirs) = (a.index(), Dirs::of(a));
+    let inside = dirs.find(index, dir);
+    let mut files: Vec<(u32, FileId)> = inside
+        .into_iter()
+        .flat_map(|d| dirs.written_in(index, d))
         .map(|f| (f.loc, f.file))
         .collect();
     let total = files.len() as u32;
-    files.sort_by(|x, y| {
-        y.0.cmp(&x.0)
-            .then_with(|| index.paths.path(x.1).cmp(&index.paths.path(y.1)))
-    });
-    files.truncate(LAND);
+    first_few(&mut files, LAND, |x, y| longest_first(index, x, y));
     let land = files
         .into_iter()
         .map(|(lines, file)| {
-            let owner = h.main.get(&file).copied();
+            let owner = h.main.who(file);
             LandFile {
                 path: index.paths.path_lossy(file),
                 lines,
@@ -432,64 +439,52 @@ impl PersonParts {
             return None;
         }
         let cx = input.context(label);
-        let axis = Axis::of(a);
-        let mut counts = vec![0u32; axis.len()];
-        let mut everybody = vec![0u32; axis.len()];
-        let since = a.window().to - i64::from(LATELY_DAYS) * DAY;
-        let (mut mine, mut whole, mut late, mut late_all) = (0u32, 0u32, 0u32, 0u32);
-        for c in a.window_commits().filter(|c| !c.is_merge()) {
-            let Some(p) = a.person_of(c) else {
-                continue;
-            };
-            let lately = u32::from(c.time > since);
-            let at = axis.period(c);
-            add(&mut everybody, at);
-            whole += 1;
-            late_all += lately;
-            if p == id {
-                add(&mut counts, at);
-                mine += 1;
-                late += lately;
-            }
-        }
-        let theirs = h
-            .whole
-            .window_commits()
-            .filter(|c| !c.is_merge() && h.whole.person_of(c) == Some(id));
-        let (mut commits, mut first, mut last) = (0u32, None::<i64>, None::<i64>);
-        for c in theirs {
-            commits += 1;
-            first = Some(first.map_or(c.time, |t| t.min(c.time)));
-            last = last.max(Some(c.time));
-        }
-        if commits == 0 {
+        let made = h.whole.made().get(id);
+        if made.authored == 0 {
             return None;
         }
-        let (mut files, mut lines, mut lines_all) = (0u32, 0u64, 0u64);
-        for &(file, loc) in &h.code {
-            lines_all += u64::from(loc);
-            if h.main.get(&file) == Some(&id) {
-                files += 1;
-                lines += u64::from(loc);
-            }
-        }
-        let found = h.parts(id);
-        let all: Vec<Part> = found.iter().map(|(d, _)| h.part(&cx, d, id)).collect();
+        let track = a.track();
+        let time = |p: &u32| track.time.get(*p as usize).copied();
+        let ever = h.whole.by_author().within(id.idx(), h.whole.span());
+        let axis = Axis::of(a);
+        let by_people = |span: &Range<usize>| -> u32 {
+            let makers = track.who.get(span.clone()).unwrap_or_default();
+            makers
+                .iter()
+                .filter(|&&w| Track::person(w).is_some())
+                .count() as u32
+        };
+        let everybody: Vec<u32> = axis.spans().iter().map(by_people).collect();
+        let since = a.window().to - i64::from(LATELY_DAYS) * DAY;
+        let lately = {
+            let from = track.time.partition_point(|&t| t <= since);
+            from.clamp(a.span().start, a.span().end)..a.span().end
+        };
+        let mine = a.by_author().within(id.idx(), a.span());
+        let late = a.by_author().within(id.idx(), &lately).len() as u32;
+        let late_all = by_people(&lately);
+        let whole = by_people(a.span());
+        let in_folders = h.in_folders(id);
+        let found = h.parts(&in_folders);
+        let all: Vec<Part> = found
+            .iter()
+            .map(|d| h.part(&cx, d, id, &in_folders))
+            .collect();
         Some(PersonParts {
             window: label.to_string(),
             person: cx.person(index, id),
             state: h.shared.lasts.presence(id),
-            first,
-            last,
-            commits,
-            in_window: mine,
-            share: ratio(u64::from(mine), u64::from(whole)),
-            files,
-            files_all: h.code.len() as u32,
-            lines,
-            lines_all,
+            first: ever.first().and_then(time),
+            last: Some(made.last_authored),
+            commits: made.authored,
+            in_window: mine.len() as u32,
+            share: ratio(mine.len() as u64, u64::from(whole)),
+            files: h.held.0.of(id.idx()).len() as u32,
+            files_all: h.code.files.len() as u32,
+            lines: h.lines_of(id),
+            lines_all: h.code.lines,
             periods: axis.told(),
-            counts,
+            counts: axis.count(mine),
             everybody,
             lately: Lately {
                 days: LATELY_DAYS,
@@ -503,7 +498,7 @@ impl PersonParts {
                 .into_iter()
                 .zip(&found)
                 .take(LAND_PARTS)
-                .map(|(part, (d, _))| {
+                .map(|(part, d)| {
                     let (land, land_total) = land_of(h, a, &d.dir);
                     PartLand {
                         part,

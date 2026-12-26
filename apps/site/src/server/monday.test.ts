@@ -4,7 +4,7 @@ import { now, schema, seedIndex } from "@commitscape/server";
 import { testDeps } from "#/test/deps";
 import { feedQueryOf, revokeToken } from "./api-tokens";
 import { pinRepository, repositoriesOf } from "./dashboard";
-import { keepNeeds } from "./home";
+import { keepNeeds, keptNeeds } from "./home";
 import { isMondayFeed, MONDAY_FEED, mondayFeed, mondayOf, mondayWords } from "./monday";
 
 const { account, apiTokens, pullRequests, repoPeople, repositories, user } = schema;
@@ -114,7 +114,8 @@ describe("a person's Monday", () => {
       { ...wait("acme/rocket", 2), private: false },
     ];
     await keepNeeds(db, "u1", waits, now());
-    const monday = await mondayOf(db, { userId: "u1", login: "ada" }, repos);
+    const kept = await keptNeeds(db, "u1", repos);
+    const monday = await mondayOf(db, { userId: "u1", login: "ada" }, repos, kept?.items ?? []);
     expect(monday.waits.map((w) => w.repo)).toEqual(["acme/rocket"]);
     expect(mondayWords(monday).lines.join()).not.toContain("secret");
   });

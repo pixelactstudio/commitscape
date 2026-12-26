@@ -6,6 +6,10 @@ import { allow, PDF_LIMIT } from "./limits";
 import type { Deps } from "./repos";
 import { workPdf } from "./work-pdf";
 
+/** The answer to a file a Proof of Work does not come as, so it is refused before anything is read; null for one it does. */
+export const noSuchFile = (file: string): Response | null =>
+  file === "proof.md" || file === "proof.pdf" ? null : says(404, "Ask for proof.md or proof.pdf.");
+
 /** A Proof of Work as a Markdown or PDF download; a PDF is drawn anew each time, so each counts against the address's limit. */
 export async function serveWork(
   db: Deps["db"],

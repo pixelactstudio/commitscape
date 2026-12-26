@@ -39,6 +39,7 @@ const series: Series = {
   removed: LINES_BY_DAY.removed,
   releases,
   marks: [],
+  bulk: 6,
   largest: {
     day: first + LINES_BY_DAY.big,
     commits: 4,

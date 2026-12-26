@@ -1,4 +1,5 @@
-import { clamp, f1, peak } from "./math";
+import { polygon, straight } from "./curve";
+import { clamp, peak } from "./math";
 
 export type HotFile = {
   id: string;
@@ -53,12 +54,10 @@ export function layoutHotspots(files: readonly HotFile[], o: { width: number; he
       const c = Math.exp(Math.log(cmin) + (span(cmin, cmax) * i) / 40);
       return [x(c), Math.max(TOP, Math.min(TOP + plotH, y(v / c)))] as const;
     });
-  const path = (points: readonly (readonly [number, number])[]) =>
-    points.map(([px, py]) => `${f1(px)} ${f1(py)}`).join("L");
-  const bands = levels.map((v) => `M${path(curve(v))}L${LEFT + plotW} ${TOP}L${LEFT} ${TOP}Z`);
+  const bands = levels.map((v) => polygon([...curve(v), [LEFT + plotW, TOP], [LEFT, TOP]]));
   const contours = levels.map((v) => {
     const inside = curve(v).filter(([, py]) => py > TOP && py < TOP + plotH);
-    return inside.length > 1 ? `M${path(inside)}` : "";
+    return inside.length > 1 ? straight(inside) : "";
   });
 
   const dense = files.length > DENSE;

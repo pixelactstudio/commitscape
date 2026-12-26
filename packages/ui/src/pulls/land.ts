@@ -4,15 +4,22 @@ import { folderOf, nameOf } from "./insight";
 
 export const PLACES_DRAWN = 3;
 
-export type Landing = { files: PullLandFile[]; places: number; drawn: number; mine: boolean };
+export type Landing = { files: PullLandFile[]; places: number; mine: boolean };
+
+/** The folders a pull request changes, those with the most changed lines first. */
+export function placesOf(insight: PullInsight): string[] {
+  const sizes = new Map<string, number>();
+  for (const f of insight.files) {
+    const folder = folderOf(f.path);
+    sizes.set(folder, (sizes.get(folder) ?? 0) + (f.added ?? 0) + (f.removed ?? 0));
+  }
+  return [...sizes.entries()].sort((a, b) => b[1] - a[1]).map(([folder]) => folder);
+}
 
 /** Every file of the folders a pull request changes most, marked where it changes them and where you are the main owner: what the small land is drawn from. */
 export function landingOf(tree: GitTree, insight: PullInsight, you: string | null): Landing {
   const changed = new Map(insight.files.map((f) => [f.path, (f.added ?? 0) + (f.removed ?? 0)]));
-  const sizes = new Map<string, number>();
-  for (const [path, size] of changed)
-    sizes.set(folderOf(path), (sizes.get(folderOf(path)) ?? 0) + size);
-  const places = [...sizes.entries()].sort((a, b) => b[1] - a[1]).map(([folder]) => folder);
+  const places = placesOf(insight);
   const drawn = places.slice(0, PLACES_DRAWN);
   const login = you?.toLowerCase() ?? null;
   const owners = new Map(
@@ -53,5 +60,5 @@ export function landingOf(tree: GitTree, insight: PullInsight, you: string | nul
       .sort((a, b) => (changed.get(b.id) ?? 0) - (changed.get(a.id) ?? 0))[0];
     if (most) most.pin = true;
   }
-  return { files, places: places.length, drawn: drawn.length, mine: files.some((f) => f.mine) };
+  return { files, places: places.length, mine: files.some((f) => f.mine) };
 }

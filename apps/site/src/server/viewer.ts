@@ -1,4 +1,5 @@
 import "@tanstack/react-start/server-only";
+import { QUICK } from "#/lib/soon";
 import { apiViewer } from "./api-tokens";
 import { auth, githubTokenOf } from "./auth";
 import { builds, db, engine, githubApp, reports, siteGitHub } from "./context";
@@ -73,6 +74,10 @@ export function profileViewer(request: Request): ProfileViewer & Viewer {
     },
   };
 }
+
+/** How long an answer waits for a read of GitHub that may end at once, in milliseconds: only in a page the server draws, as the browser shows at once what is stored and asks again. */
+export const patience = (request: Request): number =>
+  request.headers.has("x-tsr-serverfn") ? 0 : QUICK;
 
 /** Reads someone's public Profile for the signed-in person, with their own GitHub token, as anyone else would see it. */
 export function publicReader(request: Request): ProfileViewer {

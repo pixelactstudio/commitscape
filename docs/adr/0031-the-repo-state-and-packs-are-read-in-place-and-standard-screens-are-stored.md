@@ -4,7 +4,7 @@ What a Build or the engine service reads from disk stays on disk: the Index's lo
 
 ## Status
 
-accepted (2026-10-27). Amends ADR-0030, whose Repo State was decoded whole ("to be mapped in place"). Amends ADR-0028: packs are of format 3 and the engine service unpacks each once on its volume; the screens of the Windows all, 1y and 90d no longer come from the engine service.
+accepted (2026-10-27). Amends ADR-0030, whose Repo State was decoded whole ("to be mapped in place"). Amends ADR-0028: packs are of format 3 and the engine service unpacks each once on its volume; the screens of the Windows all, 1y and 90d no longer come from the engine service. Amended by ADR-0036 (2026-12-25): a cold Build holds the history it reads in memory and no longer goes through files, so it takes more than the target below: 550 MB for `rust-lang/rust` and 1.1 GB for linux on four threads.
 
 ## Context
 

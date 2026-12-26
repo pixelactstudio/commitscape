@@ -7,6 +7,8 @@ import {
   periodWords,
   chosenWork,
   publicWork,
+  cappedWords,
+  periodFault,
   workMarkdown,
   workSummary,
   workTotals,
@@ -230,4 +232,41 @@ test("all of an owner's repositories are left out by owner/*", () => {
   expect(chosenWork(work, { off: ["ACME/*", "zed/one"] }).items.map((i) => i.repo)).toEqual([
     "acmeish/rocket",
   ]);
+});
+
+test("what GitHub did not answer for is said, and a private repository is never named to others", () => {
+  const work: Work = {
+    login: "alice",
+    name: "Alice",
+    from: "2026-09-01",
+    to: "2026-09-30",
+    filter: null,
+    items: [],
+    scope: "self",
+    shared: null,
+    capped: {
+      prDays: [],
+      repositoryDays: [],
+      unread: [
+        { kind: "prs", repo: null, private: false },
+        { kind: "commits", repo: "acme/rocket", private: false },
+        { kind: "commits", repo: "acme/secret", private: true },
+      ],
+    },
+    at: 0,
+  };
+  expect(cappedWords(work.capped)).toBe(
+    "GitHub did not answer for some merged pull requests and commits in acme/rocket, acme/secret, so they may be missing here.",
+  );
+  expect(JSON.stringify(publicWork(work, true))).not.toContain("secret");
+  expect(chosenWork(work, { off: ["acme/rocket"], prsOnly: true }).capped.unread).toEqual([
+    { kind: "prs", repo: null, private: false },
+  ]);
+});
+
+test("a period that cannot be read says why", () => {
+  expect(periodFault("2026-12-10", "2026-12-01")).toBe("The period ends before it starts.");
+  expect(periodFault("2025-01-01", "2026-06-01")).toBe("A Proof of Work covers a year at most.");
+  expect(periodFault("2026-13-45", "2026-12-01")).toBe("That is not a date.");
+  expect(periodFault("2026-12-01", "2026-12-01")).toBeNull();
 });

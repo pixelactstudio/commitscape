@@ -11,11 +11,11 @@ import {
   copyText,
   optionsQuery,
   parseOptions,
+  useMode,
   type CardChoices,
   type CardColour,
   type CardForm,
 } from "@commitscape/ui";
-import { useMode } from "@commitscape/ui/theme";
 import { useNotify } from "@commitscape/ui/ds";
 import { Section } from "#/components/Boundary";
 import { PersonPicker } from "#/components/PersonPicker";
@@ -159,12 +159,20 @@ function Chosen({ login }: { login: string }) {
     theme: "light" | "dark",
     narrow: boolean,
   ) => {
-    const q = optionsQuery({ colour: choices.colour, photo: choices.photo, narrow }, theme);
+    const q = optionsQuery(
+      { colour: choices.colour, photo: choices.photo, shape: f.shape, narrow },
+      theme,
+    );
     return `${f.base}.${format}${q ? `?${q}` : ""}`;
   };
   const url = `${origin}${form.base}`;
   const link = `${origin}${entry.href}`;
-  const style = optionsQuery({ colour: choices.colour, photo: choices.photo, narrow: false });
+  const style = optionsQuery({
+    colour: choices.colour,
+    photo: choices.photo,
+    shape: form.shape,
+    narrow: false,
+  });
   const snippet = markdownOf(url, entry.alt, link, style, {
     dark: choices.both,
     narrow: choices.narrow && form.narrow,

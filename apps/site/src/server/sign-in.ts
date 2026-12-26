@@ -2,7 +2,10 @@ import "@tanstack/react-start/server-only";
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { and, eq } from "drizzle-orm";
-import { schema, type Db } from "@commitscape/server";
+import { aside, holdsUntil, schema, type Db } from "@commitscape/server";
+
+export const SESSION_FOR = 30 * 24 * 3600;
+export const RENEWED_AFTER = 24 * 3600;
 
 type GitHubProfile = { id: number | string; login: string; email?: string | null };
 
@@ -40,11 +43,7 @@ export function createAuth(config: AuthConfig) {
       : {},
     user: { additionalFields: { login: { type: "string", required: false, input: false } } },
     account: { encryptOAuthTokens: true, accountLinking: { enabled: false } },
-    session: {
-      expiresIn: 30 * 24 * 3600,
-      updateAge: 24 * 3600,
-      cookieCache: { enabled: true, maxAge: 300 },
-    },
+    session: { expiresIn: SESSION_FOR, updateAge: RENEWED_AFTER },
     advanced: { cookiePrefix: "commitscape" },
     databaseHooks: {
       user: {
@@ -77,24 +76,32 @@ export type Auth = ReturnType<typeof createAuth>;
 export type TokenCheck = { api: string; fetcher?: typeof fetch };
 
 const CHECKED_FOR = 5 * 60_000;
+const RENEWED_BEFORE = 5_000;
 const checked = new Map<string, { token: string; at: number; ok: boolean }>();
 
 async function accepted(check: TokenCheck, userId: string, token: string): Promise<boolean> {
   const hit = checked.get(userId);
-  if (hit && hit.token === token && Date.now() - hit.at < CHECKED_FOR) return hit.ok;
-  const ok = await (check.fetcher ?? fetch)(`${check.api.replace(/\/$/, "")}/user`, {
-    headers: {
-      authorization: `Bearer ${token}`,
-      accept: "application/vnd.github+json",
-      "user-agent": "commitscape",
-    },
-    signal: AbortSignal.timeout(10_000),
-  }).then(
+  if (hit && hit.token === token && Date.now() - hit.at < CHECKED_FOR) {
+    holdsUntil(hit.at + CHECKED_FOR);
+    return hit.ok;
+  }
+  const ok = await aside(() =>
+    (check.fetcher ?? fetch)(`${check.api.replace(/\/$/, "")}/user`, {
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "application/vnd.github+json",
+        "user-agent": "commitscape",
+      },
+      signal: AbortSignal.timeout(10_000),
+    }),
+  ).then(
     (r) => r.status !== 401,
     () => true,
   );
+  const at = Date.now();
   checked.delete(userId);
-  checked.set(userId, { token, at: Date.now(), ok });
+  checked.set(userId, { token, at, ok });
+  holdsUntil(at + CHECKED_FOR);
   if (checked.size > 10_000) checked.delete(checked.keys().next().value as string);
   return ok;
 }
@@ -112,15 +119,17 @@ export async function userTokenOf(
     .from(schema.account)
     .where(and(eq(schema.account.userId, userId), eq(schema.account.providerId, "github")));
   if (!linked) return null;
-  const answer = await auth.api
-    .getAccessToken({ body: { accountId: linked.id, userId }, headers })
-    .catch(() => null);
+  const answer = await aside(() =>
+    auth.api.getAccessToken({ body: { accountId: linked.id, userId }, headers }),
+  ).catch(() => null);
+  if (answer?.accessTokenExpiresAt)
+    holdsUntil(answer.accessTokenExpiresAt.getTime() - RENEWED_BEFORE);
   const token = answer?.accessToken ?? null;
   if (!token || !check || (await accepted(check, userId, token))) return token;
   if (!linked.refresh) return null;
-  const renewed = await auth.api
-    .refreshToken({ body: { accountId: linked.id, userId }, headers })
-    .catch(() => null);
+  const renewed = await aside(() =>
+    auth.api.refreshToken({ body: { accountId: linked.id, userId }, headers }),
+  ).catch(() => null);
   const fresh = renewed?.accessToken ?? null;
   return fresh && (await accepted(check, userId, fresh)) ? fresh : null;
 }

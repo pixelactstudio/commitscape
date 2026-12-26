@@ -8,7 +8,8 @@ import shutil
 import subprocess
 import time
 
-from measure import Rows, gz, mid, quantile, size_mb
+from asks import every
+from measure import Rows, gz, mid, quantile, size_mb, skipped
 
 p = argparse.ArgumentParser()
 for name in ("name", "binary", "cli", "work", "rows"):
@@ -106,40 +107,8 @@ for op, options in (("pack: fetched, unpacked and opened, first answer", {"fresh
         e.stop()
     rows.add("engine", op, wall_ms=took, pack_mb=size_mb(os.path.join(source, KEY)), disk_mb=size_mb(kept), **got)
 
-folder = asks["folder"].rstrip("/")
-day = 86_400
-now = int(time.time()) // day * day
-head = {"builtAt": now, "head": asks["sha"], "branch": asks["branch"]}
-word = "fix"
-DIRECT = {
-    "/v1/git/tree": {"blobs": {}, "of": head},
-    "/v1/git/log": {},
-    "/v1/git/coupling": {},
-    "/v1/git/path-history (file)": {"path": asks["file"]},
-    "/v1/git/path-history (folder)": {"path": folder},
-    "/v1/git/folder-last": {"path": folder},
-    "/v1/code/story": {"path": asks["file"]},
-    "/v1/code/story (folder)": {"path": folder},
-    "/v1/code/log": {"path": asks["file"], "page": 1},
-    "/v1/code/log (all)": {"path": "", "page": 1},
-    "/v1/commits/under": {"path": folder, "query": {}},
-    "/v1/commits/search (words)": {"query": {"q": word}},
-    "/v1/commits/search (rare words)": {"query": {"q": "zqxj never written"}},
-    "/v1/commits/search (person)": {"query": {"person": int(asks["id"])}},
-    "/v1/commits/page": {"query": {}},
-    "/v1/commits/page (words)": {"query": {"q": word}},
-    "/v1/commits/one": {"sha": asks["sha"]},
-    "/v1/pulls/insight": {"number": 1, "paths": [asks["file"]]},
-}
-work_list = []
-for q in asks["questions"]:
-    if q["kind"] == "gathered":
-        continue
-    windows = ["all", "1y", "30d"] if q["window"] else [None]
-    for w in windows:
-        work_list.append((q["path"] + (f" ({w})" if w else ""), "/v1/answer", {"pack": KEY, "path": q["path"], "params": {**q["params"], **({"window": w} if w else {})}}))
-for name, body in DIRECT.items():
-    work_list.append((name, name.split(" ")[0], {"pack": KEY, **body}))
+now = int(time.time()) // 86_400 * 86_400
+work_list = every(asks, KEY)
 
 made, hit, facts = {}, {}, {}
 for turn in range(3):
@@ -194,6 +163,8 @@ LOADS = {
     "new Window each time (people)": ("/v1/answer", ranged("/api/people")),
 }
 for op, (path, body) in LOADS.items():
+    if skipped(op):
+        continue
     for clients in (1, 8, 32, 128) if op.startswith("kept answer") else (1, 8, 32):
         e = Engine(fresh=False)
         e.answer("/api/stats", {})

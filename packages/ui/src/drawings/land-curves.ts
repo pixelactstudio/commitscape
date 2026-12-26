@@ -1,3 +1,6 @@
+import { land, mono } from "./curve";
+import { heights } from "./math";
+
 export type Point = readonly [number, number];
 
 export const round = (x: number): number => Math.round(x * 10) / 10;
@@ -12,38 +15,6 @@ export const seeded = (seed: number): (() => number) => {
   };
 };
 
-/** A path through the points that never bulges past them: monotone cubic between each pair. */
-export function monotone(points: readonly Point[]): string {
-  const n = points.length;
-  const at = (i: number) => points[i] as Point;
-  if (n === 0) return "";
-  let d = `M${round(at(0)[0])} ${round(at(0)[1])}`;
-  if (n === 1) return d;
-  const dx: number[] = [];
-  const m: number[] = [];
-  const t: number[] = [];
-  for (let i = 0; i < n - 1; i++) {
-    dx[i] = at(i + 1)[0] - at(i)[0];
-    m[i] = (at(i + 1)[1] - at(i)[1]) / dx[i]!;
-  }
-  t[0] = m[0]!;
-  for (let i = 1; i < n - 1; i++) {
-    t[i] =
-      m[i - 1]! * m[i]! <= 0
-        ? 0
-        : (3 * (dx[i - 1]! + dx[i]!)) /
-          ((2 * dx[i]! + dx[i - 1]!) / m[i - 1]! + (dx[i]! + 2 * dx[i - 1]!) / m[i]!);
-  }
-  t[n - 1] = m[n - 2]!;
-  for (let i = 0; i < n - 1; i++) {
-    const [x0, y0] = at(i);
-    const [x1, y1] = at(i + 1);
-    const h = dx[i]!;
-    d += `C${round(x0 + h / 3)} ${round(y0 + (t[i]! * h) / 3)} ${round(x1 - h / 3)} ${round(y1 - (t[i + 1]! * h) / 3)} ${round(x1)} ${round(y1)}`;
-  }
-  return d;
-}
-
 /** The outline of weekly values as a ridge from `x0` to `x1`, `zero` at the foot and `unit` pixels for one. */
 export function ridge(
   values: readonly number[],
@@ -52,9 +23,7 @@ export function ridge(
   zero: number,
   unit: number,
 ) {
-  return monotone(
-    values.map((v, i) => [x0 + ((x1 - x0) * i) / Math.max(1, values.length - 1), zero - v * unit]),
-  );
+  return mono(heights(values, x0, x1, zero, unit));
 }
 
 /** The same ridge closed down to its foot. */
@@ -65,7 +34,7 @@ export function mound(
   zero: number,
   unit: number,
 ) {
-  return `${ridge(values, x0, x1, zero, unit)}L${round(x1)} ${round(zero)}L${round(x0)} ${round(zero)}Z`;
+  return land(heights(values, x0, x1, zero, unit), zero);
 }
 
 /** Each value averaged with `reach` neighbours on each side. */

@@ -4,17 +4,16 @@ use std::path::PathBuf;
 
 use clap::Args;
 use commitscape_forge::{GitHubClient, Remote};
-use commitscape_index::{default_cache_root, load, GixRepo};
+use commitscape_index::{default_cache_root, GixRepo};
 use commitscape_metrics::Span;
 use commitscape_report::api;
-use commitscape_report::report::Report;
 use commitscape_report::sections::{affiliation, head, responses, vitals, Input};
 use serde_json::{json, Value};
 
 use crate::clone::{self, Clone};
 use crate::format::{ago, chosen, fenced, grouped, Format};
 use crate::gather::{self, remote_of, GitHubAsked};
-use crate::{commit_link, repo_name, share, with_accounts, Common, ProgressLine};
+use crate::{report_of, share, Common};
 
 pub const MIN_COMPARED: usize = 2;
 pub const MAX_COMPARED: usize = 4;
@@ -141,44 +140,17 @@ fn compared(
         (None, None) => anyhow::bail!("{} is neither a folder here nor a GitHub project", t.given),
     };
     let repo = GixRepo::open(&path)?;
-    let mut meter = ProgressLine::new();
-    let mut loaded = load(&repo, &options, &mut |p| meter.show(p))?;
-    meter.clear();
-    let accounts = with_accounts(&repo, &options, &mut loaded.index, None)?;
-    let anchor = common.anchor();
-    let mainline = commitscape_index::mainline(&repo, &loaded.index)?;
-    let mut heads = head::of(&loaded.index, &mainline.bits, anchor);
-    let name = t
-        .remote
-        .as_ref()
-        .map(|r| format!("{}/{}", r.owner, r.name))
-        .unwrap_or_else(|| repo_name(&loaded.index));
-    let report = Report {
-        name,
-        index: loaded.index,
-        anchor,
-        span: Span::Year,
-        options: common.metrics(),
-        releases: repo
-            .release_tags()
-            .into_iter()
-            .map(|(n, t, _)| (n, t))
-            .collect(),
-        lines_counted: false,
-        accounts,
-        avatars: !common.offline,
-        commit_link: commit_link(&repo),
-        emails: false,
-        mainline: mainline.bits,
-        arrival: mainline.arrival,
-        release_commits: Vec::new(),
-        parents: Default::default(),
-        extra: BTreeMap::new(),
-    };
+    let mut report = report_of(&repo, common, Span::Year, false)?;
+    let mut heads = head::of(&report.index, &report.mainline, report.anchor);
+    if let Some(r) = &t.remote {
+        report.name = format!("{}/{}", r.owner, r.name);
+    }
+    report.release_commits = Vec::new();
+    report.parents = Default::default();
     let stats = api::Stats::of(
         &report.index,
         &report.mainline,
-        anchor,
+        report.anchor,
         report.options,
         &report.releases,
     );

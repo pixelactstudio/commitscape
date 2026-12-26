@@ -12,6 +12,7 @@ const series = (over: Partial<Series> = {}): Series => ({
   removed: [10, 40, 31_000],
   releases: [],
   marks: [],
+  bulk: 0,
   largest: {
     day: day("2026-08-03"),
     commits: 1,
@@ -44,6 +45,12 @@ test("a day that removed far more than any added leads the page", () => {
     title: "31k lines on 3 August",
     detail: "refactor: delete the old router (#2614)",
   });
+});
+
+test("lines say what big commits they leave out", () => {
+  const lead = leadOf(series({ bulk: 8, removed: [10, 40, 3] }), "lines", "in 12 months");
+  expect(lead.title).toBe("The largest day, 3 August, changed 31k lines, big commits aside");
+  expect(lead.note).toContain("8 big commits not counted.");
 });
 
 test("people lead with the busiest day, commits with theirs", () => {

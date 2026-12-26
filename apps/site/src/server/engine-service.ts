@@ -11,6 +11,7 @@ import type {
   PathHistory,
   PullInsight,
 } from "@commitscape/data";
+import { notAgain } from "@commitscape/server";
 import { SiteError } from "./http";
 import { EngineError, engineFailed, engineTimed, type EngineOutcome } from "./telemetry";
 
@@ -161,6 +162,7 @@ export function httpPost(
       return ms;
     };
     const down = (outcome: EngineOutcome, status: number | null, detail: string): never => {
+      notAgain();
       engineFailed(new EngineError(endpoint, pack, outcome, status, detail), ended(outcome));
       throw new SiteError(503, ENGINE_DOWN);
     };

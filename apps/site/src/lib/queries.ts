@@ -1,5 +1,12 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import type { Lookup, SearchKind } from "@commitscape/data";
+import {
+  arrivedDays,
+  arrivedProfile,
+  isWorkGate,
+  type Lookup,
+  type ProfileSent,
+  type SearchKind,
+} from "@commitscape/data";
 import { getMe, getMySettings, getMyTokens } from "#/functions/account";
 import {
   getAllowance,
@@ -10,13 +17,13 @@ import {
   getNeeds,
 } from "#/functions/dashboard";
 import { getGitStatus } from "#/functions/git";
-import { getPullBoard, getPullConversation } from "#/functions/pulls";
+import { getPullConversation } from "#/functions/pulls";
 import { searchContents, searchNames } from "#/functions/search";
 import { getBuildProgress, getLookup, getReportHead } from "#/functions/repos";
 import { getMyChoices } from "#/functions/standings";
 import { getCardPage } from "#/functions/cards";
 import { getSharedWork, getWork, getWorkMore } from "#/functions/work";
-import { getVersus, getVersusFull } from "#/functions/versus";
+import { getVersus } from "#/functions/versus";
 import { getComparison } from "#/functions/compare";
 import { getMyOrgs, getProjects, getProjectUse } from "#/functions/org";
 import { getReported } from "#/functions/reported";
@@ -91,26 +98,32 @@ export const profileLookupQuery = (login: string) =>
     gcTime: KEPT,
   });
 
+const readingEvery = ({ read }: ProfileSent) => (read.waiting ? 700 : read.reading ? 2000 : false);
+
 export const profileQuery = (login: string, asOthers = false) =>
   queryOptions({
     queryKey: ["profile", login.toLowerCase(), ...seenAs(asOthers)],
     queryFn: () => getProfile({ data: { login, public: asOthers } }),
+    select: arrivedProfile,
     staleTime: 5 * 60_000,
     gcTime: KEPT,
+    refetchInterval: (q) => (!q.state.error && q.state.data ? readingEvery(q.state.data) : false),
   });
 
 export const fullProfileQuery = (login: string, asOthers = false) =>
   queryOptions({
     queryKey: ["profile-full", login.toLowerCase(), ...seenAs(asOthers)],
     queryFn: () => getFullProfile({ data: { login, public: asOthers } }),
+    select: arrivedProfile,
     staleTime: 5 * 60_000,
     gcTime: KEPT,
+    refetchInterval: (q) => (!q.state.error && q.state.data ? readingEvery(q.state.data) : false),
   });
 
-export const engineQuery = (login: string) =>
+export const engineQuery = (login: string, asOthers = false) =>
   queryOptions({
-    queryKey: ["engine", login.toLowerCase()],
-    queryFn: () => getEngine({ data: { login } }),
+    queryKey: ["engine", login.toLowerCase(), ...seenAs(asOthers)],
+    queryFn: () => getEngine({ data: { login, public: asOthers } }),
     staleTime: 60_000,
     gcTime: KEPT,
   });
@@ -137,6 +150,10 @@ export const workQuery = (login: string, from: string, to: string, filter: strin
     queryFn: () => getWork({ data: { login, from, to, filter } }),
     staleTime: 5 * 60_000,
     gcTime: KEPT,
+    refetchInterval: (q) => {
+      const read = q.state.data;
+      return !q.state.error && read && !isWorkGate(read) && read.reading ? 700 : false;
+    },
   });
 
 export const sharedWorkQuery = (id: string) =>
@@ -154,14 +171,12 @@ export const versusQuery = (a: string, b: string) =>
     staleTime: 5 * 60_000,
     gcTime: KEPT,
     retry: false,
-  });
-
-export const versusFullQuery = (a: string, b: string) =>
-  queryOptions({
-    queryKey: ["versus", a.toLowerCase(), b.toLowerCase(), "full"],
-    queryFn: () => getVersusFull({ data: { a, b } }),
-    staleTime: 5 * 60_000,
-    gcTime: KEPT,
+    refetchInterval: (q) => {
+      const people = q.state.data?.people;
+      if (q.state.error || !people) return false;
+      const sides = [people.a.read, people.b.read];
+      return sides.some((r) => r.waiting) ? 700 : sides.some((r) => r.reading) ? 2000 : false;
+    },
   });
 
 export const traitsQuery = (login: string, asOthers = false) =>
@@ -184,7 +199,7 @@ export const allowanceQuery = () =>
   queryOptions({
     queryKey: ["allowance"],
     queryFn: () => getAllowance(),
-    staleTime: 10_000,
+    staleTime: 30_000,
     refetchInterval: 20_000,
   });
 
@@ -221,8 +236,6 @@ export const youWindowQuery = (
     gcTime: KEPT,
   });
 
-const named = (owner: string, repo: string) => [owner.toLowerCase(), repo.toLowerCase()] as const;
-
 export const latelyQuery = () =>
   queryOptions({ queryKey: ["lately"], queryFn: () => getLately(), staleTime: 60_000 });
 
@@ -238,21 +251,16 @@ export const myRepositoriesQuery = () =>
   });
 
 export const mondayQuery = () =>
-  queryOptions({ queryKey: ["monday"], queryFn: () => getMonday(), staleTime: 5 * 60_000 });
-
-export const pullBoardQuery = (owner: string, repo: string) =>
-  queryOptions({
-    queryKey: ["pull-board", ...named(owner, repo)],
-    queryFn: () => getPullBoard({ data: { owner, repo } }),
-    staleTime: 60_000,
-  });
+  queryOptions({ queryKey: ["monday"], queryFn: () => getMonday(), staleTime: 60_000 });
 
 export const personDaysQuery = (login: string, asPublic = false) =>
   queryOptions({
     queryKey: ["person-days", login.toLowerCase(), asPublic],
     queryFn: () => getPersonDays({ data: { login, public: asPublic } }),
+    select: arrivedDays,
     staleTime: 5 * 60_000,
     gcTime: KEPT,
+    refetchInterval: (q) => (!q.state.error && q.state.data?.reading ? 1500 : false),
   });
 
 export const togetherQuery = (a: string, b: string) =>

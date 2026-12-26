@@ -1,0 +1,44 @@
+name: commitscape binaries
+description: >-
+  Puts binaries built from this commit's Rust sources in target/<profile>,
+  from the cache when the same sources were built before.
+inputs:
+  profile:
+    description: "release or dist."
+    default: release
+  packages:
+    description: The packages to build, each also the name of its binary.
+    default: commitscape commitscape-engine xtask
+runs:
+  using: composite
+  steps:
+    - id: toolchain
+      uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
+      with:
+        toolchain: stable
+    - id: built
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .ci-bin/${{ inputs.profile }}
+        key: binaries-${{ runner.os }}-${{ inputs.profile }}-${{ inputs.packages }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain.toml', 'crates/**', 'apps/engine/**', 'xtask/**', '.github/actions/binaries/**') }}
+    - if: steps.built.outputs.cache-hit != 'true'
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        shared-key: ${{ inputs.profile }}
+    - if: steps.built.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        PROFILE: ${{ inputs.profile }}
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        args=()
+        for p in $PACKAGES; do args+=(-p "$p"); done
+        cargo build --locked --profile "$PROFILE" "${args[@]}"
+        mkdir -p ".ci-bin/$PROFILE"
+        for p in $PACKAGES; do cp "target/$PROFILE/$p" ".ci-bin/$PROFILE/"; done
+    - shell: bash
+      env:
+        PROFILE: ${{ inputs.profile }}
+      run: |
+        mkdir -p "target/$PROFILE"
+        cp ".ci-bin/$PROFILE/"* "target/$PROFILE/"

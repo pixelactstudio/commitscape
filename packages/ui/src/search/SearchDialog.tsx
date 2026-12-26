@@ -1,11 +1,19 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { SearchMd, XCircle } from "@untitledui/icons";
 import { copyText } from "../clipboard";
 import { cx, ringInside } from "../ds/cx";
 import { PaletteRow } from "../ds/PaletteRow";
 import { Shortcut } from "../ds/Shortcut";
-import { KIND_LABEL, lit } from "./match";
+import { holdAbove, KIND_LABEL, lit, named } from "./match";
 import type { SearchGroup, SearchHit, SearchKindId } from "./model";
 import { usePhone } from "./usePhone";
 
@@ -70,10 +78,34 @@ export function Answers({
 }: Omit<SearchDialogProps, "open" | "onOpenChange"> & { onClose: () => void }) {
   const id = useId();
   const phone = usePhone();
-  const shown = phone && phoneGroups ? phoneGroups : groups;
-  const hits = useMemo(() => shown.flatMap((g) => g.hits), [shown]);
+  const fresh = phone && phoneGroups ? phoneGroups : groups;
   const [chosen, setChosen] = useState<string | null>(null);
-  const active = hits.find((h) => h.id === chosen) ?? hits[0] ?? null;
+  const words = `${kind ?? ""} ${query.trim()}`;
+  const held = useRef<{
+    words: string;
+    id: string;
+    exact: boolean;
+    groups: readonly SearchGroup[];
+  } | null>(null);
+  const last = held.current?.words === words ? held.current : null;
+  const top = fresh[0]?.hits[0];
+  const better = chosen === null && !!last && !last.exact && !!top && named(top, typed) === 0;
+  const keep = better ? null : (chosen ?? last?.id ?? null);
+  const shown = last && keep ? holdAbove(last.groups, fresh, keep) : fresh;
+  const hits = shown.flatMap((g) => g.hits);
+  const active = hits.find((h) => h.id === keep) ?? hits[0] ?? null;
+  useLayoutEffect(() => {
+    held.current = active
+      ? { words, id: active.id, exact: named(active, typed) === 0, groups: shown }
+      : null;
+  });
+  const [waiting, setWaiting] = useState<{ words: string; newTab: boolean } | null>(null);
+  useEffect(() => {
+    if (!waiting) return;
+    if (waiting.words === words && !active && busy) return;
+    setWaiting(null);
+    if (waiting.words === words && active) onPick(active, waiting.newTab);
+  }, [waiting, words, active, busy, onPick]);
   const option = (hit: SearchHit) => `${id}-${hits.indexOf(hit)}`;
   const move = (by: number) => {
     const next = hits[(hits.indexOf(active!) + by + hits.length) % hits.length];
@@ -93,6 +125,7 @@ export function Answers({
     else if (event.key === "ArrowUp") move(-1);
     else if (event.key === "Enter") {
       if (active) onPick(active, command);
+      else if (busy) setWaiting({ words, newTab: command });
     } else if (event.key === "Tab" && !phone && kinds.length > 0) {
       const all = [null, ...kinds];
       narrow(all[(all.indexOf(kind) + (event.shiftKey ? -1 : 1) + all.length) % all.length]!);

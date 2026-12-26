@@ -1,4 +1,5 @@
-import { band, mono, peak, smooth, spot, sum, type Point } from "./math";
+import { band, mono } from "./curve";
+import { peak, smooth, spot, sum, type Point } from "./math";
 
 export type ArrivalYear = {
   /** The year of the first commit. */

@@ -21,7 +21,7 @@ import { fakeEngine, packed, signedIn, testDeps, viewer, type Asked } from "#/te
 import { reportCommitPage } from "./commits";
 import { readThroughBlob } from "./blobs";
 import { branchConflicts } from "./branch-conflicts";
-import { branchInsight, folderLast, gitFile, gitStatus, pathHistory } from "./git";
+import { branchInsight, folderLast, gitFile, gitStatus, makeGitFiles, pathHistory } from "./git";
 import { SiteError } from "./http";
 
 const { access, repoGit, repositories, session, storedIndexes, user } = schema;
@@ -395,6 +395,19 @@ describe("the git data of a repository", () => {
         ).toString(),
       ),
     ).toEqual({ v: GIT_FORMAT, of: {} });
+  });
+
+  test("made ahead, the tree and Change Coupling are only sent to the first who asks", async () => {
+    const deps = await stored();
+    const engine = deps.engine as ReturnType<typeof fakeEngine>;
+    await deps.db.update(storedIndexes).set({ pack: "packs/acme/rocket/2/ahead.pack" });
+    await makeGitFiles(deps, "acme/bare");
+    await makeGitFiles(deps, "acme/rocket");
+    expect(engine.asked.map((a) => a.endpoint)).toEqual(["/v1/git/tree", "/v1/git/coupling"]);
+    const tree = await gitFile(deps, viewer(), "acme", "rocket", "tree.json", 900);
+    await gitFile(deps, viewer(), "acme", "rocket", "coupling.json", 900);
+    expect(tree.packed).not.toBeNull();
+    expect(engine.asked).toHaveLength(2);
   });
 
   test("the whole history as one file is no longer served: the Universe reads its Atlas, the Code window its pages", async () => {

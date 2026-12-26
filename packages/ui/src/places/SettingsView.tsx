@@ -36,14 +36,34 @@ const SETTINGS_SECTIONS = [
   ["account", "Your account"],
 ] as const;
 
+const READING_LINE = 120;
+
+/** The section being read: the last whose top has passed under the bar; at the end of the page, the one the address names when it cannot rise that far. */
 function useCurrentSection() {
   const [current, setCurrent] = useState<string>(SETTINGS_SECTIONS[0][0]);
   useEffect(() => {
-    const read = () =>
-      setCurrent(window.location.hash.slice(1) || (SETTINGS_SECTIONS[0][0] as string));
+    const read = () => {
+      const placed = SETTINGS_SECTIONS.flatMap(([id]) => {
+        const box = document.getElementById(id)?.getBoundingClientRect();
+        return box ? [{ id: id as string, box }] : [];
+      });
+      const last = placed.at(-1);
+      if (!last) return;
+      const passed = placed.filter((s) => s.box.top <= READING_LINE).at(-1);
+      const end = placed[0]!.box.top < 0 && last.box.bottom <= window.innerHeight + 1;
+      const named = placed.find(
+        (s) => s.id === window.location.hash.slice(1) && s.box.top > READING_LINE,
+      );
+      setCurrent(end ? (named ?? last).id : (passed ?? placed[0]!).id);
+    };
     read();
+    const on = { capture: true, passive: true };
+    window.addEventListener("scroll", read, on);
     window.addEventListener("hashchange", read);
-    return () => window.removeEventListener("hashchange", read);
+    return () => {
+      window.removeEventListener("scroll", read, on);
+      window.removeEventListener("hashchange", read);
+    };
   }, []);
   return current;
 }

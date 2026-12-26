@@ -1,5 +1,6 @@
 import { num } from "./format";
-import { clamp, crest, f1, hill, land, lift, peak, rests, samples, sum, type Point } from "./math";
+import { crest, land } from "./curve";
+import { clamp, f1, hill, lift, peak, rests, samples, sum, type Point } from "./math";
 
 export type HillRow = {
   id: string;
@@ -130,13 +131,13 @@ export function leavesFlat(rows: number[][], ceiling: number, amp: number): bool
   return flat * 5 >= rows.length * 2;
 }
 
-export function layoutHills(rows: RankedRow[], o: HillsOptions) {
+/** How tall the hills of these rows are and what scale they share, without the shapes. */
+export function scaleHills(rows: RankedRow[], o: HillsOptions) {
   const span = Math.max(1, o.to - o.from);
   const plot = Math.max(1, o.width - o.labelWidth - o.valueWidth);
   const step = Math.max(2, Math.round(span / (plot / 2)));
   const sigma = Math.max(4, span / 91);
   const at = samples(o.from, o.to, step);
-  const x = (day: number) => ((day - o.from) / Math.max(1, span - 1)) * plot;
 
   const raw = rows.map((r) => hill(r.days, at, sigma));
   const solo = (j: number) => !!rows[j]?.rest;
@@ -156,9 +157,15 @@ export function layoutHills(rows: RankedRow[], o: HillsOptions) {
         sharedCeiling,
         o.amp,
       ));
-  const alone = (j: number) => own || solo(j);
   const cut = own ? null : sharedCut;
   const ceiling = own ? peak(raw.map((v) => peak(v))) : sharedCeiling;
+  return { span, plot, sigma, at, raw, solo, own, cut, ceiling };
+}
+
+export function layoutHills(rows: RankedRow[], o: HillsOptions) {
+  const { span, plot, sigma, at, raw, solo, own, cut, ceiling } = scaleHills(rows, o);
+  const x = (day: number) => ((day - o.from) / Math.max(1, span - 1)) * plot;
+  const alone = (j: number) => own || solo(j);
   const rowAmp = o.rowAmp ?? clamp(Math.round(420 / Math.max(1, rows.length)), 44, 72);
   const scales =
     o.scales ??

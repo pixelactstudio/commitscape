@@ -1,4 +1,5 @@
-import { f1, mono, peak, spot, type Point } from "./math";
+import { mono } from "./curve";
+import { f1, peak, spot, type Point } from "./math";
 
 export type Release = { day: number; name: string };
 

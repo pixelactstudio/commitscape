@@ -34,6 +34,8 @@ async function setUp() {
   return { deps, asked };
 }
 
+let stores = 0;
+
 async function stored(
   deps: Awaited<ReturnType<typeof setUp>>["deps"],
   row: Partial<typeof gathered.$inferInsert>,
@@ -48,7 +50,7 @@ async function stored(
     github: "read",
     state: "done",
     askedAt: now() - 3600,
-    gatheredAt: now() - 60,
+    gatheredAt: now() - 60 - 100 * stores++,
     ...row,
   });
 }
@@ -125,6 +127,14 @@ describe("Gathered Sections on the Site", () => {
       github: "not_asked",
       key: gatheredKey("acme/rocket", "abc"),
     });
+  });
+
+  test("a gather most registries did not answer is kept and asked again", async () => {
+    const { deps, asked } = await setUp();
+    const silent = { summary: { total: 3, unanswered: 2 } };
+    await stored(deps, {}, { [KEY]: silent });
+    expect(await reportEntry(deps, withToken(), "acme", "rocket", KEY)).toEqual(silent);
+    await expect.poll(() => asked).toEqual([{ repoId: "acme/rocket" }]);
   });
 
   test("a gather a day old answers and is asked again", async () => {

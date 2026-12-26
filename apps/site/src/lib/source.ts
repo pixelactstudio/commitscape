@@ -19,12 +19,15 @@ export function siteSource(
   ranges = false,
 ): DataSource {
   const base = `/api/reports/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const answerAt = (asked: string) =>
+    `${base}/answer?${new URLSearchParams({ key: asked, at: String(at) })}`;
   return {
     id: `gh:${owner}/${repo}@${at}`.toLowerCase(),
     meta,
     ranges,
     folders: true,
     ...(ranges ? { atlas: `${base}/atlas?v=${at}` } : {}),
+    href: (path, params) => answerAt(key(path, params)),
     async get<T>(path: string, params = {}) {
       const asked = key(path, params);
       if (typeof window === "undefined") {
@@ -32,10 +35,7 @@ export function siteSource(
         if (found === null) throw new Error(NOT_IN_REPORT);
         return found as T;
       }
-      return read<T>(
-        `${base}/answer?${new URLSearchParams({ key: asked, at: String(at) })}`,
-        NOT_IN_REPORT,
-      );
+      return read<T>(answerAt(asked), NOT_IN_REPORT);
     },
     async commits(query, cursor) {
       const search = new URLSearchParams({ at: String(at) });

@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 use commitscape_core::{
     compare_versions, is_bot_name, is_prerelease, version_core, Month, AUTOMATION,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub const PATH: &str = "/api/deps";
 
@@ -30,7 +30,7 @@ pub enum DepsGitHub {
     Failed,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum DepStatus {
@@ -73,7 +73,7 @@ impl DepStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum DepPriority {
@@ -110,7 +110,7 @@ impl DepPriority {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum DepReason {
@@ -124,7 +124,7 @@ pub enum DepReason {
     Quiet,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum BehindLevel {
@@ -159,7 +159,7 @@ impl BehindLevel {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
@@ -215,7 +215,7 @@ pub struct Dependencies {
     pub lists: crate::lists::Lists,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Dependency {
     pub ecosystem: String,
@@ -247,7 +247,7 @@ pub struct Dependency {
     pub git: Option<DepGit>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Behind {
     pub level: BehindLevel,
@@ -273,7 +273,7 @@ impl Behind {
     }
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Vuln {
     pub id: String,
@@ -285,7 +285,7 @@ pub struct Vuln {
     pub published: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DepGit {
     pub added_at: Option<i64>,
@@ -298,7 +298,7 @@ pub struct DepGit {
     pub bumpers: Vec<Bumper>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Bumper {
     pub name: String,
@@ -453,6 +453,7 @@ pub struct Facts {
     pub osv: DepsGitHub,
     pub vulns: BTreeMap<Named, Vec<Vuln>>,
     pub changes: Result<Vec<ManifestChange>, String>,
+    pub before: BTreeMap<Named, Dependency>,
 }
 
 impl Default for Facts {
@@ -467,6 +468,47 @@ impl Default for Facts {
             osv: DepsGitHub::NotAsked,
             vulns: BTreeMap::new(),
             changes: Err("the history was not read".to_string()),
+            before: BTreeMap::new(),
+        }
+    }
+}
+
+impl Dependency {
+    /// What the registry had said of it, for a gather in which the registry gives no answer; None when it had said nothing.
+    pub fn registered(&self) -> Option<Registered> {
+        let answered = self.latest.is_some() && self.ecosystem != "actions";
+        answered.then(|| Registered {
+            latest: self.latest.clone(),
+            latest_at: self.latest_at,
+            deprecated: self.deprecated,
+            deprecation: self.deprecation.clone(),
+            licence: self.licence.clone(),
+            downloads: self.downloads,
+            downloads_days: self.downloads_days,
+            versions: Vec::new(),
+            repo: self.repo.clone(),
+        })
+    }
+
+    /// Takes from what an earlier gather said of it what this one got no answer about: how far behind it is when it uses the same version and the newest is the same, its repository's year when GitHub did not give it (`unread`), and its advisories when OSV did not answer (`unchecked`).
+    fn remember(&mut self, old: &Dependency, unread: bool, unchecked: bool) {
+        let same = old.resolved == self.resolved && old.wanted == self.wanted;
+        if same && old.latest == self.latest && self.behind.releases.is_none() {
+            self.behind = old.behind.clone();
+            self.used_at = old.used_at;
+        }
+        if same && unchecked {
+            self.vulns.clone_from(&old.vulns);
+        }
+        if unread {
+            self.archived = old.archived;
+            self.last_commit = old.last_commit;
+            self.maintainers = old.maintainers;
+            self.bus_factor = old.bus_factor;
+            self.sampled = old.sampled;
+            if self.status != DepStatus::Retired {
+                self.status = old.status;
+            }
         }
     }
 }
@@ -1062,7 +1104,7 @@ pub fn git_of(changes: &[ManifestChange], named: &Named) -> Option<DepGit> {
 }
 
 impl Dependencies {
-    /// The Gathered Section `/api/deps?`: every direct dependency, once per ecosystem and name with every manifest declaring it, with its registry facts, how far behind it is, its known vulnerabilities, its repository's last year on GitHub (keyed by `owner/name` in lower case), its status and priority at `anchor`, and what the manifests' history says of it; with the summary and the repository's manifest history. One its registry or GitHub gave no answer for is never called abandoned or fine for want of that answer.
+    /// The Gathered Section `/api/deps?`: every direct dependency, once per ecosystem and name with every manifest declaring it, with its registry facts, how far behind it is, its known vulnerabilities, its repository's last year on GitHub (keyed by `owner/name` in lower case), its status and priority at `anchor`, and what the manifests' history says of it; with the summary and the repository's manifest history. What its registry, GitHub or OSV gave no answer about is what an earlier gather said of it (`before`), when it did; one nothing answered for is never called abandoned or fine for want of that answer.
     pub fn of(declared: &[Declaration], facts: &Facts, anchor: i64) -> Dependencies {
         let mut merged: BTreeMap<Named, (String, bool, BTreeSet<String>)> = BTreeMap::new();
         for d in declared {
@@ -1089,10 +1131,13 @@ impl Dependencies {
                 let history = repo
                     .as_ref()
                     .and_then(|r| facts.repos.get(&r.to_ascii_lowercase()));
-                let silent = facts.unanswered.contains(&named)
-                    || repo
-                        .as_ref()
-                        .is_some_and(|r| facts.unread.contains(&r.to_ascii_lowercase()));
+                let old = facts.before.get(&named);
+                let unread = repo
+                    .as_ref()
+                    .is_some_and(|r| facts.unread.contains(&r.to_ascii_lowercase()));
+                let remembered =
+                    unread && old.is_some_and(|o| o.archived.is_some() && o.repo == repo);
+                let silent = facts.unanswered.contains(&named) || (unread && !remembered);
                 unanswered += usize::from(silent);
                 let people = history.map(|h| people_of(h, anchor));
                 let resolved = facts.resolved.get(&named).cloned();
@@ -1140,6 +1185,9 @@ impl Dependencies {
                     priority: DepPriority::Unknown,
                     reasons: Vec::new(),
                 };
+                if let Some(old) = old {
+                    dep.remember(old, remembered, facts.osv == DepsGitHub::Failed);
+                }
                 if silent && dep.status == DepStatus::Abandoned {
                     dep.status = DepStatus::Unknown;
                 }
@@ -1531,6 +1579,67 @@ mod tests {
             of(&facts),
             ("act act fine fine plan unknown".to_string(), 1)
         );
+    }
+
+    #[test]
+    fn what_nothing_answers_about_is_what_was_known_before() {
+        let named = ("npm".to_string(), "react".to_string());
+        let declared = [Declaration {
+            ecosystem: "npm".into(),
+            name: "react".into(),
+            wanted: "18.0.0".into(),
+            dev: false,
+            manifest: "package.json".into(),
+        }];
+        let vuln = Vuln {
+            id: "GHSA-1".into(),
+            aliases: Vec::new(),
+            summary: None,
+            severity: Severity::High,
+            score: None,
+            fixed: None,
+            published: None,
+        };
+        let day = |ago: i64| Some(NOW - ago * DAY);
+        let answered = Facts {
+            registry: BTreeMap::from([(
+                named.clone(),
+                Registered {
+                    latest: Some("19.1.0".into()),
+                    latest_at: day(10),
+                    repo: Some("acme/react".into()),
+                    versions: vec![
+                        ("18.0.0".into(), day(400)),
+                        ("19.0.0".into(), day(100)),
+                        ("19.1.0".into(), day(10)),
+                    ],
+                    ..Registered::default()
+                },
+            )]),
+            github: DepsGitHub::Read,
+            repos: BTreeMap::from([(
+                "acme/react".to_string(),
+                history(&[("ann", 5, 1), ("bob", 5, 1)]),
+            )]),
+            osv: DepsGitHub::Read,
+            vulns: BTreeMap::from([(named.clone(), vec![vuln])]),
+            ..Facts::default()
+        };
+        let known = Dependencies::of(&declared, &answered, NOW).packages[0].clone();
+        assert_eq!(known.behind.releases, Some(2));
+        let written = serde_json::to_value(&known).unwrap_or_default();
+        let old: Dependency = serde_json::from_value(written).unwrap();
+        let silent = Facts {
+            registry: BTreeMap::from([(named.clone(), old.registered().unwrap())]),
+            github: DepsGitHub::Failed,
+            unread: BTreeSet::from(["acme/react".to_string()]),
+            osv: DepsGitHub::Failed,
+            before: BTreeMap::from([(named, old)]),
+            ..Facts::default()
+        };
+        let again = Dependencies::of(&declared, &silent, NOW);
+        assert_eq!(again.packages[0], known);
+        assert_eq!(again.summary.unanswered, 0);
     }
 
     fn change(

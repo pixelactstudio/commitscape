@@ -5,11 +5,11 @@ import {
   TOP_MAX,
   type CommitPage,
   type DataSource,
-  type HostedReleases,
   type Meta,
 } from "@commitscape/data";
 import { reasonOf } from "../arriving/failureWords";
-import { dataQuery, type Answer } from "../data";
+import { botCommits, historyDays, releaseTags, WHOLE } from "../briefs";
+import { briefQuery, dataQuery, type Answer } from "../data";
 import { gitKeyOf, type GitSource } from "../git/source";
 import type { Route } from "../route";
 import { commitQueryOf, LIST_MORE, windowQueryOf } from "./model";
@@ -77,6 +77,12 @@ export const commitPatchOptions = (git: CommitGit | null, sha: string) => ({
   ...answered(() => git!.patch!(sha)),
 });
 
+/** The changed lines of a commit's files past the first page of them. */
+export const commitRestOptions = (git: CommitGit | null, sha: string) => ({
+  queryKey: gitKeyOf(git?.id ?? "", "commit-patch-rest", sha),
+  ...answered(() => git!.patch!(sha, true)),
+});
+
 export const commitPullOptions = (git: CommitGit | null, number: number) => ({
   queryKey: gitKeyOf(git?.id ?? "", "commit-pull", number),
   ...answered(() => git!.pull(number)),
@@ -89,6 +95,7 @@ async function warmCommit(
   source: DataSource,
   git: CommitGit | null,
   sha: string,
+  whole: boolean,
 ): Promise<void> {
   const [list, detail] = await Promise.all([
     client.ensureQueryData(commitRowOptions(source, sha)).catch(() => null),
@@ -98,9 +105,14 @@ async function warmCommit(
   if (!full) return;
   const subject = detail?.data?.subject ?? list?.rows[0]?.subject;
   const pull = detail?.data?.pull?.number ?? (subject ? pullOf(subject) : null);
+  const lines = async () => {
+    if (!git?.patch) return;
+    const first = await client.fetchQuery(commitPatchOptions(git, full));
+    if (whole && first.data?.more) await client.prefetchQuery(commitRestOptions(git, full));
+  };
   await Promise.all([
     client.prefetchQuery(dataQuery(source, "/api/commit/facts", { sha: full })),
-    git?.patch ? client.prefetchQuery(commitPatchOptions(git, full)) : null,
+    lines(),
     git && pull !== null ? client.prefetchQuery(commitPullOptions(git, pull)) : null,
   ]);
 }
@@ -113,19 +125,20 @@ export async function warmCommits(
   git: CommitGit | null,
 ): Promise<void> {
   const releases = client
-    .ensureQueryData(dataQuery<HostedReleases>(source, "/api/releases", releasesAsked))
+    .ensureQueryData(briefQuery(source, releaseTags, releasesAsked))
     .catch(() => null);
   if (route.sha) {
-    await Promise.all([releases, warmCommit(client, source, git, route.sha)]);
+    await Promise.all([releases, warmCommit(client, source, git, route.sha, true)]);
     return;
   }
   const [list] = await Promise.all([
     client.fetchInfiniteQuery(commitListOptions(source, route)).catch(() => null),
     releases,
     client.prefetchQuery(dataQuery(source, "/api/outline", {})),
-    client.prefetchQuery(dataQuery(source, "/api/days", { window: "all" })),
+    client.prefetchQuery(briefQuery(source, historyDays, WHOLE)),
+    client.prefetchQuery(briefQuery(source, botCommits, { window: "all" })),
     client.prefetchQuery(windowCountOptions(source, "1y", source.meta)),
   ]);
   const picked = route.peek === "none" ? null : (route.peek ?? list?.pages[0]?.rows[0]?.sha);
-  if (picked) await warmCommit(client, source, git, picked);
+  if (picked) await warmCommit(client, source, git, picked, false);
 }

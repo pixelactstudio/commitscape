@@ -10,8 +10,9 @@ export default staticSiteConfig({
         const { render } = entry as typeof import("./src/render");
         const { files, body, ...page } = await render();
         const inlined = body.replace(
-          /\/cards\/[\w-]+\.svg/g,
-          (path) => `data:image/svg+xml,${encodeURIComponent(files[path]!)}`,
+          /\/(?:cards\/[\w-]+\.svg|assets\/[\w-]+\.txt)/g,
+          (path) =>
+            `data:${path.endsWith(".svg") ? "image/svg+xml" : "text/plain"},${encodeURIComponent(files[path]!)}`,
         );
         return fillTemplate(template, { ...page, body: inlined });
       },
